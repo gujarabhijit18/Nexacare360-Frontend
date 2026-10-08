@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
-import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RotateCcw, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RotateCcw, Search, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -52,7 +52,7 @@ import {
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'Last 1 Month', 'Last 3 Months', 'Quarterly', 'Yearly', 'Custom range'];
-const CREATOR_FILTERS = ['Reception Only', 'All Bills'];
+const CREATOR_FILTERS = ['Consultation', 'All Bills'];
 
 const isAppointmentCompleted = (appt: any): boolean => {
   if (!appt) return false;
@@ -101,6 +101,19 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const getPaymentFilterLabel = (filterVal: string) => {
+    switch (filterVal) {
+      case 'All': return t('receptionBilling.filters.all', 'All');
+      case 'Pending': return t('billingPage.statuses.pending', 'Pending');
+      case 'Paid': return t('billingPage.statuses.paid', 'Paid');
+      case 'Partial': return t('billingPage.statuses.partiallyPaid', 'Partial');
+      case 'Cancelled': return t('billingPage.statuses.cancelled', 'Cancelled');
+      case 'Overdue': return t('billingPage.statuses.overdue', 'Overdue');
+      case 'Refunded': return t('billingPage.statuses.refunded', 'Refunded');
+      default: return filterVal;
+    }
+  };
+
   const { role } = useRoleNav();
   const location = useLocation();
   const { appointments, patients, refreshAppointments } = useApp();
@@ -143,7 +156,7 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     loadDoctors();
   }, [loadDoctors]);
-  const [creatorFilter, setCreatorFilter] = useState('Reception Only');
+  const [creatorFilter, setCreatorFilter] = useState('Consultation');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [apiPatients, setApiPatients] = useState<any[]>([]);
@@ -432,6 +445,12 @@ export function ReceptionBillingPage() {
   };
 
   const handleOpenEdit = async (bill: ReceptionBill) => {
+    if (isPharmacyBill(bill) || bill.is_pharmacy) {
+      setBills((prev) => prev.filter((b) => b !== bill && b.billId !== bill.billId && b.id !== bill.id));
+      toast.error('Pharmacy bills cannot be edited in Reception Billing.');
+      return;
+    }
+
     setEditingBill(bill);
     setEditFee(String(bill.consultationFee ?? 0));
     setEditTax(String(bill.tax ?? 0));
@@ -1494,11 +1513,53 @@ export function ReceptionBillingPage() {
           (b.doctorName ?? '').toLowerCase().includes(search.toLowerCase()) ||
           (b.paymentMode ?? '').toLowerCase().includes(search.toLowerCase());
 
-        const matchesStatus =
-          statusFilter === 'All' ||
-          b.paymentStatus?.toLowerCase() === statusFilter.toLowerCase() ||
-          (statusFilter.toLowerCase() === 'pending' && (b.paymentStatus?.toLowerCase() === 'unpaid' || b.paymentStatus?.toLowerCase() === 'due')) ||
-          (statusFilter.toLowerCase() === 'paid' && b.paymentStatus?.toLowerCase() === 'completed');
+        const billStatusLower = (b.paymentStatus || '').toLowerCase().trim();
+        const filterLower = statusFilter.toLowerCase().trim();
+
+        let matchesStatus = true;
+        if (filterLower !== 'all') {
+          if (filterLower === 'paid') {
+            matchesStatus =
+              billStatusLower === 'paid' ||
+              billStatusLower === 'completed' ||
+              billStatusLower === 'success' ||
+              (b.paidAmount >= b.totalAmount && b.totalAmount > 0 && billStatusLower !== 'cancelled' && billStatusLower !== 'refunded');
+          } else if (filterLower === 'partial') {
+            matchesStatus =
+              billStatusLower === 'partial' ||
+              billStatusLower === 'partially paid' ||
+              billStatusLower === 'partially_paid' ||
+              (b.paidAmount > 0 && b.paidAmount < b.totalAmount && billStatusLower !== 'cancelled' && billStatusLower !== 'refunded');
+          } else if (filterLower === 'overdue') {
+            const dueDateStr = (b.dueDate || '').split('T')[0];
+            const todayStr = getTodayDateStr();
+            matchesStatus =
+              billStatusLower === 'overdue' ||
+              (Boolean(dueDateStr && dueDateStr < todayStr) && b.balanceAmount > 0 && billStatusLower !== 'paid' && billStatusLower !== 'cancelled' && billStatusLower !== 'refunded');
+          } else if (filterLower === 'cancelled') {
+            matchesStatus =
+              billStatusLower === 'cancelled' ||
+              billStatusLower === 'canceled';
+          } else if (filterLower === 'refunded') {
+            matchesStatus =
+              billStatusLower === 'refunded' ||
+              billStatusLower === 'refund' ||
+              ((b as any).refundAmount !== undefined && (b as any).refundAmount > 0) ||
+              ((b as any).refund_amount !== undefined && (b as any).refund_amount > 0);
+          } else if (filterLower === 'pending') {
+            const dueDateStr = (b.dueDate || '').split('T')[0];
+            const todayStr = getTodayDateStr();
+            const isOverdue = Boolean(dueDateStr && dueDateStr < todayStr) && b.balanceAmount > 0;
+            matchesStatus =
+              (billStatusLower === 'pending' || billStatusLower === 'unpaid' || billStatusLower === 'due') &&
+              !isOverdue &&
+              b.paidAmount === 0 &&
+              billStatusLower !== 'cancelled' &&
+              billStatusLower !== 'refunded';
+          } else {
+            matchesStatus = billStatusLower === filterLower;
+          }
+        }
 
         let matchesDate = true;
         if (dateFilter !== 'All') {
@@ -1671,20 +1732,23 @@ export function ReceptionBillingPage() {
           (b.createdBy ?? '').toLowerCase() === 'reception' ||
           (b.source ?? '').toLowerCase() === 'reception' ||
           (b.department ?? '').toLowerCase() === 'reception' ||
+          (b.type ?? '').toLowerCase() === 'consultation' ||
+          (b.billType ?? '').toLowerCase() === 'consultation' ||
           (b.billId ?? '').startsWith('B-') ||
           (b.billNumber ?? '').startsWith('B-') ||
           (b.billId ?? '').startsWith('REC-') ||
           (b.billNumber ?? '').startsWith('REC-') ||
           (b.notes ?? '').toLowerCase().includes('reception') ||
           (b.notes ?? '').toLowerCase().includes('appointment') ||
+          (b.notes ?? '').toLowerCase().includes('consultation') ||
           isToday(b.createdAt || b.billDate || (b as any).created_at) ||
           Boolean(b.appointmentId) ||
           (b.consultationFee !== undefined && b.consultationFee >= 0)
         );
 
         let matchesCreator = true;
-        if (creatorFilter === 'Reception Only') {
-          matchesCreator = isReception;
+        if (creatorFilter === 'Consultation' || creatorFilter === 'Reception Only') {
+          matchesCreator = isReception && !isPharmacy;
         }
 
         return matchesSearch && matchesStatus && matchesDate && matchesCreator;
@@ -1707,6 +1771,7 @@ export function ReceptionBillingPage() {
       : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
 
     if (billObj && (isPharmacyBill(billObj) || billObj.is_pharmacy)) {
+      setBills((prev) => prev.filter((b) => b !== billObj && b.billId !== billObj.billId && b.id !== billObj.id));
       toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
       return;
     }
@@ -1717,9 +1782,12 @@ export function ReceptionBillingPage() {
     try {
       const targetParam = billObj || billOrId;
       const detail = await fetchBillSummary(targetParam);
-      if (detail && (isPharmacyBill(detail) || detail.is_pharmacy)) {
+      if (!detail || isPharmacyBill(detail) || detail.is_pharmacy) {
         setSummaryOpen(false);
         setSummaryLoading(false);
+        if (billObj) {
+          setBills((prev) => prev.filter((b) => b !== billObj && b.billId !== billObj.billId && b.id !== billObj.id));
+        }
         toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
         return;
       }
@@ -1731,6 +1799,7 @@ export function ReceptionBillingPage() {
         if (local && (isPharmacyBill(local) || local.is_pharmacy)) {
           setSummaryOpen(false);
           setSummaryLoading(false);
+          setBills((prev) => prev.filter((b) => b !== local && b.billId !== local.billId && b.id !== local.id));
           toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
           return;
         }
@@ -1758,6 +1827,10 @@ export function ReceptionBillingPage() {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   const handleDownloadInvoice = async (bill: ReceptionBill | BillSummaryDetail) => {
+    if (isPharmacyBill(bill) || (bill as any).is_pharmacy) {
+      toast.error('Pharmacy invoices cannot be downloaded from Reception Billing.');
+      return;
+    }
     const downloadKey = bill.billNumber || bill.billId || String(bill.id || '');
     setDownloadingInvoiceId(downloadKey);
     try {
@@ -2309,138 +2382,385 @@ export function ReceptionBillingPage() {
     }
   };
 
-  const handleExportBills = async (format: 'excel' | 'csv') => {
+  const handleExportBills = async (format: 'excel' | 'pdf' | 'csv') => {
     setExportDropdownOpen(false);
     if (exportingBills) return;
     setExportingBills(true);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
-      let exportedViaBackend = false;
+
+      // Strictly filter to only reception desk bills (exclude pharmacy bills and any pharmacy records)
+      const rawList = filtered;
+      const exportDataList = rawList.filter(
+        (b) =>
+          !isPharmacyBill(b) &&
+          !b.is_pharmacy &&
+          (b.source || '').toLowerCase() !== 'pharmacy' &&
+          (b.department || '').toLowerCase() !== 'pharmacy' &&
+          (b.createdBy || '').toLowerCase() !== 'pharmacy'
+      );
 
       if (format === 'excel') {
-        try {
-          const res = await exportBillingsApi({ format: 'excel' });
-          if (res && res.blob) {
-            const url = window.URL.createObjectURL(res.blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = res.filename || `reception_bills_export_${todayStr}.xlsx`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            window.URL.revokeObjectURL(url);
-            exportedViaBackend = true;
-          }
-        } catch (apiErr) {
-          console.warn('Backend export API unavailable, generating local export file:', apiErr);
+        const rows = exportDataList.map((b, idx) => ({
+          'Sr. No.': idx + 1,
+          'Bill Number': b.billNumber || b.billId || '',
+          'Patient Name': b.patientName || '',
+          'Patient ID': b.patientId ? (String(b.patientId).startsWith('P-') ? b.patientId : `P-${b.patientId}`) : '—',
+          'APPT ID': b.appointmentId ?? '—',
+          'Doctor Name': b.doctorName ?? '—',
+          'Bill Date': b.billDate || b.createdAt || '',
+          'Due Date': b.dueDate || '—',
+          'Consultation Fee (Rs)': b.consultationFee ?? 0,
+          'Tax / GST (Rs)': b.tax ?? 0,
+          'Discount (Rs)': b.discount ?? 0,
+          'Total Amount (Rs)': b.totalAmount ?? 0,
+          'Paid Amount (Rs)': b.paidAmount ?? 0,
+          'Balance Amount (Rs)': b.balanceAmount ?? 0,
+          'Payment Status': b.paymentStatus || 'Pending',
+          'Payment Mode': b.paymentMode || 'Cash',
+          'Department': 'Reception',
+          'Created By': 'Reception',
+          'Notes': b.notes || '',
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [
+          { wch: 8 },
+          { wch: 16 },
+          { wch: 22 },
+          { wch: 14 },
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 14 },
+          { wch: 14 },
+          { wch: 18 },
+          { wch: 16 },
+          { wch: 18 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 16 },
+          { wch: 16 },
+          { wch: 30 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Reception_Bills');
+        XLSX.writeFile(workbook, `reception_bills_export_${todayStr}.xlsx`);
+      } else if (format === 'pdf') {
+        const totalBilled = exportDataList.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+        const totalPaid = exportDataList.reduce((sum, b) => {
+          const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
+            ? b.paidAmount
+            : (b.paymentStatus === 'Paid' ? b.totalAmount : 0);
+          return sum + Number(paid || 0);
+        }, 0);
+        const totalBalance = exportDataList.reduce((sum, b) => {
+          const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
+            ? b.paidAmount
+            : (b.paymentStatus === 'Paid' ? b.totalAmount : 0);
+          const bal = (b.paymentStatus === 'Paid' || b.paymentStatus === 'Cancelled')
+            ? 0
+            : (b.balanceAmount !== undefined && b.balanceAmount !== null ? Math.max(0, b.balanceAmount) : Math.max(0, b.totalAmount - paid));
+          return sum + Number(bal || 0);
+        }, 0);
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Reception Billing Report (${todayStr})</title>
+                <meta charset="utf-8" />
+                <style>
+                  @page {
+                    size: landscape;
+                    margin: 8mm;
+                  }
+                  * { box-sizing: border-box; }
+                  body {
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                    margin: 0;
+                    padding: 16px;
+                    color: #0f172a;
+                    background: #ffffff;
+                    font-size: 11px;
+                  }
+                  .header {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: flex-start;
+                    border-bottom: 2px solid #4f46e5;
+                    padding-bottom: 12px;
+                    margin-bottom: 14px;
+                  }
+                  .hospital-name {
+                    font-size: 18px;
+                    font-weight: 800;
+                    color: #4338ca;
+                    letter-spacing: -0.02em;
+                  }
+                  .report-title {
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: #334155;
+                    margin-top: 2px;
+                  }
+                  .report-meta {
+                    text-align: right;
+                    font-size: 10px;
+                    color: #64748b;
+                    line-height: 1.4;
+                  }
+                  .summary-cards {
+                    display: grid;
+                    grid-template-columns: repeat(4, 1fr);
+                    gap: 10px;
+                    margin-bottom: 14px;
+                  }
+                  .card {
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 8px;
+                    padding: 8px 12px;
+                  }
+                  .card-label {
+                    font-size: 9px;
+                    font-weight: 700;
+                    color: #64748b;
+                    text-transform: uppercase;
+                    letter-spacing: 0.04em;
+                  }
+                  .card-value {
+                    font-size: 14px;
+                    font-weight: 800;
+                    color: #0f172a;
+                    margin-top: 2px;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                  }
+                  .card-value.indigo { color: #4338ca; }
+                  .card-value.emerald { color: #059669; }
+                  .card-value.amber { color: #d97706; }
+                  table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    font-size: 10px;
+                  }
+                  th {
+                    background: #f1f5f9;
+                    color: #334155;
+                    font-weight: 700;
+                    text-align: left;
+                    padding: 6px 8px;
+                    border: 1px solid #cbd5e1;
+                    white-space: nowrap;
+                  }
+                  th.text-right, td.text-right {
+                    text-align: right;
+                  }
+                  td {
+                    padding: 6px 8px;
+                    border: 1px solid #e2e8f0;
+                    color: #334155;
+                  }
+                  tr:nth-child(even) td {
+                    background: #fafafa;
+                  }
+                  .font-mono {
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                  }
+                  .badge {
+                    display: inline-block;
+                    padding: 2px 6px;
+                    border-radius: 9999px;
+                    font-size: 8.5px;
+                    font-weight: 700;
+                    text-transform: capitalize;
+                  }
+                  .badge-paid { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+                  .badge-pending { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+                  .badge-partial { background: #e0e7ff; color: #4338ca; border: 1px solid #c7d2fe; }
+                  .badge-cancelled { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+                  .badge-overdue { background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; }
+                  .badge-refunded { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
+                  .footer {
+                    margin-top: 16px;
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 9px;
+                    color: #94a3b8;
+                    border-top: 1px solid #e2e8f0;
+                    padding-top: 8px;
+                  }
+                  @media print {
+                    body { padding: 0; }
+                    .no-print { display: none; }
+                    tr { page-break-inside: avoid; }
+                  }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <div>
+                    <div class="hospital-name">NexaCare 360 Healthcare OS</div>
+                    <div class="report-title">Reception Basic Billing & Consultation Report</div>
+                  </div>
+                  <div class="report-meta">
+                    <div><strong>Generated Date:</strong> ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                    <div><strong>Generated Time:</strong> ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+                    <div><strong>Department:</strong> Reception Desk</div>
+                  </div>
+                </div>
+
+                <div class="summary-cards">
+                  <div class="card">
+                    <div class="card-label">Total Reception Bills</div>
+                    <div class="card-value indigo">${exportDataList.length}</div>
+                  </div>
+                  <div class="card">
+                    <div class="card-label">Total Billed Amount</div>
+                    <div class="card-value">Rs. ${totalBilled.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div class="card">
+                    <div class="card-label">Total Amount Paid</div>
+                    <div class="card-value emerald">Rs. ${totalPaid.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div class="card">
+                    <div class="card-label">Total Balance Due</div>
+                    <div class="card-value ${totalBalance > 0 ? 'amber' : ''}">Rs. ${totalBalance.toLocaleString('en-IN')}</div>
+                  </div>
+                </div>
+
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width: 30px;">#</th>
+                      <th>Bill Number</th>
+                      <th>Patient Name & ID</th>
+                      <th>APPT ID</th>
+                      <th>Doctor Name</th>
+                      <th>Bill Date</th>
+                      <th class="text-right">Consultation Fee</th>
+                      <th class="text-right">Tax / GST</th>
+                      <th class="text-right">Discount</th>
+                      <th class="text-right">Total Amount</th>
+                      <th class="text-right">Paid</th>
+                      <th class="text-right">Balance</th>
+                      <th>Status</th>
+                      <th>Mode</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${exportDataList.map((b, idx) => {
+                      const pid = b.patientId ? (String(b.patientId).startsWith('P-') ? b.patientId : `P-${b.patientId}`) : '—';
+                      const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
+                        ? b.paidAmount
+                        : (b.paymentStatus === 'Paid' ? b.totalAmount : 0);
+                      const bal = (b.paymentStatus === 'Paid' || b.paymentStatus === 'Cancelled')
+                        ? 0
+                        : (b.balanceAmount !== undefined && b.balanceAmount !== null ? Math.max(0, b.balanceAmount) : Math.max(0, b.totalAmount - paid));
+                      const status = (b.paymentStatus || 'Pending').toLowerCase();
+                      const badgeClass = status === 'paid' ? 'badge-paid' : status === 'partial' ? 'badge-partial' : status === 'cancelled' ? 'badge-cancelled' : status === 'overdue' ? 'badge-overdue' : status === 'refunded' ? 'badge-refunded' : 'badge-pending';
+                      return `
+                        <tr>
+                          <td>${idx + 1}</td>
+                          <td class="font-mono"><strong>${b.billNumber || b.billId || '—'}</strong></td>
+                          <td><strong>${b.patientName || '—'}</strong> <span style="color:#64748b; font-size:9px;">(${pid})</span></td>
+                          <td class="font-mono">${b.appointmentId ?? '—'}</td>
+                          <td>${b.doctorName ?? '—'}</td>
+                          <td>${b.billDate || (b.createdAt ? b.createdAt.substring(0, 10) : '—')}</td>
+                          <td class="text-right font-mono">Rs. ${(b.consultationFee ?? 0).toLocaleString('en-IN')}</td>
+                          <td class="text-right font-mono">Rs. ${(b.tax ?? 0).toLocaleString('en-IN')}</td>
+                          <td class="text-right font-mono" style="color:#15803d;">${b.discount ? `-Rs. ${b.discount.toLocaleString('en-IN')}` : 'Rs. 0'}</td>
+                          <td class="text-right font-mono"><strong>Rs. ${(b.totalAmount ?? 0).toLocaleString('en-IN')}</strong></td>
+                          <td class="text-right font-mono" style="color:#15803d; font-weight:700;">Rs. ${paid.toLocaleString('en-IN')}</td>
+                          <td class="text-right font-mono" style="color:${bal > 0 ? '#b45309' : '#64748b'}; font-weight:700;">Rs. ${bal.toLocaleString('en-IN')}</td>
+                          <td><span class="badge ${badgeClass}">${b.paymentStatus || 'Pending'}</span></td>
+                          <td>${b.paymentMode || 'Cash'}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+
+                <div class="footer">
+                  <div>Generated via NexaCare 360 Reception Desk</div>
+                  <div>Confidential Medical & Billing Record</div>
+                </div>
+
+                <script>
+                  window.onload = function() {
+                    window.print();
+                  };
+                </script>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
         }
-      }
+      } else {
+        const headers = [
+          'Sr. No.',
+          'Bill Number',
+          'Patient Name',
+          'Patient ID',
+          'APPT ID',
+          'Doctor Name',
+          'Bill Date',
+          'Due Date',
+          'Consultation Fee',
+          'Tax / GST',
+          'Discount',
+          'Total Amount',
+          'Paid Amount',
+          'Balance Amount',
+          'Payment Status',
+          'Payment Mode',
+          'Department',
+          'Created By',
+          'Notes',
+        ].join(',');
 
-      if (!exportedViaBackend) {
-        const exportDataList = filtered && filtered.length > 0 ? filtered : bills;
-
-        if (format === 'excel') {
-          const rows = exportDataList.map((b, idx) => ({
-            'Sr. No.': idx + 1,
-            'Bill Number': b.billNumber || b.billId || '',
-            'Patient Name': b.patientName || '',
-            'APPT ID': b.appointmentId ?? '—',
-            'Doctor Name': b.doctorName ?? '—',
-            'Bill Date': b.billDate || b.createdAt || '',
-            'Due Date': b.dueDate || '—',
-            'Consultation Fee (Rs)': b.consultationFee ?? 0,
-            'Tax / GST (Rs)': b.tax ?? 0,
-            'Discount (Rs)': b.discount ?? 0,
-            'Total Amount (Rs)': b.totalAmount ?? 0,
-            'Paid Amount (Rs)': b.paidAmount ?? 0,
-            'Balance Amount (Rs)': b.balanceAmount ?? 0,
-            'Payment Status': b.paymentStatus || 'Pending',
-            'Payment Mode': b.paymentMode || 'Cash',
-            'Created By': b.department || (isPharmacyBill(b) ? 'Pharmacy' : 'Reception'),
-            'Notes': b.notes || '',
-          }));
-
-          const ws = XLSX.utils.json_to_sheet(rows);
-          ws['!cols'] = [
-            { wch: 8 },
-            { wch: 16 },
-            { wch: 22 },
-            { wch: 14 },
-            { wch: 20 },
-            { wch: 16 },
-            { wch: 14 },
-            { wch: 20 },
-            { wch: 14 },
-            { wch: 14 },
-            { wch: 18 },
-            { wch: 16 },
-            { wch: 18 },
-            { wch: 16 },
-            { wch: 14 },
-            { wch: 16 },
-            { wch: 30 },
-          ];
-
-          const workbook = XLSX.utils.book_new();
-          XLSX.utils.book_append_sheet(workbook, ws, 'Reception_Bills');
-          XLSX.writeFile(workbook, `reception_bills_export_${todayStr}.xlsx`);
-        } else {
-          const headers = [
-            'Sr. No.',
-            'Bill Number',
-            'Patient Name',
-            'APPT ID',
-            'Doctor Name',
-            'Bill Date',
-            'Due Date',
-            'Consultation Fee',
-            'Tax / GST',
-            'Discount',
-            'Total Amount',
-            'Paid Amount',
-            'Balance Amount',
-            'Payment Status',
-            'Payment Mode',
-            'Created By',
-            'Notes',
+        const csvRows = exportDataList.map((b, idx) => {
+          return [
+            idx + 1,
+            `"${String(b.billNumber || b.billId || '').replace(/"/g, '""')}"`,
+            `"${String(b.patientName || '').replace(/"/g, '""')}"`,
+            `"${String(b.patientId ? (String(b.patientId).startsWith('P-') ? b.patientId : `P-${b.patientId}`) : '—').replace(/"/g, '""')}"`,
+            `"${String(b.appointmentId ?? '—').replace(/"/g, '""')}"`,
+            `"${String(b.doctorName ?? '—').replace(/"/g, '""')}"`,
+            `"${String(b.billDate || b.createdAt || '').replace(/"/g, '""')}"`,
+            `"${String(b.dueDate || '—').replace(/"/g, '""')}"`,
+            b.consultationFee ?? 0,
+            b.tax ?? 0,
+            b.discount ?? 0,
+            b.totalAmount ?? 0,
+            b.paidAmount ?? 0,
+            b.balanceAmount ?? 0,
+            `"${String(b.paymentStatus || 'Pending').replace(/"/g, '""')}"`,
+            `"${String(b.paymentMode || 'Cash').replace(/"/g, '""')}"`,
+            `"Reception"`,
+            `"Reception"`,
+            `"${String(b.notes || '').replace(/"/g, '""')}"`,
           ].join(',');
+        }).join('\n');
 
-          const csvRows = exportDataList.map((b, idx) => {
-            return [
-              idx + 1,
-              `"${String(b.billNumber || b.billId || '').replace(/"/g, '""')}"`,
-              `"${String(b.patientName || '').replace(/"/g, '""')}"`,
-              `"${String(b.appointmentId ?? '—').replace(/"/g, '""')}"`,
-              `"${String(b.doctorName ?? '—').replace(/"/g, '""')}"`,
-              `"${String(b.billDate || b.createdAt || '').replace(/"/g, '""')}"`,
-              `"${String(b.dueDate || '—').replace(/"/g, '""')}"`,
-              b.consultationFee ?? 0,
-              b.tax ?? 0,
-              b.discount ?? 0,
-              b.totalAmount ?? 0,
-              b.paidAmount ?? 0,
-              b.balanceAmount ?? 0,
-              `"${String(b.paymentStatus || 'Pending').replace(/"/g, '""')}"`,
-              `"${String(b.paymentMode || 'Cash').replace(/"/g, '""')}"`,
-              `"${String(b.department || (isPharmacyBill(b) ? 'Pharmacy' : 'Reception')).replace(/"/g, '""')}"`,
-              `"${String(b.notes || '').replace(/"/g, '""')}"`,
-            ].join(',');
-          }).join('\n');
-
-          const bom = "\uFEFF";
-          const blob = new Blob([bom + headers + '\n' + csvRows], { type: 'text/csv;charset=utf-8;' });
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `reception_bills_export_${todayStr}.csv`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          window.URL.revokeObjectURL(url);
-        }
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + '\n' + csvRows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `reception_bills_export_${todayStr}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
       }
 
-      toast.success(t('receptionBilling.toasts.exportSuccess', `Exported ${filtered?.length || bills.length} bills successfully!`));
+      toast.success(t('receptionBilling.toasts.exportSuccess', `Exported ${exportDataList.length} reception bills successfully!`));
     } catch (err: any) {
       console.error('Failed to export bills:', err);
       showApiError(err, 'Failed to export bills.');
@@ -2584,90 +2904,19 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
-            <SearchFilterBar
-              searchValue={search}
-              onSearchChange={setSearch}
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-3.5 shadow-sm">
+        {/* Row 1: Search Input (Left) & Action Buttons (Right) */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search size={14} className="absolute left-3 top-3 text-neutral-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder={t('receptionBilling.filters.searchPlaceholder', 'Search bills, patients, appointments...')}
-              filters={[
-                {
-                  label: t('receptionBilling.filters.createdBy', 'Created By'),
-                  value: creatorFilter,
-                  options: [
-                    { value: 'Reception Only', label: t('receptionBilling.filters.receptionOnly', 'Reception Only') },
-                    { value: 'All Bills', label: t('receptionBilling.filters.allBills', 'All Reception Bills') },
-                  ],
-                  onChange: setCreatorFilter,
-                },
-                {
-                  label: t('receptionBilling.filters.payment', 'Payment'),
-                  value: statusFilter,
-                  options: PAYMENT_FILTERS.map((f) => ({
-                    value: f,
-                    label: f === 'All' ? t('receptionBilling.filters.all', 'All') : t(`pharmacy.status.${f.toLowerCase()}`, f),
-                  })),
-                  onChange: setStatusFilter,
-                },
-                {
-                  label: t('receptionBilling.filters.date', 'Date'),
-                  value: dateFilter,
-                  options: DATE_FILTERS.map((d) => ({
-                    value: d,
-                    label: getDateFilterLabel(d),
-                  })),
-                  onChange: (val: string) => {
-                    setDateFilter(val);
-                    if (val !== 'Custom' && val !== 'Custom range') {
-                      setStartDate('');
-                      setEndDate('');
-                    }
-                  },
-                },
-              ]}
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
             />
-
-            {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
-              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.from', 'From')}</span>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="bg-neutral-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.to', 'To')}</span>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="bg-neutral-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                  />
-                </div>
-              </div>
-            )}
-
-            {(search || creatorFilter !== 'Reception Only' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setCreatorFilter('Reception Only');
-                  setStatusFilter('All');
-                  setDateFilter('All');
-                  setStartDate('');
-                  setEndDate('');
-                }}
-                className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold underline cursor-pointer transition-colors"
-              >
-                {t('receptionBilling.filters.clearFilters', 'Clear Filters')}
-              </button>
-            )}
           </div>
+
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {/* Hidden File Input for Bulk Upload */}
             <input
@@ -2729,7 +2978,7 @@ export function ReceptionBillingPage() {
               </button>
 
               {exportDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-48 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-1.5 shadow-xl z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute right-0 mt-2 w-52 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-1.5 shadow-xl z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <button
                     type="button"
                     onClick={() => handleExportBills('excel')}
@@ -2740,8 +2989,16 @@ export function ReceptionBillingPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleExportBills('pdf')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors text-left cursor-pointer"
+                  >
+                    <FileText size={14} className="text-rose-600 shrink-0" />
+                    <span>Export to PDF (.pdf)</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleExportBills('csv')}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors text-left cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-teal-50 dark:hover:bg-teal-500/10 hover:text-teal-600 dark:hover:text-teal-400 transition-colors text-left cursor-pointer"
                   >
                     <FileDown size={14} className="text-teal-600 shrink-0" />
                     <span>Export to CSV (.csv)</span>
@@ -2760,6 +3017,109 @@ export function ReceptionBillingPage() {
               {t('receptionBilling.actions.generateBillSummary', 'Generate Bill Summary')}
             </button>
           </div>
+        </div>
+
+        {/* Row 2: Filter Controls - Created By, Payment Status, Date (side by side in one row) */}
+        <div className="flex items-center gap-3.5 flex-wrap pt-1">
+          {/* 1. Bill Type / Consultation Filter */}
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+              {t('receptionBilling.filters.billType', 'Bill Type')}
+            </span>
+            <select
+              value={creatorFilter}
+              onChange={(e) => setCreatorFilter(e.target.value)}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+            >
+              <option value="Consultation">{t('receptionBilling.filters.consultation', 'Consultation')}</option>
+              <option value="All Bills">{t('receptionBilling.filters.allBills', 'All Bills')}</option>
+            </select>
+          </div>
+
+          {/* 2. Payment Status Filter */}
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+              {t('receptionBilling.filters.paymentStatus', 'Payment Status')}
+            </span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+            >
+              {PAYMENT_FILTERS.map((f) => (
+                <option key={f} value={f}>
+                  {getPaymentFilterLabel(f)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 3. Date Filter (Side by Side with Payment Status) */}
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+              {t('receptionBilling.filters.date', 'Date')}
+            </span>
+            <select
+              value={dateFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDateFilter(val);
+                if (val !== 'Custom' && val !== 'Custom range') {
+                  setStartDate('');
+                  setEndDate('');
+                }
+              }}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+            >
+              {DATE_FILTERS.map((d) => (
+                <option key={d} value={d}>
+                  {getDateFilterLabel(d)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Custom Date Range Picker */}
+          {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
+            <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-700 bg-neutral-50 px-2.5 py-1 rounded-xl border border-neutral-200">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.from', 'From')}</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="bg-white border border-neutral-300 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.to', 'To')}</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="bg-white border border-neutral-300 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Clear Filters Button */}
+          {(search || creatorFilter !== 'Consultation' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setCreatorFilter('Consultation');
+                setStatusFilter('All');
+                setDateFilter('All');
+                setStartDate('');
+                setEndDate('');
+              }}
+              className="text-[11px] text-indigo-600 hover:text-indigo-700 font-semibold underline cursor-pointer transition-colors ml-1"
+            >
+              {t('receptionBilling.filters.clearFilters', 'Clear Filters')}
+            </button>
+          )}
         </div>
 
         {loading ? (

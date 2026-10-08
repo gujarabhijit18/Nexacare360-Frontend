@@ -36,12 +36,43 @@ function cleanItemDescription(desc: string): string {
   return cleaned;
 }
 
+function isPharmacyOrMedicineItem(itemType?: string, description?: string): boolean {
+  const t = String(itemType || '').toLowerCase().trim();
+  const d = String(description || '').toLowerCase().trim();
+  return (
+    t === 'pharmacy' ||
+    t === 'pharmacy_item' ||
+    t === 'medicine' ||
+    t === 'drug' ||
+    t === 'medication' ||
+    t === 'prescription' ||
+    t === 'dispense' ||
+    t === 'pharmacy_sale' ||
+    d === 'medicine' ||
+    d.includes('medicine') ||
+    d.includes('prescription') ||
+    d.includes('medication') ||
+    d.includes('tablet') ||
+    d.includes('capsule') ||
+    d.includes('syrup') ||
+    d.includes('injection') ||
+    d.includes('pharma') ||
+    d.includes('ointment') ||
+    d.includes('drops') ||
+    d.includes('dosage') ||
+    d.includes('dispensed')
+  );
+}
+
 export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoice }: BillSummaryModalProps) {
   const { t } = useTranslation();
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
-    (c) => c.description.toLowerCase() !== 'tax' && c.description.toLowerCase() !== 'discount'
+    (c) =>
+      c.description.toLowerCase() !== 'tax' &&
+      c.description.toLowerCase() !== 'discount' &&
+      !isPharmacyOrMedicineItem((c as any).type || (c as any).itemType, c.description)
   );
 
   const cleanPatientName = bill ? (bill.patientName || 'Patient').replace(/\s*\(?#\d+\)?/g, '').trim() : '';
@@ -106,12 +137,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
             : Math.max(0, rawTotal - effectivePaidAmount)))
     : 0;
 
-  // Filter out tax/discount items from itemsList and normalize consultation item totals
+  // Filter out tax/discount/pharmacy items from itemsList and normalize consultation item totals
   const displayItems = (bill?.itemsList || [])
     .filter((i) => {
       const type = String(i.itemType || '').toLowerCase();
       const desc = String(i.description || '').toLowerCase();
-      return type !== 'tax' && desc !== 'tax' && type !== 'discount' && desc !== 'discount';
+      if (type === 'tax' || desc === 'tax' || type === 'discount' || desc === 'discount') return false;
+      if (isPharmacyOrMedicineItem(type, desc)) return false;
+      return true;
     })
     .map((i) => {
       const type = String(i.itemType || '').toLowerCase();

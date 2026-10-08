@@ -14,7 +14,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary, cleanPatientDisplayName } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { normalizeAppLanguage } from '@/i18n';
@@ -140,7 +140,7 @@ export function TokenQueuePage() {
   );
 
   const patientSelectOptions = useMemo(() => {
-    const optionsMap = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
+    const optionsMap = new Map<string, { value: string; label: string; details?: string; badge?: string }>();
 
     (tokens || []).forEach((t) => {
       const matchedPatient = (patients || []).find(
@@ -148,13 +148,11 @@ export function TokenQueuePage() {
       );
       const phoneNum = matchedPatient?.phone || t.patientPhone || '7866554433';
       const formattedPhone = phoneNum.startsWith('+') ? phoneNum : `+91${phoneNum}`;
-      const pId = matchedPatient?.id ? String(matchedPatient.id).replace(/\D/g, '') : (t.appointmentId ? String(t.appointmentId).replace(/\D/g, '') : '82');
       const val = `token-${t.tokenId}`;
 
       optionsMap.set(val, {
         value: val,
-        label: t.patientName,
-        subLabel: pId || '82',
+        label: cleanPatientDisplayName(t.patientName),
         badge: matchedPatient?.status || 'Inpatient',
         details: `Phone: ${formattedPhone}`,
       });
@@ -162,13 +160,11 @@ export function TokenQueuePage() {
 
     (patients || []).forEach((p) => {
       const formattedPhone = p.phone ? (p.phone.startsWith('+') ? p.phone : `+91${p.phone}`) : '+917866554433';
-      const pId = String(p.id).replace(/\D/g, '') || '82';
       const val = `patient-${p.id}`;
       if (!optionsMap.has(val)) {
         optionsMap.set(val, {
           value: val,
-          label: p.name,
-          subLabel: pId,
+          label: cleanPatientDisplayName(p.name),
           badge: p.status || 'Inpatient',
           details: `Phone: ${formattedPhone}`,
         });
@@ -193,7 +189,7 @@ export function TokenQueuePage() {
 
       setSelectedCallOption(`token-${targetToken.tokenId}`);
       setCallTokenId(targetToken.tokenId);
-      setCallPatientName(targetToken.patientName);
+      setCallPatientName(cleanPatientDisplayName(targetToken.patientName));
       setCallPatientPhone(formattedPhone);
       setCallTokenNumber(targetToken.tokenNumber || 'A-01');
       setCallDoctorName(targetToken.doctorName || 'Dr. Sarah Vance');
@@ -203,7 +199,7 @@ export function TokenQueuePage() {
       const pMatch = (patients || []).find((p) => p.name.toLowerCase() === opt.label.toLowerCase());
       setSelectedCallOption(opt.value);
       setCallTokenId('');
-      setCallPatientName(opt.label);
+      setCallPatientName(cleanPatientDisplayName(opt.label));
       setCallPatientPhone(pMatch?.phone ? (pMatch.phone.startsWith('+') ? pMatch.phone : `+91${pMatch.phone}`) : '+917866554433');
       setCallTokenNumber('A-01');
       setCallDoctorName('Dr. Sarah Vance');
@@ -228,7 +224,7 @@ export function TokenQueuePage() {
         const formattedPhone = phoneNum.startsWith('+') ? phoneNum : `+91${phoneNum}`;
 
         setCallTokenId(t.tokenId);
-        setCallPatientName(t.patientName);
+        setCallPatientName(cleanPatientDisplayName(t.patientName));
         setCallPatientPhone(formattedPhone);
         setCallTokenNumber(t.tokenNumber || 'A-01');
         setCallDoctorName(t.doctorName || 'Dr. Sarah Vance');
@@ -244,7 +240,7 @@ export function TokenQueuePage() {
       const existingToken = tokens.find((t) => t.patientName.toLowerCase() === p.name.toLowerCase());
 
       setCallTokenId(existingToken?.tokenId || '');
-      setCallPatientName(p.name);
+      setCallPatientName(cleanPatientDisplayName(p.name));
       setCallPatientPhone(formattedPhone);
       setCallTokenNumber(existingToken?.tokenNumber || 'A-01');
       setCallDoctorName(existingToken?.doctorName || p.primaryDoctor || 'Dr. Sarah Vance');
@@ -650,13 +646,10 @@ export function TokenQueuePage() {
           setAppointments(
             activeItems.map((item, idx) => {
               const appt = mapApiAppointmentToFrontend(item);
-              let patientName = appt.patientName;
+              let patientName = cleanPatientDisplayName(appt.patientName);
               const pId = String(item.patient_id || item.patientId || '');
               if (pId && patientsLookup[pId]) {
-                patientName = patientsLookup[pId];
-              }
-              if (pId) {
-                patientName = `${patientName} (ID: ${pId})`;
+                patientName = cleanPatientDisplayName(patientsLookup[pId]);
               }
               const docId = String(item.doctor_id || item.doctorId || '');
               const docData = docId ? doctorsLookup[docId] : undefined;
@@ -916,7 +909,7 @@ export function TokenQueuePage() {
     setActionLoading(true);
     try {
       await generateToken(appt.id, appt.patientName, appt.doctorName, appt.departmentName, appt.appointmentTime);
-      showSuccess(`Token generated for ${appt.patientName}`);
+      showSuccess(`Token generated for ${cleanPatientDisplayName(appt.patientName)}`);
       setGenerateOpen(false);
       setSelectedAppointment('');
       await loadTokens(doctorFilter, departmentFilter);
@@ -932,7 +925,7 @@ export function TokenQueuePage() {
     try {
       const result = await callNextPatient();
       if (result) {
-        showSuccess(`Called patient ${result.patientName} (Token ${result.tokenNumber})`);
+        showSuccess(`Called patient ${cleanPatientDisplayName(result.patientName)} (Token ${result.tokenNumber})`);
       } else {
         setError('No waiting patients in queue.');
       }
@@ -1141,7 +1134,7 @@ export function TokenQueuePage() {
         <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-indigo-600/10 border border-indigo-500/30 text-xs text-indigo-200">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>{t('tokenQueuePage.currentlyServing')} <strong className="text-white font-bold">{activeCurrentToken.patientName}</strong> ({activeCurrentToken.tokenNumber})</span>
+            <span>{t('tokenQueuePage.currentlyServing')} <strong className="text-white font-bold">{cleanPatientDisplayName(activeCurrentToken.patientName)}</strong> ({activeCurrentToken.tokenNumber})</span>
           </div>
           <button
             type="button"
@@ -1342,7 +1335,7 @@ export function TokenQueuePage() {
                 header: t('tokenQueuePage.table.patientName'),
                 className: 'min-w-[210px] whitespace-nowrap',
                 render: (row: QueueToken) => (
-                  <span className="text-neutral-900 font-bold">{row.patientName}</span>
+                  <span className="text-neutral-900 font-bold">{cleanPatientDisplayName(row.patientName)}</span>
                 ),
               },
               {
@@ -1536,7 +1529,7 @@ export function TokenQueuePage() {
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">{t('tokenQueuePage.table.patientName')}</label>
                 <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 font-semibold text-neutral-800">
-                  {selectedCancelledToken.patientName}
+                  {cleanPatientDisplayName(selectedCancelledToken.patientName)}
                 </div>
               </div>
 
@@ -1586,7 +1579,7 @@ export function TokenQueuePage() {
                   <User size={16} className="stroke-[2.5]" />
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight">{viewingApptToken.patientName}</h3>
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight">{cleanPatientDisplayName(viewingApptToken.patientName)}</h3>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100/90 text-emerald-700">
                     <span className="text-xs">⚡</span> Today
                   </span>
@@ -1740,7 +1733,7 @@ export function TokenQueuePage() {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              Are you sure you want to delete appointment <strong className="text-rose-600 font-bold">{deletingApptToken.appointmentId}</strong> for patient <strong className="text-slate-900 font-bold">{deletingApptToken.patientName}</strong>? This action cannot be undone.
+              Are you sure you want to delete appointment <strong className="text-rose-600 font-bold">{deletingApptToken.appointmentId}</strong> for patient <strong className="text-slate-900 font-bold">{cleanPatientDisplayName(deletingApptToken.patientName)}</strong>? This action cannot be undone.
             </p>
 
             <div className="flex gap-2 justify-end pt-2 border-t border-slate-100">
@@ -1770,7 +1763,7 @@ export function TokenQueuePage() {
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800">
             <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider mb-2">{t('tokenQueuePage.modals.cancelTokenTitle', 'Cancel Token')}</h3>
             <p className="text-xs text-neutral-500 mb-4">
-              Provide reason for cancelling token <strong className="text-rose-600">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
+              Provide reason for cancelling token <strong className="text-rose-600">{cancellingToken.tokenNumber}</strong> ({cleanPatientDisplayName(cancellingToken.patientName)}):
             </p>
 
             <div className="space-y-3 text-xs">

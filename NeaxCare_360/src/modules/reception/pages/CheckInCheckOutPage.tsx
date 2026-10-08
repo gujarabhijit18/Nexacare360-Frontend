@@ -703,7 +703,6 @@ export function CheckInCheckOutPage() {
                 { value: 'ALL', label: t('checkInCheckOutPage.allStatus', 'All Status') },
                 { value: 'Scheduled', label: 'Scheduled' },
                 { value: 'Checked In', label: 'Checked In' },
-                { value: 'In Consultation', label: 'In Consultation' },
                 { value: 'Completed', label: 'Completed' },
                 { value: 'Checked Out', label: 'Checked Out' },
               ],

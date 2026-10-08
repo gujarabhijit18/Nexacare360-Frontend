@@ -1655,6 +1655,8 @@
     "filters": {
       "searchPlaceholder": "Search bills, patients, appointments...",
       "createdBy": "Created By",
+      "billType": "Bill Type",
+      "consultation": "Consultation",
       "payment": "Payment",
       "date": "Date",
       "allBills": "All Bills",

@@ -16,29 +16,33 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ status, label }: StatusBadgeProps) {
   const { t } = useTranslation();
-  const key = String(status || '').toLowerCase();
+  const key = String(status || '').toLowerCase().trim();
   const cls =
-    key.includes('paid') ||
-    key.includes('active') ||
-    key.includes('delivered') ||
-    key.includes('approved') ||
-    key.includes('completed') ||
+    key === 'paid' ||
+    key === 'completed' ||
+    key === 'active' ||
+    key === 'delivered' ||
+    key === 'approved' ||
     key.includes('in stock')
       ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-      : key.includes('refund')
+      : key === 'refunded' || key.includes('refund')
         ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
-        : key.includes('pending') || key.includes('low') || key.includes('transit') || key.includes('expiring')
-          ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
-          : 'bg-rose-500/10 border-rose-500/20 text-rose-400';
+        : key === 'partial' || key.includes('partially')
+          ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400'
+          : key === 'pending' || key.includes('low') || key.includes('transit') || key.includes('expiring') || key === 'unpaid' || key === 'due'
+            ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+            : key === 'overdue'
+              ? 'bg-rose-500/10 border-rose-500/20 text-rose-400'
+              : 'bg-rose-500/10 border-rose-500/20 text-rose-400';
 
   const getTranslated = (s: string) => {
     const raw = s.toLowerCase().trim();
-    if (raw === 'paid') return t('billingPage.statuses.paid', s);
-    if (raw === 'pending') return t('billingPage.statuses.pending', s);
-    if (raw === 'partial' || raw === 'partially paid') return t('billingPage.statuses.partiallyPaid', s);
-    if (raw === 'overdue') return t('billingPage.statuses.overdue', s);
-    if (raw === 'cancelled' || raw === 'canceled') return t('billingPage.statuses.cancelled', s);
-    if (raw === 'refunded') return t('billingPage.statuses.refunded', s);
+    if (raw === 'paid') return t('billingPage.statuses.paid', 'Paid');
+    if (raw === 'pending') return t('billingPage.statuses.pending', 'Pending');
+    if (raw === 'partial' || raw === 'partially paid' || raw === 'partially_paid') return t('billingPage.statuses.partiallyPaid', 'Partial');
+    if (raw === 'overdue') return t('billingPage.statuses.overdue', 'Overdue');
+    if (raw === 'cancelled' || raw === 'canceled') return t('billingPage.statuses.cancelled', 'Cancelled');
+    if (raw === 'refunded' || raw === 'refund') return t('billingPage.statuses.refunded', 'Refunded');
     return s;
   };
 

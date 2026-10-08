@@ -278,10 +278,10 @@ const getResolvedDoctorSchedules = (
   return generateDefaultDoctorSchedule(doc, docIndex);
 };
 
-/** Identifies demo/mock doctor names so they are never falsely displayed in live tables */
+/** Identifies demo/mock doctor names if needed */
 export const isMockDoctorName = (name?: string | null): boolean => {
   if (!name) return false;
-  return /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(name.trim());
+  return false;
 };
 
 /** Resolves the proper doctor name using the actual hospital doctors list */
@@ -293,8 +293,9 @@ export const resolveProperDoctorName = (
   // 1. Check if appointment has an embedded doctor object with real name
   if (appt.doctor && typeof appt.doctor === 'object') {
     const rawDoc = appt.doctor;
-    const docFullName = `${rawDoc.first_name || ''} ${rawDoc.last_name || ''}`.trim() || rawDoc.name;
-    if (docFullName && !isMockDoctorName(docFullName)) {
+    const u = rawDoc.user || {};
+    const docFullName = `${rawDoc.first_name || rawDoc.firstName || u.first_name || u.firstName || ''} ${rawDoc.last_name || rawDoc.lastName || u.last_name || u.lastName || ''}`.trim() || rawDoc.name || rawDoc.full_name || u.name || u.full_name;
+    if (docFullName) {
       return {
         doctorName: docFullName.toLowerCase().startsWith('dr.') ? docFullName : `Dr. ${docFullName}`,
         doctorSpecialty: rawDoc.specialization || rawDoc.specialty,
@@ -312,6 +313,7 @@ export const resolveProperDoctorName = (
       const dId = String(d.id ?? '').trim();
       const dDoctorId = String(d.doctor_id ?? '').trim();
       const dUserId = String(d.user_id ?? '').trim();
+      const dUserSubId = String(d.user?.id ?? '').trim();
       const dCode = String(d.doctor_code ?? '').trim().toLowerCase();
 
       // Direct ID string match
@@ -319,6 +321,7 @@ export const resolveProperDoctorName = (
         if (dId && dId.toLowerCase() === apptDocId.toLowerCase()) return true;
         if (dDoctorId && dDoctorId.toLowerCase() === apptDocId.toLowerCase()) return true;
         if (dUserId && dUserId.toLowerCase() === apptDocId.toLowerCase()) return true;
+        if (dUserSubId && dUserSubId.toLowerCase() === apptDocId.toLowerCase()) return true;
         if (dCode && dCode === apptDocId.toLowerCase()) return true;
         if (apptDocId.toLowerCase() === `d-${dId}`.toLowerCase()) return true;
         if (apptDocId.toLowerCase() === `doc-${dId}`.toLowerCase()) return true;
@@ -329,13 +332,15 @@ export const resolveProperDoctorName = (
         if (dId.replace(/\D/g, '') === cleanApptDocDigits) return true;
         if (dDoctorId.replace(/\D/g, '') === cleanApptDocDigits) return true;
         if (dUserId.replace(/\D/g, '') === cleanApptDocDigits) return true;
+        if (dUserSubId.replace(/\D/g, '') === cleanApptDocDigits) return true;
       }
 
-      // Match by doctor name if appt.doctorName is real (not mock)
-      if (appt.doctorName && !isMockDoctorName(appt.doctorName)) {
+      // Match by doctor name
+      if (appt.doctorName) {
         const cleanApptName = appt.doctorName.replace(/^dr\.\s*/i, '').trim().toLowerCase();
-        const dFullName = `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase();
-        const dNameOnly = String(d.name || '').replace(/^dr\.\s*/i, '').trim().toLowerCase();
+        const u = d.user || {};
+        const dFullName = `${d.first_name || u.first_name || ''} ${d.last_name || u.last_name || ''}`.trim().toLowerCase();
+        const dNameOnly = String(d.name || d.full_name || u.name || u.full_name || '').replace(/^dr\.\s*/i, '').trim().toLowerCase();
         if (cleanApptName && (cleanApptName === dFullName || cleanApptName === dNameOnly)) return true;
       }
 
@@ -343,11 +348,12 @@ export const resolveProperDoctorName = (
     });
 
     if (matchedDoc) {
-      const nameParts = `${matchedDoc.first_name || ''} ${matchedDoc.last_name || ''}`.trim() || (matchedDoc as any).name;
+      const u = (matchedDoc as any).user || {};
+      const nameParts = `${(matchedDoc as any).first_name || u.first_name || ''} ${(matchedDoc as any).last_name || u.last_name || ''}`.trim() || (matchedDoc as any).name || (matchedDoc as any).full_name || u.name || u.full_name;
       if (nameParts) {
         return {
           doctorName: nameParts.toLowerCase().startsWith('dr.') ? nameParts : `Dr. ${nameParts}`,
-          doctorSpecialty: matchedDoc.specialization || (matchedDoc as any).specialty,
+          doctorSpecialty: (matchedDoc as any).specialization || (matchedDoc as any).specialty,
         };
       }
     }
@@ -362,14 +368,15 @@ export const resolveProperDoctorName = (
     );
     if (foundPatient) {
       const attending = foundPatient.attending_doctor || foundPatient.doctor || foundPatient.doctor_name;
-      if (typeof attending === 'string' && attending.trim() && !isMockDoctorName(attending)) {
+      if (typeof attending === 'string' && attending.trim()) {
         return {
           doctorName: attending.toLowerCase().startsWith('dr.') ? attending : `Dr. ${attending}`,
           doctorSpecialty: foundPatient.specialty || foundPatient.department,
         };
       } else if (attending && typeof attending === 'object') {
-        const attName = `${attending.first_name || ''} ${attending.last_name || ''}`.trim() || attending.name;
-        if (attName && !isMockDoctorName(attName)) {
+        const u = attending.user || {};
+        const attName = `${attending.first_name || u.first_name || ''} ${attending.last_name || u.last_name || ''}`.trim() || attending.name || attending.full_name || u.name || u.full_name;
+        if (attName) {
           return {
             doctorName: attName.toLowerCase().startsWith('dr.') ? attName : `Dr. ${attName}`,
             doctorSpecialty: attending.specialization,
@@ -379,12 +386,12 @@ export const resolveProperDoctorName = (
     }
   }
 
-  // 4. If appt.doctorName is already set and is NOT a mock name
+  // 4. If appt.doctorName is already set and not a generic string
   if (
     appt.doctorName &&
-    !isMockDoctorName(appt.doctorName) &&
     !appt.doctorName.startsWith('Doctor #') &&
     appt.doctorName !== 'Unknown Doctor' &&
+    appt.doctorName !== 'Doctor Not Assigned' &&
     appt.doctorName !== 'Dr. ' &&
     !/^(Dr\.\s*)?\d+$/.test(appt.doctorName.trim())
   ) {
@@ -394,15 +401,34 @@ export const resolveProperDoctorName = (
     };
   }
 
-  // 5. If hospital doctors exist and appt has an index or numeric ID
-  // 5. If hospital doctors exist and appt has numeric ID or index
+  // 5. Check demoDoctors fallback
+  if (cleanApptDocDigits || apptDocId) {
+    const demoMatch = (demoDoctors || []).find((d: any) => {
+      const dId = String(d.id).trim();
+      return (
+        dId === apptDocId ||
+        (cleanApptDocDigits && (dId.replace(/\D/g, '') === cleanApptDocDigits || dId === `doc-${cleanApptDocDigits}` || dId === `D-${cleanApptDocDigits}`))
+      );
+    });
+    if (demoMatch) {
+      const dName = `${(demoMatch as any).first_name || ''} ${(demoMatch as any).last_name || ''}`.trim() || (demoMatch as any).name;
+      if (dName) {
+        return {
+          doctorName: dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`,
+          doctorSpecialty: (demoMatch as any).specialization || (demoMatch as any).specialty,
+        };
+      }
+    }
+  }
+
+  // 6. If hospital doctors exist and appt has an index or numeric ID
   if (doctorsList && doctorsList.length > 0 && cleanApptDocDigits) {
     const num = parseInt(cleanApptDocDigits, 10);
     if (num > 0 && num <= doctorsList.length) {
       const docByIndex = doctorsList[num - 1];
       if (docByIndex) {
         const dName = `${docByIndex.first_name || ''} ${docByIndex.last_name || ''}`.trim() || (docByIndex as any).name;
-        if (dName && !isMockDoctorName(dName)) {
+        if (dName) {
           return {
             doctorName: dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`,
             doctorSpecialty: docByIndex.specialization || (docByIndex as any).specialty,
@@ -412,7 +438,7 @@ export const resolveProperDoctorName = (
     }
   }
 
-  // 6. Safe generic fallback - never show non-present fake doctors
+  // 7. Safe generic fallback
   if (cleanApptDocDigits) {
     return { doctorName: `Doctor #${cleanApptDocDigits}` };
   }

@@ -58,6 +58,15 @@ const DOCTOR_SPECIALIZATIONS: Record<string, string> = {
   'dr. clinton barton': 'ENT',
 };
 
+export function cleanPatientDisplayName(name?: string): string {
+  if (!name) return 'Patient';
+  return name
+    .replace(/\s*\(\s*(?:ID|Patient ID|PID|P)?\s*[:#-]?\s*[a-zA-Z0-9_-]+\s*\)/gi, '')
+    .replace(/\s*\(?#\d+\)?/g, '')
+    .replace(/\s*-\s*ID\s*[:#-]?\s*[a-zA-Z0-9_-]+/gi, '')
+    .trim() || 'Patient';
+}
+
 function cleanDoctorName(name: string | undefined, fallback: string = 'Unknown Doctor'): string {
   if (!name || name.trim() === '' || name.toLowerCase().startsWith('doctor #') || name === 'Unknown Doctor') {
     return fallback;
@@ -487,6 +496,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     const docName = cleanDoctorName(t.doctorName, t.doctorName || 'Unknown Doctor');
     return {
       ...t,
+      patientName: cleanPatientDisplayName(t.patientName),
       doctorName: docName,
       departmentName: (t.departmentName && t.departmentName.trim()) ? t.departmentName : resolveDoctorDesignation(docName, undefined, idx),
       appointmentTime: t.appointmentTime || DEFAULT_TIMES[idx % DEFAULT_TIMES.length],
@@ -592,12 +602,9 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         }
         const appt = mapApiAppointmentToFrontend(item);
 
-        let patientName = appt.patientName;
+        let patientName = cleanPatientDisplayName(appt.patientName);
         if (pId && patientsLookup[pId]) {
-          patientName = patientsLookup[pId];
-        }
-        if (pId) {
-          patientName = `${patientName} (ID: ${pId})`;
+          patientName = cleanPatientDisplayName(patientsLookup[pId]);
         }
 
         const docId = String(item.doctor_id || item.doctorId || appt.doctorId || '');
@@ -862,13 +869,14 @@ export async function generateToken(appointmentId: string, patientName: string, 
     return existing;
   }
 
+  const cleanedPatientName = cleanPatientDisplayName(patientName);
   const tokenNumber = apiQueueToken || generateNextTokenNumber(storedTokens);
 
   const newToken: QueueToken = {
     tokenId: `TK-${appointmentId}`,
     appointmentId,
     tokenNumber,
-    patientName,
+    patientName: cleanedPatientName,
     doctorName: cleanedDocName,
     departmentName: cleanedDeptName,
     appointmentTime: cleanedApptTime,
