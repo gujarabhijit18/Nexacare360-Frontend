@@ -23,8 +23,8 @@ export function DoctorKPICards({ doctors }: DoctorKPICardsProps) {
         value: formatNumberIN(doctors.total_doctors),
         subtitle: 'Active medical staff roster',
         Icon: Stethoscope,
-        iconClassName: 'text-violet-600',
-        iconContainerClassName: 'bg-violet-50',
+        iconClassName: 'text-violet-600 dark:text-violet-400',
+        iconContainerClassName: 'bg-violet-50 dark:bg-violet-900/30',
       },
       {
         title: 'Avg Appointments',
@@ -39,8 +39,8 @@ export function DoctorKPICards({ doctors }: DoctorKPICardsProps) {
         value: formatNumberIN(availableCount),
         subtitle: `${doctors.total_doctors > 0 ? Math.round((availableCount / doctors.total_doctors) * 100) : 0}% of roster`,
         Icon: Users,
-        iconClassName: 'text-emerald-600',
-        iconContainerClassName: 'bg-emerald-50',
+        iconClassName: 'text-emerald-600 dark:text-emerald-400',
+        iconContainerClassName: 'bg-emerald-50 dark:bg-emerald-900/30',
       },
     ],
     [availableCount, doctors]
@@ -48,7 +48,7 @@ export function DoctorKPICards({ doctors }: DoctorKPICardsProps) {
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300 dark:text-neutral-600">
         Doctor Workforce Summary
       </h3>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

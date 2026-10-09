@@ -18,3 +18,8 @@ export const updateProfile = async (formData: FormData): Promise<UpdateProfileRe
   });
   return response.data;
 };
+
+export const deleteProfileImage = async (): Promise<any> => {
+  const response = await api.delete('/auth/profile/image');
+  return response.data;
+};

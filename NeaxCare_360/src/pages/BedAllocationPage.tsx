@@ -92,7 +92,7 @@ export interface PatientInfo {
 }
 
 export type BedStatus = 'Available' | 'Occupied' | 'Reserved' | 'Cleaning' | 'Maintenance';
-export type BedType = 'General' | 'ICU' | 'Ventilator' | 'Deluxe';
+export type BedType = 'General' | 'ICU' | 'Ventilator' | 'Deluxe' | 'Emergency' | 'Private' | 'Semi-Private';
 export type RoomType = 'General' | 'General Ward' | 'ICU' | 'Emergency' | 'Deluxe' | 'Private' | 'Semi-Private' | 'Special' | string;
 
 export interface Bed {
@@ -279,11 +279,6 @@ const API_ROOM_TYPES = [
   'Deluxe',
   'Private',
   'Semi-Private',
-  'General Ward',
-  'Semi-Private Room',
-  'Private Room',
-  'Deluxe Room',
-  'Super Deluxe Room',
 ] as const;
 
 function normalizeRoomTypeForApi(raw: string): string {
@@ -388,6 +383,9 @@ const roomTypeToBedType = (roomType: string): BedType => {
   if (t.includes('icu')) return 'ICU';
   if (t.includes('ventilator')) return 'Ventilator';
   if (t.includes('deluxe')) return 'Deluxe';
+  if (t.includes('emergency')) return 'Emergency';
+  if (t.includes('semi-private') || t.includes('semi private')) return 'Semi-Private';
+  if (t.includes('private')) return 'Private';
   return 'General';
 };
 
@@ -464,7 +462,7 @@ function normalizeBedStatus(status?: string): BedStatus {
 }
 
 function normalizeBedType(type?: string): BedType {
-  const valid: BedType[] = ['General', 'ICU', 'Ventilator', 'Deluxe'];
+  const valid: BedType[] = ['General', 'ICU', 'Ventilator', 'Deluxe', 'Emergency', 'Private', 'Semi-Private'];
   return valid.includes(type as BedType) ? (type as BedType) : 'General';
 }
 
@@ -1962,7 +1960,7 @@ export function BedAllocationPage() {
         });
 
         // Room Type filter
-        if (roomTypeFilter !== 'All' && r.type !== roomTypeFilter) return null;
+        if (roomTypeFilter !== 'All' && normalizeRoomTypeForApi(r.type) !== roomTypeFilter) return null;
 
         // Search query match on room metadata
         if (searchQuery.trim() && !floorMatchesQuery && matchedBeds.length === 0) {
@@ -2660,7 +2658,7 @@ export function BedAllocationPage() {
                   className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-neutral-600 dark:text-neutral-400 focus:outline-none cursor-pointer"
                 >
                   <option value="All">{t("bedAllocationPage.filters.allRoomTypes")}</option>
-                  {availableRoomTypes.map((t) => (
+                  {API_ROOM_TYPES.map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
@@ -3334,9 +3332,8 @@ export function BedAllocationPage() {
                             <label className="text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                               {t('bedAllocationPage.addFloorModal.roomType')} <span className="text-red-500">*</span>
                             </label>
-                            <input
-                              list={`room-type-options-${idx}`}
-                              value={draft.type}
+                            <select
+                              value={normalizeRoomTypeForApi(draft.type)}
                               onChange={(e) => {
                                 updateFloorRoomDraft(idx, 'type', e.target.value);
                                 if (floorFormErrors.rooms?.[idx]?.type) {
@@ -3352,17 +3349,12 @@ export function BedAllocationPage() {
                                   });
                                 }
                               }}
-                              placeholder={t("bedAllocationPage.addFloorModal.roomTypePlaceholder")}
                               className={`w-full bg-white dark:bg-neutral-900 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none cursor-pointer ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800 focus:border-[#5B2D6E] dark:border-purple-400'}`}
-                            />
-                            <datalist id={`room-type-options-${idx}`}>
-                              <option value="General Ward" />
-                              <option value="Semi-Private Room" />
-                              <option value="Private Room" />
-                              <option value="Deluxe Room" />
-                              <option value="Super Deluxe Room" />
-                              <option value="ICU" />
-                            </datalist>
+                            >
+                              {API_ROOM_TYPES.map((t) => (
+                                <option key={t} value={t}>{t}</option>
+                              ))}
+                            </select>
                             {floorFormErrors.rooms?.[idx]?.type && (
                               <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.type}</p>
                             )}
@@ -3481,7 +3473,7 @@ export function BedAllocationPage() {
                     onChange={(e) => setRoomType(e.target.value)}
                     className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
                   >
-                    {apiRoomTypeOptions.map((t) => (
+                    {API_ROOM_TYPES.map((t) => (
                       <option key={t} value={t}>{t}</option>
                     ))}
                   </select>
@@ -3600,6 +3592,9 @@ export function BedAllocationPage() {
                       <option value="ICU">ICU</option>
                       <option value="Ventilator">Ventilator</option>
                       <option value="Deluxe">Deluxe</option>
+                      <option value="Emergency">Emergency</option>
+                      <option value="Private">Private</option>
+                      <option value="Semi-Private">Semi-Private</option>
                     </select>
                   </div>
                 )}

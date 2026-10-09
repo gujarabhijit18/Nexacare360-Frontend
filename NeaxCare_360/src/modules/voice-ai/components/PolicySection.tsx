@@ -89,8 +89,8 @@ export function PolicySection({
     <section className="space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-neutral-900">Policies</h3>
-          <p className="text-sm text-neutral-500">
+          <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">Policies</h3>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
             Manage voice AI policies for your hospital
           </p>
         </div>
@@ -127,18 +127,18 @@ export function PolicySection({
 
       <div className="flex flex-col md:flex-row gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search policies..."
-            className={`pl-9 pr-9 bg-neutral-50 ${lightInputClassName}`}
+            className={`pl-9 pr-9 bg-neutral-50 dark:bg-neutral-800 ${lightInputClassName}`}
             aria-label="Search policies"
           />
           {search && (
             <button
               type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400 dark:text-neutral-500"
               aria-label="Clear search"
               onClick={() => setSearch('')}
             >
@@ -180,9 +180,9 @@ export function PolicySection({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-neutral-300 p-10 text-center space-y-2">
-          <h4 className="font-semibold text-neutral-900">No policies found</h4>
-          <p className="text-sm text-neutral-500 max-w-md mx-auto">
+        <div className="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 p-10 text-center space-y-2">
+          <h4 className="font-semibold text-neutral-900 dark:text-neutral-100">No policies found</h4>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto">
             Create your first voice AI policy to get started.
           </p>
           <Button
@@ -204,23 +204,23 @@ export function PolicySection({
             return (
               <article
                 key={policy.id}
-                className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 space-y-3"
+                className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="font-bold text-neutral-900 text-base">{policy.title}</h4>
+                    <h4 className="font-bold text-neutral-900 dark:text-neutral-100 text-base">{policy.title}</h4>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Badge variant="secondary" className="bg-neutral-200/70 text-neutral-700 font-medium">
+                      <Badge variant="secondary" className="bg-neutral-200/70 text-neutral-700 dark:text-neutral-300 font-medium">
                         {policy.category}
                       </Badge>
-                      <Badge variant="secondary" className="bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
+                      <Badge variant="secondary" className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 font-medium border border-indigo-100 dark:border-indigo-800/60">
                         {policy.language}
                       </Badge>
                       <Badge
                         className={
                           policy.active
                             ? 'bg-emerald-100 text-emerald-800 font-semibold'
-                            : 'bg-neutral-200 text-neutral-600 font-semibold'
+                            : 'bg-neutral-200 text-neutral-600 dark:text-neutral-400 font-semibold'
                         }
                       >
                         {policy.active ? 'Active' : 'Inactive'}
@@ -249,12 +249,12 @@ export function PolicySection({
                   </DropdownMenu>
                 </div>
 
-                <p className="text-sm text-neutral-600 line-clamp-2 leading-relaxed">{policy.body}</p>
-                <p className="text-xs text-neutral-400">Created: {formatDate(policy.updatedAt)}</p>
+                <p className="text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2 leading-relaxed">{policy.body}</p>
+                <p className="text-xs text-neutral-400 dark:text-neutral-500">Created: {formatDate(policy.updatedAt)}</p>
 
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 pt-1"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-400 pt-1"
                   onClick={() => setExpandedId(expanded ? null : policy.id)}
                   aria-expanded={expanded}
                 >
@@ -271,7 +271,7 @@ export function PolicySection({
                       transition={{ duration: 0.2 }}
                       className="overflow-hidden"
                     >
-                      <p className="mt-2 text-sm text-neutral-700 leading-relaxed border-t border-neutral-200 pt-3">
+                      <p className="mt-2 text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed border-t border-neutral-200 dark:border-neutral-800 pt-3">
                         {policy.body}
                       </p>
                     </motion.div>

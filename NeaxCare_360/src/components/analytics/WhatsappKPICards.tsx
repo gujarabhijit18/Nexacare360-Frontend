@@ -24,16 +24,16 @@ export function WhatsappKPICards({ metrics }: WhatsappKPICardsProps) {
         value: formatNumberIN(metrics.total_sent),
         subtitle: 'Messages dispatched via WhatsApp',
         Icon: Send,
-        iconClassName: 'text-green-600',
-        iconContainerClassName: 'bg-green-50',
+        iconClassName: 'text-green-600 dark:text-green-400',
+        iconContainerClassName: 'bg-green-50 dark:bg-green-900/30',
       },
       {
         title: 'Delivered',
         value: formatNumberIN(metrics.total_delivered),
         subtitle: 'Successfully reached patients',
         Icon: CheckCheck,
-        iconClassName: 'text-emerald-600',
-        iconContainerClassName: 'bg-emerald-50',
+        iconClassName: 'text-emerald-600 dark:text-emerald-400',
+        iconContainerClassName: 'bg-emerald-50 dark:bg-emerald-900/30',
       },
       {
         title: 'Read',
@@ -48,8 +48,8 @@ export function WhatsappKPICards({ metrics }: WhatsappKPICardsProps) {
         value: formatNumberIN(metrics.total_failed),
         subtitle: 'Delivery failures',
         Icon: XCircle,
-        iconClassName: 'text-rose-600',
-        iconContainerClassName: 'bg-rose-50',
+        iconClassName: 'text-rose-600 dark:text-rose-400',
+        iconContainerClassName: 'bg-rose-50 dark:bg-rose-900/30',
         showAlertDot: metrics.total_failed > 0,
       },
       {
@@ -75,7 +75,7 @@ export function WhatsappKPICards({ metrics }: WhatsappKPICardsProps) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300 dark:text-neutral-600">
           WhatsApp Messaging Performance
         </h3>
         {metrics.total_failed > 0 && (

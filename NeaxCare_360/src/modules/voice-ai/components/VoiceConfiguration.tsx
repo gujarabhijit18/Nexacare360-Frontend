@@ -22,7 +22,7 @@ interface VoiceConfigurationProps {
 
 function FieldLabel({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="block text-xs font-semibold text-neutral-600 mb-1.5">
+    <label htmlFor={htmlFor} className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1.5">
       {children}
     </label>
   );
@@ -47,7 +47,7 @@ function SelectField({
       className={lightSelectClassName}
     >
       {options.map((option) => (
-        <option key={option} value={option} className="text-neutral-900">
+        <option key={option} value={option} className="text-neutral-900 dark:text-neutral-100">
           {option}
         </option>
       ))}
@@ -82,7 +82,7 @@ function SecretInput({
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
           aria-label={visible ? `Hide ${label}` : `Show ${label}`}
         >
           {visible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -98,11 +98,11 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
   };
 
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-5 md:p-6 shadow-sm">
+    <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 md:p-6 shadow-sm">
       <div className="flex items-center justify-between gap-3 mb-5">
         <div>
-          <h3 className="text-lg font-bold text-neutral-900">Voice Configuration</h3>
-          <p className="text-sm text-neutral-500 mt-1">
+          <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">Voice Configuration</h3>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
             Configure telephony, voice profile, and AI status for hospital callers.
           </p>
         </div>
@@ -110,8 +110,8 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
           className={cn(
             'border',
             value.aiStatus === 'Active'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-amber-50 text-amber-700 border-amber-200'
+              ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+              : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800'
           )}
         >
           {value.aiStatus}
@@ -226,10 +226,10 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
         </div>
       </div>
 
-      <div className="mt-5 flex items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
+      <div className="mt-5 flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-4 py-3">
         <div>
-          <p className="text-sm font-semibold text-neutral-900">AI Status</p>
-          <p className="text-xs text-neutral-500">Active / Inactive</p>
+          <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">AI Status</p>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">Active / Inactive</p>
         </div>
         <button
           type="button"
@@ -244,7 +244,7 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
         >
           <span
             className={cn(
-              'absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform',
+              'absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white dark:bg-neutral-900 shadow transition-transform',
               value.aiStatus === 'Active' && 'translate-x-5'
             )}
           />

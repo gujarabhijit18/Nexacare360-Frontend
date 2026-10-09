@@ -151,8 +151,8 @@ export function AnalyticsSection({
     <section className="space-y-4 isolate overflow-hidden">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-neutral-900">Voice AI Analytics</h3>
-          <p className="text-sm text-neutral-500">
+          <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">Voice AI Analytics</h3>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
             Real-time call summary, conversion metrics, language mix, and provider breakdown.
           </p>
         </div>
@@ -166,7 +166,7 @@ export function AnalyticsSection({
                 'rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                 range === option.id
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50'
+                  : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800'
               )}
             >
               {option.label}
@@ -234,32 +234,32 @@ export function AnalyticsSection({
       {/* Telephony Provider Breakdown */}
       <ChartCardShell title="Telephony Provider Performance" subtitle="Volume and success rates by telephony integration" className="!h-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2">
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="font-bold text-neutral-900 text-sm">Twilio Integration</span>
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full self-start sm:self-auto w-fit">
+              <span className="font-bold text-neutral-900 dark:text-neutral-100 text-sm">Twilio Integration</span>
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-100 px-2 py-0.5 rounded-full self-start sm:self-auto w-fit">
                 {data?.twilio_success_rate ?? 0}% Success Rate
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs text-neutral-500">
+            <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
               <span>Total Volume</span>
-              <span className="font-semibold text-neutral-800">{twilioCalls.toLocaleString()} calls ({twilioPct}%)</span>
+              <span className="font-semibold text-neutral-800 dark:text-neutral-200">{twilioCalls.toLocaleString()} calls ({twilioPct}%)</span>
             </div>
             <div className="h-2 rounded-full bg-neutral-200 overflow-hidden">
               <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${Math.min(100, twilioPct)}%` }} />
             </div>
           </div>
 
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="font-bold text-neutral-900 text-sm">Exotel Integration</span>
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full self-start sm:self-auto w-fit">
+              <span className="font-bold text-neutral-900 dark:text-neutral-100 text-sm">Exotel Integration</span>
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-100 px-2 py-0.5 rounded-full self-start sm:self-auto w-fit">
                 {data?.exotel_success_rate ?? 0}% Success Rate
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs text-neutral-500">
+            <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
               <span>Total Volume</span>
-              <span className="font-semibold text-neutral-800">{exotelCalls.toLocaleString()} calls ({exotelPct}%)</span>
+              <span className="font-semibold text-neutral-800 dark:text-neutral-200">{exotelCalls.toLocaleString()} calls ({exotelPct}%)</span>
             </div>
             <div className="h-2 rounded-full bg-neutral-200 overflow-hidden">
               <div className="h-full rounded-full bg-cyan-600 transition-all" style={{ width: `${Math.min(100, exotelPct)}%` }} />

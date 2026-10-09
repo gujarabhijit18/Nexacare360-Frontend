@@ -94,8 +94,8 @@ export function DocumentSection({
     <section className="space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-neutral-900">Documents</h3>
-          <p className="text-sm text-neutral-500">
+          <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">Documents</h3>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
             Manage documents and knowledge content used by Voice AI
           </p>
         </div>
@@ -132,18 +132,18 @@ export function DocumentSection({
 
       <div className="flex flex-col md:flex-row gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search documents..."
-            className={`pl-9 pr-9 bg-neutral-50 ${lightInputClassName}`}
+            className={`pl-9 pr-9 bg-neutral-50 dark:bg-neutral-800 ${lightInputClassName}`}
             aria-label="Search documents"
           />
           {search && (
             <button
               type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400 dark:text-neutral-500"
               aria-label="Clear search"
               onClick={() => setSearch('')}
             >
@@ -185,9 +185,9 @@ export function DocumentSection({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-neutral-300 p-10 text-center space-y-2">
-          <h4 className="font-semibold text-neutral-900">No documents found</h4>
-          <p className="text-sm text-neutral-500 max-w-md mx-auto">
+        <div className="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 p-10 text-center space-y-2">
+          <h4 className="font-semibold text-neutral-900 dark:text-neutral-100">No documents found</h4>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto">
             Add your first Voice AI document to get started.
           </p>
           <Button
@@ -207,35 +207,35 @@ export function DocumentSection({
           {filtered.map((doc) => (
             <article
               key={doc.id}
-              className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 flex gap-3"
+              className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 p-4 flex gap-3"
             >
-              <div className="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+              <div className="h-11 w-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
                 <FileText size={18} aria-hidden />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="font-bold text-neutral-900 text-base">{doc.title}</h4>
-                    <p className="text-sm text-neutral-600 mt-1 line-clamp-2 leading-relaxed">
+                    <h4 className="font-bold text-neutral-900 dark:text-neutral-100 text-base">{doc.title}</h4>
+                    <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1 line-clamp-2 leading-relaxed">
                       {doc.content}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2 items-center">
-                      <Badge variant="secondary" className="bg-neutral-200/70 text-neutral-700 font-medium">
+                      <Badge variant="secondary" className="bg-neutral-200/70 text-neutral-700 dark:text-neutral-300 font-medium">
                         Source: {doc.source}
                       </Badge>
-                      <Badge variant="secondary" className="bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
+                      <Badge variant="secondary" className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 font-medium border border-indigo-100 dark:border-indigo-800/60">
                         Language: {doc.language}
                       </Badge>
                       <Badge
                         className={
                           doc.active
                             ? 'bg-emerald-100 text-emerald-800 font-semibold'
-                            : 'bg-neutral-200 text-neutral-600 font-semibold'
+                            : 'bg-neutral-200 text-neutral-600 dark:text-neutral-400 font-semibold'
                         }
                       >
                         {doc.active ? 'Active' : 'Inactive'}
                       </Badge>
-                      <span className="text-xs text-neutral-400 ml-auto">Created: {formatDate(doc.updatedAt)}</span>
+                      <span className="text-xs text-neutral-400 dark:text-neutral-500 ml-auto">Created: {formatDate(doc.updatedAt)}</span>
                     </div>
                   </div>
                   <DropdownMenu>
@@ -290,23 +290,23 @@ export function DocumentSection({
       />
 
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] max-h-[85vh] overflow-y-auto bg-white text-neutral-900 border-neutral-200">
+        <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] max-h-[85vh] overflow-y-auto bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 border-neutral-200 dark:border-neutral-800">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-neutral-900">{viewing?.title}</DialogTitle>
+            <DialogTitle className="text-xl font-bold text-neutral-900 dark:text-neutral-100">{viewing?.title}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 pt-2">
             <div className="flex flex-wrap gap-2 text-xs">
-              <Badge variant="secondary" className="bg-neutral-100 text-neutral-700">Source: {viewing?.source}</Badge>
-              <Badge variant="secondary" className="bg-indigo-50 text-indigo-700">Language: {viewing?.language}</Badge>
-              <Badge className={viewing?.active ? 'bg-emerald-100 text-emerald-800' : 'bg-neutral-200 text-neutral-600'}>
+              <Badge variant="secondary" className="bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">Source: {viewing?.source}</Badge>
+              <Badge variant="secondary" className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400">Language: {viewing?.language}</Badge>
+              <Badge className={viewing?.active ? 'bg-emerald-100 text-emerald-800' : 'bg-neutral-200 text-neutral-600 dark:text-neutral-400'}>
                 {viewing?.active ? 'Active' : 'Inactive'}
               </Badge>
-              <span className="text-neutral-400 self-center ml-auto">Created: {viewing?.updatedAt ? formatDate(viewing.updatedAt) : ''}</span>
+              <span className="text-neutral-400 dark:text-neutral-500 self-center ml-auto">Created: {viewing?.updatedAt ? formatDate(viewing.updatedAt) : ''}</span>
             </div>
-            <div className="border-t border-neutral-200 pt-3">
-              <h5 className="text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-2">Content</h5>
-              <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 max-h-[60vh] overflow-y-auto">
-                <p className="text-sm text-neutral-800 whitespace-pre-wrap leading-relaxed">
+            <div className="border-t border-neutral-200 dark:border-neutral-800 pt-3">
+              <h5 className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">Content</h5>
+              <div className="bg-neutral-50 dark:bg-neutral-800 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 max-h-[60vh] overflow-y-auto">
+                <p className="text-sm text-neutral-800 dark:text-neutral-200 whitespace-pre-wrap leading-relaxed">
                   {viewing?.content}
                 </p>
               </div>

@@ -1208,7 +1208,7 @@
       "roomNumberPlaceholder": "e.g. 101",
       "roomName": "Room Name",
       "roomNamePlaceholder": "e.g. Isolation Ward A",
-      "roomType": "Room Type (Manual)",
+      "roomType": "Room Type",
       "roomTypePlaceholder": "Select or type...",
       "roomDesc": "Description",
       "roomDescPlaceholder": "Room facilities and details...",

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useApp } from '@/context/AppContext';
 import {
   RefreshCw,
   FileText,
@@ -65,70 +66,70 @@ const SECTION_CONFIG: Record<
     icon: Building2,
     badge: 'Hospital Overview',
     description: 'High-level operational metrics and key performance indicators',
-    badgeStyle: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    badgeStyle: 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
     iconBg: 'bg-indigo-600 text-white',
   },
   'Revenue Analytics': {
     icon: TrendingUp,
     badge: 'Revenue Analytics',
     description: 'Financial performance, billing trends, and payment methods',
-    badgeStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    badgeStyle: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
     iconBg: 'bg-emerald-600 text-white',
   },
   'Appointment Analytics': {
     icon: Calendar,
     badge: 'Appointment Analytics',
     description: 'Booking volume, status breakdowns, and department distribution',
-    badgeStyle: 'bg-blue-50 text-blue-700 border-blue-200',
+    badgeStyle: 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800',
     iconBg: 'bg-blue-600 text-white',
   },
   'Doctor Analytics': {
     icon: Stethoscope,
     badge: 'Doctor Analytics',
     description: 'Workforce productivity, doctor availability, and performance rankings',
-    badgeStyle: 'bg-violet-50 text-violet-700 border-violet-200',
+    badgeStyle: 'bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800',
     iconBg: 'bg-violet-600 text-white',
   },
   'Patient Analytics': {
     icon: Users,
     badge: 'Patient Analytics',
     description: 'Demographic insights, gender distribution, and registration trends',
-    badgeStyle: 'bg-rose-50 text-rose-700 border-rose-200',
+    badgeStyle: 'bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800',
     iconBg: 'bg-rose-600 text-white',
   },
   'AI Chatbot Analytics': {
     icon: Bot,
     badge: 'AI Chatbot Analytics',
     description: 'Automated assistant engagements, intent tracking, and resolution rates',
-    badgeStyle: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+    badgeStyle: 'bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-400 border-fuchsia-200 dark:border-fuchsia-800',
     iconBg: 'bg-fuchsia-600 text-white',
   },
   'Voice Reminder Analytics': {
     icon: PhoneCall,
     badge: 'Voice Reminder Analytics',
     description: 'Outbound voice call metrics, language distribution, and call statuses',
-    badgeStyle: 'bg-sky-50 text-sky-700 border-sky-200',
+    badgeStyle: 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-800',
     iconBg: 'bg-sky-600 text-white',
   },
   'WhatsApp Analytics': {
     icon: MessageCircle,
     badge: 'WhatsApp Analytics',
     description: 'Patient notification delivery, read rates, and message breakdown',
-    badgeStyle: 'bg-green-50 text-green-700 border-green-200',
+    badgeStyle: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800',
     iconBg: 'bg-green-600 text-white',
   },
   'KPI List': {
     icon: Target,
     badge: 'KPI List',
     description: 'Cross-module key performance indicators with target tracking',
-    badgeStyle: 'bg-amber-50 text-amber-700 border-amber-200',
+    badgeStyle: 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800',
     iconBg: 'bg-amber-600 text-white',
   },
   'Analytics Section': {
     icon: FileText,
     badge: 'Analytics Section',
     description: 'Generated analytical reports, export tools, and data archives',
-    badgeStyle: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    badgeStyle: 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
     iconBg: 'bg-indigo-600 text-white',
   },
 };
@@ -152,41 +153,42 @@ const SectionHeader = ({ title }: SectionHeaderProps) => {
     icon: Activity,
     badge: title,
     description: 'Section analytics and reporting data',
-    badgeStyle: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+    badgeStyle: 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-800',
     iconBg: 'bg-neutral-700 text-white',
   };
   const Icon = config.icon;
 
   return (
     <div className="mt-6 mb-6 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-neutral-50 via-indigo-50/20 to-white p-4 rounded-xl border border-neutral-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-neutral-50 dark:from-neutral-900 via-indigo-50/20 dark:via-indigo-900/20 to-white dark:to-neutral-900 p-4 rounded-xl border border-neutral-200/80 dark:border-neutral-800 shadow-xs">
         <div className="flex items-center gap-3.5">
           <div className={`p-2.5 rounded-lg shadow-xs ${config.iconBg}`}>
             <Icon size={20} className="stroke-[2.2]" />
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-xl font-bold text-neutral-900 tracking-tight">
+              <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">
                 {title}
               </h2>
               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${config.badgeStyle}`}>
                 Section
               </span>
             </div>
-            <p className="text-xs text-neutral-500 mt-0.5">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
               {config.description}
             </p>
           </div>
         </div>
       </div>
       <div className="relative pt-1">
-        <hr className="border-t-2 border-neutral-200/90" />
+        <hr className="border-t-2 border-neutral-200/90 dark:border-neutral-800" />
       </div>
     </div>
   );
 };
 
 export const ReportsPage = () => {
+  const { theme } = useApp();
   const {
     data: dashboard,
     isLoading,
@@ -386,31 +388,31 @@ export const ReportsPage = () => {
       />
 
       {/* Top Action & Export Bar */}
-      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-neutral-200 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-neutral-900 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
         <Button 
           variant="outline" 
-          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
+          className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('pdf')}
         >
-          <FileText size={16} className="mr-2 text-indigo-600" /> Export PDF
+          <FileText size={16} className="mr-2 text-indigo-600 dark:text-indigo-400" /> Export PDF
         </Button>
         <Button 
           variant="outline" 
-          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
+          className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('excel')}
         >
-          <FileSpreadsheet size={16} className="mr-2 text-emerald-600" /> Export Excel
+          <FileSpreadsheet size={16} className="mr-2 text-emerald-600 dark:text-emerald-400" /> Export Excel
         </Button>
         <Button 
           variant="outline" 
-          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
+          className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('list')}
         >
-          <List size={16} className="mr-2 text-amber-600" /> List Export
+          <List size={16} className="mr-2 text-amber-600 dark:text-amber-400" /> List Export
         </Button>
         <Button 
           variant="outline" 
-          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
+          className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('download')}
         >
           <Download size={16} className="mr-2 text-cyan-600" /> Download Export
@@ -418,7 +420,7 @@ export const ReportsPage = () => {
       </div>
 
       {/* Horizontal Tab Navigation Bar */}
-      <div className="bg-white p-2 rounded-2xl border border-neutral-200 shadow-sm overflow-x-auto">
+      <div className="bg-white dark:bg-neutral-900 p-2 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm overflow-x-auto">
         <div className="flex items-center gap-1.5 min-w-max">
           {REPORT_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -430,10 +432,10 @@ export const ReportsPage = () => {
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
                   isActive
                     ? 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-500/20 scale-[1.02]'
-                    : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100/80 font-medium'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100/80 dark:hover:bg-neutral-800/80 font-medium'
                 }`}
               >
-                <Icon size={15} className={isActive ? 'text-white' : 'text-neutral-500'} />
+                <Icon size={15} className={isActive ? 'text-white' : 'text-neutral-500 dark:text-neutral-400'} />
                 <span>{tab.label}</span>
               </button>
             );

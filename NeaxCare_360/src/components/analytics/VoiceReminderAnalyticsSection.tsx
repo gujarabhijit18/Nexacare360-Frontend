@@ -25,10 +25,10 @@ export function VoiceReminderAnalyticsSection() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
             Voice Reminder Analytics
           </h2>
-          <p className="text-xs text-neutral-500">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
             Outbound call performance, status tracking, and language distribution
           </p>
         </div>
@@ -48,18 +48,18 @@ export function VoiceReminderAnalyticsSection() {
 
       {isLoading ? (
         <div className="space-y-4">
-          <div className="h-14 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
+          <div className="h-14 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="h-32 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100"
+                className="h-32 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800"
               />
             ))}
           </div>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <div className="h-96 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
-            <div className="h-96 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
+            <div className="h-96 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800" />
+            <div className="h-96 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800" />
           </div>
         </div>
       ) : isError ? (
@@ -89,8 +89,8 @@ export function VoiceReminderAnalyticsSection() {
             {voice.charts.length === 0 ? (
               <Card className="xl:col-span-2">
                 <CardContent className="pt-6">
-                  <p className="text-sm text-neutral-600">No call status chart data available.</p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-sm text-neutral-600 dark:text-neutral-400">No call status chart data available.</p>
+                  <p className="text-xs text-neutral-400 dark:text-neutral-500">
                     Charts will appear as voice reminder calls are processed.
                   </p>
                 </CardContent>
@@ -104,19 +104,19 @@ export function VoiceReminderAnalyticsSection() {
           </div>
 
           {voice.metrics.status_breakdown.length > 0 && (
-            <Card className="border-neutral-200 bg-white shadow-sm">
+            <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
               <CardContent className="space-y-3 pt-6">
-                <p className="text-sm font-semibold text-neutral-900">Call Status Summary</p>
+                <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Call Status Summary</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {voice.metrics.status_breakdown.map((item) => (
                     <div
                       key={item.status}
-                      className="flex items-center justify-between rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2.5"
+                      className="flex items-center justify-between rounded-xl border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5"
                     >
-                      <span className="text-xs font-medium text-neutral-700">
+                      <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
                         {formatLabelText(item.status)}
                       </span>
-                      <span className="text-sm font-bold text-neutral-900">
+                      <span className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                         {formatNumberIN(item.count)}
                       </span>
                     </div>
@@ -128,16 +128,16 @@ export function VoiceReminderAnalyticsSection() {
 
 
 
-          <Card className="border-neutral-200 bg-white shadow-sm">
+          <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
             <CardContent className="flex items-center gap-3 pt-6">
-              <div className="rounded-xl bg-sky-50 p-3">
-                <PhoneCall className="h-5 w-5 text-sky-600" />
+              <div className="rounded-xl bg-sky-50 dark:bg-sky-900/30 p-3">
+                <PhoneCall className="h-5 w-5 text-sky-600 dark:text-sky-400" />
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
                   Module
                 </p>
-                <p className="text-sm font-bold text-neutral-900">
+                <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                   {formatLabelText(voice.module)}
                 </p>
               </div>

@@ -10,8 +10,8 @@ interface TopDoctorsChartProps {
 }
 
 const RANK_STYLES = [
-  'border-amber-200 bg-amber-50 text-amber-700',
-  'border-neutral-200 bg-neutral-100 text-neutral-600',
+  'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400',
+  'border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400',
   'border-orange-200 bg-orange-50 text-orange-700',
 ];
 
@@ -45,28 +45,28 @@ export function TopDoctorsChart({ doctors }: TopDoctorsChartProps) {
           return (
             <div
               key={doctor.doctor_id}
-              className="rounded-xl border border-neutral-100 bg-neutral-50 p-3"
+              className="rounded-xl border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 p-3"
             >
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span
                     className={cn(
                       'inline-flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-bold',
-                      RANK_STYLES[index] ?? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                      RANK_STYLES[index] ?? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400'
                     )}
                   >
                     {index < 3 ? <RankIcon className="h-3.5 w-3.5" /> : index + 1}
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-neutral-900">{doctor.name}</p>
-                    <p className="text-[10px] text-neutral-500">ID #{doctor.doctor_id}</p>
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{doctor.name}</p>
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400">ID #{doctor.doctor_id}</p>
                   </div>
                 </div>
                 <p className="text-sm font-bold text-cyan-600">
                   {formatNumberIN(doctor.appointments)}
                 </p>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-neutral-100">
+              <div className="h-2 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all"
                   style={{ width: `${widthPercent}%` }}

@@ -558,7 +558,7 @@ export const updateProfileApi = async (payload, token) => {
     if (userEmail) formData.append("email", userEmail);
     if (userAddress) formData.append("address", userAddress);
     if (userBio) formData.append("bio", userBio);
-    
+
     if (userImg) {
       if (typeof userImg === 'string' && userImg.startsWith('data:image/')) {
         try {
@@ -568,7 +568,7 @@ export const updateProfileApi = async (payload, token) => {
           const bstr = atob(arr[1]);
           let n = bstr.length;
           const u8arr = new Uint8Array(n);
-          while(n--) {
+          while (n--) {
             u8arr[n] = bstr.charCodeAt(n);
           }
           const blob = new Blob([u8arr], { type: mime });
@@ -895,14 +895,14 @@ export const getDoctorScheduleApi = async (id) => {
         const rawItems = Array.isArray(raw)
           ? raw
           : Array.isArray(rawObj?.items)
-          ? rawObj.items
-          : Array.isArray(rawObj?.data)
-          ? rawObj.data
-          : Array.isArray(rawObj?.schedules)
-          ? rawObj.schedules
-          : Array.isArray(rawObj?.slots)
-          ? rawObj.slots
-          : [];
+            ? rawObj.items
+            : Array.isArray(rawObj?.data)
+              ? rawObj.data
+              : Array.isArray(rawObj?.schedules)
+                ? rawObj.schedules
+                : Array.isArray(rawObj?.slots)
+                  ? rawObj.slots
+                  : [];
 
         // Normalize slot fields to standard schema
         const normalized = rawItems.map((slot, index) => {
@@ -4853,8 +4853,8 @@ export const updatePatientVitalApi = async (vitalId, payload = {}) =>
     const spo2 = typeof payload.oxygen_level === "number"
       ? payload.oxygen_level
       : typeof payload.oxygen_saturation === "number"
-      ? payload.oxygen_saturation
-      : parseFloat(String(payload.oxygen_level || payload.oxygen_saturation || payload.oxygenLevel || 98));
+        ? payload.oxygen_saturation
+        : parseFloat(String(payload.oxygen_level || payload.oxygen_saturation || payload.oxygenLevel || 98));
 
     const cleanPayload = {
       temperature: temp,
@@ -5091,7 +5091,7 @@ export const listNurseShiftsApi = async (nurseId, params = {}) =>
       if (err.response?.status === 422 || err.response?.status === 400) {
         try {
           return await api.get(`/nurses/${id}/shifts`);
-        } catch (_) {}
+        } catch (_) { }
         return { data: { items: [], total: 0 } };
       }
       throw err;
@@ -5236,7 +5236,7 @@ export const getPatientUpdatesApi = async (patientId) =>
       if (err?.response?.status === 404) {
         try {
           return await api.get(`/nurses/patient-updates/${pId}`);
-        } catch (_) {}
+        } catch (_) { }
         return { data: [] };
       }
       if (err?.response?.status === 500) {
@@ -5266,7 +5266,7 @@ export const createEmergencyAlertApi = async (payload) =>
       if (err?.response?.status === 404) {
         try {
           return await api.post('/nurses/emergency-alert', cleanPayload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -5885,7 +5885,7 @@ export const getPharmacySalesReportApi = async (params = {}) => {
         if (response && response.data) {
           return response.data;
         }
-      } catch {}
+      } catch { }
     }
   }
 

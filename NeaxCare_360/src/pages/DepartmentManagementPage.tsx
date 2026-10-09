@@ -155,7 +155,7 @@ function getStaffLinkedCount(dept?: Partial<DepartmentRow> | null): number {
 
 
 export function DepartmentManagementPage() {
-  const pageBg = 'bg-violet-50';
+  const pageBg = 'bg-violet-50 dark:bg-neutral-950';
   const pageTitle = 'Department Management';
   const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
 
@@ -417,16 +417,16 @@ export function DepartmentManagementPage() {
 
   return (
     <ResponsiveLayout
-      className={`min-h-full min-w-0 max-w-full space-y-4 sm:space-y-5 md:space-y-6 ${pageBg} text-neutral-800 px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6`}
+      className={`min-h-full min-w-0 max-w-full space-y-4 sm:space-y-5 md:space-y-6 ${pageBg} text-neutral-800 dark:text-neutral-200 px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6`}
       fullWidth
       padding="none"
       fluid
     >
       <div className="mx-auto w-full min-w-0 max-w-[96rem] space-y-4 sm:space-y-5 md:space-y-6">
-        <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4 border-b border-neutral-200 pb-3 sm:pb-4 min-w-0">
+        <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-3 sm:pb-4 min-w-0">
           <div className="min-w-0 flex-1">
             <PageHeader title={pageTitle} />
-            <p className="text-neutral-500 text-xs sm:text-sm mt-1 break-words leading-snug">
+            <p className="text-neutral-500 dark:text-neutral-400 text-xs sm:text-sm mt-1 break-words leading-snug">
               {pageSubtitle}
             </p>
           </div>
@@ -460,11 +460,11 @@ export function DepartmentManagementPage() {
         </BentoGrid>
 
         <div className="space-y-3 sm:space-y-4 min-w-0">
-          <div className="bg-white border border-neutral-200 p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-stretch gap-3 min-w-0">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-stretch gap-3 min-w-0">
             <div className="relative w-full min-w-0 flex-1 sm:min-w-[12rem]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 pointer-events-none" aria-hidden />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 dark:text-neutral-500 pointer-events-none" aria-hidden />
               <Input
-                className="w-full min-w-0 pl-10 pr-3 h-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 text-sm"
+                className="w-full min-w-0 pl-10 pr-3 h-10 bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 text-sm"
                 placeholder="Search by department code or name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -479,7 +479,7 @@ export function DepartmentManagementPage() {
             </Button>
           </div>
 
-          <div className="bg-white border border-neutral-200 rounded-xl sm:rounded-2xl shadow-sm min-w-0 max-w-full overflow-hidden">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl sm:rounded-2xl shadow-sm min-w-0 max-w-full overflow-hidden">
             <p className="sr-only">Department list table. Scroll horizontally on small screens to view all columns.</p>
             <div
               className="w-full max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
@@ -489,22 +489,22 @@ export function DepartmentManagementPage() {
             >
               <table className="w-full min-w-[40rem] md:min-w-[48rem] table-auto text-left border-collapse">
                 <thead>
-                  <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] sm:text-[11px] uppercase font-bold text-neutral-400 tracking-wider">
+                  <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] sm:text-[11px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
                     <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">Sr No</th>
                     <th className="p-2 sm:p-3 md:p-4 min-w-[6rem]">Department Code</th>
                     <th className="p-2 sm:p-3 md:p-4 min-w-[7rem]">Department Name</th>
                     <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">Created At</th>
                     <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">Updated At</th>
                     <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">Clinician Count</th>
-                    <th className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-neutral-50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[7rem]">
+                    <th className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-neutral-50 dark:bg-neutral-800 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[7rem]">
                       Actions
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700">
+                <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700 dark:text-neutral-300">
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-neutral-400">
+                      <td colSpan={7} className="p-8 text-center text-neutral-400 dark:text-neutral-500">
                         <span className="inline-flex items-center gap-2">
                           <Loader2 size={16} className="animate-spin" /> Loading departments...
                         </span>
@@ -512,7 +512,7 @@ export function DepartmentManagementPage() {
                     </tr>
                   ) : paginatedDepartments.items.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-neutral-400 italic">
+                      <td colSpan={7} className="p-8 text-center text-neutral-400 dark:text-neutral-500 italic">
                         {debouncedSearch.trim()
                           ? 'No departments match your search.'
                           : 'No departments found.'}
@@ -528,21 +528,21 @@ export function DepartmentManagementPage() {
                           className="group hover:bg-neutral-50/50 transition-colors cursor-pointer"
                           onClick={() => openViewDept(dept)}
                         >
-                          <td className="p-2 sm:p-3 md:p-4 font-semibold text-neutral-700 whitespace-nowrap tabular-nums">{serialNumber}</td>
-                          <td className="p-2 sm:p-3 md:p-4 font-mono text-cyan-600 font-bold break-all max-w-[10rem] sm:max-w-none">
+                          <td className="p-2 sm:p-3 md:p-4 font-semibold text-neutral-700 dark:text-neutral-300 whitespace-nowrap tabular-nums">{serialNumber}</td>
+                          <td className="p-2 sm:p-3 md:p-4 font-mono text-cyan-600 dark:text-cyan-400 font-bold break-all max-w-[10rem] sm:max-w-none">
                             {getDisplayDepartmentCode(dept)}
                           </td>
-                          <td className="p-2 sm:p-3 md:p-4 font-semibold text-neutral-900 min-w-0 max-w-[12rem] sm:max-w-[16rem]">
+                          <td className="p-2 sm:p-3 md:p-4 font-semibold text-neutral-900 dark:text-neutral-100 min-w-0 max-w-[12rem] sm:max-w-[16rem]">
                             <ExpandableText text={dept.department_name} maxLength={25} />
                           </td>
-                          <td className="p-2 sm:p-3 md:p-4 text-neutral-500 break-words min-w-[8rem]">{formatDateTime(dept.created_at)}</td>
-                          <td className="p-2 sm:p-3 md:p-4 text-neutral-500 break-words min-w-[8rem]">{formatDateTime(dept.updated_at)}</td>
+                          <td className="p-2 sm:p-3 md:p-4 text-neutral-500 dark:text-neutral-400 break-words min-w-[8rem]">{formatDateTime(dept.created_at)}</td>
+                          <td className="p-2 sm:p-3 md:p-4 text-neutral-500 dark:text-neutral-400 break-words min-w-[8rem]">{formatDateTime(dept.updated_at)}</td>
                           <td className="p-2 sm:p-3 md:p-4 whitespace-nowrap">
                             <Badge variant="secondary" className="px-2 py-0.5 text-[10px] sm:text-xs max-w-full truncate">
                               {staffCount} Clinicians
                             </Badge>
                           </td>
-                          <td className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-white group-hover:bg-neutral-50/50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
+                          <td className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-white dark:bg-neutral-900 group-hover:bg-neutral-50/50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
                             <div className="flex justify-end flex-wrap gap-1 sm:gap-1.5">
                               <span onClick={(e) => e.stopPropagation()}>
                                 <ViewActionButton
@@ -556,7 +556,7 @@ export function DepartmentManagementPage() {
                                   e.stopPropagation();
                                   openEditDeptModal(dept);
                                 }}
-                                className="p-1.5 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-100 rounded-lg transition"
+                                className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition"
                                 title="Edit Department"
                               >
                                 <Edit2 size={13} />
@@ -566,7 +566,7 @@ export function DepartmentManagementPage() {
                                   e.stopPropagation();
                                   requestDeptDelete(dept.department_id);
                                 }}
-                                className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-neutral-100 rounded-lg transition"
+                                className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition"
                                 title="Delete Department"
                               >
                                 <Trash2 size={13} />
@@ -605,7 +605,7 @@ export function DepartmentManagementPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => openEditDeptModal(selectedDept)}
-                      className="border-neutral-200 hover:bg-neutral-50 text-neutral-700 flex-1 sm:flex-none min-w-0"
+                      className="border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 flex-1 sm:flex-none min-w-0"
                     >
                       <Edit2 size={12} className="mr-1 shrink-0" /> Edit
                     </Button>
@@ -613,7 +613,7 @@ export function DepartmentManagementPage() {
                       size="sm"
                       variant="destructive"
                       onClick={() => requestDeptDelete(selectedDept.department_id)}
-                      className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex-1 sm:flex-none min-w-0"
+                      className="bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex-1 sm:flex-none min-w-0"
                     >
                       <Trash2 size={12} className="mr-1 shrink-0" /> Delete
                     </Button>
@@ -625,21 +625,21 @@ export function DepartmentManagementPage() {
 
             <SheetBody className="px-4 sm:px-6 min-w-0">
               {drawerLoading ? (
-                <div className="flex justify-center py-12 gap-2 text-neutral-400">
+                <div className="flex justify-center py-12 gap-2 text-neutral-400 dark:text-neutral-500">
                   <Loader2 className="animate-spin" size={20} />
                   <span className="text-sm">Loading department...</span>
                 </div>
               ) : selectedDept ? (
                 <DetailViewBody showClose={false}>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-neutral-50 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-neutral-100 min-w-0">
-                    <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-neutral-200 shadow-sm shrink-0 self-start">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-neutral-50 dark:bg-neutral-800 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-neutral-100 dark:border-neutral-800 min-w-0">
+                    <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-neutral-200 dark:border-neutral-800 shadow-sm shrink-0 self-start">
                       <Building size={24} className="w-6 h-6" aria-hidden />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="text-base sm:text-lg font-bold text-neutral-900 leading-tight break-words">
+                      <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-neutral-100 leading-tight break-words">
                         {selectedDept.department_name}
                       </h2>
-                      <p className="text-[11px] sm:text-xs text-neutral-400 mt-1 font-mono break-all">
+                      <p className="text-[11px] sm:text-xs text-neutral-400 dark:text-neutral-500 mt-1 font-mono break-all">
                         Department Code: {getDisplayDepartmentCode(selectedDept)}
                       </p>
                     </div>
@@ -678,20 +678,20 @@ export function DepartmentManagementPage() {
             <SheetBody className="px-4 sm:px-6">
               <form onSubmit={handleDeptSubmit} className="space-y-4 min-w-0">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-500">
+                  <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                     Department Code
                   </label>
                   <Input
                     placeholder="e.g. DEP-108"
                     value={deptIdInput}
                     onChange={(e) => setDeptIdInput(e.target.value)}
-                    className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-cyan-500/40"
+                    className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus-visible:ring-cyan-500/40"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-500">
+                  <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                     Department Name
                   </label>
                   <Input
@@ -699,7 +699,7 @@ export function DepartmentManagementPage() {
                     value={deptNameInput}
                     onChange={(e) => setDeptNameInput(e.target.value)}
                     maxLength={15}
-                    className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-neutral-500 disabled:opacity-100"
+                    className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:dark:bg-neutral-800 disabled:text-neutral-500 disabled:dark:text-neutral-400 disabled:opacity-100"
                     required
                   />
                 </div>
@@ -709,7 +709,7 @@ export function DepartmentManagementPage() {
                     type="button"
                     variant="outline"
                     onClick={() => setShowDeptModal(false)}
-                    className="w-full sm:w-auto border-neutral-200 text-neutral-700 bg-white hover:bg-neutral-50"
+                    className="w-full sm:w-auto border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800"
                   >
                     Cancel
                   </Button>

@@ -29,8 +29,8 @@ export function PatientKPICards({ patients }: PatientKPICardsProps) {
         value: formatNumberIN(patients.new_patients),
         subtitle: 'Recently onboarded registrations',
         Icon: UserPlus,
-        iconClassName: 'text-emerald-600',
-        iconContainerClassName: 'bg-emerald-50',
+        iconClassName: 'text-emerald-600 dark:text-emerald-400',
+        iconContainerClassName: 'bg-emerald-50 dark:bg-emerald-900/30',
         showAlertDot: patients.new_patients > 0,
       },
       {
@@ -38,8 +38,8 @@ export function PatientKPICards({ patients }: PatientKPICardsProps) {
         value: formatNumberIN(patients.active_patients),
         subtitle: `${activeRate}% of total roster`,
         Icon: Activity,
-        iconClassName: 'text-indigo-600',
-        iconContainerClassName: 'bg-indigo-50',
+        iconClassName: 'text-indigo-600 dark:text-indigo-400',
+        iconContainerClassName: 'bg-indigo-50 dark:bg-indigo-900/30',
       },
     ],
     [activeRate, patients]
@@ -47,7 +47,7 @@ export function PatientKPICards({ patients }: PatientKPICardsProps) {
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300 dark:text-neutral-600">
         Patient Population Summary
       </h3>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
