@@ -1678,7 +1678,14 @@
       "viewSummary": "सारांश देखें",
       "editBilling": "बिलिंग संपादित करें",
       "downloadInvoice": "इनवॉइस डाउनलोड करें",
-      "deleteBill": "बिल हटाएं"
+      "deleteBill": "बिल हटाएं",
+      "downloadTemplate": "टेम्पलेट डाउनलोड करें",
+      "downloadingTemplate": "डाउनलोड हो रहा है...",
+      "bulkUpload": "बल्क अपलोड",
+      "uploadingBulk": "बिल अपलोड हो रहे हैं...",
+      "exportBills": "बिल निर्यात करें",
+      "exporting": "निर्यात हो रहा है...",
+      "bulkActions": "बल्क क्रियाएं"
     },
     "table": {
       "srNo": "क्र. सं.",

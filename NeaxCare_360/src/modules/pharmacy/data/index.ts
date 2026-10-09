@@ -13,3 +13,5 @@ export * from './invoices';
 export * from './suppliers';
 export * from './purchases';
 export * from './reports';
+export * from './vendors';
+

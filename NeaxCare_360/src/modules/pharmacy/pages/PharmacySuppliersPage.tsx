@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
-import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt, Truck, CheckCircle2, XCircle, ShoppingCart } from 'lucide-react';
+import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt, Truck, CheckCircle2, XCircle, ShoppingCart, Edit2, Eye } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -70,7 +70,11 @@ function toSupplierPayload(supplier: Supplier): Partial<any> {
   };
 }
 
-export function PharmacySuppliersPage() {
+interface PharmacySuppliersPageProps {
+  embedded?: boolean;
+}
+
+export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPageProps) {
   const { suppliers, loading, error, addSupplier, updateSupplier, deleteSupplier, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -793,15 +797,21 @@ export function PharmacySuppliersPage() {
       (supplier?.email || '').toLowerCase().includes(search.toLowerCase())
   );
 
+  const Wrapper = embedded ? 'div' : ResponsiveLayout;
+  const wrapperProps = embedded
+    ? { className: 'space-y-6' }
+    : { className: 'space-y-6', fullWidth: true, padding: 'none' as const, noOverflow: true };
+
   return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <PageHeader
-        title="Supplier Management"
-        subtitle="Track supplier partners and purchase history overview"
-        action={
+    <Wrapper {...wrapperProps}>
+      {embedded ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs">
+          <div>
+            <h3 className="text-sm font-bold text-neutral-800">Authorized Suppliers Directory</h3>
+            <p className="text-xs text-neutral-500">Track medicine distributors, registered supplier partners and purchase orders</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <RefreshButton />
-            <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 mr-2">
+            <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200 mr-1">
               {[
                 { id: 'list', label: 'List View', icon: List },
                 { id: 'grid', label: 'Grid View', icon: LayoutGrid },
@@ -813,10 +823,11 @@ export function PharmacySuppliersPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
-                      }`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
+                    }`}
                   >
                     <Icon size={14} />
                     {tab.label}
@@ -828,9 +839,9 @@ export function PharmacySuppliersPage() {
               type="button"
               onClick={loadAllData}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-neutral-200 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-bold text-neutral-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer shadow-2xs"
             >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={loading ? 'animate-spin text-purple-600' : 'text-purple-600'} />
               Sync
             </button>
             <button
@@ -841,16 +852,72 @@ export function PharmacySuppliersPage() {
                 setValidationError(null);
                 setOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
             >
               <Plus size={14} />
               Add Supplier
             </button>
           </div>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          title="Supplier Management"
+          subtitle="Track supplier partners and purchase history overview"
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <RefreshButton />
+              <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200 mr-2">
+                {[
+                  { id: 'list', label: 'List View', icon: List },
+                  { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = viewType === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setViewType(tab.id as 'list' | 'grid')}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-purple-600 text-white shadow-sm'
+                          : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
+                      }`}
+                    >
+                      <Icon size={14} />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={loadAllData}
+                disabled={loading}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-bold text-neutral-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer shadow-2xs"
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin text-purple-600' : 'text-purple-600'} />
+                Sync
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setForm(emptySupplier);
+                  setValidationError(null);
+                  setOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs font-bold text-white cursor-pointer shadow-xs transition-all"
+              >
+                <Plus size={14} />
+                Add Supplier
+              </button>
+            </div>
+          }
+        />
+      )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total Suppliers" value={suppliers.length} hint="Registered vendor partners" icon={Truck} color="indigo" className="h-full" />
         <StatCard title="Active Suppliers" value={suppliers.filter(s => s.status === 'Active').length} hint="Current supply partners" icon={CheckCircle2} color="emerald" className="h-full" />
         <StatCard title="Inactive Suppliers" value={suppliers.filter(s => s.status === 'Inactive').length} hint="Suspended vendor accounts" icon={XCircle} color="rose" className="h-full" />
@@ -1023,22 +1090,71 @@ export function PharmacySuppliersPage() {
           rows={filtered}
           emptyText={loading ? 'Loading suppliers...' : 'No suppliers found.'}
           columns={[
-            { key: 'name', header: 'Supplier', render: (row) => <span className="font-semibold text-white">{row.name}</span> },
-            { key: 'contactPerson', header: 'Contact Person', render: (row) => row.contactPerson ?? '-' },
-            { key: 'contact', header: 'Contact', render: (row) => row.contact },
-            { key: 'email', header: 'Email', render: (row) => row.email },
-            { key: 'address', header: 'Address', render: (row) => <ExpandableText text={row.address} maxLength={30} /> },
-            { key: 'gstNumber', header: 'GST Number', render: (row) => <span className="font-mono">{row.gstNumber ?? '-'}</span> },
+            {
+              key: 'name',
+              header: 'Supplier',
+              render: (row) => (
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-purple-50 text-purple-600 border border-purple-100 shrink-0">
+                    <Truck size={14} />
+                  </div>
+                  <div>
+                    <div className="font-bold text-neutral-900">{row.name}</div>
+                    <div className="text-[10px] text-neutral-400 font-mono">ID: #{row.id}</div>
+                  </div>
+                </div>
+              ),
+            },
+            { key: 'contactPerson', header: 'Contact Person', render: (row) => <span className="font-medium text-neutral-700">{row.contactPerson ?? '—'}</span> },
+            { key: 'contact', header: 'Contact Phone', render: (row) => <span className="font-mono text-xs text-neutral-700">{row.contact || '—'}</span> },
+            { key: 'email', header: 'Email', render: (row) => <span className="text-xs text-purple-600">{row.email || '—'}</span> },
+            { key: 'address', header: 'Address', render: (row) => <ExpandableText text={row.address || '—'} maxLength={30} /> },
+            {
+              key: 'gstNumber',
+              header: 'GST Number',
+              render: (row) => (
+                <span className="font-mono text-xs font-semibold text-neutral-700 bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200">
+                  {row.gstNumber || '—'}
+                </span>
+              ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              className: 'text-center',
+              render: (row) => {
+                const isActive = row.status === 'Active';
+                return (
+                  <button
+                    type="button"
+                    disabled={togglingId === row.id}
+                    onClick={() => handleToggleSupplierStatus(row)}
+                    className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border transition-all cursor-pointer disabled:opacity-50 ${
+                      isActive
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-neutral-100 text-neutral-500 border-neutral-200 hover:bg-neutral-200'
+                    }`}
+                    title={isActive ? 'Click to Deactivate' : 'Click to Activate'}
+                  >
+                    {togglingId === row.id ? 'Updating...' : row.status || 'Active'}
+                  </button>
+                );
+              },
+            },
             {
               key: 'actions',
               header: 'Actions',
+              className: 'w-28 text-right',
               render: (row) => (
-                <div className="flex items-center gap-2">
-                  <ViewActionButton
+                <div className="flex items-center gap-1.5 justify-end">
+                  <button
+                    type="button"
                     onClick={() => handleViewSupplier(row.id)}
+                    className="p-1.5 rounded-lg border border-neutral-200 hover:bg-indigo-50 text-indigo-600 cursor-pointer transition-colors"
                     title="View Supplier Details"
-                    loading={fetchingSupplierId === row.id}
-                  />
+                  >
+                    {fetchingSupplierId === row.id ? <Loader2 size={13} className="animate-spin" /> : <Eye size={13} />}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1047,19 +1163,19 @@ export function PharmacySuppliersPage() {
                       setValidationError(null);
                       setOpen(true);
                     }}
-                    className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
+                    className="p-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-100 text-neutral-600 cursor-pointer transition-colors"
                     title="Edit Supplier"
                   >
-                    <Pencil size={12} />
+                    <Edit2 size={13} />
                   </button>
                   <button
                     type="button"
                     disabled={deletingId === row.id}
                     onClick={() => handleDeleteSupplier(row)}
-                    className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer transition-colors disabled:opacity-50"
                     title="Delete Supplier"
                   >
-                    {deletingId === row.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                    {deletingId === row.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                   </button>
                 </div>
               ),
@@ -1080,19 +1196,30 @@ export function PharmacySuppliersPage() {
 
       {open && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-            <h3 className="text-sm font-bold text-white mb-3">{editing ? 'Edit Supplier' : 'Add Supplier'}</h3>
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[min(520px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
+                {editing ? 'Edit Supplier' : 'Add New Supplier'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
             {validationError && (
-              <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2.5 shadow-md animate-in fade-in duration-200">
+              <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2.5 shadow-xs animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
-                  <AlertCircle size={14} className="shrink-0 text-rose-450" />
-                  <span className="font-semibold text-rose-100">{validationError}</span>
+                  <AlertCircle size={14} className="shrink-0 text-rose-600" />
+                  <span className="font-semibold">{validationError}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setValidationError(null)}
-                  className="p-1 hover:bg-white/5 rounded-lg text-rose-200 hover:text-rose-100 transition-all shrink-0 cursor-pointer animate-none"
+                  className="p-1 hover:bg-rose-100 rounded-lg text-rose-600 transition-all shrink-0 cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -1107,7 +1234,7 @@ export function PharmacySuppliersPage() {
                 ['address', 'Address'],
                 ['gstNumber', 'GST Number'],
               ].map(([key, label]) => (
-                <label key={key} className="text-[10px] text-neutral-400 font-bold uppercase">
+                <label key={key} className="text-[10px] text-neutral-500 font-bold uppercase block space-y-1">
                   {label}
                   <input
                     value={String(form[key as keyof Supplier] ?? '')}
@@ -1126,23 +1253,27 @@ export function PharmacySuppliersPage() {
                       }
                       setForm((prev) => ({ ...prev, [key]: val }));
                     }}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs"
                   />
                 </label>
               ))}
             </div>
-            <div className="flex justify-end gap-2 mt-4">
-              <button type="button" onClick={() => setOpen(false)} className="px-3 py-1.5 rounded-lg border border-white/10 text-xs text-neutral-300">
+            <div className="flex justify-end gap-2 mt-5 pt-3 border-t border-neutral-100">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="px-4 py-2 rounded-xl border border-neutral-200 text-xs font-bold text-neutral-600 hover:bg-neutral-100 cursor-pointer transition-all"
+              >
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={saving}
                 onClick={saveSupplier}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer shadow-xs transition-all"
               >
                 {saving && <Loader2 size={12} className="animate-spin" />}
-                {saving ? 'Saving' : 'Save'}
+                {saving ? 'Saving...' : 'Save Supplier'}
               </button>
             </div>
           </div>
@@ -1151,16 +1282,16 @@ export function PharmacySuppliersPage() {
 
       {viewingSupplier && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setViewingSupplier(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-6 shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between mb-4 border-b border-white/5 pb-2.5">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Supplier Details</h3>
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setViewingSupplier(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[min(520px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Supplier Details</h3>
               <button
                 type="button"
                 onClick={() => setViewingSupplier(null)}
-                className="text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
@@ -1349,6 +1480,6 @@ export function PharmacySuppliersPage() {
           </div>
         </>
       )}
-    </ResponsiveLayout>
+    </Wrapper>
   );
 }

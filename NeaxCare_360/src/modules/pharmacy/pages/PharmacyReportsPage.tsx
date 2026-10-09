@@ -1784,7 +1784,7 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <StatCard
               title={`Total Sales (${selectedPeriod === 'all' ? 'All Time' : selectedPeriod})`}
               value={`Rs. ${Number(activeReport.total_sales ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
@@ -2494,7 +2494,7 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard title="Gross Estimated Profit" value={`Rs. ${netProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={profitLossApiData?.invoice_count !== undefined ? `${profitLossApiData.invoice_count} Invoices` : "Revenue minus cost"} icon={DollarSign} color="emerald" className="h-full" />
             <StatCard title="Total Sales Revenue" value={`Rs. ${totalSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total gross sales" icon={TrendingUp} color="indigo" className="h-full" />
             <StatCard title="Total Goods Cost" value={`Rs. ${totalCostVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={profitLossApiData?.medicine_count !== undefined ? `${profitLossApiData.medicine_count} Medicines` : "Purchase cost"} icon={Boxes} color="amber" className="h-full" />

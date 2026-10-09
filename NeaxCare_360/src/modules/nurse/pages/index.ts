@@ -12,3 +12,4 @@ export * from './NurseTasksPage';
 export * from './NurseLabPage';
 export * from './NurseCommunicationPage';
 export * from './NurseShiftsPage';
+export * from '../i18n';

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
-import { AlertCircle, Calendar, CheckCircle2, Clock, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RotateCcw, Search, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -11,7 +11,9 @@ import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi } from '@/api/api';
+import { showApiError } from '@/utils/showApiError';
+import * as XLSX from 'xlsx';
 import { demoDoctors } from '@/data/doctors';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
@@ -19,6 +21,7 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { parseApiDate } from '@/components/ui/detail-view';
 import {
+  buildBillingDateParams,
   computeBillingStatsFromBills,
   deleteReceptionBill,
   fetchBillSummary,
@@ -27,6 +30,7 @@ import {
   generateBillSummary,
   isPharmacyBill,
   isToday,
+  normalizePaymentStatus,
   saveStoredLocalBill,
   sendBillToBillingDepartment,
   updateReceptionBill,
@@ -48,7 +52,7 @@ import {
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'Last 1 Month', 'Last 3 Months', 'Quarterly', 'Yearly', 'Custom range'];
-const CREATOR_FILTERS = ['Reception Only', 'All Bills'];
+const CREATOR_FILTERS = ['Consultation', 'All Bills'];
 
 const isAppointmentCompleted = (appt: any): boolean => {
   if (!appt) return false;
@@ -97,6 +101,19 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const getPaymentFilterLabel = (filterVal: string) => {
+    switch (filterVal) {
+      case 'All': return t('receptionBilling.filters.all', 'All');
+      case 'Pending': return t('billingPage.statuses.pending', 'Pending');
+      case 'Paid': return t('billingPage.statuses.paid', 'Paid');
+      case 'Partial': return t('billingPage.statuses.partiallyPaid', 'Partial');
+      case 'Cancelled': return t('billingPage.statuses.cancelled', 'Cancelled');
+      case 'Overdue': return t('billingPage.statuses.overdue', 'Overdue');
+      case 'Refunded': return t('billingPage.statuses.refunded', 'Refunded');
+      default: return filterVal;
+    }
+  };
+
   const { role } = useRoleNav();
   const location = useLocation();
   const { appointments, patients, refreshAppointments } = useApp();
@@ -139,7 +156,7 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     loadDoctors();
   }, [loadDoctors]);
-  const [creatorFilter, setCreatorFilter] = useState('All Bills');
+  const [creatorFilter, setCreatorFilter] = useState('Consultation');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [apiPatients, setApiPatients] = useState<any[]>([]);
@@ -186,6 +203,9 @@ export function ReceptionBillingPage() {
     loadPatients();
   }, [loadPatients]);
 
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
   useEffect(() => {
     const stateStatus = location.state?.status || location.state?.statusFilter || location.state?.paymentStatus;
     const searchParams = new URLSearchParams(location.search);
@@ -198,14 +218,62 @@ export function ReceptionBillingPage() {
         setStatusFilter(matched);
       }
     }
+
+    const stateDate = location.state?.dateFilter || location.state?.date_filter || location.state?.date;
+    const paramDate = searchParams.get('dateFilter') || searchParams.get('date_filter') || searchParams.get('date');
+    const targetDate = stateDate || paramDate;
+
+    if (targetDate) {
+      const matchedDate = DATE_FILTERS.find((f) => f.toLowerCase() === targetDate.toLowerCase());
+      if (matchedDate) {
+        setDateFilter(matchedDate);
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        setDateFilter('Custom range');
+        setStartDate(targetDate);
+        setEndDate(targetDate);
+      }
+    }
+
+    const stateStart = location.state?.startDate || location.state?.start_date || location.state?.from;
+    const paramStart = searchParams.get('startDate') || searchParams.get('start_date') || searchParams.get('from');
+    const targetStart = stateStart || paramStart;
+
+    const stateEnd = location.state?.endDate || location.state?.end_date || location.state?.to;
+    const paramEnd = searchParams.get('endDate') || searchParams.get('end_date') || searchParams.get('to');
+    const targetEnd = stateEnd || paramEnd;
+
+    if (targetStart || targetEnd) {
+      setDateFilter('Custom range');
+      if (targetStart) setStartDate(targetStart);
+      if (targetEnd) setEndDate(targetEnd);
+    }
   }, [location.state, location.search]);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryBill, setSummaryBill] = useState<BillSummaryDetail | null>(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [uploadingBulk, setUploadingBulk] = useState(false);
+  const [exportingBills, setExportingBills] = useState(false);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
+  const bulkFileInputRef = useRef<HTMLInputElement>(null);
+  const exportDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
+        setExportDropdownOpen(false);
+      }
+    };
+    if (exportDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [exportDropdownOpen]);
+
   const [generateOpen, setGenerateOpen] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [genPatientName, setGenPatientName] = useState('');
@@ -377,6 +445,12 @@ export function ReceptionBillingPage() {
   };
 
   const handleOpenEdit = async (bill: ReceptionBill) => {
+    if (isPharmacyBill(bill) || bill.is_pharmacy) {
+      setBills((prev) => prev.filter((b) => b !== bill && b.billId !== bill.billId && b.id !== bill.id));
+      toast.error('Pharmacy bills cannot be edited in Reception Billing.');
+      return;
+    }
+
     setEditingBill(bill);
     setEditFee(String(bill.consultationFee ?? 0));
     setEditTax(String(bill.tax ?? 0));
@@ -1155,7 +1229,16 @@ export function ReceptionBillingPage() {
 
     // 2.1 Always display today's generated bills or reception-created bills in the billing table
     const rawDate = b.createdAt || b.billDate || (b as any).created_at || (b as any).bill_date || (b as any).date;
-    const isTodayBill = isToday(rawDate);
+    const isTodayBill =
+      isToday(rawDate) ||
+      isToday(b.createdAt) ||
+      isToday((b as any).created_at) ||
+      isToday(b.dueDate) ||
+      isToday((b as any).due_date) ||
+      isToday(b.billDate) ||
+      isToday(b.updatedAt) ||
+      (b.createdAt && b.createdAt.split('T')[0] === getTodayDateStr()) ||
+      (b.dueDate && b.dueDate.split('T')[0] === getTodayDateStr());
     const isReceptionBill = (b.source ?? '').toLowerCase() === 'reception' ||
                             (b.createdBy ?? '').toLowerCase() === 'reception' ||
                             (b.department ?? '').toLowerCase() === 'reception' ||
@@ -1271,21 +1354,35 @@ export function ReceptionBillingPage() {
     }
   }, [dateFilter, startDate]);
 
-  const loadBills = useCallback(async (showSpinner = true) => {
-    if (showSpinner) setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchReceptionBills({ page: 1, size: 100, sort_by: 'created_at', sort_order: 'desc' });
-      setBills(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadBills = useCallback(
+    async (showSpinner = true) => {
+      if (showSpinner) setLoading(true);
+      setError(null);
+      try {
+        const dateParams = buildBillingDateParams(dateFilter, startDate, endDate);
+        const queryParams = {
+          page: 1,
+          size: 100,
+          sort_by: 'created_at',
+          sort_order: 'desc',
+          ...dateParams,
+        };
+        const data = await fetchReceptionBills(queryParams);
+        setBills(data);
+      } catch (err) {
+        setError(getApiErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [dateFilter, startDate, endDate]
+  );
 
   useEffect(() => {
-    loadBills(true);
+    const timer = setTimeout(() => {
+      loadBills(true);
+    }, 250);
+    return () => clearTimeout(timer);
   }, [loadBills]);
 
   const stats = useMemo(() => {
@@ -1416,11 +1513,54 @@ export function ReceptionBillingPage() {
           (b.doctorName ?? '').toLowerCase().includes(search.toLowerCase()) ||
           (b.paymentMode ?? '').toLowerCase().includes(search.toLowerCase());
 
-        const matchesStatus =
-          statusFilter === 'All' ||
-          b.paymentStatus?.toLowerCase() === statusFilter.toLowerCase() ||
-          (statusFilter.toLowerCase() === 'pending' && (b.paymentStatus?.toLowerCase() === 'unpaid' || b.paymentStatus?.toLowerCase() === 'due')) ||
-          (statusFilter.toLowerCase() === 'paid' && b.paymentStatus?.toLowerCase() === 'completed');
+        const rawStatus = (b.paymentStatus || '').toLowerCase().trim();
+        const filterLower = statusFilter.toLowerCase().trim();
+        const paid = Number(b.paidAmount || 0);
+        const total = Number(b.totalAmount || 0);
+        const bal = Number(b.balanceAmount !== undefined && b.balanceAmount !== null ? b.balanceAmount : Math.max(0, total - paid));
+
+        let matchesStatus = true;
+        if (filterLower !== 'all') {
+          if (filterLower === 'paid') {
+            matchesStatus =
+              rawStatus === 'paid' ||
+              rawStatus === 'completed' ||
+              rawStatus === 'success' ||
+              (paid >= total && total > 0 && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
+          } else if (filterLower === 'partial') {
+            matchesStatus =
+              rawStatus === 'partial' ||
+              rawStatus === 'partially paid' ||
+              rawStatus === 'partially_paid' ||
+              (paid > 0 && paid < total && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
+          } else if (filterLower === 'overdue') {
+            const dueDateStr = (b.dueDate || '').split('T')[0];
+            const todayStr = getTodayDateStr();
+            matchesStatus =
+              rawStatus === 'overdue' ||
+              (Boolean(dueDateStr && dueDateStr < todayStr) && bal > 0 && rawStatus !== 'paid' && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
+          } else if (filterLower === 'cancelled') {
+            matchesStatus =
+              rawStatus === 'cancelled' ||
+              rawStatus === 'canceled';
+          } else if (filterLower === 'refunded') {
+            matchesStatus =
+              rawStatus === 'refunded' ||
+              rawStatus === 'refund' ||
+              Boolean((b as any).refundAmount && Number((b as any).refundAmount) > 0) ||
+              Boolean((b as any).refund_amount && Number((b as any).refund_amount) > 0);
+          } else if (filterLower === 'pending') {
+            const dueDateStr = (b.dueDate || '').split('T')[0];
+            const todayStr = getTodayDateStr();
+            const isOverdue = Boolean(dueDateStr && dueDateStr < todayStr) && bal > 0;
+            matchesStatus =
+              (rawStatus === 'pending' || rawStatus === 'unpaid' || rawStatus === 'due') &&
+              !isOverdue &&
+              paid === 0;
+          } else {
+            matchesStatus = rawStatus === filterLower;
+          }
+        }
 
         let matchesDate = true;
         if (dateFilter !== 'All') {
@@ -1428,14 +1568,31 @@ export function ReceptionBillingPage() {
           const isBillFromToday = isToday(raw);
 
           if (dateFilter === 'Today') {
+            const todayStr = getTodayDateStr();
+            const createdYmd = b.createdAt ? b.createdAt.split('T')[0] : ((b as any).created_at ? (b as any).created_at.split('T')[0] : '');
+            const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
+            const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
+            const dueYmd = b.dueDate ? b.dueDate.split('T')[0] : ((b as any).due_date ? (b as any).due_date.split('T')[0] : '');
+
             const billDate = parseApiDate(raw);
-            const now = new Date();
-            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
             const billDateStr = (billDate && !isNaN(billDate.getTime()))
               ? `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`
               : (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '');
 
-            matchesDate = isBillFromToday || (billDateStr !== '' && billDateStr === todayStr) || (typeof raw === 'string' && raw.startsWith(todayStr));
+            matchesDate =
+              isBillFromToday ||
+              createdYmd === todayStr ||
+              updatedYmd === todayStr ||
+              billYmd === todayStr ||
+              dueYmd === todayStr ||
+              billDateStr === todayStr ||
+              (typeof raw === 'string' && raw.startsWith(todayStr)) ||
+              isToday(b.createdAt) ||
+              isToday((b as any).created_at) ||
+              isToday(b.dueDate) ||
+              isToday((b as any).due_date) ||
+              isToday(b.billDate) ||
+              isToday(b.updatedAt);
           } else if (dateFilter === 'Yesterday') {
             const now = new Date();
             const y = new Date(now);
@@ -1445,7 +1602,7 @@ export function ReceptionBillingPage() {
             const billDateStr = (billDate && !isNaN(billDate.getTime()))
               ? `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`
               : (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '');
-            matchesDate = billDateStr === yStr;
+            matchesDate = billDateStr === yStr || (typeof raw === 'string' && raw.startsWith(yStr));
           } else if (dateFilter === 'Last 1 Month' || dateFilter === 'Last 30 days') {
             if (isBillFromToday) {
               matchesDate = true;
@@ -1555,40 +1712,44 @@ export function ReceptionBillingPage() {
             }
           } else if (dateFilter === 'Custom' || dateFilter === 'Custom range') {
             const billDate = parseApiDate(raw);
-            if (startDate && billDate && !isNaN(billDate.getTime())) {
+            const rawStr = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '';
+            if (startDate) {
               const start = new Date(`${startDate}T00:00:00`);
-              if (!isNaN(start.getTime())) {
-                matchesDate = matchesDate && billDate >= start;
-              }
+              const afterStart = (billDate && !isNaN(billDate.getTime()) && billDate >= start) || (rawStr && rawStr >= startDate);
+              matchesDate = matchesDate && Boolean(afterStart);
             }
-            if (endDate && billDate && !isNaN(billDate.getTime())) {
-              const end = new Date(`${endDate}T23:59:59`);
-              if (!isNaN(end.getTime())) {
-                matchesDate = matchesDate && billDate <= end;
-              }
+            if (endDate) {
+              const end = new Date(`${endDate}T23:59:59.999`);
+              const beforeEnd = (billDate && !isNaN(billDate.getTime()) && billDate <= end) || (rawStr && rawStr <= endDate);
+              matchesDate = matchesDate && Boolean(beforeEnd);
             }
           }
         }
 
         const isPharmacy = isPharmacyBill(b) || b.is_pharmacy;
-        const isReception = !isPharmacy && (
+        if (isPharmacy) return false;
+
+        const isReception = (
           (b.createdBy ?? '').toLowerCase() === 'reception' ||
           (b.source ?? '').toLowerCase() === 'reception' ||
           (b.department ?? '').toLowerCase() === 'reception' ||
+          ((b as any).type ?? '').toLowerCase() === 'consultation' ||
+          ((b as any).billType ?? '').toLowerCase() === 'consultation' ||
           (b.billId ?? '').startsWith('B-') ||
           (b.billNumber ?? '').startsWith('B-') ||
           (b.billId ?? '').startsWith('REC-') ||
           (b.billNumber ?? '').startsWith('REC-') ||
           (b.notes ?? '').toLowerCase().includes('reception') ||
           (b.notes ?? '').toLowerCase().includes('appointment') ||
+          (b.notes ?? '').toLowerCase().includes('consultation') ||
           isToday(b.createdAt || b.billDate || (b as any).created_at) ||
           Boolean(b.appointmentId) ||
           (b.consultationFee !== undefined && b.consultationFee >= 0)
         );
 
         let matchesCreator = true;
-        if (creatorFilter === 'Reception Only') {
-          matchesCreator = isReception;
+        if (creatorFilter === 'Consultation' || creatorFilter === 'Reception Only') {
+          matchesCreator = isReception && !isPharmacy;
         }
 
         return matchesSearch && matchesStatus && matchesDate && matchesCreator;
@@ -1606,20 +1767,43 @@ export function ReceptionBillingPage() {
   };
 
   const handleViewSummary = async (billOrId: ReceptionBill | string | number) => {
+    const billObj = typeof billOrId === 'object'
+      ? billOrId
+      : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
+
+    if (billObj && (isPharmacyBill(billObj) || billObj.is_pharmacy)) {
+      setBills((prev) => prev.filter((b) => b !== billObj && b.billId !== billObj.billId && b.id !== billObj.id));
+      toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+      return;
+    }
+
     setSummaryOpen(true);
     setSummaryLoading(true);
     setSummaryBill(null);
     try {
-      const billObj = typeof billOrId === 'object'
-        ? billOrId
-        : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
       const targetParam = billObj || billOrId;
       const detail = await fetchBillSummary(targetParam);
+      if (!detail || isPharmacyBill(detail) || detail.is_pharmacy) {
+        setSummaryOpen(false);
+        setSummaryLoading(false);
+        if (billObj) {
+          setBills((prev) => prev.filter((b) => b !== billObj && b.billId !== billObj.billId && b.id !== billObj.id));
+        }
+        toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+        return;
+      }
       if (detail && isBillForExistingPatient(detail)) {
         detail.patientName = resolvePatientName(detail);
         setSummaryBill(detail);
       } else {
         const local = billObj || bills.find((b) => b.billId === String(billOrId) || String((b as any).id) === String(billOrId));
+        if (local && (isPharmacyBill(local) || local.is_pharmacy)) {
+          setSummaryOpen(false);
+          setSummaryLoading(false);
+          setBills((prev) => prev.filter((b) => b !== local && b.billId !== local.billId && b.id !== local.id));
+          toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+          return;
+        }
         if (local && isBillForExistingPatient(local)) {
           const resolvedName = resolvePatientName(local);
           setSummaryBill({ ...local, patientName: resolvedName, additionalCharges: [] });
@@ -1644,6 +1828,10 @@ export function ReceptionBillingPage() {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   const handleDownloadInvoice = async (bill: ReceptionBill | BillSummaryDetail) => {
+    if (isPharmacyBill(bill) || (bill as any).is_pharmacy) {
+      toast.error('Pharmacy invoices cannot be downloaded from Reception Billing.');
+      return;
+    }
     const downloadKey = bill.billNumber || bill.billId || String(bill.id || '');
     setDownloadingInvoiceId(downloadKey);
     try {
@@ -1978,6 +2166,610 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const handleDownloadTemplate = async () => {
+    if (downloadingTemplate) return;
+    setDownloadingTemplate(true);
+    try {
+      let downloaded = false;
+      try {
+        const res = await downloadBillingBulkTemplateApi();
+        if (res && res.blob) {
+          const url = window.URL.createObjectURL(res.blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = res.filename || 'reception_billing_bulk_template.xlsx';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          downloaded = true;
+        }
+      } catch (apiErr) {
+        console.warn('Backend billing template API unavailable, generating local XLSX template:', apiErr);
+      }
+
+      if (!downloaded) {
+        const templateData = [
+          [
+            'patient_id',
+            'patient_name',
+            'appointment_id',
+            'doctor_name',
+            'consultation_fee',
+            'tax_rate',
+            'discount_amount',
+            'paid_amount',
+            'payment_mode',
+            'payment_status',
+            'due_date',
+            'notes',
+          ],
+          [
+            'P-1001',
+            'Rajesh Kumar',
+            'APPT-501',
+            'Dr. Sarah Jenkins',
+            500,
+            0,
+            0,
+            500,
+            'Cash',
+            'Paid',
+            new Date().toISOString().split('T')[0],
+            'Routine general consultation',
+          ],
+          [
+            'P-1002',
+            'Sunita Verma',
+            'APPT-502',
+            'Dr. Rajesh Iyer',
+            800,
+            0,
+            50,
+            750,
+            'UPI',
+            'Paid',
+            new Date().toISOString().split('T')[0],
+            'Cardiology follow-up checkup',
+          ],
+          [
+            'P-1003',
+            'Amitabh Sen',
+            'APPT-503',
+            'Dr. Ananya Sharma',
+            600,
+            0,
+            0,
+            300,
+            'Card',
+            'Partial',
+            new Date().toISOString().split('T')[0],
+            'Orthopedic consultation - Partial payment',
+          ],
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 16 },
+          { wch: 22 },
+          { wch: 18 },
+          { wch: 12 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 16 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 36 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Billing_Bulk_Template');
+        XLSX.writeFile(workbook, 'reception_billing_bulk_template.xlsx');
+      }
+
+      toast.success(t('receptionBilling.toasts.templateSuccess', 'Bulk billing template downloaded successfully!'));
+    } catch (err: any) {
+      console.error('Failed to download billing template:', err);
+      showApiError(err, 'Failed to download billing template.');
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleBulkFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingBulk(true);
+    try {
+      let handledViaBackend = false;
+      try {
+        const res: any = await uploadBillingBulkApi(file);
+        if (res && res.success !== false) {
+          handledViaBackend = true;
+          const resObj = res?.data && typeof res.data === 'object' ? res.data : res;
+          const created = resObj?.created ?? resObj?.createdCount ?? resObj?.total_bills;
+          const failed = resObj?.failed ?? resObj?.failedCount ?? 0;
+          const total = resObj?.total_rows ?? resObj?.totalRows;
+          const msg = res?.message || (created !== undefined ? `Bulk upload complete: ${created} created, ${failed} failed out of ${total || created} rows.` : 'Billing bulk upload processed successfully.');
+          toast.success(msg);
+        }
+      } catch (apiErr: any) {
+        console.warn('Backend bulk upload API call failed, attempting local SheetJS parse & import:', apiErr);
+      }
+
+      if (!handledViaBackend) {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        if (!firstSheetName) {
+          throw new Error('The uploaded file contains no sheets.');
+        }
+        const worksheet = workbook.Sheets[firstSheetName];
+        const rawRows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+        if (!rawRows || rawRows.length === 0) {
+          throw new Error('No data rows found in the uploaded file.');
+        }
+
+        let successCount = 0;
+        let failCount = 0;
+        const errors: string[] = [];
+
+        for (let idx = 0; idx < rawRows.length; idx++) {
+          const row = rawRows[idx];
+          const rowNum = idx + 2;
+
+          const pName = String(row.patient_name || row['Patient Name'] || row.patient || row.name || '').trim();
+          const pId = String(row.patient_id || row['Patient ID'] || row.patientId || '').trim();
+          const fee = Number(row.consultation_fee || row['Consultation Fee'] || row.fee || row.amount || row.total_amount || 0);
+
+          if (!pName && !pId) {
+            failCount++;
+            errors.push(`Row ${rowNum}: Missing patient name or ID`);
+            continue;
+          }
+
+          try {
+            const apptId = String(row.appointment_id || row['Appointment ID'] || row.appointmentId || '').trim() || undefined;
+            const docName = String(row.doctor_name || row['Doctor Name'] || row.doctor || '').trim() || undefined;
+            const tax = Number(row.tax_rate || row['Tax Rate'] || row.tax || 0);
+            const discount = Number(row.discount_amount || row['Discount Amount'] || row.discount || 0);
+            const paid = Number(row.paid_amount || row['Paid Amount'] || row.paid || 0);
+            const mode = String(row.payment_mode || row['Payment Mode'] || row.payment_method || row['Payment Method'] || 'Cash').trim();
+            const statusRaw = String(row.payment_status || row['Payment Status'] || row.status || '').trim();
+            const dueDate = String(row.due_date || row['Due Date'] || '').trim() || new Date().toISOString().split('T')[0];
+            const notes = String(row.notes || row['Notes'] || 'Imported via Bulk Upload').trim();
+
+            const status: ReceptionPaymentStatus = normalizePaymentStatus(statusRaw || (paid >= fee ? 'Paid' : paid > 0 ? 'Partial' : 'Pending'));
+
+            await generateBillSummary({
+              patientId: pId || `P-${Date.now()}-${idx}`,
+              patientName: pName || `Patient ${pId}`,
+              appointmentId: apptId,
+              doctorName: docName,
+              consultationFee: fee,
+              tax: tax,
+              discount: discount,
+              paidAmount: paid,
+              paymentMode: mode,
+              paymentStatus: status,
+              dueDate: dueDate,
+              notes: notes,
+            });
+            successCount++;
+          } catch (rowErr: any) {
+            failCount++;
+            errors.push(`Row ${rowNum}: ${rowErr?.message || 'Failed to save bill'}`);
+          }
+        }
+
+        if (successCount > 0) {
+          toast.success(`Bulk upload complete: ${successCount} bill(s) imported successfully!${failCount > 0 ? ` (${failCount} failed)` : ''}`);
+        } else {
+          toast.error(`Bulk upload failed. Errors: ${errors.slice(0, 3).join('; ')}`);
+        }
+      }
+
+      await Promise.all([loadBills(false), loadDailyReport(dailyReportDate)]);
+    } catch (err: any) {
+      console.error('Bulk upload failed:', err);
+      showApiError(err, 'Failed to process bulk upload file.');
+    } finally {
+      setUploadingBulk(false);
+    }
+  };
+
+  const handleExportBills = async (format: 'excel' | 'pdf' | 'csv') => {
+    setExportDropdownOpen(false);
+    if (exportingBills) return;
+    setExportingBills(true);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      // Strictly filter to only reception desk bills (exclude pharmacy bills and any pharmacy records)
+      const rawList = filtered;
+      const exportDataList = rawList.filter(
+        (b) =>
+          !isPharmacyBill(b) &&
+          !b.is_pharmacy &&
+          (b.source || '').toLowerCase() !== 'pharmacy' &&
+          (b.department || '').toLowerCase() !== 'pharmacy' &&
+          (b.createdBy || '').toLowerCase() !== 'pharmacy'
+      );
+
+      if (format === 'excel') {
+        const rows = exportDataList.map((b, idx) => ({
+          'Sr. No.': idx + 1,
+          'Bill Number': b.billNumber || b.billId || '',
+          'Patient Name': b.patientName || '',
+          'Patient ID': b.patientId ? (String(b.patientId).startsWith('P-') ? b.patientId : `P-${b.patientId}`) : '—',
+          'APPT ID': b.appointmentId ?? '—',
+          'Doctor Name': b.doctorName ?? '—',
+          'Bill Date': b.billDate || b.createdAt || '',
+          'Due Date': b.dueDate || '—',
+          'Consultation Fee (Rs)': b.consultationFee ?? 0,
+          'Tax / GST (Rs)': b.tax ?? 0,
+          'Discount (Rs)': b.discount ?? 0,
+          'Total Amount (Rs)': b.totalAmount ?? 0,
+          'Paid Amount (Rs)': b.paidAmount ?? 0,
+          'Balance Amount (Rs)': b.balanceAmount ?? 0,
+          'Payment Status': b.paymentStatus || 'Pending',
+          'Payment Mode': b.paymentMode || 'Cash',
+          'Department': 'Reception',
+          'Created By': 'Reception',
+          'Notes': b.notes || '',
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [
+          { wch: 8 },
+          { wch: 16 },
+          { wch: 22 },
+          { wch: 14 },
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 14 },
+          { wch: 14 },
+          { wch: 18 },
+          { wch: 16 },
+          { wch: 18 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 16 },
+          { wch: 16 },
+          { wch: 30 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Reception_Bills');
+        XLSX.writeFile(workbook, `reception_bills_export_${todayStr}.xlsx`);
+      } else if (format === 'pdf') {
+        const totalBilled = exportDataList.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+        const totalPaid = exportDataList.reduce((sum, b) => {
+          const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
+            ? b.paidAmount
+            : (b.paymentStatus === 'Paid' ? b.totalAmount : 0);
+          return sum + Number(paid || 0);
+        }, 0);
+        const totalBalance = exportDataList.reduce((sum, b) => {
+          const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
+            ? b.paidAmount
+            : (b.paymentStatus === 'Paid' ? b.totalAmount : 0);
+          const bal = (b.paymentStatus === 'Paid' || b.paymentStatus === 'Cancelled')
+            ? 0
+            : (b.balanceAmount !== undefined && b.balanceAmount !== null ? Math.max(0, b.balanceAmount) : Math.max(0, b.totalAmount - paid));
+          return sum + Number(bal || 0);
+        }, 0);
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Reception Billing Report (${todayStr})</title>
+                <meta charset="utf-8" />
+                <style>
+                  @page {
+                    size: landscape;
+                    margin: 8mm;
+                  }
+                  * { box-sizing: border-box; }
+                  body {
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                    margin: 0;
+                    padding: 16px;
+                    color: #0f172a;
+                    background: #ffffff;
+                    font-size: 11px;
+                  }
+                  .header {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: flex-start;
+                    border-bottom: 2px solid #4f46e5;
+                    padding-bottom: 12px;
+                    margin-bottom: 14px;
+                  }
+                  .hospital-name {
+                    font-size: 18px;
+                    font-weight: 800;
+                    color: #4338ca;
+                    letter-spacing: -0.02em;
+                  }
+                  .report-title {
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: #334155;
+                    margin-top: 2px;
+                  }
+                  .report-meta {
+                    text-align: right;
+                    font-size: 10px;
+                    color: #64748b;
+                    line-height: 1.4;
+                  }
+                  .summary-cards {
+                    display: grid;
+                    grid-template-columns: repeat(4, 1fr);
+                    gap: 10px;
+                    margin-bottom: 14px;
+                  }
+                  .card {
+                    background: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 8px;
+                    padding: 8px 12px;
+                  }
+                  .card-label {
+                    font-size: 9px;
+                    font-weight: 700;
+                    color: #64748b;
+                    text-transform: uppercase;
+                    letter-spacing: 0.04em;
+                  }
+                  .card-value {
+                    font-size: 14px;
+                    font-weight: 800;
+                    color: #0f172a;
+                    margin-top: 2px;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                  }
+                  .card-value.indigo { color: #4338ca; }
+                  .card-value.emerald { color: #059669; }
+                  .card-value.amber { color: #d97706; }
+                  table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    font-size: 10px;
+                  }
+                  th {
+                    background: #f1f5f9;
+                    color: #334155;
+                    font-weight: 700;
+                    text-align: left;
+                    padding: 6px 8px;
+                    border: 1px solid #cbd5e1;
+                    white-space: nowrap;
+                  }
+                  th.text-right, td.text-right {
+                    text-align: right;
+                  }
+                  td {
+                    padding: 6px 8px;
+                    border: 1px solid #e2e8f0;
+                    color: #334155;
+                  }
+                  tr:nth-child(even) td {
+                    background: #fafafa;
+                  }
+                  .font-mono {
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                  }
+                  .badge {
+                    display: inline-block;
+                    padding: 2px 6px;
+                    border-radius: 9999px;
+                    font-size: 8.5px;
+                    font-weight: 700;
+                    text-transform: capitalize;
+                  }
+                  .badge-paid { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+                  .badge-pending { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+                  .badge-partial { background: #e0e7ff; color: #4338ca; border: 1px solid #c7d2fe; }
+                  .badge-cancelled { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+                  .badge-overdue { background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; }
+                  .badge-refunded { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
+                  .footer {
+                    margin-top: 16px;
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 9px;
+                    color: #94a3b8;
+                    border-top: 1px solid #e2e8f0;
+                    padding-top: 8px;
+                  }
+                  @media print {
+                    body { padding: 0; }
+                    .no-print { display: none; }
+                    tr { page-break-inside: avoid; }
+                  }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <div>
+                    <div class="hospital-name">NexaCare 360 Healthcare OS</div>
+                    <div class="report-title">Reception Basic Billing & Consultation Report</div>
+                  </div>
+                  <div class="report-meta">
+                    <div><strong>Generated Date:</strong> ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                    <div><strong>Generated Time:</strong> ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+                    <div><strong>Department:</strong> Reception Desk</div>
+                  </div>
+                </div>
+
+                <div class="summary-cards">
+                  <div class="card">
+                    <div class="card-label">Total Reception Bills</div>
+                    <div class="card-value indigo">${exportDataList.length}</div>
+                  </div>
+                  <div class="card">
+                    <div class="card-label">Total Billed Amount</div>
+                    <div class="card-value">Rs. ${totalBilled.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div class="card">
+                    <div class="card-label">Total Amount Paid</div>
+                    <div class="card-value emerald">Rs. ${totalPaid.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div class="card">
+                    <div class="card-label">Total Balance Due</div>
+                    <div class="card-value ${totalBalance > 0 ? 'amber' : ''}">Rs. ${totalBalance.toLocaleString('en-IN')}</div>
+                  </div>
+                </div>
+
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width: 30px;">#</th>
+                      <th>Bill Number</th>
+                      <th>Patient Name & ID</th>
+                      <th>APPT ID</th>
+                      <th>Doctor Name</th>
+                      <th>Bill Date</th>
+                      <th class="text-right">Consultation Fee</th>
+                      <th class="text-right">Tax / GST</th>
+                      <th class="text-right">Discount</th>
+                      <th class="text-right">Total Amount</th>
+                      <th class="text-right">Paid</th>
+                      <th class="text-right">Balance</th>
+                      <th>Status</th>
+                      <th>Mode</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${exportDataList.map((b, idx) => {
+                      const pid = b.patientId ? (String(b.patientId).startsWith('P-') ? b.patientId : `P-${b.patientId}`) : '—';
+                      const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
+                        ? b.paidAmount
+                        : (b.paymentStatus === 'Paid' ? b.totalAmount : 0);
+                      const bal = (b.paymentStatus === 'Paid' || b.paymentStatus === 'Cancelled')
+                        ? 0
+                        : (b.balanceAmount !== undefined && b.balanceAmount !== null ? Math.max(0, b.balanceAmount) : Math.max(0, b.totalAmount - paid));
+                      const status = (b.paymentStatus || 'Pending').toLowerCase();
+                      const badgeClass = status === 'paid' ? 'badge-paid' : status === 'partial' ? 'badge-partial' : status === 'cancelled' ? 'badge-cancelled' : status === 'overdue' ? 'badge-overdue' : status === 'refunded' ? 'badge-refunded' : 'badge-pending';
+                      return `
+                        <tr>
+                          <td>${idx + 1}</td>
+                          <td class="font-mono"><strong>${b.billNumber || b.billId || '—'}</strong></td>
+                          <td><strong>${b.patientName || '—'}</strong> <span style="color:#64748b; font-size:9px;">(${pid})</span></td>
+                          <td class="font-mono">${b.appointmentId ?? '—'}</td>
+                          <td>${b.doctorName ?? '—'}</td>
+                          <td>${b.billDate || (b.createdAt ? b.createdAt.substring(0, 10) : '—')}</td>
+                          <td class="text-right font-mono">Rs. ${(b.consultationFee ?? 0).toLocaleString('en-IN')}</td>
+                          <td class="text-right font-mono">Rs. ${(b.tax ?? 0).toLocaleString('en-IN')}</td>
+                          <td class="text-right font-mono" style="color:#15803d;">${b.discount ? `-Rs. ${b.discount.toLocaleString('en-IN')}` : 'Rs. 0'}</td>
+                          <td class="text-right font-mono"><strong>Rs. ${(b.totalAmount ?? 0).toLocaleString('en-IN')}</strong></td>
+                          <td class="text-right font-mono" style="color:#15803d; font-weight:700;">Rs. ${paid.toLocaleString('en-IN')}</td>
+                          <td class="text-right font-mono" style="color:${bal > 0 ? '#b45309' : '#64748b'}; font-weight:700;">Rs. ${bal.toLocaleString('en-IN')}</td>
+                          <td><span class="badge ${badgeClass}">${b.paymentStatus || 'Pending'}</span></td>
+                          <td>${b.paymentMode || 'Cash'}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+
+                <div class="footer">
+                  <div>Generated via NexaCare 360 Reception Desk</div>
+                  <div>Confidential Medical & Billing Record</div>
+                </div>
+
+                <script>
+                  window.onload = function() {
+                    window.print();
+                  };
+                </script>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+        }
+      } else {
+        const headers = [
+          'Sr. No.',
+          'Bill Number',
+          'Patient Name',
+          'Patient ID',
+          'APPT ID',
+          'Doctor Name',
+          'Bill Date',
+          'Due Date',
+          'Consultation Fee',
+          'Tax / GST',
+          'Discount',
+          'Total Amount',
+          'Paid Amount',
+          'Balance Amount',
+          'Payment Status',
+          'Payment Mode',
+          'Department',
+          'Created By',
+          'Notes',
+        ].join(',');
+
+        const csvRows = exportDataList.map((b, idx) => {
+          return [
+            idx + 1,
+            `"${String(b.billNumber || b.billId || '').replace(/"/g, '""')}"`,
+            `"${String(b.patientName || '').replace(/"/g, '""')}"`,
+            `"${String(b.patientId ? (String(b.patientId).startsWith('P-') ? b.patientId : `P-${b.patientId}`) : '—').replace(/"/g, '""')}"`,
+            `"${String(b.appointmentId ?? '—').replace(/"/g, '""')}"`,
+            `"${String(b.doctorName ?? '—').replace(/"/g, '""')}"`,
+            `"${String(b.billDate || b.createdAt || '').replace(/"/g, '""')}"`,
+            `"${String(b.dueDate || '—').replace(/"/g, '""')}"`,
+            b.consultationFee ?? 0,
+            b.tax ?? 0,
+            b.discount ?? 0,
+            b.totalAmount ?? 0,
+            b.paidAmount ?? 0,
+            b.balanceAmount ?? 0,
+            `"${String(b.paymentStatus || 'Pending').replace(/"/g, '""')}"`,
+            `"${String(b.paymentMode || 'Cash').replace(/"/g, '""')}"`,
+            `"Reception"`,
+            `"Reception"`,
+            `"${String(b.notes || '').replace(/"/g, '""')}"`,
+          ].join(',');
+        }).join('\n');
+
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + '\n' + csvRows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `reception_bills_export_${todayStr}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      }
+
+      toast.success(t('receptionBilling.toasts.exportSuccess', `Exported ${exportDataList.length} reception bills successfully!`));
+    } catch (err: any) {
+      console.error('Failed to export bills:', err);
+      showApiError(err, 'Failed to export bills.');
+    } finally {
+      setExportingBills(false);
+    }
+  };
+
   if (role !== 'reception' && role !== 'pharmacy' && role !== 'admin') {
     return <Navigate to={`/${role}/dashboard`} replace />;
   }
@@ -2022,10 +2814,10 @@ export function ReceptionBillingPage() {
       )}
 
       {/* Daily Collection Report Summary & Proper Date Controller */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-[#0b0f19]/70 rounded-2xl border border-neutral-200/80 dark:border-white/5 p-4 shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-[#0b0f19]/70 p-4 shadow-sm border-l-[4px] border-l-indigo-600 hover:shadow-md transition-shadow min-w-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
-            <Receipt size={20} strokeWidth={2.2} />
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 shrink-0">
+            <Receipt size={18} strokeWidth={2.5} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -2033,13 +2825,13 @@ export function ReceptionBillingPage() {
                 {t('receptionBilling.dailyReport.title', 'Daily Collection Report')}
               </Typography>
               <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/80 dark:border-emerald-500/20">
-                <Calendar size={12} className="shrink-0" />
+                <Calendar size={12} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
                 {formattedReportDate}
                 {isTodayReport ? ` (${t('receptionBilling.filters.today', 'Today')})` : ''}
               </span>
               {dailyReportLoading && (
                 <span className="inline-flex items-center gap-1 text-[11px] text-neutral-400 font-medium">
-                  <Loader2 size={12} className="animate-spin" />
+                  <Loader2 size={12} className="animate-spin text-indigo-500" />
                   {t('common.updating', 'Updating...')}
                 </span>
               )}
@@ -2050,27 +2842,31 @@ export function ReceptionBillingPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-          <label htmlFor="daily-report-date-picker" className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
-            {t('receptionBilling.dailyReport.reportDate', 'Report Date:')}
-          </label>
-          <input
-            id="daily-report-date-picker"
-            type="date"
-            value={dailyReportDate}
-            onChange={(e) => {
-              if (e.target.value) {
-                setDailyReportDate(e.target.value);
-              }
-            }}
-            className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-sm"
-          />
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
+          <div className="inline-flex items-center gap-2 bg-neutral-50 hover:bg-neutral-100/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 rounded-xl px-3 py-1.5 shadow-2xs transition-all">
+            <Calendar size={13} className="text-indigo-500 shrink-0" />
+            <label htmlFor="daily-report-date-picker" className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
+              {t('receptionBilling.dailyReport.reportDate', 'Report Date:')}
+            </label>
+            <input
+              id="daily-report-date-picker"
+              type="date"
+              value={dailyReportDate}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setDailyReportDate(e.target.value);
+                }
+              }}
+              className="bg-transparent border-none text-xs font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer"
+            />
+          </div>
           {dailyReportDate !== getTodayDateStr() && (
             <button
               type="button"
               onClick={() => setDailyReportDate(getTodayDateStr())}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 hover:underline px-2 py-1 rounded bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30 px-3 py-1.5 rounded-xl shadow-2xs transition-all cursor-pointer active:scale-95"
             >
+              <RotateCcw size={12} />
               {t('receptionBilling.dailyReport.resetToday', 'Today')}
             </button>
           )}
@@ -2109,100 +2905,222 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
-            <SearchFilterBar
-              searchValue={search}
-              onSearchChange={setSearch}
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-3.5 shadow-sm">
+        {/* Row 1: Search Input (Left) & Action Buttons (Right) */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search size={14} className="absolute left-3 top-3 text-neutral-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder={t('receptionBilling.filters.searchPlaceholder', 'Search bills, patients, appointments...')}
-              filters={[
-                {
-                  label: t('receptionBilling.filters.createdBy', 'Created By'),
-                  value: creatorFilter,
-                  options: [
-                    { value: 'All Bills', label: t('receptionBilling.filters.allBills', 'All Bills') },
-                    { value: 'Reception Only', label: t('receptionBilling.filters.receptionOnly', 'Reception Only') },
-                  ],
-                  onChange: setCreatorFilter,
-                },
-                {
-                  label: t('receptionBilling.filters.payment', 'Payment'),
-                  value: statusFilter,
-                  options: PAYMENT_FILTERS.map((f) => ({
-                    value: f,
-                    label: f === 'All' ? t('receptionBilling.filters.all', 'All') : t(`pharmacy.status.${f.toLowerCase()}`, f),
-                  })),
-                  onChange: setStatusFilter,
-                },
-                {
-                  label: t('receptionBilling.filters.date', 'Date'),
-                  value: dateFilter,
-                  options: DATE_FILTERS.map((d) => ({
-                    value: d,
-                    label: getDateFilterLabel(d),
-                  })),
-                  onChange: (val: string) => {
-                    setDateFilter(val);
-                    if (val !== 'Custom' && val !== 'Custom range') {
-                      setStartDate('');
-                      setEndDate('');
-                    }
-                  },
-                },
-              ]}
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Hidden File Input for Bulk Upload */}
+            <input
+              ref={bulkFileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleBulkFileSelected}
+              className="hidden"
             />
 
-            {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
-              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.from', 'From')}</span>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="bg-neutral-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.to', 'To')}</span>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="bg-neutral-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                  />
-                </div>
-              </div>
-            )}
+            {/* 1. Download Template Button */}
+            <button
+              type="button"
+              disabled={downloadingTemplate || uploadingBulk || exportingBills}
+              onClick={handleDownloadTemplate}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-200 border border-neutral-300/80 dark:border-white/10 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              title={t('receptionBilling.actions.downloadTemplate', 'Download Template')}
+            >
+              {downloadingTemplate ? (
+                <Loader2 size={14} className="animate-spin text-indigo-500 shrink-0" />
+              ) : (
+                <Download size={14} className="text-indigo-500 shrink-0" />
+              )}
+              <span>{downloadingTemplate ? t('receptionBilling.actions.downloadingTemplate', 'Downloading...') : t('receptionBilling.actions.downloadTemplate', 'Download Template')}</span>
+            </button>
 
-            {(search || creatorFilter !== 'All Bills' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            {/* 2. Bulk Upload Button */}
+            <button
+              type="button"
+              disabled={downloadingTemplate || uploadingBulk || exportingBills}
+              onClick={() => bulkFileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              title={t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}
+            >
+              {uploadingBulk ? (
+                <Loader2 size={14} className="animate-spin text-indigo-600 shrink-0" />
+              ) : (
+                <Upload size={14} className="text-indigo-600 shrink-0" />
+              )}
+              <span>{uploadingBulk ? t('receptionBilling.actions.uploadingBulk', 'Uploading Bills...') : t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}</span>
+            </button>
+
+            {/* 3. Export Bills Dropdown */}
+            <div className="relative" ref={exportDropdownRef}>
               <button
                 type="button"
-                onClick={() => {
-                  setSearch('');
-                  setCreatorFilter('All Bills');
-                  setStatusFilter('All');
-                  setDateFilter('All');
-                  setStartDate('');
-                  setEndDate('');
-                }}
-                className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold underline cursor-pointer transition-colors"
+                disabled={downloadingTemplate || uploadingBulk || exportingBills}
+                onClick={() => setExportDropdownOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+                title={t('receptionBilling.actions.exportBills', 'Export Bills')}
               >
-                {t('receptionBilling.filters.clearFilters', 'Clear Filters')}
+                {exportingBills ? (
+                  <Loader2 size={14} className="animate-spin text-emerald-600 shrink-0" />
+                ) : (
+                  <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+                )}
+                <span>{exportingBills ? t('receptionBilling.actions.exporting', 'Exporting...') : t('receptionBilling.actions.exportBills', 'Export Bills')}</span>
+                <ChevronDown size={13} className={`transition-transform duration-200 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+
+              {exportDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-52 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-1.5 shadow-xl z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    type="button"
+                    onClick={() => handleExportBills('excel')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors text-left cursor-pointer"
+                  >
+                    <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+                    <span>Export to Excel (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportBills('pdf')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors text-left cursor-pointer"
+                  >
+                    <FileText size={14} className="text-rose-600 shrink-0" />
+                    <span>Export to PDF (.pdf)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportBills('csv')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-teal-50 dark:hover:bg-teal-500/10 hover:text-teal-600 dark:hover:text-teal-400 transition-colors text-left cursor-pointer"
+                  >
+                    <FileDown size={14} className="text-teal-600 shrink-0" />
+                    <span>Export to CSV (.csv)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 4. Generate Bill Summary Button */}
             <button
               type="button"
               onClick={handleOpenGenerateModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 px-4 py-2 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <FileText size={14} className="text-white" />
+              <FileText size={14} className="text-white shrink-0" strokeWidth={2.2} />
               {t('receptionBilling.actions.generateBillSummary', 'Generate Bill Summary')}
             </button>
           </div>
+        </div>
+
+        {/* Row 2: Filter Controls - Created By, Payment Status, Date (side by side in one row) */}
+        <div className="flex items-center gap-3.5 flex-wrap pt-1">
+          {/* 1. Bill Type / Consultation Filter */}
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+              {t('receptionBilling.filters.billType', 'Bill Type')}
+            </span>
+            <select
+              value={creatorFilter}
+              onChange={(e) => setCreatorFilter(e.target.value)}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+            >
+              <option value="Consultation">{t('receptionBilling.filters.consultation', 'Consultation')}</option>
+              <option value="All Bills">{t('receptionBilling.filters.allBills', 'All Bills')}</option>
+            </select>
+          </div>
+
+          {/* 2. Payment Status Filter */}
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+              {t('receptionBilling.filters.paymentStatus', 'Payment Status')}
+            </span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+            >
+              {PAYMENT_FILTERS.map((f) => (
+                <option key={f} value={f}>
+                  {getPaymentFilterLabel(f)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 3. Date Filter (Side by Side with Payment Status) */}
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+              {t('receptionBilling.filters.date', 'Date')}
+            </span>
+            <select
+              value={dateFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDateFilter(val);
+                if (val !== 'Custom' && val !== 'Custom range') {
+                  setStartDate('');
+                  setEndDate('');
+                }
+              }}
+              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+            >
+              {DATE_FILTERS.map((d) => (
+                <option key={d} value={d}>
+                  {getDateFilterLabel(d)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Custom Date Range Picker */}
+          {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
+            <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-700 bg-neutral-50 px-2.5 py-1 rounded-xl border border-neutral-200">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.from', 'From')}</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="bg-white border border-neutral-300 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.to', 'To')}</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="bg-white border border-neutral-300 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Clear Filters Button */}
+          {(search || creatorFilter !== 'Consultation' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setCreatorFilter('Consultation');
+                setStatusFilter('All');
+                setDateFilter('All');
+                setStartDate('');
+                setEndDate('');
+              }}
+              className="text-[11px] text-indigo-600 hover:text-indigo-700 font-semibold underline cursor-pointer transition-colors ml-1"
+            >
+              {t('receptionBilling.filters.clearFilters', 'Clear Filters')}
+            </button>
+          )}
         </div>
 
         {loading ? (
@@ -2468,7 +3386,10 @@ export function ReceptionBillingPage() {
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center justify-between mb-1">
-                  <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
+                  <span className="flex items-center gap-1">
+                    <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
+                    <Lock size={11} className="text-neutral-400" />
+                  </span>
                   {Boolean(genAppointmentId) && Number(genFee) > 0 && (
                     <span className="text-[10px] font-semibold text-emerald-600 lowercase bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                       ✓ {t('receptionBilling.modals.feeAutoLoaded', 'fetched from doctor / appointment')}
@@ -2478,25 +3399,17 @@ export function ReceptionBillingPage() {
                 <div className="relative">
                   <input
                     type="text"
-                    inputMode="decimal"
+                    readOnly
+                    disabled
                     placeholder="0"
                     value={genFee}
-                    onKeyDown={blockInvalidNumberKeys}
-                    onChange={(e) => {
-                      const clean = e.target.value.replace(/[^0-9.]/g, '');
-                      const parts = clean.split('.');
-                      if (parts.length > 2) return;
-                      setGenFee(clean);
-                      const feeNum = Number(clean) || 0;
-                      const percent = Number(genDiscountPercent) || 0;
-                      if (feeNum > 0 && percent >= 0) {
-                        const calculatedAmount = (feeNum * percent) / 100;
-                        setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
-                      }
-                    }}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono"
+                    className="w-full bg-neutral-100/80 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                   />
                 </div>
+                <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
+                  <Lock size={10} className="text-neutral-400 shrink-0" />
+                  <span>{t('receptionBilling.modals.feeLockedHint', 'Consultation fee is locked and cannot be edited.')}</span>
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>

@@ -57,7 +57,6 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Arrived: 'Check-In',
   'Checked In': 'Check-Out',
   'In Consultation': 'Check-Out',
-  'Checked Out': 'Complete',
 };
 
 function getDateTimeParts(dateStr?: string, timeStr?: string, locale = 'en-IN'): { formattedDate: string; formattedTime: string } {
@@ -692,38 +691,42 @@ export function CheckInCheckOutPage() {
       </div>
 
       <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
-            <div className="flex-1">
-              <SearchFilterBar
-                searchValue={search}
-                onSearchChange={setSearch}
-                placeholder={t('checkInCheckOutPage.searchPlaceholder')}
-              />
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <label className="text-xs text-neutral-400 font-medium">{t('checkInCheckOutPage.statusFilterLabel')}</label>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VisitStatus)}
-                className="rounded-xl border border-white/10 bg-[#0f172a] px-3 py-2 text-xs font-semibold text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="ALL">{t('checkInCheckOutPage.allStatus')}</option>
-                <option value="Scheduled">Scheduled</option>
-                <option value="Checked In">Checked In</option>
-                <option value="In Consultation">In Consultation</option>
-                <option value="Completed">Completed</option>
-                <option value="Checked Out">Checked Out</option>
-              </select>
-            </div>
-          </div>
+        <SearchFilterBar
+          searchValue={search}
+          onSearchChange={setSearch}
+          placeholder={t('checkInCheckOutPage.searchPlaceholder')}
+          filters={[
+            {
+              label: t('checkInCheckOutPage.statusFilterLabel', 'Status:'),
+              value: statusFilter,
+              options: [
+                { value: 'ALL', label: t('checkInCheckOutPage.allStatus', 'All Status') },
+                { value: 'Scheduled', label: 'Scheduled' },
+                { value: 'Checked In', label: 'Checked In' },
+                { value: 'Completed', label: 'Completed' },
+                { value: 'Checked Out', label: 'Checked Out' },
+              ],
+              onChange: (val) => setStatusFilter(val as 'ALL' | VisitStatus),
+              className: 'w-auto min-w-[135px]',
+            },
+          ]}
+          onClearFilters={
+            search.trim() || statusFilter !== 'ALL'
+              ? () => {
+                  setSearch('');
+                  setStatusFilter('ALL');
+                }
+              : undefined
+          }
+          hasActiveFilters={Boolean(search.trim() || statusFilter !== 'ALL')}
+        >
           <RefreshButton
             onRefresh={loadVisits}
             loading={loading}
             showText
             text={t('checkInCheckOutPage.refresh')}
           />
-        </div>
+        </SearchFilterBar>
 
         {loading ? (
           <div className="flex items-center justify-center py-16">
@@ -769,26 +772,8 @@ export function CheckInCheckOutPage() {
                 className: 'whitespace-nowrap text-right',
                 render: (row) => {
                   const s = row.visitStatus;
-                  if (s === 'Completed') {
+                  if (s === 'Completed' || s === 'Checked Out') {
                     return <span className="text-neutral-400 font-medium text-xs px-2">—</span>;
-                  }
-
-                  if (s === 'Checked Out') {
-                    return (
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        title={`Complete Visit for ${row.patientName}`}
-                        onClick={() => {
-                          setCompleteVisit(row);
-                          setCompleteOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500/30"
-                      >
-                        <CheckCircle2 size={13} />
-                        {t('checkInCheckOutPage.actions.complete', 'Complete')}
-                      </button>
-                    );
                   }
 
                   const isCheckedIn = s === 'Checked In' || s === 'In Consultation';

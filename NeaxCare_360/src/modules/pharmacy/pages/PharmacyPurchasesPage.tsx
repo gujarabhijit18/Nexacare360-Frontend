@@ -448,7 +448,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       )}
 
       {/* Purchase Analytics Stat Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total Purchase Orders" value={purchases.length} hint="Total PO records" icon={ShoppingCart} color="indigo" className="h-full" />
         <StatCard title="Pending Orders" value={pending} hint="Awaiting delivery" icon={Truck} color="amber" className="h-full" />
         <StatCard title="Completed Orders" value={completed} hint="Stock received" icon={CheckCircle2} color="emerald" className="h-full" />

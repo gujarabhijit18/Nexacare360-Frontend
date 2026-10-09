@@ -1,15 +1,7 @@
 import type { Supplier } from '../types';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
+import { Truck } from 'lucide-react';
 
 interface SupplierCardProps {
   supplier: Supplier;
@@ -20,19 +12,27 @@ interface SupplierCardProps {
 
 export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: SupplierCardProps) {
   return (
-    <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-2 flex flex-col justify-between">
-      <div className="space-y-2">
+    <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow">
+      <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-2">
-          <h4 className="text-sm font-bold text-white">{supplier.name}</h4>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-2 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 shrink-0">
+              <Truck size={16} />
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-sm font-bold text-neutral-900 truncate">{supplier.name}</h4>
+              <p className="text-[10px] text-neutral-400 font-mono">ID: #{supplier.id}</p>
+            </div>
+          </div>
           {onToggleStatus && (
             <button
               type="button"
               disabled={toggling}
               onClick={onToggleStatus}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase transition-all shrink-0 disabled:opacity-60 disabled:cursor-not-allowed ${
                 supplier.status === 'Active'
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/30'
-                  : 'bg-rose-500/20 text-rose-300 border-rose-500/30 hover:bg-rose-500/30'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  : 'bg-neutral-100 text-neutral-500 border-neutral-200 hover:bg-neutral-200'
               } cursor-pointer`}
               title={supplier.status === 'Active' ? 'Click to Deactivate' : 'Click to Activate'}
             >
@@ -40,12 +40,26 @@ export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: Sup
             </button>
           )}
         </div>
-        <p className="text-xs text-neutral-400"><ExpandableText text={supplier.address} maxLength={50} /></p>
-        <p className="text-xs text-neutral-300">{supplier.contact}</p>
-        <p className="text-xs text-indigo-300">{supplier.email}</p>
+        {supplier.contactPerson && (
+          <p className="text-xs text-neutral-600">
+            <span className="font-semibold text-neutral-500">Contact:</span> {supplier.contactPerson}
+          </p>
+        )}
+        <div className="flex items-center justify-between text-xs text-neutral-600">
+          <span>{supplier.contact || '—'}</span>
+          <span className="text-purple-600 truncate max-w-[150px]">{supplier.email || '—'}</span>
+        </div>
+        {supplier.gstNumber && (
+          <p className="text-[11px] text-neutral-500 font-mono bg-neutral-50 px-2 py-1 rounded-lg border border-neutral-100">
+            GST: {supplier.gstNumber}
+          </p>
+        )}
+        <p className="text-xs text-neutral-400">
+          <ExpandableText text={supplier.address || '—'} maxLength={50} />
+        </p>
       </div>
       {onView && (
-        <div className="mt-2 flex justify-end">
+        <div className="mt-2 pt-2 border-t border-neutral-100 flex justify-end">
           <ViewActionButton onClick={onView} title="View Details" />
         </div>
       )}

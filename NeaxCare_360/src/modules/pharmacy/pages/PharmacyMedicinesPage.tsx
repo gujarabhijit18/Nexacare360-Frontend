@@ -253,9 +253,42 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     setDownloadingMedicineTemplate(true);
     setPageError(null);
     try {
-      // Yield briefly so UI renders click feedback and spinner immediately
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // 1. Attempt to fetch the official template from GET /api/v1/pharmacy/medicines/bulk-template
+      const templateResult = await downloadMedicineBulkTemplateApi();
 
+      if (templateResult) {
+        const blob = templateResult.data instanceof Blob ? templateResult.data : (templateResult instanceof Blob ? templateResult : null);
+        if (blob && blob.size > 0) {
+          let fileName = 'medicines_bulk_template.xlsx';
+          const disposition = templateResult.headers?.['content-disposition'] || templateResult.headers?.['Content-Disposition'];
+          if (disposition && typeof disposition === 'string') {
+            const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+            if (match && match[1]) {
+              fileName = match[1].replace(/['"]/g, '').trim();
+            }
+          } else if (blob.type.includes('csv')) {
+            fileName = 'medicines_bulk_template.csv';
+          }
+
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try {
+              document.body.removeChild(a);
+              window.URL.revokeObjectURL(url);
+            } catch { }
+          }, 500);
+
+          setSuccessMsg(`Medicine upload template (${fileName}) downloaded successfully!`);
+          return;
+        }
+      }
+
+      // 2. Client-side XLSX generation fallback if API is unreachable/offline
       const templateData = [
         ['name', 'generic_name', 'batch_number', 'category', 'quantity', 'price', 'expiry_date', 'supplier'],
         ['Paracetamol 500mg', 'Acetaminophen', 'PCM-78909', 'Analgesics', 100, 50.00, '2027-11-30', 'Cipla Supply Chain'],
@@ -308,7 +341,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       setSuccessMsg('Medicine upload template (.xlsx) downloaded successfully!');
     } catch (err) {
       console.error('Failed to download medicine bulk template:', err);
-      setPageError('Failed to generate medicine template. Please try again.');
+      setPageError('Failed to download medicine template. Please try again.');
     } finally {
       setDownloadingMedicineTemplate(false);
     }
@@ -992,7 +1025,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         let matchesAlert = true;
         if (alertFilter === 'Low Stock') {
           if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-            const lowStockNames = new Set(lowStockAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()));
             const lowStockIds = new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)));
             const lowStockSkus = new Set(lowStockAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
             matchesAlert =
@@ -1000,7 +1032,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               (m.dbId != null && lowStockIds.has(String(m.dbId))) ||
               (m.barcode && lowStockSkus.has(m.barcode.toLowerCase().trim())) ||
               (m.sku && lowStockSkus.has(m.sku.toLowerCase().trim())) ||
-              lowStockNames.has(m.name.toLowerCase().trim()) ||
               isLowStock ||
               isOutOfStock;
           } else {
@@ -1008,9 +1039,16 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           }
         } else if (alertFilter === 'Expiry Alerts') {
           if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-            const expiryNames = new Set(expiryAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()));
             const expiryIds = new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)));
-            matchesAlert = expiryIds.has(String(m.dbId || m.id)) || expiryNames.has(m.name.toLowerCase().trim()) || isExpired || isExpiringSoon;
+            const expirySkus = new Set(expiryAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
+            const expiryBatches = new Set(expiryAlerts.map(a => String(a.batch_number || (a as any).batchNumber || '').toLowerCase().trim()).filter(Boolean));
+            matchesAlert =
+              expiryIds.has(String(m.dbId || m.id)) ||
+              (m.sku && expirySkus.has(m.sku.toLowerCase().trim())) ||
+              (m.barcode && expirySkus.has(m.barcode.toLowerCase().trim())) ||
+              (m.batchNumber && m.batchNumber !== '-' && expiryBatches.has(m.batchNumber.toLowerCase().trim())) ||
+              isExpired ||
+              isExpiringSoon;
           } else {
             matchesAlert = isExpired || isExpiringSoon;
           }
@@ -1101,11 +1139,42 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       )}
 
       {/* Summary KPI Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-        <StatCard title="Total Medicines" value={totalMedsCount} hint="Current catalog count" icon={Layers} color="indigo" className="h-full" />
-        <StatCard title="In Stock" value={medicines.filter(m => m.status === 'In Stock').length} hint="Available for dispensing" icon={CheckCircle} color="emerald" className="h-full" />
-        <StatCard title="Low Stock Alerts" value={lowStockCount} hint="Needs reorder attention" icon={AlertTriangle} color="amber" className="h-full" />
-        <StatCard title="Expired / Expiring Soon" value={expiryAlertCount} hint="Check batch expiry dates" icon={Clock} color="rose" className="h-full" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          title="Total Medicines"
+          value={totalMedsCount}
+          hint="Current catalog count"
+          icon={Layers}
+          color="indigo"
+          className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+          onClick={() => setAlertFilter('All')}
+        />
+        <StatCard
+          title="In Stock"
+          value={medicines.filter(m => m.status === 'In Stock').length}
+          hint="Available for dispensing"
+          icon={CheckCircle}
+          color="emerald"
+          className="h-full"
+        />
+        <StatCard
+          title="Low Stock Alerts"
+          value={lowStockCount}
+          hint="Needs reorder attention"
+          icon={AlertTriangle}
+          color="amber"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Low Stock' ? 'ring-2 ring-amber-500 shadow-md' : ''}`}
+          onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
+        />
+        <StatCard
+          title="Expired / Expiring Soon"
+          value={expiryAlertCount}
+          hint="Check batch expiry dates"
+          icon={Clock}
+          color="rose"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Expiry Alerts' ? 'ring-2 ring-rose-500 shadow-md' : ''}`}
+          onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
+        />
       </div>
 
       {error && (

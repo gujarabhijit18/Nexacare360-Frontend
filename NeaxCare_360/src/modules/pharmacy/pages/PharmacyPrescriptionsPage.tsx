@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -30,6 +30,10 @@ export function PharmacyPrescriptionsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+
+  useEffect(() => {
+    loadAllData({ force: true });
+  }, []);
 
   useOverlayScrollLock(!!selected);
 
@@ -243,11 +247,43 @@ export function PharmacyPrescriptionsPage() {
         action={<RefreshButton onRefresh={() => loadAllData()} loading={loading} />}
       />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-        <StatCard title="Total Prescriptions" value={prescriptions.length} hint="Queue and history total" icon={ClipboardList} color="indigo" className="h-full" />
-        <StatCard title="Approved" value={prescriptions.filter(p => p.status === 'Approved').length} hint="Ready for dispensing" icon={CheckCircle} color="emerald" className="h-full" />
-        <StatCard title="Pending" value={prescriptions.filter(p => p.status === 'Pending').length} hint="Awaiting verification" icon={Clock} color="amber" className="h-full" />
-        <StatCard title="Completed" value={prescriptions.filter(p => p.status === 'Completed').length} hint="Dispensed to patient" icon={ShoppingCart} color="blue" className="h-full" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          title="Total Prescriptions"
+          value={prescriptions.length}
+          hint="Queue and history total"
+          icon={ClipboardList}
+          color="indigo"
+          className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+          onClick={() => setStatusFilter('All')}
+        />
+        <StatCard
+          title="Approved"
+          value={prescriptions.filter((p) => p.status === 'Approved').length}
+          hint="Ready for dispensing"
+          icon={CheckCircle}
+          color="emerald"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${statusFilter === 'Approved' ? 'ring-2 ring-emerald-500 shadow-md' : ''}`}
+          onClick={() => setStatusFilter((prev) => (prev === 'Approved' ? 'All' : 'Approved'))}
+        />
+        <StatCard
+          title="Pending"
+          value={prescriptions.filter((p) => p.status === 'Pending').length}
+          hint="Awaiting verification"
+          icon={Clock}
+          color="amber"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${statusFilter === 'Pending' ? 'ring-2 ring-amber-500 shadow-md' : ''}`}
+          onClick={() => setStatusFilter((prev) => (prev === 'Pending' ? 'All' : 'Pending'))}
+        />
+        <StatCard
+          title="Completed"
+          value={prescriptions.filter((p) => p.status === 'Completed').length}
+          hint="Dispensed to patient"
+          icon={ShoppingCart}
+          color="blue"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${statusFilter === 'Completed' ? 'ring-2 ring-blue-500 shadow-md' : ''}`}
+          onClick={() => setStatusFilter((prev) => (prev === 'Completed' ? 'All' : 'Completed'))}
+        />
       </div>
 
       <SearchFilterBar
@@ -262,6 +298,8 @@ export function PharmacyPrescriptionsPage() {
 
       <DataTable
         rows={rows}
+        pageSize={20}
+        pageSizeOptions={[10, 20, 50, 100]}
         columns={[
           {
             key: 'id',

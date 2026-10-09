@@ -45,6 +45,7 @@ import {
   normalizeBedAllocation,
   hasActiveBedAllocation,
 } from '../data/appointments';
+import { demoDoctors } from '@/data/doctors';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -457,6 +458,15 @@ export const AppointmentsPage: React.FC = () => {
           const item = res?.data ?? res?.appointment ?? res;
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           detailed = mapApiAppointmentToFrontend(item, lookups);
+          if (
+            (!detailed.doctorName || detailed.doctorName.startsWith('Doctor #') || detailed.doctorName === 'Doctor Not Assigned') &&
+            initial.doctorName &&
+            !initial.doctorName.startsWith('Doctor #') &&
+            initial.doctorName !== 'Doctor Not Assigned'
+          ) {
+            detailed.doctorName = initial.doctorName;
+            detailed.specialty = initial.specialty || detailed.specialty;
+          }
           detailed = enrichAppointmentWithBed(detailed);
 
           setSelectedApptDetails((current) =>
@@ -2140,12 +2150,61 @@ export const AppointmentsPage: React.FC = () => {
         }
       }
 
+      let resolvedDoctorName = appt.doctorName;
+      let resolvedSpecialty = appt.specialty;
+
+      const isGenericDoctor =
+        !resolvedDoctorName ||
+        resolvedDoctorName === 'Unknown Doctor' ||
+        resolvedDoctorName.startsWith('Doctor #') ||
+        resolvedDoctorName === 'Doctor Not Assigned' ||
+        resolvedDoctorName === 'Dr. ' ||
+        /^(Dr\.\s*)?\d+$/.test(resolvedDoctorName.trim());
+
+      if (isGenericDoctor) {
+        const docId = String(appt.doctorId || '').trim();
+        const cleanDocDigits = docId.replace(/\D/g, '');
+
+        const foundDoc = (dbDoctors || []).find((d: any) => {
+          if (!d) return false;
+          const dId = String(d.id ?? '').trim();
+          const dDoctorId = String(d.doctor_id ?? '').trim();
+          const dUserId = String(d.user_id ?? '').trim();
+          const dUserSubId = String(d.user?.id ?? '').trim();
+          return (
+            (docId && (dId === docId || dDoctorId === docId || dUserId === docId || dUserSubId === docId)) ||
+            (cleanDocDigits && (dId.replace(/\D/g, '') === cleanDocDigits || dDoctorId.replace(/\D/g, '') === cleanDocDigits || dUserId.replace(/\D/g, '') === cleanDocDigits || dUserSubId.replace(/\D/g, '') === cleanDocDigits))
+          );
+        }) || (demoDoctors || []).find((d: any) => {
+          const dId = String(d.id).trim();
+          return (
+            dId === docId ||
+            (cleanDocDigits && (dId.replace(/\D/g, '') === cleanDocDigits || dId === `doc-${cleanDocDigits}` || dId === `D-${cleanDocDigits}`))
+          );
+        });
+
+        if (foundDoc) {
+          const u = (foundDoc as any).user || {};
+          const fName = (foundDoc as any).first_name || (foundDoc as any).firstName || u.first_name || u.firstName || '';
+          const lName = (foundDoc as any).last_name || (foundDoc as any).lastName || u.last_name || u.lastName || '';
+          const nameParts = `${fName} ${lName}`.trim() || (foundDoc as any).name || (foundDoc as any).full_name || u.name || u.full_name;
+          if (nameParts) {
+            resolvedDoctorName = nameParts.toLowerCase().startsWith('dr.') ? nameParts : `Dr. ${nameParts}`;
+          }
+          if ((foundDoc as any).specialization || (foundDoc as any).specialty) {
+            resolvedSpecialty = (foundDoc as any).specialization || (foundDoc as any).specialty;
+          }
+        }
+      }
+
       return {
         ...appt,
-        patientName: resolvedPatientName
+        patientName: resolvedPatientName,
+        doctorName: resolvedDoctorName,
+        specialty: resolvedSpecialty || appt.specialty,
       };
     });
-  }, [appointmentsList, nameLookups, contextPatients, contextAppointments]);
+  }, [appointmentsList, nameLookups, contextPatients, contextAppointments, dbDoctors]);
 
   // Keep open details panel in sync when patient/doctor names are resolved
   useEffect(() => {

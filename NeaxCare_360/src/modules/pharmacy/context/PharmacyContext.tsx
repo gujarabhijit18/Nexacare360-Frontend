@@ -216,7 +216,10 @@ async function fetchAllPaginatedItems(
   baseParams: any = {}
 ): Promise<any[]> {
   try {
-    const firstRes = await apiCallWithTimeout(fetchFn({ ...baseParams, page: 1, size: 500, limit: 500 }), 15000);
+    const firstRes = await apiCallWithTimeout(
+      fetchFn({ ...baseParams, page: 1, size: 500, limit: 500, per_page: 500 }),
+      15000
+    );
     const firstData = (firstRes as any)?.data ?? firstRes;
     const items = unwrapItems(firstRes);
 
@@ -241,16 +244,41 @@ async function fetchAllPaginatedItems(
       return [];
     }
 
-    if (total <= items.length && total > 0) {
+    const pageSize = Number(
+      firstData?.size ??
+      firstData?.limit ??
+      firstData?.per_page ??
+      firstData?.page_size ??
+      firstData?.pageSize ??
+      (firstRes as any)?.size ??
+      (firstRes as any)?.limit ??
+      (firstRes as any)?.per_page ??
+      items.length
+    ) || items.length;
+
+    const totalPages = Number(
+      firstData?.pages ??
+      firstData?.total_pages ??
+      firstData?.totalPages ??
+      firstData?.pagination?.pages ??
+      firstData?.pagination?.total_pages ??
+      (firstRes as any)?.pages ??
+      (firstRes as any)?.total_pages ??
+      (total > 0 && pageSize > 0 ? Math.ceil(total / pageSize) : 1)
+    );
+
+    if (total <= items.length && total > 0 && totalPages <= 1) {
       return items;
     }
 
-    const pageSize = Number(firstData?.size ?? firstData?.limit ?? firstData?.page_size ?? items.length) || items.length;
-    if (total > 0 && pageSize > 0 && Math.ceil(total / pageSize) <= 1) {
+    if (total > 0 && pageSize > 0 && Math.ceil(total / pageSize) <= 1 && totalPages <= 1) {
       return items;
     }
 
     const getItemKey = (item: any, fallbackIdx: number): string => {
+      if (item.prescription_number != null && String(item.prescription_number).trim() !== '') return `pres_no_${item.prescription_number}`;
+      if (item.prescriptionNumber != null && String(item.prescriptionNumber).trim() !== '') return `pres_no_${item.prescriptionNumber}`;
+      if (item.prescription_no != null && String(item.prescription_no).trim() !== '') return `pres_no_${item.prescription_no}`;
       if (item.id != null && String(item.id).trim() !== '') return `id_${item.id}`;
       if (item.medicine_id != null && String(item.medicine_id).trim() !== '') return `med_id_${item.medicine_id}`;
       if (item.item_id != null && String(item.item_id).trim() !== '') return `item_id_${item.item_id}`;
@@ -261,13 +289,16 @@ async function fetchAllPaginatedItems(
       return `idx_${fallbackIdx}_${item.name || 'unnamed'}_${item.batch_number || item.batchNumber || ''}`;
     };
 
-    if (total > items.length && pageSize > 0) {
-      const totalPages = Math.ceil(total / pageSize);
-      const maxPagesToFetch = Math.min(totalPages, 20);
+    if ((total > items.length || totalPages > 1) && pageSize > 0) {
+      const computedPages = totalPages > 1 ? totalPages : Math.ceil(total / pageSize);
+      const maxPagesToFetch = Math.min(computedPages, 50);
       const pagePromises = [];
       for (let p = 2; p <= maxPagesToFetch; p++) {
         pagePromises.push(
-          fetchFn({ ...baseParams, page: p, size: pageSize, limit: pageSize })
+          apiCallWithTimeout(
+            fetchFn({ ...baseParams, page: p, size: pageSize, limit: pageSize, per_page: pageSize }),
+            15000
+          )
             .then((res) => unwrapItems(res))
             .catch((e) => {
               console.warn(`Failed to fetch page ${p}:`, e);
@@ -279,6 +310,7 @@ async function fetchAllPaginatedItems(
       const allItems = [...items];
       const seenIds = new Set(items.map((i: any, idx: number) => getItemKey(i, idx)));
       for (const chunk of restResults) {
+        if (!Array.isArray(chunk)) continue;
         for (let i = 0; i < chunk.length; i++) {
           const item = chunk[i];
           const idKey = getItemKey(item, allItems.length + i);
@@ -291,14 +323,18 @@ async function fetchAllPaginatedItems(
       return allItems;
     }
 
-    // Fallback: If total metadata was not provided (total === 0) but first page returned full batch (>= 50 items), fetch subsequent pages sequentially
-    if (total === 0 && items.length >= 50) {
+    // Fallback: If total metadata was not provided or inconclusive, but first page returned a batch, fetch subsequent pages sequentially
+    if ((total === 0 || total <= items.length) && totalPages <= 1 && items.length >= 10) {
       let p = 2;
       const allItems = [...items];
       const seenIds = new Set(items.map((i: any, idx: number) => getItemKey(i, idx)));
-      while (p <= 20) {
+      const batchSize = pageSize || items.length;
+      while (p <= 50) {
         try {
-          const nextRes = await fetchFn({ ...baseParams, page: p, size: pageSize || 100, limit: pageSize || 100 });
+          const nextRes = await apiCallWithTimeout(
+            fetchFn({ ...baseParams, page: p, size: batchSize, limit: batchSize, per_page: batchSize }),
+            10000
+          );
           const nextItems = unwrapItems(nextRes);
           if (!nextItems || nextItems.length === 0) break;
           let addedCount = 0;
@@ -311,13 +347,15 @@ async function fetchAllPaginatedItems(
               addedCount++;
             }
           }
-          if (addedCount === 0 || nextItems.length < 50) break;
+          if (addedCount === 0 || nextItems.length < batchSize) break;
           p++;
         } catch {
           break;
         }
       }
-      return allItems;
+      if (allItems.length > items.length) {
+        return allItems;
+      }
     }
 
     return items;
@@ -1233,12 +1271,13 @@ export function buildUnifiedExpiryAlerts(
     const matchedMed = medicinesList.find(
       (m) =>
         (itemId > 0 && (String(m.id) === String(itemId) || m.dbId === itemId)) ||
-        (sku && (m.barcode?.toLowerCase() === sku.toLowerCase() || String(m.id) === sku)) ||
-        (name && m.name.toLowerCase() === name.toLowerCase())
+        (sku && (m.barcode?.toLowerCase() === sku.toLowerCase() || String(m.id) === sku || m.sku?.toLowerCase() === sku.toLowerCase())) ||
+        (batch && batch !== '-' && m.batchNumber && m.batchNumber.toLowerCase() === batch.toLowerCase()) ||
+        (!batch && !sku && !itemId && name && m.name.toLowerCase() === name.toLowerCase())
     );
 
     const effectiveName = name || matchedMed?.name || 'Medicine';
-    const effectiveSku = sku || matchedMed?.barcode || (itemId > 0 ? `MED-${itemId}` : '');
+    const effectiveSku = sku || matchedMed?.sku || matchedMed?.barcode || (itemId > 0 ? `MED-${itemId}` : '');
     const effectiveBatch = batch || matchedMed?.batchNumber || (effectiveSku ? `B-${effectiveSku}` : `BATCH-${itemId || '001'}`);
     const effectiveExp = expStr || matchedMed?.expiryDate || '';
 
@@ -1254,7 +1293,12 @@ export function buildUnifiedExpiryAlerts(
     }
 
     const isExpiredStatus = String(raw.status || '').toLowerCase() === 'expired';
-    const key = (itemId > 0 ? `id_${itemId}` : '') || (effectiveSku ? `sku_${effectiveSku.toLowerCase()}` : '') || (effectiveName ? `name_${effectiveName.toLowerCase()}` : '');
+    const key =
+      (itemId > 0 ? `id_${itemId}` : '') ||
+      (effectiveSku ? `sku_${effectiveSku.toLowerCase()}` : '') ||
+      (effectiveBatch && effectiveBatch !== '-' ? `batch_${effectiveBatch.toLowerCase()}` : '') ||
+      (matchedMed?.id ? `med_${matchedMed.id}` : '') ||
+      (effectiveName ? `name_${effectiveName.toLowerCase()}_${effectiveBatch || ''}` : '');
     if (!key) return;
 
     if (!uniqueMap.has(key)) {
@@ -1769,8 +1813,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             apptsList && apptsList.length > 0 ? apptsList : getApptsCached(),
           ]);
           const medsList = mappedMeds.length > 0 ? mappedMeds : medicines;
-          const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 500 }), 15000);
-          const rawItems = unwrapItems(prescriptionsRes);
+          clearApiCache('/pharmacy/prescriptions');
+          clearApiCache('/prescriptions');
+          const rawItems = await fetchAllPaginatedItems((params: any) => listPrescriptionsApi(params));
+          console.log(`PharmacyContext: Loaded ${rawItems.length} total prescriptions from API across all pages`);
           const mappedPrescriptions = rawItems.map(p => mapBackendPrescription(p, medsList, currentPats, currentDocs, currentAppts));
           setPrescriptions(mappedPrescriptions);
         } catch (err) {

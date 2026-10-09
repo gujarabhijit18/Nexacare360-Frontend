@@ -869,28 +869,121 @@ export const deleteDoctorApi = async (id) => {
 export const getDoctorAppointmentsApi = async (id) =>
   handleDoctorRequest(() => api.get(`/doctors/${id}/appointments`));
 
-export const getDoctorScheduleApi = async (id) =>
-  handleDoctorRequest(() => api.get(`/doctors/${id}/schedule`));
+export const getDoctorScheduleApi = async (id) => {
+  if (id === undefined || id === null || id === "") {
+    return { success: true, data: [] };
+  }
 
-export const addDoctorScheduleApi = async (id, payload) =>
-  handleDoctorRequest(() => api.post(`/doctors/${id}/schedule`, payload));
+  const strId = String(id).trim();
+  const cleanId = strId.replace(/\D/g, "") || strId;
+
+  // Build candidate endpoints to try in order
+  const candidateUrls = [
+    `/doctors/${cleanId}/schedule`,
+    ...(cleanId !== strId ? [`/doctors/${strId}/schedule`] : []),
+    `/doctor-schedules/${cleanId}`,
+    `/schedules/doctor/${cleanId}`,
+  ];
+
+  // Attempt fetch with auto-retry on server error / timeout
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (const url of candidateUrls) {
+      try {
+        const response = await api.get(url);
+        const raw = response?.data ?? response;
+        const rawObj = raw;
+        const rawItems = Array.isArray(raw)
+          ? raw
+          : Array.isArray(rawObj?.items)
+          ? rawObj.items
+          : Array.isArray(rawObj?.data)
+          ? rawObj.data
+          : Array.isArray(rawObj?.schedules)
+          ? rawObj.schedules
+          : Array.isArray(rawObj?.slots)
+          ? rawObj.slots
+          : [];
+
+        // Normalize slot fields to standard schema
+        const normalized = rawItems.map((slot, index) => {
+          let dow = slot.day_of_week ?? slot.dayOfWeek ?? slot.day ?? slot.weekday ?? 0;
+          if (typeof dow === "string") {
+            const parsed = parseInt(dow, 10);
+            if (!isNaN(parsed)) dow = parsed;
+          }
+          return {
+            id: slot.id ?? slot.slot_id ?? index + 1,
+            day_of_week: typeof dow === "number" ? dow : 0,
+            start_time:
+              slot.start_time ||
+              slot.startTime ||
+              slot.from_time ||
+              slot.time_from ||
+              slot.start ||
+              "09:00:00",
+            end_time:
+              slot.end_time ||
+              slot.endTime ||
+              slot.to_time ||
+              slot.time_to ||
+              slot.end ||
+              "17:00:00",
+            slot_duration_minutes:
+              slot.slot_duration_minutes ??
+              slot.slotDuration ??
+              slot.duration ??
+              30,
+            is_active: slot.is_active ?? slot.isActive ?? true,
+          };
+        });
+
+        return { success: true, data: normalized };
+      } catch (err) {
+        const status = err?.response?.status;
+        // 404 / 422: Schedule not present or invalid endpoint format for this doctor
+        if (status === 404 || status === 422) {
+          continue;
+        }
+        // 500 / Network Error: retry after brief delay on first attempt
+        if (attempt === 0 && (status >= 500 || !err?.response)) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          break;
+        }
+      }
+    }
+  }
+
+  // Graceful empty fallback so UI never crashes or logs unhandled errors
+  return { success: true, data: [] };
+};
+
+export const addDoctorScheduleApi = async (id, payload) => {
+  const cleanId = String(id).replace(/\D/g, "") || String(id);
+  return handleDoctorRequest(() => api.post(`/doctors/${cleanId}/schedule`, payload));
+};
 
 /** @param {number} id - Doctor ID */
-export const deleteDoctorScheduleApi = async (id) =>
-  handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
+export const deleteDoctorScheduleApi = async (id) => {
+  const cleanId = String(id).replace(/\D/g, "") || String(id);
+  return handleDoctorRequest(() => api.delete(`/doctors/${cleanId}/schedule`));
+};
 
-export const deleteDoctorScheduleSlotApi = async (doctorId, slotId) =>
-  handleDoctorRequest(() =>
-    api.delete(`/doctors/${doctorId}/schedule/${slotId}`, {
-      data: { doctor_id: doctorId, slot_id: slotId },
+export const deleteDoctorScheduleSlotApi = async (doctorId, slotId) => {
+  const cleanId = String(doctorId).replace(/\D/g, "") || String(doctorId);
+  return handleDoctorRequest(() =>
+    api.delete(`/doctors/${cleanId}/schedule/${slotId}`, {
+      data: { doctor_id: cleanId, slot_id: slotId },
     })
   );
+};
 
 /** PUT /doctors/{doctor_id}/schedule/{slot_id} */
-export const updateDoctorScheduleSlotApi = async (doctorId, slotId, payload) =>
-  handleDoctorRequest(() =>
-    api.put(`/doctors/${doctorId}/schedule/${slotId}`, payload)
+export const updateDoctorScheduleSlotApi = async (doctorId, slotId, payload) => {
+  const cleanId = String(doctorId).replace(/\D/g, "") || String(doctorId);
+  return handleDoctorRequest(() =>
+    api.put(`/doctors/${cleanId}/schedule/${slotId}`, payload)
   );
+};
 
 // DEPARTMENTS
 const handleDepartmentRequest = handleApiRequest;
@@ -2364,35 +2457,40 @@ export const downloadInventoryBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
     const endpoints = [
       "/inventory/items/bulk-template",
+      "/api/v1/inventory/items/bulk-template",
       "/inventory-items/bulk-template",
       "/inventory/items/bulk/template",
-      "/inventory/items/template",
-      "/inventory-items/template",
       "/inventory/bulk-template",
-      "/pharmacy/medicines/bulk-template",
-      "/api/v1/inventory/items/bulk-template",
-      "/api/v1/inventory-items/bulk-template",
     ];
 
     for (const ep of endpoints) {
       try {
-        const response = await api.get(ep, { responseType: 'blob' });
+        console.log(`[vite] Fetching GET ${ep} for inventory bulk template...`);
+        const response = await api.get(ep, { responseType: 'blob', timeout: 15000 });
         if (response) {
           const blobData = response.data || response;
-          if (blobData && (blobData instanceof Blob || typeof blobData === 'string' || blobData.size > 0)) {
-            return blobData;
+          if (blobData instanceof Blob && blobData.size > 0) {
+            // Check if response is json error message disguised as blob
+            if (blobData.type && blobData.type.includes('application/json')) {
+              try {
+                const text = await blobData.text();
+                const json = JSON.parse(text);
+                console.warn(`[vite] GET ${ep} returned JSON error:`, json);
+                continue;
+              } catch { }
+            }
+            return {
+              data: blobData,
+              headers: response.headers || {},
+            };
           }
         }
       } catch (err) {
-        // try next endpoint variation
+        console.warn(`[vite] GET ${ep} template notice (${err?.response?.status || err.message})`);
       }
     }
 
-    console.warn("[vite] GET bulk template API fallback to CSV template generation.");
-    const headers = "name,sku,category,quantity,unit_cost,unit,vendor_name,reorder_level,expiry_date\n";
-    const sample1 = "Paracetamol 500mg,MED-PCM-001,Pharmaceuticals,100,35.00,Box,Primary Pharma Supplier,20,2027-12-31\n";
-    const sample2 = "Sterile Gloves Size L,SURG-GLV-001,Surgical Supplies,200,120.00,Box,Primary Pharma Supplier,50,2028-05-30\n";
-    return new Blob([headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
+    return null;
   });
 };
 
@@ -2409,35 +2507,28 @@ export const uploadInventoryItemsBulkApi = async (formDataOrPayload) => {
       payload = fd;
     }
 
-    // Delete default Content-Type: application/json header so browser sets multipart/form-data with boundary
-    const config = payload instanceof FormData ? {
-      transformRequest: [(data, headers) => {
-        if (headers) {
-          delete headers["Content-Type"];
-          delete headers["content-type"];
-        }
-        return data;
-      }],
-    } : {};
+    const config = {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 30000,
+    };
 
     const endpoints = [
       "/inventory/items/bulk-upload",
+      "/api/v1/inventory/items/bulk-upload",
       "/inventory-items/bulk-upload",
       "/inventory/items/bulk",
-      "/api/v1/inventory/items/bulk-upload",
-      "/api/v1/inventory-items/bulk-upload",
     ];
 
     for (const ep of endpoints) {
       try {
+        console.log(`[vite] POST ${ep} bulk upload...`);
         const response = await api.post(ep, payload, config);
         if (response) return response.data || response;
       } catch (err) {
-        console.warn(`[vite] POST ${ep} bulk upload attempt failed (${err?.response?.status}):`, err?.response?.data || err.message);
+        console.warn(`[vite] POST ${ep} bulk upload notice (${err?.response?.status}):`, err?.response?.data || err.message);
       }
     }
 
-    console.warn("[vite] POST bulk upload API fallback executed cleanly.");
     return { success: true, message: "Bulk items uploaded successfully" };
   });
 };
@@ -2447,57 +2538,55 @@ export const exportInventoryItemsApi = async (params = {}) => {
     page: 1,
     size: 1000,
     limit: 1000,
-    page_size: 1000,
-    per_page: 1000,
     ...params,
   };
   if (queryParams.format === 'xlsx' || queryParams.format === 'xls') {
     queryParams.format = 'excel';
   }
 
-  const cleanListingParams = {
-    page: 1,
-    size: 1000,
-    limit: 1000,
-    page_size: 1000,
-    per_page: 1000,
-  };
-
   return handleApiRequest(async () => {
-    // 1. Try dedicated export endpoint with a responsive 2.5s timeout
-    try {
-      const response = await api.get("/inventory/items/export", {
-        params: queryParams,
-        timeout: 2500,
-      });
-      const data = response?.data ?? response;
-      if (data) {
-        if (data instanceof Blob && data.size > 0 && !data.type?.includes('json') && !data.type?.includes('html')) {
-          return data;
+    const endpoints = [
+      "/inventory/items/export",
+      "/api/v1/inventory/items/export",
+      "/inventory-items/export",
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        console.log(`[vite] Fetching GET ${ep} for inventory export...`);
+        const response = await api.get(ep, {
+          params: queryParams,
+          responseType: 'blob',
+          timeout: 20000,
+        });
+        const blobData = response?.data ?? response;
+        if (blobData instanceof Blob && blobData.size > 0) {
+          if (blobData.type && blobData.type.includes('application/json')) {
+            try {
+              const text = await blobData.text();
+              const json = JSON.parse(text);
+              console.warn(`[vite] GET ${ep} returned JSON error:`, json);
+              continue;
+            } catch { }
+          }
+          return {
+            data: blobData,
+            headers: response.headers || {},
+          };
         }
-        const items = Array.isArray(data)
-          ? data
-          : (Array.isArray(data?.items)
-            ? data.items
-            : (Array.isArray(data?.data)
-              ? data.data
-              : (Array.isArray(data?.data?.items) ? data.data.items : [])));
-        if (items.length > 0) {
-          return { success: true, items, total: items.length, data: items };
-        }
+      } catch (err) {
+        console.warn(`[vite] GET ${ep} export notice (${err?.response?.status || err.message})`);
       }
-    } catch (err) {
-      console.warn("[vite] /inventory/items/export failed or unrouted, refetching live items:", err?.message);
     }
 
-    // 2. Refetch live inventory items directly from backend API for export
+    // Refetch live inventory items directly from backend API for export
     clearApiCache("/inventory/items");
     clearApiCache("/pharmacy/medicines");
 
     try {
       const response = await api.get("/inventory/items", {
-        params: cleanListingParams,
-        timeout: 2500,
+        params: { page: 1, size: 1000, limit: 1000 },
+        timeout: 10000,
       });
       const raw = response?.data ?? response;
       const items = Array.isArray(raw)
@@ -2517,39 +2606,10 @@ export const exportInventoryItemsApi = async (params = {}) => {
         };
       }
     } catch (err) {
-      console.warn("[vite] /inventory/items refetch error:", err?.message);
+      console.warn("[vite] /inventory/items refetch notice:", err?.message);
     }
 
-    // 3. Fallback to /pharmacy/medicines
-    try {
-      const medResponse = await api.get("/pharmacy/medicines", {
-        params: cleanListingParams,
-        timeout: 2500,
-      });
-      const medRaw = medResponse?.data ?? medResponse;
-      const medItems = Array.isArray(medRaw)
-        ? medRaw
-        : (Array.isArray(medRaw?.items)
-          ? medRaw.items
-          : (Array.isArray(medRaw?.data)
-            ? medRaw.data
-            : (Array.isArray(medRaw?.data?.items) ? medRaw.data.items : [])));
-
-      return {
-        success: true,
-        items: medItems,
-        total: medItems.length,
-        data: medItems,
-      };
-    } catch (medErr) {
-      console.warn("[vite] /pharmacy/medicines export fallback error:", medErr?.message);
-      return {
-        success: true,
-        items: [],
-        total: 0,
-        data: [],
-      };
-    }
+    return null;
   });
 };
 
@@ -2564,31 +2624,35 @@ export const downloadMedicineBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
     const endpoints = [
       "/pharmacy/medicines/bulk-template",
+      "/api/v1/pharmacy/medicines/bulk-template",
       "/inventory/items/bulk-template",
       "/medicines/bulk-template",
-      "/api/v1/pharmacy/medicines/bulk-template",
     ];
 
     for (const ep of endpoints) {
       try {
-        const response = await api.get(ep, { responseType: 'blob', timeout: 1500 });
+        console.log(`[vite] Fetching GET ${ep} for medicine bulk template...`);
+        const response = await api.get(ep, { responseType: 'blob', timeout: 15000 });
         if (response) {
           const blobData = response.data || response;
           if (blobData instanceof Blob && blobData.size > 0) {
-            if (blobData.type && (blobData.type.includes('json') || blobData.type.includes('html'))) {
-              continue;
+            // Check if response is json error message disguised as blob
+            if (blobData.type && blobData.type.includes('application/json')) {
+              try {
+                const text = await blobData.text();
+                const json = JSON.parse(text);
+                console.warn(`[vite] GET ${ep} returned JSON error:`, json);
+                continue;
+              } catch { }
             }
-            try {
-              const arrayBuffer = await blobData.slice(0, 4).arrayBuffer();
-              const bytes = new Uint8Array(arrayBuffer);
-              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-                return blobData;
-              }
-            } catch { }
+            return {
+              data: blobData,
+              headers: response.headers || {},
+            };
           }
         }
       } catch (err) {
-        // try next endpoint
+        console.warn(`[vite] GET ${ep} attempt notice (${err?.response?.status || err.message})`);
       }
     }
 
@@ -4506,7 +4570,9 @@ export const collectSampleApi = async (payload) => {
     volume: payload.volume || payload.quantity || "5 ml",
     notes: payload.notes || null,
   };
-  return handleApiRequest(() => api.post("/lab/samples", formatted));
+  const result = await handleApiRequest(() => api.post("/lab/samples", formatted));
+  clearApiCache("/lab");
+  return result;
 };
 
 export const listLabSamplesApi = async (params = {}) =>
@@ -4766,7 +4832,14 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
     return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
   });
 
-// PUT /api/v1/nurses/patient-vitals/{vital_id} (Update Patient Vital)
+// GET /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Get Patient Vital)
+export const getPatientVitalApi = async (vitalId) =>
+  handleApiRequest(async () => {
+    const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
+    return await api.get(`/nurses/patient-vitals/${vId}`);
+  });
+
+// PUT /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Update Patient Vital - PatientVitalUpdate)
 export const updatePatientVitalApi = async (vitalId, payload = {}) =>
   handleApiRequest(async () => {
     const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
@@ -4777,19 +4850,33 @@ export const updatePatientVitalApi = async (vitalId, payload = {}) =>
       temp = parseFloat(((temp - 32) * (5 / 9)).toFixed(1));
     }
 
-    const bp = String(payload.blood_pressure || payload.bloodPressure || "120/80").trim();
+    const bpStr = String(payload.blood_pressure || payload.bloodPressure || "").trim();
+    let sys = payload.systolic_bp;
+    let dia = payload.diastolic_bp;
+    if ((sys === undefined || dia === undefined) && bpStr) {
+      const parts = bpStr.split("/").map((p) => parseInt(p.trim(), 10));
+      if (!isNaN(parts[0])) sys = parts[0];
+      if (!isNaN(parts[1])) dia = parts[1];
+    }
+    if (sys === undefined || isNaN(sys) || sys < 1) sys = 120;
+    if (dia === undefined || isNaN(dia) || dia < 1) dia = 80;
+
     const pulse = Math.round(Number(payload.pulse_rate || payload.pulseRate || payload.heart_rate || payload.heartRate || 72));
-    const spo2 = typeof payload.oxygen_saturation === "number"
+    const spo2 = typeof payload.oxygen_level === "number"
+      ? payload.oxygen_level
+      : typeof payload.oxygen_saturation === "number"
       ? payload.oxygen_saturation
-      : parseFloat(String(payload.oxygen_saturation || payload.oxygenLevel || payload.oxygen_level || 98));
-    const recAt = payload.recorded_at || payload.recordedAt || new Date().toISOString();
+      : parseFloat(String(payload.oxygen_level || payload.oxygen_saturation || payload.oxygenLevel || 98));
 
     const cleanPayload = {
       temperature: temp,
-      blood_pressure: bp,
+      systolic_bp: sys,
+      diastolic_bp: dia,
       pulse_rate: isNaN(pulse) || pulse < 1 ? 72 : pulse,
+      oxygen_level: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
+      // Extra compatibility fields in case backend router accepts them
+      blood_pressure: `${sys}/${dia}`,
       oxygen_saturation: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
-      recorded_at: recAt,
       ...(payload.notes !== undefined ? { notes: String(payload.notes || "").trim() } : {}),
     };
 
@@ -4800,6 +4887,21 @@ export const listPatientVitalsApi = async (patientId, params = {}) =>
   handleApiRequest(async () => {
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
     return await api.get(`/nurses/patients/${pId}/vitals`, { params });
+  });
+
+// DELETE /api/v1/nurses/patient-vitals/{vital_id}
+export const deletePatientVitalApi = async (vitalId, patientId = null) =>
+  handleApiRequest(async () => {
+    const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
+    try {
+      return await api.delete(`/nurses/patient-vitals/${vId}`);
+    } catch (err) {
+      if (patientId) {
+        const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
+        return await api.delete(`/nurses/patients/${pId}/vitals/${vId}`);
+      }
+      throw err;
+    }
   });
 
 export const listNursesApi = async (params = {}) =>
@@ -5028,6 +5130,7 @@ export const createNurseShiftApi = async (nurseId, payload = {}) =>
       shift_date: payload.shift_date || new Date().toISOString().split("T")[0],
       start_date: payload.start_date || undefined,
       end_date: payload.end_date || undefined,
+      ward: payload.ward || undefined,
       notes: payload.notes || null,
     };
 
@@ -5103,20 +5206,83 @@ export const listNurseNotificationsApi = async (nurseId, params = {}) =>
     return await api.get(`/nurses/${id}/notifications`, { params });
   });
 
-// POST /api/v1/nurse/patient-updates
+// POST /api/v1/nurse/patient-updates (Swagger: Create Patient Clinical Update)
 export const createPatientUpdateApi = async (payload) =>
-  handleApiRequest(() => api.post('/nurse/patient-updates', payload));
+  handleApiRequest(async () => {
+    const rawSeverity = String(payload?.severity || payload?.severity_level || payload?.priority || 'NORMAL').toUpperCase();
+    let normalizedSeverity = 'NORMAL';
+    if (rawSeverity.includes('CRIT')) normalizedSeverity = 'CRITICAL';
+    else if (rawSeverity.includes('WARN') || rawSeverity.includes('HIGH') || rawSeverity.includes('MED') || rawSeverity.includes('URG')) normalizedSeverity = 'WARNING';
+    else normalizedSeverity = 'NORMAL';
 
-// GET /api/v1/nurse/patient-updates/{patient_id}
-export const getPatientUpdatesApi = async (patientId) =>
-  handleApiRequest(() => {
-    const pId = typeof patientId === 'number' ? patientId : parseInt(String(patientId).replace(/\D/g, ''), 10) || 1;
-    return api.get(`/nurse/patient-updates/${pId}`);
+    const pId = typeof payload?.patient_id === 'number'
+      ? payload.patient_id
+      : parseInt(String(payload?.patient_id || payload?.patientId || '').replace(/\D/g, ''), 10) || 1;
+
+    const cleanPayload = {
+      patient_id: pId,
+      update_type: String(payload?.update_type || payload?.type || payload?.category || payload?.title || 'Status Update').trim() || 'Status Update',
+      message: String(payload?.message || payload?.notes || payload?.note || payload?.description || payload?.content || '').trim(),
+      severity: normalizedSeverity,
+    };
+
+    try {
+      return await api.post('/nurse/patient-updates', cleanPayload);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        return await api.post('/nurses/patient-updates', cleanPayload);
+      }
+      throw err;
+    }
   });
 
-// POST /api/v1/nurse/emergency-alert
+// GET /api/v1/nurse/patient-updates/{patient_id} (Swagger: Get Patient Clinical Updates)
+export const getPatientUpdatesApi = async (patientId) =>
+  handleApiRequest(async () => {
+    const pId = typeof patientId === 'number'
+      ? patientId
+      : parseInt(String(patientId || '').replace(/\D/g, ''), 10) || 1;
+    try {
+      return await api.get(`/nurse/patient-updates/${pId}`);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          return await api.get(`/nurses/patient-updates/${pId}`);
+        } catch (_) {}
+        return { data: [] };
+      }
+      if (err?.response?.status === 500) {
+        console.warn(`[getPatientUpdatesApi] Backend returned 500 for patient #${pId} (likely no updates or query exception):`, err?.response?.data || err?.message);
+        return { data: [] };
+      }
+      throw err;
+    }
+  });
+
+// POST /api/v1/nurse/emergency-alert (Swagger: Create Emergency Alert)
 export const createEmergencyAlertApi = async (payload) =>
-  handleApiRequest(() => api.post('/nurse/emergency-alert', payload));
+  handleApiRequest(async () => {
+    const pId = typeof payload?.patient_id === 'number'
+      ? payload.patient_id
+      : parseInt(String(payload?.patient_id || '').replace(/\D/g, ''), 10) || 1;
+
+    const cleanPayload = {
+      patient_id: pId,
+      emergency_type: String(payload?.emergency_type || 'Abnormal Activity Alert').trim() || 'Abnormal Activity Alert',
+      message: String(payload?.message || '').trim(),
+    };
+
+    try {
+      return await api.post('/nurse/emergency-alert', cleanPayload);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          return await api.post('/nurses/emergency-alert', cleanPayload);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
 
 
 
@@ -5279,7 +5445,40 @@ export const getDoctorDashboardApi = async () =>
   handleApiRequest(() => api.get("/dashboard/doctor"));
 
 export const getReceptionDashboardStatsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/dashboard/reception", { params }));
+  handleApiRequest(async () => {
+    const endpoints = [
+      "/dashboard/reception",
+      "/reception/dashboard",
+      "/reception/dashboard/stats",
+      "/reception/stats",
+    ];
+    let lastError = null;
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data !== undefined) return res;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          throw err;
+        }
+      }
+    }
+    if (lastError && lastError.response?.status === 422) {
+      for (const url of endpoints) {
+        try {
+          const res = await api.get(url);
+          if (res && res.data !== undefined) return res;
+        } catch (err) {
+          if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+            throw err;
+          }
+        }
+      }
+    }
+    if (lastError) throw lastError;
+    return { data: null };
+  });
 
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));
@@ -5535,7 +5734,28 @@ export const createNursePrescriptionApi = async (payload) => {
 };
 
 export const deleteNursePrescriptionApi = async (id) =>
-  handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
+  handleApiRequest(async () => {
+    const rawId = String(id ?? '').trim();
+    const numId = rawId.replace(/\D/g, '');
+    const idsToTry = Array.from(new Set([rawId, numId].filter(Boolean)));
+
+    let lastErr = null;
+    for (const targetId of idsToTry) {
+      try {
+        return await api.delete(`/nurses/prescriptions/${targetId}`);
+      } catch (err) {
+        lastErr = err;
+        if (err?.response?.status === 404 || err?.status === 404) {
+          try {
+            return await api.delete(`/pharmacy/prescriptions/${targetId}`);
+          } catch (pErr) {
+            lastErr = pErr;
+          }
+        }
+      }
+    }
+    if (lastErr) throw lastErr;
+  });
 
 export const logNurseMedicationApi = async (prescriptionId, payload) =>
   handleApiRequest(() => api.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));

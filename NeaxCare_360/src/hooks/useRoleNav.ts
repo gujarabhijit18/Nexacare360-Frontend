@@ -99,7 +99,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'pharmacy-inventory',
     'pharmacy-prescriptions',
     'pharmacy-billing',
-    'pharmacy-suppliers',
     'pharmacy-purchases',
     'pharmacy-reports',
     'notifications',

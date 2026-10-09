@@ -677,7 +677,6 @@ const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {
   Arrived: 'Checked In',
   'Checked In': 'Checked Out',
   'In Consultation': 'Checked Out',
-  'Checked Out': 'Completed',
 };
 
 export function getNextVisitStatus(current: VisitStatus): VisitStatus | null {
@@ -731,6 +730,8 @@ export async function advanceVisitStatus(
   } else if (newStatus === 'Checked Out') {
     markAppointmentCheckedOut(visit.appointmentId);
     markAppointmentCheckedOut(targetId);
+    updateTokenStatus(visit.appointmentId, 'Checked Out');
+    updateTokenStatus(targetId, 'Checked Out');
     clearApiCache('/appointments');
 
     let apiError: any = null;

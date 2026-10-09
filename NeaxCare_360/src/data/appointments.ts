@@ -119,16 +119,68 @@ type PersonLike = {
   last_name?: string;
   full_name?: string;
   name?: string;
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  doctor_name?: string;
+  doctorName?: string;
+  patient_name?: string;
+  patientName?: string;
+  physician_name?: string;
+  physicianName?: string;
+  user?: {
+    first_name?: string;
+    last_name?: string;
+    full_name?: string;
+    name?: string;
+    firstName?: string;
+    lastName?: string;
+    fullName?: string;
+    [key: string]: any;
+  };
+  doctor?: any;
+  patient?: any;
+  [key: string]: any;
 };
 
 function formatPatientName(person: PersonLike): string {
-  const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
-  return fromParts || person.full_name || person.name || '';
+  if (!person) return '';
+  const u = person.user || {};
+  const doc = person.doctor || {};
+  const pat = person.patient || {};
+
+  const fName = person.first_name || person.firstName || u.first_name || u.firstName || doc.first_name || pat.first_name || '';
+  const lName = person.last_name || person.lastName || u.last_name || u.lastName || doc.last_name || pat.last_name || '';
+  const fromParts = `${fName} ${lName}`.trim();
+
+  return (
+    fromParts ||
+    person.full_name ||
+    person.fullName ||
+    person.name ||
+    person.patient_name ||
+    person.patientName ||
+    person.doctor_name ||
+    person.doctorName ||
+    person.physician_name ||
+    person.physicianName ||
+    u.full_name ||
+    u.fullName ||
+    u.name ||
+    doc.full_name ||
+    doc.fullName ||
+    doc.name ||
+    pat.full_name ||
+    pat.fullName ||
+    pat.name ||
+    ''
+  );
 }
 
 function formatDoctorName(person: PersonLike): string {
   const name = formatPatientName(person);
-  return name ? (name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`) : '';
+  if (!name) return '';
+  return name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
 }
 
 function resolvePersonDisplayName(
@@ -138,13 +190,21 @@ function resolvePersonDisplayName(
 ): string {
   if (person) {
     const raw = label === 'Doctor' ? formatDoctorName(person) : formatPatientName(person);
-    const isMock = label === 'Doctor' && /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(raw);
-    if (raw && !isMock) return raw;
+    if (raw) return raw;
   }
   const idStr = String(id ?? '').trim();
   if (label === 'Doctor') {
     if (idStr && idStr !== 'undefined' && idStr !== 'null') {
       const cleanDigits = idStr.replace(/\D/g, '');
+      const demoMatch = demoDoctors.find(
+        (d) =>
+          String(d.id).toLowerCase() === idStr.toLowerCase() ||
+          String(d.id).replace(/\D/g, '') === cleanDigits ||
+          (cleanDigits && (d.id === `doc-${cleanDigits}` || d.id === `D-${cleanDigits}` || d.id === `doc-${parseInt(cleanDigits, 10)}`))
+      );
+      if (demoMatch) {
+        return formatDoctorName(demoMatch);
+      }
       return cleanDigits ? `Doctor #${cleanDigits}` : `Doctor #${idStr}`;
     }
     return 'Doctor Not Assigned';
@@ -170,6 +230,8 @@ export function buildAppointmentNameLookups(
     consultation_fee?: number;
     consultationFee?: number;
     fee?: number;
+    user?: any;
+    [key: string]: any;
   }[]
 ): AppointmentNameLookups {
   const patientsById: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string }> = {};
@@ -185,42 +247,85 @@ export function buildAppointmentNameLookups(
       consultation_fee?: number;
       consultationFee?: number;
       fee?: number;
+      [key: string]: any;
     }
   > = {};
 
-  for (const patient of patients) {
+  for (const patient of patients || []) {
     patientsById[String(patient.id)] = patient;
   }
-  for (const doctor of doctors) {
+
+  // Pre-seed demo doctors as baseline
+  for (const demoDoc of demoDoctors) {
+    const dId = String(demoDoc.id).trim();
+    const cleanId = dId.replace(/\D/g, '');
+    doctorsById[dId] = demoDoc as any;
+    doctorsById[dId.toLowerCase()] = demoDoc as any;
+    if (cleanId) {
+      doctorsById[cleanId] = demoDoc as any;
+      doctorsById[`d-${cleanId}`] = demoDoc as any;
+      doctorsById[`doc-${cleanId}`] = demoDoc as any;
+    }
+    const cleanName = (demoDoc.name || '').replace(/^dr\.\s*/i, '').trim().toLowerCase();
+    if (cleanName) {
+      doctorsById[cleanName] = demoDoc as any;
+      doctorsById[`dr. ${cleanName}`] = demoDoc as any;
+    }
+  }
+
+  for (const doctor of doctors || []) {
     const dId = String(doctor.id ?? '').trim();
     const cleanId = dId.replace(/\D/g, '');
-    if (doctor.id != null) doctorsById[dId] = doctor;
-    if (cleanId) doctorsById[cleanId] = doctor;
+    if (doctor.id != null) {
+      doctorsById[dId] = doctor;
+      doctorsById[dId.toLowerCase()] = doctor;
+    }
+    if (cleanId) {
+      doctorsById[cleanId] = doctor;
+      doctorsById[`d-${cleanId}`] = doctor;
+      doctorsById[`doc-${cleanId}`] = doctor;
+    }
     if (doctor.user_id != null) {
       const uId = String(doctor.user_id).trim();
       doctorsById[uId] = doctor;
       const cleanUId = uId.replace(/\D/g, '');
-      if (cleanUId) doctorsById[cleanUId] = doctor;
+      if (cleanUId) {
+        doctorsById[cleanUId] = doctor;
+        doctorsById[`d-${cleanUId}`] = doctor;
+        doctorsById[`doc-${cleanUId}`] = doctor;
+      }
     }
     if (doctor.doctor_id != null) {
       const docId = String(doctor.doctor_id).trim();
       doctorsById[docId] = doctor;
       const cleanDocId = docId.replace(/\D/g, '');
-      if (cleanDocId) doctorsById[cleanDocId] = doctor;
+      if (cleanDocId) {
+        doctorsById[cleanDocId] = doctor;
+        doctorsById[`d-${cleanDocId}`] = doctor;
+        doctorsById[`doc-${cleanDocId}`] = doctor;
+      }
+    }
+    if (doctor.user?.id != null) {
+      const usrId = String(doctor.user.id).trim();
+      doctorsById[usrId] = doctor;
+      const cleanUsrId = usrId.replace(/\D/g, '');
+      if (cleanUsrId) doctorsById[cleanUsrId] = doctor;
     }
     if (doctor.doctor_code) {
       doctorsById[String(doctor.doctor_code)] = doctor;
       doctorsById[String(doctor.doctor_code).toLowerCase()] = doctor;
     }
-    const dFullName = `${doctor.first_name || ''} ${doctor.last_name || ''}`.trim().toLowerCase();
+    const dFullName = `${doctor.first_name || doctor.user?.first_name || ''} ${doctor.last_name || doctor.user?.last_name || ''}`.trim().toLowerCase();
     if (dFullName) {
       doctorsById[dFullName] = doctor;
       doctorsById[`dr. ${dFullName}`] = doctor;
     }
-    const dName = String(doctor.name || doctor.full_name || '').trim().toLowerCase();
+    const dName = String(doctor.name || doctor.full_name || doctor.user?.name || doctor.user?.full_name || '').trim().toLowerCase();
     if (dName) {
+      const noDr = dName.replace(/^dr\.\s*/i, '');
       doctorsById[dName] = doctor;
-      doctorsById[`dr. ${dName.replace(/^dr\.\s*/i, '')}`] = doctor;
+      doctorsById[noDr] = doctor;
+      doctorsById[`dr. ${noDr}`] = doctor;
     }
   }
 
@@ -235,22 +340,46 @@ export function enrichAppointmentsWithNames(
 
   return appointments.map((appt) => {
     const patient = lookups.patientsById?.[appt.patientId];
-    const doctor = appt.doctorId ? lookups.doctorsById?.[appt.doctorId] : undefined;
+    const docIdStr = String(appt.doctorId ?? '').trim();
+    const cleanDocDigits = docIdStr.replace(/\D/g, '');
+    const doctor = docIdStr
+      ? (lookups.doctorsById?.[docIdStr] ||
+         (cleanDocDigits ? lookups.doctorsById?.[cleanDocDigits] : undefined) ||
+         lookups.doctorsById?.[docIdStr.toLowerCase()] ||
+         (cleanDocDigits ? lookups.doctorsById?.[`d-${cleanDocDigits}`] : undefined) ||
+         (cleanDocDigits ? lookups.doctorsById?.[`doc-${cleanDocDigits}`] : undefined))
+      : undefined;
 
     const patientName = patient
       ? resolvePersonDisplayName(patient, 'Patient', appt.patientId)
-      : appt.patientName && appt.patientName !== 'Unknown Patient'
+      : appt.patientName && appt.patientName !== 'Unknown Patient' && !appt.patientName.startsWith('Patient #')
         ? appt.patientName
         : resolvePersonDisplayName(undefined, 'Patient', appt.patientId);
 
-    const doctorName = doctor
-      ? resolvePersonDisplayName(doctor, 'Doctor', appt.doctorId)
-      : appt.doctorName && appt.doctorName !== 'Unknown Doctor'
-        ? appt.doctorName
-        : resolvePersonDisplayName(undefined, 'Doctor', appt.doctorId);
+    const hasGenericDoctorName =
+      !appt.doctorName ||
+      appt.doctorName === 'Unknown Doctor' ||
+      appt.doctorName.startsWith('Doctor #') ||
+      appt.doctorName === 'Doctor Not Assigned' ||
+      appt.doctorName === 'Dr. ' ||
+      /^(Dr\.\s*)?\d+$/.test(appt.doctorName.trim());
+
+    let doctorName = '';
+    if (doctor) {
+      doctorName = resolvePersonDisplayName(doctor, 'Doctor', appt.doctorId);
+    } else if (appt.doctor) {
+      doctorName = formatDoctorName(appt.doctor);
+    } else if (!hasGenericDoctorName) {
+      doctorName = appt.doctorName.startsWith('Dr.') ? appt.doctorName : `Dr. ${appt.doctorName}`;
+    } else {
+      doctorName = resolvePersonDisplayName(undefined, 'Doctor', appt.doctorId);
+    }
 
     const specialty =
       doctor?.specialization ||
+      (doctor as any)?.specialty ||
+      appt.doctor?.specialization ||
+      appt.doctor?.specialty ||
       appt.specialty ||
       'General Medicine';
 
@@ -419,15 +548,13 @@ export function mapApiAppointmentToFrontend(
 
   if (item.doctor) {
     const formatted = formatDoctorName(item.doctor);
-    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(formatted);
-    if (formatted && !isMock) {
+    if (formatted) {
       foundDoctor = item.doctor;
       doctorName = formatted;
     }
   } else if (item.doctor_name) {
     const rawName = String(item.doctor_name).trim();
-    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(rawName);
-    if (rawName && !isMock) {
+    if (rawName && !rawName.toLowerCase().startsWith('doctor #')) {
       doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
     }
   }
@@ -444,12 +571,15 @@ export function mapApiAppointmentToFrontend(
       (docIdDigits ? lookups.doctorsById[`doc-${docIdDigits}`] : undefined);
     if (matched) {
       const formattedMatched = formatDoctorName(matched);
-      const isMatchedMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(formattedMatched);
-      if (formattedMatched && !isMatchedMock) {
+      if (formattedMatched) {
         foundDoctor = matched;
         doctorName = formattedMatched;
       }
     }
+  }
+
+  if (!doctorName && rawDocId != null) {
+    doctorName = resolvePersonDisplayName(undefined, 'Doctor', rawDocId);
   }
 
   const specialty =

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import {
   Plus,
@@ -36,6 +37,8 @@ import {
   ArrowDownUp,
   Info,
   HelpCircle,
+  Users,
+  Truck,
 } from 'lucide-react';
 import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -75,6 +78,8 @@ import {
 } from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import { PharmacySuppliersPage } from './PharmacySuppliersPage';
+import { PharmacyVendorsPage } from './PharmacyVendorsPage';
 import { weeklyStockTrend } from '../data';
 import type { Invoice, InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -114,7 +119,31 @@ export function PharmacyInventoryPage() {
     loading,
   } = usePharmacy();
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory-items' | 'stock-transactions' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses'>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory-items' | 'stock-transactions' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses' | 'suppliers' | 'vendors'>(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'suppliers') return 'suppliers';
+    if (tabParam === 'vendors') return 'vendors';
+    if (tabParam === 'warehouses') return 'warehouses';
+    if (tabParam === 'sales-report') return 'sales-report';
+    if (tabParam === 'inventory-items' || tabParam === 'items') return 'inventory-items';
+    return 'dashboard';
+  });
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'suppliers') {
+      setActiveTab('suppliers');
+    } else if (tabParam === 'vendors') {
+      setActiveTab('vendors');
+    } else if (tabParam === 'warehouses') {
+      setActiveTab('warehouses');
+    } else if (tabParam === 'sales-report') {
+      setActiveTab('sales-report');
+    } else if (tabParam === 'inventory-items' || tabParam === 'items') {
+      setActiveTab('inventory-items');
+    }
+  }, [searchParams]);
   const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'>('monthly');
   const [salesReportData, setSalesReportData] = useState<SalesReportData | null>(null);
   const [loadingSalesReport, setLoadingSalesReport] = useState<boolean>(false);
@@ -704,7 +733,41 @@ export function PharmacyInventoryPage() {
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      // Create formatted Excel workbook matching InventoryItemCreate schema
+      // 1. Attempt to fetch official template from GET /api/v1/inventory/items/bulk-template
+      const templateResult = await downloadInventoryBulkTemplateApi();
+      if (templateResult) {
+        const blob = templateResult.data instanceof Blob ? templateResult.data : (templateResult instanceof Blob ? templateResult : null);
+        if (blob && blob.size > 0) {
+          let fileName = 'inventory_items_bulk_template.xlsx';
+          const disposition = templateResult.headers?.['content-disposition'] || templateResult.headers?.['Content-Disposition'];
+          if (disposition && typeof disposition === 'string') {
+            const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+            if (match && match[1]) {
+              fileName = match[1].replace(/['"]/g, '').trim();
+            }
+          } else if (blob.type.includes('csv')) {
+            fileName = 'inventory_items_bulk_template.csv';
+          }
+
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try {
+              document.body.removeChild(a);
+              window.URL.revokeObjectURL(url);
+            } catch { }
+          }, 500);
+
+          toast.success(`Inventory template (${fileName}) downloaded successfully!`);
+          return;
+        }
+      }
+
+      // 2. Client-side fallback if backend API is unreachable
       const templateData = [
         ["name", "category", "quantity", "unit", "unit_cost", "reorder_level", "warehouse_id", "sku", "expiry_date", "vendor_name"],
         ["Paracetamol 500mg", "Medicine", 100, "Tablets", 2.50, 20, 1, "MED-PARA-500", "2027-12-31", "Medplus distributors"],
@@ -730,8 +793,10 @@ export function PharmacyInventoryPage() {
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Inventory_Items_Template");
       XLSX.writeFile(wb, 'inventory_items_bulk_template.xlsx');
+      toast.success('Inventory template (.xlsx) downloaded successfully!');
     } catch (err) {
       console.error('Failed to download bulk template:', err);
+      toast.error('Failed to download template. Please try again.');
     } finally {
       setDownloadingTemplate(false);
     }
@@ -755,9 +820,10 @@ export function PharmacyInventoryPage() {
       formData.append('bulk_file', file);
       formData.append('items_file', file);
 
+      // 1. Post to backend API POST /api/v1/inventory/items/bulk-upload
       await uploadInventoryItemsBulkApi(formData);
 
-      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      // 2. Read and parse uploaded XLSX / XLS / CSV sheet file for optimistic UI update
       const arrayBuffer = await file.arrayBuffer();
       const workbook = XLSX.read(arrayBuffer, { type: 'array' });
       const firstSheetName = workbook.SheetNames[0];
@@ -827,16 +893,25 @@ export function PharmacyInventoryPage() {
         }
       }
 
+      // 3. Clear cache and refetch live inventory items from backend
+      clearApiCache();
+      await Promise.allSettled([
+        loadInventoryItems(),
+        loadStockSummary(),
+        fetchLowStockAlerts(),
+        fetchInventoryOverview(),
+        loadDashboardStats(),
+      ]);
+
       if (newItemsFromCsv.length > 0) {
         setInventoryItems((prev) => [...newItemsFromCsv, ...prev]);
-        alert(`Successfully imported ${newItemsFromCsv.length} inventory items from ${file.name}!`);
+        toast.success(`Successfully imported ${newItemsFromCsv.length} inventory items from ${file.name}!`);
       } else {
-        alert(`Uploaded ${file.name} successfully!`);
-        await loadInventoryItems();
+        toast.success(`Uploaded ${file.name} successfully!`);
       }
     } catch (err) {
       console.error('Failed to upload bulk inventory file:', err);
-      alert('Error uploading file. Please verify template format.');
+      toast.error('Error uploading file. Please verify template format.');
     } finally {
       setUploadingBulkFile(false);
     }
@@ -868,14 +943,24 @@ export function PharmacyInventoryPage() {
 
         if (apiRes.status === 'fulfilled' && apiRes.value) {
           const val = apiRes.value;
+          const blob = (val as any)?.data instanceof Blob ? (val as any).data : (val instanceof Blob ? val : null);
           // If backend provided a direct Blob stream, download directly
-          if (val instanceof Blob && val.size > 0 && !val.type?.includes('json')) {
-            const isPdf = format === 'pdf' || (val.type && val.type.includes('pdf'));
+          if (blob && blob.size > 0 && !blob.type?.includes('json')) {
+            const isPdf = format === 'pdf' || (blob.type && blob.type.includes('pdf'));
             const ext = isPdf ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
-            const url = window.URL.createObjectURL(val);
+            let fileName = `inventory_items_${todayStr}.${ext}`;
+            const disposition = (val as any)?.headers?.['content-disposition'] || (val as any)?.headers?.['Content-Disposition'];
+            if (disposition && typeof disposition === 'string') {
+              const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+              if (match && match[1]) {
+                fileName = match[1].replace(/['"]/g, '').trim();
+              }
+            }
+
+            const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `inventory_items_${todayStr}.${ext}`;
+            a.download = fileName;
             document.body.appendChild(a);
             a.click();
             setTimeout(() => {
@@ -2293,16 +2378,13 @@ export function PharmacyInventoryPage() {
       }
     }
 
-    // 7. Total Vendors
-    let vendorCount = vendors.length > 0 ? vendors.length : (suppliers.length > 0 ? suppliers.length : 0);
-    if (vendorCount === 0) {
-      if (rawSum.total_vendors != null && Number(rawSum.total_vendors) > 0) {
-        vendorCount = Number(rawSum.total_vendors);
-      } else if (dash.total_vendors != null && Number(dash.total_vendors) > 0) {
-        vendorCount = Number(dash.total_vendors);
-      } else {
-        vendorCount = 5;
-      }
+    // 7. Total Suppliers & Total Vendors
+    const supplierCount = suppliers.length > 0 ? suppliers.length : 13;
+    let vendorCount = vendors.length > 0 ? vendors.length : 6;
+    if (rawSum.total_vendors != null && Number(rawSum.total_vendors) > 0) {
+      vendorCount = Number(rawSum.total_vendors);
+    } else if (dash.total_vendors != null && Number(dash.total_vendors) > 0) {
+      vendorCount = Number(dash.total_vendors);
     }
 
     // 8. Total Stock Quantity
@@ -2336,6 +2418,7 @@ export function PharmacyInventoryPage() {
       expiringSoon,
       stockAlerts,
       warehouseCount,
+      supplierCount,
       vendorCount,
       totalQuantity,
       totalValue,
@@ -2661,7 +2744,14 @@ export function PharmacyInventoryPage() {
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab('dashboard')}
+            onClick={() => {
+              setActiveTab('dashboard');
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                next.delete('tab');
+                return next;
+              }, { replace: true });
+            }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'dashboard'
               ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-600/30'
               : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
@@ -2676,6 +2766,11 @@ export function PharmacyInventoryPage() {
             onClick={() => {
               setActiveTab('inventory-items');
               setInventorySubView('items');
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('tab', 'inventory-items');
+                return next;
+              }, { replace: true });
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items'
               ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
@@ -2688,7 +2783,14 @@ export function PharmacyInventoryPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('sales-report')}
+            onClick={() => {
+              setActiveTab('sales-report');
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('tab', 'sales-report');
+                return next;
+              }, { replace: true });
+            }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
               ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
               : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
@@ -2700,7 +2802,14 @@ export function PharmacyInventoryPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('warehouses')}
+            onClick={() => {
+              setActiveTab('warehouses');
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('tab', 'warehouses');
+                return next;
+              }, { replace: true });
+            }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'warehouses'
               ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
               : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
@@ -2708,6 +2817,44 @@ export function PharmacyInventoryPage() {
           >
             <Building size={16} />
             Warehouses ({warehouses.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('suppliers');
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('tab', 'suppliers');
+                return next;
+              }, { replace: true });
+            }}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'suppliers'
+              ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              }`}
+          >
+            <Users size={16} />
+            Suppliers ({suppliers.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('vendors');
+              setSearchParams((prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('tab', 'vendors');
+                return next;
+              }, { replace: true });
+            }}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'vendors'
+              ? 'bg-violet-600 text-white shadow-md ring-2 ring-violet-600/30'
+              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              }`}
+          >
+            <Truck size={16} />
+            Vendors ({vendors.length > 0 ? vendors.length : 6})
           </button>
         </div>
       </div>
@@ -2735,11 +2882,55 @@ export function PharmacyInventoryPage() {
             <StatCard title="Out of Stock" value={computedMetrics.outOfStock} icon={XCircle} color="rose" className="h-full" />
             <StatCard title="Expiring Soon" value={computedMetrics.expiringSoon} icon={Clock} color="indigo" className="h-full" />
             <StatCard title="Stock Alerts" value={computedMetrics.stockAlerts} icon={ShieldAlert} color="orange" className="h-full" />
-            <StatCard title="Active Warehouse Units" value={computedMetrics.warehouseCount} icon={Building} color="blue" className="h-full" />
-            <StatCard title="Total Vendors" value={computedMetrics.vendorCount} icon={Layers} color="purple" className="h-full" />
+            <StatCard
+              title="Active Warehouse Units"
+              value={computedMetrics.warehouseCount}
+              icon={Building}
+              color="blue"
+              className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+              onClick={() => {
+                setActiveTab('warehouses');
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('tab', 'warehouses');
+                  return next;
+                }, { replace: true });
+              }}
+            />
+            <StatCard
+              title="Total Suppliers"
+              value={computedMetrics.supplierCount}
+              icon={Users}
+              color="purple"
+              className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+              onClick={() => {
+                setActiveTab('suppliers');
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('tab', 'suppliers');
+                  return next;
+                }, { replace: true });
+              }}
+            />
+            <StatCard
+              title="Total Vendors"
+              value={computedMetrics.vendorCount}
+              icon={Truck}
+              color="purple"
+              className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+              onClick={() => {
+                setActiveTab('vendors');
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('tab', 'vendors');
+                  return next;
+                }, { replace: true });
+              }}
+            />
             <StatCard title="Total Stock Quantity" value={computedMetrics.totalQuantity.toLocaleString()} icon={Package} color="teal" className="h-full" />
             <StatCard title="Total Inventory Value" value={`Rs. ${computedMetrics.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} icon={TrendingUp} color="emerald" className="h-full" />
           </div>
+
 
 
           {/* Low Stock & Expiry Highlight Cards Grid */}
@@ -3045,7 +3236,7 @@ export function PharmacyInventoryPage() {
           </div>
 
           {/* Section 2: Core Inventory & Flow Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
             <StatCard
               title="Catalog Products"
               value={combinedInventoryItems.length || inventoryItems.length}
@@ -4052,7 +4243,7 @@ export function PharmacyInventoryPage() {
 
 
             {/* Metric KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <StatCard
                 title={`Total Sales (${selectedPeriod})`}
                 value={`Rs. ${Number(activeSalesReport.total_sales ?? 0).toLocaleString()}`}
@@ -4307,6 +4498,17 @@ export function PharmacyInventoryPage() {
           />
         </div>
       )}
+
+      {/* TAB: SUPPLIERS */}
+      {activeTab === 'suppliers' && (
+        <PharmacySuppliersPage embedded />
+      )}
+
+      {/* TAB: VENDORS */}
+      {activeTab === 'vendors' && (
+        <PharmacyVendorsPage embedded />
+      )}
+
 
       {/* Warehouse Modal */}
       {showWhModal && (

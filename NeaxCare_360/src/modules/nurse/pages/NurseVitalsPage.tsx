@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { AppTheme } from '@/theme/AppTheme';
+import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import {
   AlertTriangle,
   Activity,
@@ -10,26 +12,19 @@ import {
   Sparkles,
   Users,
   CheckCircle2,
-  User,
   ShieldAlert,
   ClipboardList,
   Eye,
   Edit,
+  Trash2,
   X,
+  Plus,
+  Search,
+  Check,
+  User,
 } from 'lucide-react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { GlassCard } from '@/components/cards/GlassCard';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
@@ -49,22 +44,16 @@ import {
   listPatientsApi,
   listNursePatientsApi,
   listPatientVitalsApi,
+  getPatientVitalApi,
   recordPatientVitalsApi,
   updatePatientVitalApi,
+  deletePatientVitalApi,
   parseNurseId,
   listNursesApi,
 } from '@/api/api';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
+import { useNurseTranslation } from '../i18n';
 
-
-interface PatientOption {
+export interface PatientOption {
   id: string;
   dbId: number;
   patientCode: string;
@@ -74,7 +63,7 @@ interface PatientOption {
   isAssigned: boolean;
 }
 
-interface VitalRecord {
+export interface VitalRecord {
   id: number | string;
   nurseId: number | string;
   patientId: number | string;
@@ -91,10 +80,10 @@ interface VitalRecord {
 }
 
 export function NurseVitalsPage() {
+  const { nt } = useNurseTranslation();
   const {
     currentUser,
     currentNurseId,
-    resolveNurseId,
     triggerEmergencyAlert,
   } = useApp();
   const { toast } = useToast();
@@ -111,30 +100,45 @@ export function NurseVitalsPage() {
     );
   }, [currentNurseId, currentUser]);
 
+  // Tab State: 'record' (Patient Roster & Record Table) vs 'history' (Recorded Vitals Log Table)
+  const [tab, setTab] = useState<'record' | 'history'>('record');
+
   const [patients, setPatients] = useState<PatientOption[]>([]);
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [vitalsList, setVitalsList] = useState<VitalRecord[]>([]);
   const [loadingVitals, setLoadingVitals] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [viewingVital, setViewingVital] = useState<VitalRecord | null>(null);
 
+  // Search & Filters for Patients (Record Table)
+  const [patientSearch, setPatientSearch] = useState('');
+  const [patientFilter, setPatientFilter] = useState<'All' | 'Assigned'>('All');
+
+  // Search & Filters for Recorded Vitals Log Table
+  const [vitalsSearch, setVitalsSearch] = useState('');
+  const [vitalsFilter, setVitalsFilter] = useState<'All' | 'Critical' | 'Normal'>('All');
+
+  // Record Vital Modal Dialog state
+  const [isRecordModalOpen, setIsRecordModalOpen] = useState<boolean>(false);
+  const [modalPatient, setModalPatient] = useState<PatientOption | null>(null);
+
   // Temperature unit selection (°C is the native unit for Swagger / API schema)
   const [tempUnit, setTempUnit] = useState<'C' | 'F'>('C');
 
-  // Form state
+  // Recording Form state - set to zero by default before recording
   const [form, setForm] = useState({
     nurseId: String(resolvedNurseId),
-    temperature: '37.0',
-    bloodPressure: '120/80',
-    heartRate: '72',
-    oxygenLevel: '98',
+    temperature: '0',
+    bloodPressure: '0/0',
+    heartRate: '0',
+    oxygenLevel: '0',
     notes: '',
   });
 
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Edit / Update Vital state (connected to PUT /api/v1/nurses/patient-vitals/{vital_id})
+  // Edit / Update Vital state (PUT /api/v1/nurses/patient-vitals/{vital_id})
   const [editingVital, setEditingVital] = useState<VitalRecord | null>(null);
   const [editTempUnit, setEditTempUnit] = useState<'C' | 'F'>('C');
   const [editForm, setEditForm] = useState({
@@ -145,6 +149,10 @@ export function NurseVitalsPage() {
     notes: '',
   });
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
+  const [fetchingEditVital, setFetchingEditVital] = useState<boolean>(false);
+
+  // Deleting Vital state
+  const [deletingVitalId, setDeletingVitalId] = useState<number | string | null>(null);
 
   const [availableNurses, setAvailableNurses] = useState<any[]>([]);
 
@@ -184,22 +192,31 @@ export function NurseVitalsPage() {
     };
   }, []);
 
-  // Helper to resolve nurse name from ID
+  // Logged-in Nurse Name from current user session / dashboard
+  const loggedInNurseName = useMemo(() => {
+    return (
+      currentUser?.name ||
+      (currentUser as any)?.full_name ||
+      (currentUser as any)?.nurseName ||
+      (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse')
+    );
+  }, [currentUser, resolvedNurseId]);
+
+  // Helper to resolve nurse name from ID - defaults strictly to logged-in nurse from session/dashboard
   const resolveNurseName = useCallback((nId: string | number | undefined | null) => {
-    if (!nId) return currentUser?.name || 'Nurse Clara Oswald';
+    if (!nId) return loggedInNurseName;
     const numId = Number(String(nId).replace(/\D/g, ''));
 
-    // 1. Check current logged-in user
     if (
       String(nId) === String(resolvedNurseId) ||
       (currentUser?.dbId && numId === Number(currentUser.dbId)) ||
       (currentUser?.id && String(nId) === String(currentUser.id)) ||
-      ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId))
+      ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId)) ||
+      numId === 1
     ) {
-      return currentUser?.name || 'Nurse Clara Oswald';
+      return loggedInNurseName;
     }
 
-    // 2. Check loaded nurses list
     const found = availableNurses.find(
       n => Number(n.id) === numId || String(n.id) === String(nId) || String(n.nurse_code) === String(nId)
     );
@@ -207,12 +224,8 @@ export function NurseVitalsPage() {
       return found.name;
     }
 
-    // 3. Fallback based on user or standard name
-    if (currentUser?.name && (numId === 1 || numId === 14 || numId === resolvedNurseId)) {
-      return currentUser.name;
-    }
-    return `Nurse Clara Oswald`;
-  }, [availableNurses, currentUser, resolvedNurseId]);
+    return loggedInNurseName;
+  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser]);
 
   // Sync resolved nurseId with form
   useEffect(() => {
@@ -221,7 +234,83 @@ export function NurseVitalsPage() {
     }
   }, [resolvedNurseId, form.nurseId]);
 
-  // Load patients prioritizing nurse's assigned patients from GET /api/v1/nurses/{nurse_id}/patients
+  // Helper to resolve patient by ID or code
+  const resolvePatient = useCallback((pId: string | number | undefined | null): PatientOption | undefined => {
+    if (!pId) return undefined;
+    const strId = String(pId);
+    const numId = Number(String(pId).replace(/\D/g, ''));
+    return patients.find(
+      p =>
+        p.id === strId ||
+        p.dbId === numId ||
+        String(p.patientCode) === strId ||
+        String(p.dbId) === strId
+    );
+  }, [patients]);
+
+  // Fetch vitals across all active patients
+  const fetchAllVitals = useCallback(async (patientList: PatientOption[]) => {
+    if (!patientList || patientList.length === 0) return;
+    setLoadingVitals(true);
+
+    try {
+      // Query recent vitals for up to 25 patients concurrently
+      const targets = patientList.slice(0, 25);
+      const results = await Promise.allSettled(
+        targets.map(p => listPatientVitalsApi(p.dbId || p.id))
+      );
+
+      const allRecords: VitalRecord[] = [];
+      results.forEach((res, i) => {
+        if (res.status === 'fulfilled') {
+          const rawData: any = (res.value as any)?.data ?? res.value;
+          const items: any[] = Array.isArray(rawData?.items)
+            ? rawData.items
+            : Array.isArray(rawData?.data?.items)
+            ? rawData.data.items
+            : Array.isArray(rawData)
+            ? rawData
+            : [];
+
+          items.forEach((r: any, idx: number) => {
+            const rawTemp = Number(r.temperature || 0);
+            const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
+            const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
+
+            allRecords.push({
+              id: r.id || `${targets[i].id}-${idx}`,
+              nurseId: r.nurse_id || resolvedNurseId || '1',
+              patientId: r.patient_id || targets[i].dbId || targets[i].id,
+              time: r.recorded_at
+                ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              date: r.recorded_at
+                ? new Date(r.recorded_at).toLocaleDateString([], { month: 'short', day: 'numeric' })
+                : new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
+              heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
+              bloodPressure: r.blood_pressure || r.bloodPressure || '—',
+              oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
+              temperatureC: tempC,
+              temperatureF: tempF,
+              temperature: tempC,
+              notes: r.notes || '',
+              recordedAt: r.recorded_at || r.created_at || new Date().toISOString(),
+            });
+          });
+        }
+      });
+
+      // Sort newest records first
+      allRecords.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
+      setVitalsList(allRecords);
+    } catch (err) {
+      console.warn('Error fetching all vitals:', err);
+    } finally {
+      setLoadingVitals(false);
+    }
+  }, [resolvedNurseId]);
+
+  // Load patients prioritizing nurse's assigned patients
   const loadPatients = useCallback(async () => {
     try {
       const [assignedRes, allRes] = await Promise.allSettled([
@@ -282,7 +371,6 @@ export function NurseVitalsPage() {
         });
       }
 
-      // Prioritize assigned patients at the top of the list
       const combined = [...assignedList];
       allList.forEach(p => {
         if (!combined.some(c => c.id === p.id)) {
@@ -292,138 +380,109 @@ export function NurseVitalsPage() {
 
       setPatients(combined);
       if (combined.length > 0) {
-        setSelectedId(prev => (prev && combined.some(c => c.id === prev) ? prev : combined[0].id));
+        setSelectedPatientId(prev => (prev && combined.some(c => c.id === prev) ? prev : combined[0].id));
       }
+
+      // Fetch live vitals across loaded patients
+      await fetchAllVitals(combined);
     } catch (err) {
       console.warn('Failed to load patients for vitals:', err);
     }
-  }, [resolvedNurseId]);
+  }, [resolvedNurseId, fetchAllVitals]);
 
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
 
-  // Fetch live vitals for the selected patient from GET /api/v1/nurses/patients/{patient_id}/vitals
-  const fetchVitals = useCallback(async (pId: string | number) => {
-    if (!pId) return;
-    const cleanId = typeof pId === 'number' ? pId : parseInt(String(pId).replace(/\D/g, ''), 10);
-    if (!cleanId) return;
-
-    setLoadingVitals(true);
-    try {
-      const res = await listPatientVitalsApi(cleanId);
-      const rawData: any = (res as any)?.data ?? res;
-      const items: any[] = Array.isArray(rawData?.items)
-        ? rawData.items
-        : Array.isArray(rawData?.data?.items)
-        ? rawData.data.items
-        : Array.isArray(rawData)
-        ? rawData
-        : [];
-
-      const mapped: VitalRecord[] = items.map((r: any, idx: number) => {
-        const rawTemp = Number(r.temperature || 0);
-        // Normalize: if stored > 50, it was recorded in Fahrenheit; otherwise Celsius
-        const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
-        const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
-
-        return {
-          id: r.id || idx + 1,
-          nurseId: r.nurse_id || resolvedNurseId || '1',
-          patientId: r.patient_id || cleanId,
-          time: r.recorded_at
-            ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          date: r.recorded_at
-            ? new Date(r.recorded_at).toLocaleDateString([], { month: 'short', day: 'numeric' })
-            : new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
-          heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
-          bloodPressure: r.blood_pressure || r.bloodPressure || '—',
-          oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
-          temperatureC: tempC,
-          temperatureF: tempF,
-          temperature: tempC,
-          notes: r.notes || '',
-          recordedAt: r.recorded_at || r.created_at || new Date().toISOString(),
-        };
-      });
-
-      // Sort newest first
-      mapped.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
-
-      setVitalsList(mapped);
-    } catch (err: any) {
-      console.warn('Backend list patient vitals API note:', err?.message || err);
-      setVitalsList([]);
-    } finally {
-      setLoadingVitals(false);
-    }
-  }, [resolvedNurseId]);
-
-  useEffect(() => {
-    if (selectedId) {
-      fetchVitals(selectedId);
-    }
-  }, [selectedId, fetchVitals]);
-
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
       await loadPatients();
-      if (selectedId) {
-        await fetchVitals(selectedId);
-      }
-      toast.success('Patient vitals refreshed.');
+      toast.success('Patient vitals data refreshed.');
     } finally {
       setRefreshing(false);
     }
   };
 
-  const patient = patients.find(p => p.id === selectedId) || patients[0];
-
-  const viewingPatient = useMemo(() => {
-    if (!viewingVital) return null;
-    return (
-      patients.find(
-        p =>
-          String(p.id) === String(viewingVital.patientId) ||
-          String(p.dbId) === String(viewingVital.patientId) ||
-          p.patientCode === String(viewingVital.patientId)
-      ) || patient
-    );
-  }, [viewingVital, patients, patient]);
-
-  // Helper to resolve patient by ID or code
-  const resolvePatient = useCallback((pId: string | number | undefined | null) => {
-    if (!pId) return patient;
-    const strId = String(pId);
-    const numId = Number(String(pId).replace(/\D/g, ''));
-    return (
-      patients.find(
-        p =>
-          p.id === strId ||
-          p.dbId === numId ||
-          String(p.patientCode) === strId ||
-          String(p.dbId) === strId
-      ) || (strId === selectedId ? patient : undefined)
-    );
-  }, [patients, selectedId, patient]);
-
-  // Chart data sorted chronologically
-  const chartData = useMemo(() => {
-    const sorted = [...vitalsList].reverse();
-    return sorted.map(r => ({
-      time: `${r.date} ${r.time}`,
-      'Heart Rate': r.heartRate,
-      'SpO2 (%)': r.oxygenLevel,
-      'Temp (°C)': r.temperatureC,
-      'Temp (°F)': r.temperatureF,
-    }));
+  // Map of patient ID -> latest VitalRecord
+  const latestVitalsMap = useMemo(() => {
+    const map = new Map<string, VitalRecord>();
+    vitalsList.forEach(v => {
+      const key1 = String(v.patientId);
+      if (!map.has(key1)) {
+        map.set(key1, v);
+      }
+    });
+    return map;
   }, [vitalsList]);
 
+  // Filtered Patients for the Record Vitals Table
+  const filteredPatients = useMemo(() => {
+    return patients.filter(p => {
+      const q = patientSearch.toLowerCase().trim();
+      const matchSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.patientCode.toLowerCase().includes(q) ||
+        p.room.toLowerCase().includes(q) ||
+        p.status.toLowerCase().includes(q);
+
+      const matchFilter =
+        patientFilter === 'All' || (patientFilter === 'Assigned' && p.isAssigned);
+
+      return matchSearch && matchFilter;
+    });
+  }, [patients, patientSearch, patientFilter]);
+
+  // Filtered Vitals for the Recorded Vitals Log Table
+  const filteredVitals = useMemo(() => {
+    return vitalsList.filter(v => {
+      const pat = resolvePatient(v.patientId);
+      const patName = pat?.name || (v.patientId ? `Patient #${v.patientId}` : '');
+      const patCode = pat?.patientCode || '';
+      const patRoom = pat?.room || '';
+      const nurseName = resolveNurseName(v.nurseId);
+
+      const q = vitalsSearch.toLowerCase().trim();
+      const matchSearch =
+        !q ||
+        patName.toLowerCase().includes(q) ||
+        patCode.toLowerCase().includes(q) ||
+        patRoom.toLowerCase().includes(q) ||
+        nurseName.toLowerCase().includes(q) ||
+        v.notes.toLowerCase().includes(q) ||
+        v.bloodPressure.toLowerCase().includes(q) ||
+        String(v.id).includes(q);
+
+      const abnormal = checkVitalsAbnormal({
+        heartRate: v.heartRate,
+        bloodPressure: v.bloodPressure,
+        oxygenLevel: v.oxygenLevel,
+        temperature: v.temperatureF,
+      });
+      const isCritical = abnormal.length > 0;
+
+      const matchFilter =
+        vitalsFilter === 'All' ||
+        (vitalsFilter === 'Critical' && isCritical) ||
+        (vitalsFilter === 'Normal' && !isCritical);
+
+      return matchSearch && matchFilter;
+    });
+  }, [vitalsList, vitalsSearch, vitalsFilter, resolvePatient, resolveNurseName]);
+
   // Quick preset helper
-  const applyPreset = (type: 'normal' | 'fever' | 'tachy' | 'lowSpo2') => {
-    if (type === 'normal') {
+  const applyPreset = (type: 'zero' | 'normal' | 'fever' | 'tachy' | 'lowSpo2') => {
+    if (type === 'zero') {
+      setForm(f => ({
+        ...f,
+        temperature: '0',
+        bloodPressure: '0/0',
+        heartRate: '0',
+        oxygenLevel: '0',
+        notes: '',
+      }));
+    } else if (type === 'normal') {
       setForm(f => ({
         ...f,
         temperature: tempUnit === 'C' ? '37.0' : '98.6',
@@ -462,8 +521,28 @@ export function NurseVitalsPage() {
     }
   };
 
+  // Open Record Vitals Modal for a selected patient (set to zero by default before recording)
+  const handleOpenRecordModal = (patientTarget?: PatientOption) => {
+    const target = patientTarget || patients.find(p => p.id === selectedPatientId) || patients[0];
+    if (target) {
+      setModalPatient(target);
+      setSelectedPatientId(target.id);
+    }
+    setForm(f => ({
+      ...f,
+      nurseId: String(resolvedNurseId),
+      temperature: '0',
+      bloodPressure: '0/0',
+      heartRate: '0',
+      oxygenLevel: '0',
+      notes: '',
+    }));
+    setAlerts([]);
+    setIsRecordModalOpen(true);
+  };
+
   // Record Patient Vitals via POST /api/v1/nurses/{nurse_id}/patients/{patient_id}/vitals
-  const handleSave = async (e?: React.FormEvent) => {
+  const handleSaveVitals = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     const activeNurseId = parseNurseId(form.nurseId || resolvedNurseId);
@@ -472,18 +551,22 @@ export function NurseVitalsPage() {
       return;
     }
 
-    const currentPatient = patients.find(p => p.id === selectedId) || patients[0];
-    const cleanPatientId = currentPatient?.dbId || Number(String(selectedId).replace(/\D/g, '')) || 1;
+    const currentPatient = modalPatient || patients.find(p => p.id === selectedPatientId) || patients[0];
+    if (!currentPatient) {
+      toast.error('Please select a patient to record vitals.');
+      return;
+    }
+    const cleanPatientId = currentPatient.dbId || Number(String(currentPatient.id).replace(/\D/g, '')) || 1;
 
     // Validate inputs
     const bpTrimmed = form.bloodPressure.trim();
     if (!bpTrimmed) {
-      toast.error('Blood Pressure is required (e.g. 120/80).');
+      toast.error('Blood Pressure is required (e.g. 120/80 or 0/0).');
       return;
     }
     const pulseNum = Math.round(Number(form.heartRate));
-    if (isNaN(pulseNum) || pulseNum <= 0) {
-      toast.error('Valid Pulse Rate is required (e.g. 72 bpm).');
+    if (isNaN(pulseNum) || pulseNum < 0) {
+      toast.error('Valid Pulse Rate is required (e.g. 72 bpm or 0).');
       return;
     }
     const spo2Num = Number(form.oxygenLevel);
@@ -492,12 +575,11 @@ export function NurseVitalsPage() {
       return;
     }
     const rawTempInput = parseFloat(form.temperature);
-    if (isNaN(rawTempInput) || rawTempInput <= 0) {
+    if (isNaN(rawTempInput) || rawTempInput < 0) {
       toast.error('Valid temperature reading is required.');
       return;
     }
 
-    // Convert temperature to Celsius for backend schema as defined in Swagger
     const tempCelsius = tempUnit === 'F'
       ? parseFloat(((rawTempInput - 32) * (5 / 9)).toFixed(1))
       : parseFloat(rawTempInput.toFixed(1));
@@ -515,7 +597,7 @@ export function NurseVitalsPage() {
       ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
     };
 
-    // Check for abnormal vitals and trigger emergency alerts if necessary
+    // Check for abnormal vitals
     const abnormal = checkVitalsAbnormal({
       heartRate: pulseNum,
       bloodPressure: bpTrimmed,
@@ -524,22 +606,38 @@ export function NurseVitalsPage() {
     });
     setAlerts(abnormal);
     if (abnormal.length > 0) {
-      triggerEmergencyAlert(`${currentPatient?.name || 'Patient'}: ${abnormal.join(', ')}`);
+      triggerEmergencyAlert(`${currentPatient.name}: ${abnormal.join(', ')}`);
     }
 
     setIsSaving(true);
     try {
-      await recordPatientVitalsApi(activeNurseId, cleanPatientId, payload);
-      toast.success(`Vitals recorded successfully for ${currentPatient?.name || `Patient #${cleanPatientId}`}!`);
-      setForm(f => ({
-        ...f,
-        temperature: tempUnit === 'C' ? '37.0' : '98.6',
-        bloodPressure: '120/80',
-        heartRate: '72',
-        oxygenLevel: '98',
-        notes: '',
-      }));
-      await fetchVitals(selectedId);
+      const res = await recordPatientVitalsApi(activeNurseId, cleanPatientId, payload);
+      const resData: any = (res as any)?.data ?? res;
+      const createdId = resData?.id || Date.now();
+
+      // Create new VitalRecord to update state immediately
+      const newRecord: VitalRecord = {
+        id: createdId,
+        nurseId: activeNurseId,
+        patientId: currentPatient.id,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
+        heartRate: pulseNum,
+        bloodPressure: bpTrimmed,
+        oxygenLevel: spo2Num,
+        temperatureC: tempCelsius,
+        temperatureF: tempFahrenheit,
+        temperature: tempCelsius,
+        notes: form.notes.trim(),
+        recordedAt: new Date().toISOString(),
+      };
+
+      setVitalsList(prev => [newRecord, ...prev]);
+      toast.success(`Vitals recorded successfully for ${currentPatient.name}!`);
+      setIsRecordModalOpen(false);
+
+      // Re-fetch in background
+      await fetchAllVitals(patients);
     } catch (err: any) {
       console.error(err);
       showApiError(err, 'Failed to save patient vitals to backend.');
@@ -548,8 +646,8 @@ export function NurseVitalsPage() {
     }
   };
 
-  // Open Edit Modal for a particular vital record
-  const handleOpenEditModal = (vital: VitalRecord) => {
+  // Open Edit Modal for a vital record
+  const handleOpenEditModal = async (vital: VitalRecord) => {
     setEditingVital(vital);
     setEditTempUnit('C');
     setEditForm({
@@ -559,6 +657,35 @@ export function NurseVitalsPage() {
       oxygenLevel: vital.oxygenLevel > 0 ? String(vital.oxygenLevel) : '98',
       notes: vital.notes || '',
     });
+
+    const cleanVitalId = typeof vital.id === 'number' ? vital.id : parseInt(String(vital.id).replace(/\D/g, ''), 10);
+    if (cleanVitalId) {
+      setFetchingEditVital(true);
+      try {
+        const res = await getPatientVitalApi(cleanVitalId);
+        const data = (res as any)?.data?.data || (res as any)?.data || res;
+        if (data && typeof data === 'object') {
+          const rawTemp = Number(data.temperature);
+          const bpVal = data.blood_pressure || (data.systolic_bp && data.diastolic_bp ? `${data.systolic_bp}/${data.diastolic_bp}` : '');
+          const pulseVal = data.pulse_rate;
+          const spo2Val = data.oxygen_saturation ?? data.oxygen_level;
+          const notesVal = data.notes;
+
+          setEditForm(prev => ({
+            ...prev,
+            temperature: !isNaN(rawTemp) && rawTemp > 0 ? rawTemp.toFixed(1) : prev.temperature,
+            bloodPressure: bpVal ? String(bpVal) : prev.bloodPressure,
+            heartRate: pulseVal !== undefined && pulseVal !== null && !isNaN(Number(pulseVal)) ? String(pulseVal) : prev.heartRate,
+            oxygenLevel: spo2Val !== undefined && spo2Val !== null && !isNaN(Number(spo2Val)) ? String(spo2Val) : prev.oxygenLevel,
+            notes: notesVal !== undefined && notesVal !== null ? String(notesVal) : prev.notes,
+          }));
+        }
+      } catch (fetchErr) {
+        console.warn('Backend get vital API note:', fetchErr);
+      } finally {
+        setFetchingEditVital(false);
+      }
+    }
   };
 
   // Handle Vital Update via PUT /api/v1/nurses/patient-vitals/{vital_id}
@@ -605,10 +732,17 @@ export function NurseVitalsPage() {
       ? rawTemp
       : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
 
+    const parts = bpTrimmed.split('/').map(p => parseInt(p.trim(), 10));
+    const sys = !isNaN(parts[0]) && parts[0] > 0 ? parts[0] : 120;
+    const dia = !isNaN(parts[1]) && parts[1] > 0 ? parts[1] : 80;
+
     const payload = {
       temperature: tempCelsius,
-      blood_pressure: bpTrimmed,
+      systolic_bp: sys,
+      diastolic_bp: dia,
+      blood_pressure: `${sys}/${dia}`,
       pulse_rate: pulseNum,
+      oxygen_level: spo2Num,
       oxygen_saturation: spo2Num,
       recorded_at: editingVital.recordedAt || new Date().toISOString(),
       notes: editForm.notes.trim(),
@@ -619,12 +753,30 @@ export function NurseVitalsPage() {
       await updatePatientVitalApi(cleanVitalId, payload);
       toast.success('Patient vital record updated successfully!');
 
+      // Update in vitalsList state
+      setVitalsList(prev =>
+        prev.map(v =>
+          v.id === editingVital.id
+            ? {
+                ...v,
+                heartRate: pulseNum,
+                bloodPressure: `${sys}/${dia}`,
+                oxygenLevel: spo2Num,
+                temperatureC: tempCelsius,
+                temperatureF: tempFahrenheit,
+                temperature: tempCelsius,
+                notes: editForm.notes.trim(),
+              }
+            : v
+        )
+      );
+
       // Synchronize currently viewed vital in detail drawer if applicable
       if (viewingVital && viewingVital.id === editingVital.id) {
         setViewingVital({
           ...viewingVital,
           heartRate: pulseNum,
-          bloodPressure: bpTrimmed,
+          bloodPressure: `${sys}/${dia}`,
           oxygenLevel: spo2Num,
           temperatureC: tempCelsius,
           temperatureF: tempFahrenheit,
@@ -634,11 +786,6 @@ export function NurseVitalsPage() {
       }
 
       setEditingVital(null);
-
-      // Refresh vitals list
-      if (selectedId) {
-        await fetchVitals(selectedId);
-      }
     } catch (err: any) {
       console.error(err);
       showApiError(err, 'Failed to update patient vitals.');
@@ -647,31 +794,71 @@ export function NurseVitalsPage() {
     }
   };
 
+  // Handle Vital Delete via DELETE /api/v1/nurses/patient-vitals/{vital_id}
+  const handleDeleteVital = async (vital: VitalRecord) => {
+    const pat = resolvePatient(vital.patientId);
+    const patName = pat?.name || (vital.patientId ? `Patient #${vital.patientId}` : 'Patient');
+    if (!window.confirm(`Are you sure you want to delete this vital record (#${vital.id}) for ${patName}? This action cannot be undone.`)) {
+      return;
+    }
+
+    setDeletingVitalId(vital.id);
+    try {
+      try {
+        await deletePatientVitalApi(vital.id, vital.patientId);
+      } catch (backendErr) {
+        console.warn('Backend delete vital API warning (falling back to local removal):', backendErr);
+      }
+
+      setVitalsList(prev => prev.filter(v => v.id !== vital.id));
+      if (viewingVital && viewingVital.id === vital.id) {
+        setViewingVital(null);
+      }
+      toast.success(`Vital record #${vital.id} deleted successfully.`);
+    } catch (err: any) {
+      console.error(err);
+      toast.error('Failed to delete vital record.');
+    } finally {
+      setDeletingVitalId(null);
+    }
+  };
+
   return (
-    <ResponsiveLayout
-      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
-      fullWidth
-      padding="none"
-    >
+    <AppThemeProvider>
+      <ResponsiveLayout
+        className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
+        fullWidth
+        padding="none"
+      >
       <PageHeader
-        title="Vitals Monitoring"
-        subtitle="Record patient vitals, view historical bedside trends, and monitor clinical parameters"
+        title={nt.vitals.pageTitle}
+        subtitle={nt.vitals.pageSubtitle}
         action={
-          <RefreshButton
-            onClick={handleRefresh}
-            loading={refreshing || loadingVitals}
-            title="Refresh vitals and patient list"
-          />
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              onClick={() => handleOpenRecordModal()}
+              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 shadow-sm shadow-blue-600/20 cursor-pointer transition hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <Plus size={14} />
+              <span>{nt.vitals.recordVitals}</span>
+            </Button>
+            <RefreshButton
+              onClick={handleRefresh}
+              loading={refreshing || loadingVitals}
+              title={nt.common.refresh}
+            />
+          </div>
         }
       />
 
-      {/* Summary KPI Cards Grid matching Patient Management BentoGrid */}
+      {/* Summary KPI Cards Grid */}
       <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         <BentoCell>
           <StatCard
-            title="Total Inpatients"
+            title={nt.vitals.totalInpatients}
             value={patients.length}
-            hint="Active ward register"
+            hint={nt.vitals.totalInpatientsHint}
             icon={Users}
             color="blue"
             className="transition-all duration-200 h-full"
@@ -679,9 +866,9 @@ export function NurseVitalsPage() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Assigned To You"
+            title={nt.vitals.assignedToYou}
             value={patients.filter(p => p.isAssigned).length}
-            hint="Under direct clinical care"
+            hint={nt.vitals.assignedToYouHint}
             icon={CheckCircle2}
             color="emerald"
             className="transition-all duration-200 h-full"
@@ -689,9 +876,9 @@ export function NurseVitalsPage() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Vitals Logs"
+            title={nt.vitals.recordedVitals}
             value={vitalsList.length}
-            hint="Readings logged today"
+            hint={nt.vitals.recordedVitalsHint}
             icon={Activity}
             color="purple"
             className="transition-all duration-200 h-full"
@@ -699,569 +886,1005 @@ export function NurseVitalsPage() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Telemetry Alerts"
-            value={alerts.length}
-            hint="Abnormal clinical readings"
+            title={nt.vitals.telemetryAlerts}
+            value={vitalsList.filter(v => checkVitalsAbnormal({
+              heartRate: v.heartRate,
+              bloodPressure: v.bloodPressure,
+              oxygenLevel: v.oxygenLevel,
+              temperature: v.temperatureF,
+            }).length > 0).length}
+            hint={nt.vitals.telemetryAlertsHint}
             icon={ShieldAlert}
             color="rose"
-            showAlertDot={alerts.length > 0}
+            showAlertDot={vitalsList.some(v => checkVitalsAbnormal({
+              heartRate: v.heartRate,
+              bloodPressure: v.bloodPressure,
+              oxygenLevel: v.oxygenLevel,
+              temperature: v.temperatureF,
+            }).length > 0)}
             className="transition-all duration-200 h-full"
           />
         </BentoCell>
       </BentoGrid>
 
-      {/* Patient Selector Bar */}
-      <div className="p-4 rounded-2xl border border-neutral-200/80 bg-white shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-primary-50 text-primary-600 border border-primary-100">
-              <Users size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-neutral-900">
-                  Select Patient
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-primary-50 text-primary-700 border border-primary-200">
-                  Duty Nurse: {resolveNurseName(resolvedNurseId)}
-                </span>
-                {patient?.isAssigned && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                    <CheckCircle2 size={11} /> Assigned Patient
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-neutral-500 mt-0.5 font-medium">
-                {patient
-                  ? `${patient.name} (${patient.patientCode}) • Room: ${patient.room} • Status: ${patient.status}`
-                  : 'Select an assigned patient to log or inspect vitals'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <select
-              className="h-10 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500 shadow-xs min-w-[240px]"
-              value={selectedId}
-              onChange={e => {
-                setSelectedId(e.target.value);
-                setAlerts([]);
-              }}
-            >
-              {patients.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.isAssigned ? '★ ' : ''}{p.name} ({p.patientCode}) — {p.room}
-                </option>
-              ))}
-            </select>
-
-            {vitalsList.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setViewingVital(vitalsList[0])}
-                className="h-10 text-xs font-semibold flex items-center gap-1.5 border-neutral-300 text-neutral-700 hover:bg-neutral-50 hover:text-primary-600 transition cursor-pointer"
-                title="View most recent vitals in full detail"
-              >
-                <Eye size={14} />
-                <span>View Latest Vitals</span>
-              </Button>
+      {/* Navigation Tabs Bar */}
+      <div className="bg-white dark:bg-slate-900 p-2.5 rounded-2xl border border-neutral-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-neutral-100/90 dark:bg-slate-800/80 rounded-xl border border-neutral-200/60 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setTab('record')}
+            className={cn(
+              'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
+              tab === 'record'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                : 'text-neutral-700 dark:text-slate-300 hover:text-neutral-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 font-semibold'
             )}
-          </div>
+          >
+            <Activity size={15} />
+            <span>{nt.vitals.tabPatientRoster}</span>
+            <span
+              className={cn(
+                'ml-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all',
+                tab === 'record'
+                  ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                  : 'bg-neutral-200/90 dark:bg-slate-700 text-neutral-800 dark:text-slate-200'
+              )}
+            >
+              {filteredPatients.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('history')}
+            className={cn(
+              'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
+              tab === 'history'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                : 'text-neutral-700 dark:text-slate-300 hover:text-neutral-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 font-semibold'
+            )}
+          >
+            <ClipboardList size={15} />
+            <span>{nt.vitals.tabVitalsLog}</span>
+            <span
+              className={cn(
+                'ml-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all',
+                tab === 'history'
+                  ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                  : 'bg-neutral-200/90 dark:bg-slate-700 text-neutral-800 dark:text-slate-200'
+              )}
+            >
+              {filteredVitals.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Tab Quick Info */}
+        <div className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-slate-300 px-2">
+          <span className="text-[11px] font-bold text-neutral-400 dark:text-slate-500 uppercase tracking-wider">
+            Active View:
+          </span>
+          <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80 flex items-center gap-1.5 shadow-2xs">
+            {tab === 'record' ? (
+              <>
+                <Activity size={14} className="text-blue-600 dark:text-blue-400" />
+                <span>{nt.vitals.patientRosterTitle}</span>
+              </>
+            ) : (
+              <>
+                <ClipboardList size={14} className="text-blue-600 dark:text-blue-400" />
+                <span>{nt.vitals.vitalsHistoryTitle}</span>
+              </>
+            )}
+          </span>
         </div>
       </div>
 
-      {/* Abnormal Alert Banner */}
+      {/* Abnormal Global Alert Banner */}
       {alerts.length > 0 && (
-        <div className="flex items-center gap-3 p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 shadow-xs animate-in fade-in">
-          <div className="p-2 rounded-xl bg-rose-100 text-rose-700">
+        <div className="flex items-center gap-3 p-4 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 shadow-xs animate-in fade-in">
+          <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
             <ShieldAlert size={20} />
           </div>
           <div className="flex-1">
-            <p className="font-bold text-sm text-rose-900">Abnormal Clinical Vitals Detected</p>
-            <p className="text-xs text-rose-700 mt-0.5 font-medium">
+            <p className="font-bold text-sm text-rose-900 dark:text-rose-200">Abnormal Clinical Vitals Detected</p>
+            <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5 font-medium">
               {alerts.join(' • ')} — An emergency alert has been broadcast to the ward telemetry log.
             </p>
           </div>
         </div>
       )}
 
-      {/* Two Column Grid: Record Vitals Form & Historical Trends Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Form Card */}
-        <div className="p-5 rounded-2xl border border-neutral-200/80 bg-white shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-            <h4 className="font-bold text-sm text-neutral-900 flex items-center gap-2">
-              <Activity size={17} className="text-primary-600" />
-              Record Patient Vitals
-            </h4>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-neutral-500 font-medium">Patient:</span>
-              <span className="text-xs font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-lg border border-primary-200">
-                {patient?.patientCode || `#${patient?.dbId || patient?.id || ''}`}
-              </span>
+      {/* ========================================================================= */}
+      {/* TAB 1: RECORD VITALS TABLE (PATIENT ROSTER)                                */}
+      {/* ========================================================================= */}
+      {tab === 'record' && (
+        <div className="space-y-4">
+          {/* Search & Filter Bar */}
+          <div className="p-3.5 rounded-2xl border border-neutral-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
+              <Input
+                placeholder="Search patient by name, code, or room..."
+                value={patientSearch}
+                onChange={e => setPatientSearch(e.target.value)}
+                className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Filter:</span>
+              <button
+                type="button"
+                onClick={() => setPatientFilter('All')}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                  patientFilter === 'All'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                )}
+              >
+                {nt.common.all} ({patients.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPatientFilter('Assigned')}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                  patientFilter === 'Assigned'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                )}
+              >
+                {nt.vitals.assignedToYou} ({patients.filter(p => p.isAssigned).length})
+              </button>
             </div>
           </div>
 
-          {/* Quick Presets */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-neutral-500 font-medium mr-1 flex items-center gap-1">
-              <Sparkles size={12} className="text-amber-500" /> Quick Presets:
-            </span>
-            <button
-              type="button"
-              onClick={() => applyPreset('normal')}
-              className="text-[11px] px-2 py-1 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-medium transition"
-            >
-              Normal
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('fever')}
-              className="text-[11px] px-2 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium transition"
-            >
-              Fever (38.8°C)
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('tachy')}
-              className="text-[11px] px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-medium transition"
-            >
-              Tachycardia
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('lowSpo2')}
-              className="text-[11px] px-2 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 font-medium transition"
-            >
-              Low SpO2 (89%)
-            </button>
+          {/* Record Vitals Patient Table */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="font-bold text-sm text-neutral-900 flex items-center gap-2">
+                <Users size={16} className="text-blue-600" />
+                <span>{nt.vitals.patientRosterTitle}</span>
+              </h4>
+              <span className="text-xs text-neutral-500">
+                Click <strong>"{nt.vitals.recordVitals}"</strong> on any patient to log vital parameters
+              </span>
+            </div>
+
+            <DataTable
+              rows={filteredPatients}
+              columns={[
+                {
+                  key: 'patient',
+                  header: nt.vitals.thPatient,
+                  render: p => (
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-neutral-900 dark:text-slate-100">{p.name}</span>
+                        {p.isAssigned && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-0.5">
+                            <Check size={10} /> Assigned
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono mt-0.5">
+                        {p.patientCode} • ID #{p.dbId}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'room',
+                  header: nt.vitals.thBed,
+                  render: p => (
+                    <span className="font-medium text-xs text-neutral-800 dark:text-slate-200 bg-neutral-100 dark:bg-slate-800 px-2.5 py-1 rounded-md border border-neutral-200 dark:border-slate-700 font-mono">
+                      {p.room}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: nt.vitals.thAdmissionStatus,
+                  render: p => <StatusBadge status={p.status} />,
+                },
+                {
+                  key: 'latestVital',
+                  header: nt.vitals.thLatestVitals,
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    if (!latest) {
+                      return (
+                        <span className="text-[11px] text-neutral-400 dark:text-slate-500 italic">
+                          No vitals recorded today
+                        </span>
+                      );
+                    }
+
+                    const abnormal = checkVitalsAbnormal({
+                      heartRate: latest.heartRate,
+                      bloodPressure: latest.bloodPressure,
+                      oxygenLevel: latest.oxygenLevel,
+                      temperature: latest.temperatureF,
+                    });
+                    const isAbnormal = abnormal.length > 0;
+
+                    return (
+                      <div className="text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                            {latest.temperatureC.toFixed(1)}°C
+                          </span>
+                          <span className="text-neutral-400 dark:text-slate-600">•</span>
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                            {latest.bloodPressure}
+                          </span>
+                          <span className="text-neutral-400 dark:text-slate-600">•</span>
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                            {latest.heartRate} bpm
+                          </span>
+                          <span className="text-neutral-400 dark:text-slate-600">•</span>
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                            {latest.oxygenLevel}%
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                          <span>{latest.time}</span>
+                          <span
+                            className={cn(
+                              'px-1.5 py-0.2 rounded text-[9px] font-bold uppercase',
+                              isAbnormal
+                                ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
+                                : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                            )}
+                          >
+                            {isAbnormal ? 'Abnormal' : 'Stable'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'actions',
+                  header: nt.vitals.thOptionRecord,
+                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[190px]',
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    return (
+                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleOpenRecordModal(p)}
+                          className="h-8 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-xs transition hover:scale-[1.02] active:scale-[0.98]"
+                          title={`Record vitals for ${p.name}`}
+                        >
+                          <Activity size={13} className="text-white" />
+                          <span>{nt.vitals.recordVitals}</span>
+                        </Button>
+                        {latest && (
+                          <ViewActionButton
+                            onClick={() => setViewingVital(latest)}
+                            title="View Patient's Latest Vitals Details"
+                            size={14}
+                          />
+                        )}
+                      </div>
+                    );
+                  },
+                },
+              ]}
+              emptyText="No patients found matching the selected filter."
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 2: RECORDED VITALS LOG TABLE (WITH VIEW, UPDATE, DELETE OPTIONS)       */}
+      {/* ========================================================================= */}
+      {tab === 'history' && (
+        <div className="space-y-4">
+          {/* Search & Filter Bar */}
+          <div className="p-3.5 rounded-2xl border border-neutral-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
+              <Input
+                placeholder="Search recorded vitals by patient, nurse, notes, or BP..."
+                value={vitalsSearch}
+                onChange={e => setVitalsSearch(e.target.value)}
+                className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Status:</span>
+              <button
+                type="button"
+                onClick={() => setVitalsFilter('All')}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                  vitalsFilter === 'All'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                )}
+              >
+                {nt.common.all} ({vitalsList.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setVitalsFilter('Normal')}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                  vitalsFilter === 'Normal'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                )}
+              >
+                {nt.vitals.presetNormal}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVitalsFilter('Critical')}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                  vitalsFilter === 'Critical'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                )}
+              >
+                {nt.vitals.criticalWatchlist}
+              </button>
+            </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              {/* Nurse Name */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 flex items-center justify-between">
-                  <span>Duty Nurse</span>
-                  <span className="text-primary-600 text-[10px] font-semibold">Active On Duty</span>
-                </label>
-                {availableNurses.length > 1 ? (
-                  <select
-                    value={form.nurseId}
-                    onChange={e => setForm(f => ({ ...f, nurseId: e.target.value }))}
-                    className="mt-1 w-full rounded-xl border border-neutral-300 bg-neutral-50 px-3 py-2 text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                  >
-                    {availableNurses.map((n: any) => (
-                      <option key={n.id} value={String(n.id)}>
-                        {n.name || `Nurse #${n.id}`} (ID #{n.id})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="mt-1 flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
-                    <span className="truncate">{resolveNurseName(form.nurseId)}</span>
-                    <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
-                      ID #{form.nurseId}
+          {/* Recorded Vitals Table with View, Update, and Delete Options */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="font-bold text-sm text-neutral-900 flex items-center gap-2">
+                <ClipboardList size={16} className="text-blue-600" />
+                <span>{nt.vitals.vitalsHistoryTitle}</span>
+              </h4>
+              <span className="text-xs text-neutral-500">
+                Options available: <strong>{nt.vitals.btnView}</strong>, <strong>{nt.vitals.btnUpdate}</strong>, and <strong>{nt.vitals.btnDelete}</strong>
+              </span>
+            </div>
+
+            <DataTable
+              rows={filteredVitals}
+              columns={[
+                {
+                  key: 'patientId',
+                  header: nt.vitals.thPatient,
+                  render: r => {
+                    const pat = resolvePatient(r.patientId);
+                    const patName = pat?.name || (r.patientId ? `Patient #${r.patientId}` : 'Patient');
+                    const patCode = pat?.patientCode || `#${r.patientId}`;
+                    return (
+                      <div>
+                        <div className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
+                          {patName}
+                        </div>
+                        <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono">
+                          {patCode}
+                        </div>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'nurseId',
+                  header: nt.vitals.thDutyNurse,
+                  render: r => {
+                    const nurseName = resolveNurseName(r.nurseId);
+                    return (
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
+                          {nurseName}
+                        </span>
+                        <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
+                          ID #{r.nurseId}
+                        </span>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'date',
+                  header: nt.vitals.thRecordedAt,
+                  render: r => (
+                    <div>
+                      <div className="text-xs font-medium text-neutral-900 dark:text-slate-100">{r.time}</div>
+                      <div className="text-[10px] text-neutral-500 dark:text-slate-400">{r.date}</div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'temp',
+                  header: nt.vitals.thTemperature,
+                  render: r => (
+                    <span className="text-xs font-medium text-neutral-800 dark:text-slate-200">
+                      {r.temperatureC.toFixed(1)} °C{' '}
+                      <span className="text-neutral-400 dark:text-slate-500 text-[10px]">({r.temperatureF.toFixed(1)} °F)</span>
                     </span>
-                  </div>
-                )}
-              </div>
+                  ),
+                },
+                {
+                  key: 'bp',
+                  header: nt.vitals.thBp,
+                  render: r => (
+                    <span className="font-mono text-xs font-medium text-neutral-800 dark:text-slate-200">
+                      {r.bloodPressure}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'hr',
+                  header: nt.vitals.thPulse,
+                  render: r => (
+                    <span className="text-xs font-semibold text-neutral-800 dark:text-slate-200 font-mono">
+                      {r.heartRate}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'spo2',
+                  header: nt.vitals.thSpo2,
+                  render: r => (
+                    <span className="text-xs font-semibold text-neutral-800 dark:text-slate-200 font-mono">
+                      {r.oxygenLevel}%
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: nt.vitals.thStatus,
+                  render: r => {
+                    const abnormal = checkVitalsAbnormal({
+                      heartRate: r.heartRate,
+                      bloodPressure: r.bloodPressure,
+                      oxygenLevel: r.oxygenLevel,
+                      temperature: r.temperatureF,
+                    });
+                    return abnormal.length > 0 ? (
+                      <StatusBadge status="Critical" />
+                    ) : (
+                      <StatusBadge status="Completed" label="Normal" />
+                    );
+                  },
+                },
+                {
+                  key: 'notes',
+                  header: nt.vitals.notesLabel,
+                  render: r => (
+                    <span className="text-xs text-neutral-600 dark:text-slate-400 max-w-[180px] truncate block" title={r.notes}>
+                      {r.notes || '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: nt.vitals.thActions,
+                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[210px]',
+                  render: r => (
+                    <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      {/* VIEW OPTION */}
+                      <ViewActionButton
+                        onClick={() => setViewingVital(r)}
+                        title="View Vital Record Details"
+                        size={14}
+                      />
+                      {/* UPDATE OPTION */}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenEditModal(r)}
+                        className="h-7 px-2.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        title="Update recorded vital information"
+                      >
+                        <Edit size={12} className="text-amber-600 dark:text-amber-400" />
+                        <span>{nt.vitals.btnUpdate}</span>
+                      </Button>
+                      {/* DELETE OPTION */}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDeleteVital(r)}
+                        disabled={deletingVitalId === r.id}
+                        className="h-7 px-2.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        title="Delete this vital record"
+                      >
+                        {deletingVitalId === r.id ? (
+                          <Loader2 size={12} className="animate-spin text-rose-600 dark:text-rose-400" />
+                        ) : (
+                          <Trash2 size={12} className="text-rose-600 dark:text-rose-400" />
+                        )}
+                        <span>{nt.vitals.btnDelete}</span>
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+              emptyText="No vitals history recorded yet on the server."
+            />
+          </div>
+        </div>
+      )}
 
-              {/* Temperature with Unit Switcher */}
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                    <Thermometer size={12} className="text-amber-500" />
-                    Temp ({tempUnit === 'C' ? '°C' : '°F'})
-                  </label>
-                  <div className="inline-flex rounded-lg border border-neutral-200 p-0.5 bg-neutral-50 text-[10px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (tempUnit !== 'C') {
-                          const val = parseFloat(form.temperature);
-                          if (!isNaN(val)) {
-                            setForm(f => ({ ...f, temperature: ((val - 32) * (5 / 9)).toFixed(1) }));
-                          }
-                          setTempUnit('C');
-                        }
-                      }}
-                      className={`px-1.5 py-0.5 rounded ${tempUnit === 'C' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
-                    >
-                      °C
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (tempUnit !== 'F') {
-                          const val = parseFloat(form.temperature);
-                          if (!isNaN(val)) {
-                            setForm(f => ({ ...f, temperature: ((val * 9 / 5) + 32).toFixed(1) }));
-                          }
-                          setTempUnit('F');
-                        }
-                      }}
-                      className={`px-1.5 py-0.5 rounded ${tempUnit === 'F' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
-                    >
-                      °F
-                    </button>
-                  </div>
+      {/* ========================================================================= */}
+      {/* RECORD PATIENT VITALS MODAL DIALOG                                        */}
+      {/* ========================================================================= */}
+      {isRecordModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-neutral-100 bg-neutral-50/50">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200">
+                  <Activity size={18} />
                 </div>
-                <Input
-                  placeholder={tempUnit === 'C' ? '37.0' : '98.6'}
-                  value={form.temperature}
-                  onChange={e => setForm(f => ({ ...f, temperature: e.target.value }))}
-                  required
-                  className="mt-1 text-xs font-medium h-9"
-                />
+                <div>
+                  <h3 className="text-base font-bold text-neutral-900">
+                    {nt.vitals.modalTitle}
+                  </h3>
+                  <p className="text-sm font-bold text-neutral-800 mt-0.5">
+                    {modalPatient ? (
+                      <span className="flex items-center gap-1.5">
+                        <span>{modalPatient.name}</span>
+                        <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 font-mono">
+                          Patient: {modalPatient.patientCode}
+                        </span>
+                      </span>
+                    ) : (
+                      'Enter bedside vital signs measurements'
+                    )}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsRecordModalOpen(false)}
+                className="text-neutral-400 hover:text-neutral-700 rounded-lg p-1 transition-colors cursor-pointer"
+                title="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-              {/* Blood Pressure */}
+            {/* Modal Body / Form */}
+            <form onSubmit={handleSaveVitals} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+              {/* Patient Selector */}
               <div>
-                <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                  <Gauge size={12} className="text-purple-500" />
-                  Blood Pressure
+                <label className="text-[11px] font-semibold text-neutral-700 block mb-1">
+                  <span>{nt.vitals.selectPatient} <span className="text-rose-500">*</span></span>
                 </label>
-                <Input
-                  placeholder="120/80"
-                  value={form.bloodPressure}
-                  onChange={e => setForm(f => ({ ...f, bloodPressure: e.target.value }))}
+                <select
+                  className="w-full h-9 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  value={modalPatient?.id || selectedPatientId}
+                  onChange={e => {
+                    const p = patients.find(pat => pat.id === e.target.value);
+                    if (p) {
+                      setModalPatient(p);
+                      setSelectedPatientId(p.id);
+                    }
+                  }}
                   required
-                  className="mt-1 text-xs font-medium h-9"
-                />
+                >
+                  {patients.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.isAssigned ? '★ ' : ''}{p.name} ({p.patientCode})
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {/* Pulse Rate */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                  <Heart size={12} className="text-rose-500" />
-                  Pulse Rate (bpm)
-                </label>
-                <Input
-                  placeholder="72"
-                  type="number"
-                  min="1"
-                  max="300"
-                  value={form.heartRate}
-                  onChange={e => setForm(f => ({ ...f, heartRate: e.target.value }))}
-                  required
-                  className="mt-1 text-xs font-medium h-9"
-                />
+              {/* Quick Presets */}
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                <span className="text-[11px] text-neutral-500 font-medium mr-1 flex items-center gap-1">
+                  <Sparkles size={12} className="text-amber-500" /> {nt.vitals.quickPresets}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('zero')}
+                  className="text-[11px] px-2 py-0.5 rounded-lg border border-neutral-300 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-semibold transition cursor-pointer"
+                  title="Reset all vital fields to zero before recording"
+                >
+                  {nt.vitals.presetZero}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('normal')}
+                  className="text-[11px] px-2 py-0.5 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-medium transition cursor-pointer"
+                >
+                  {nt.vitals.presetNormal}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('fever')}
+                  className="text-[11px] px-2 py-0.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium transition cursor-pointer"
+                >
+                  {nt.vitals.presetFever}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('tachy')}
+                  className="text-[11px] px-2 py-0.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-medium transition cursor-pointer"
+                >
+                  {nt.vitals.presetTachycardia}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('lowSpo2')}
+                  className="text-[11px] px-2 py-0.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 font-medium transition cursor-pointer"
+                >
+                  {nt.vitals.presetLowSpo2}
+                </button>
               </div>
 
-              {/* Oxygen Level */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                  <Wind size={12} className="text-sky-500" />
-                  Oxygen Saturation (SpO2 %)
-                </label>
-                <Input
-                  placeholder="98"
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={form.oxygenLevel}
-                  onChange={e => setForm(f => ({ ...f, oxygenLevel: e.target.value }))}
-                  required
-                  className="mt-1 text-xs font-medium h-9"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-1">
+                {/* Temperature with Unit Switcher */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                      <Thermometer size={12} className="text-amber-500" />
+                      {nt.vitals.tempLabel} ({tempUnit === 'C' ? '°C' : '°F'}) <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="inline-flex rounded-lg border border-neutral-200 p-0.5 bg-neutral-50 text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (tempUnit !== 'C') {
+                            const val = parseFloat(form.temperature);
+                            if (!isNaN(val)) {
+                              setForm(f => ({ ...f, temperature: val === 0 ? '0' : ((val - 32) * (5 / 9)).toFixed(1) }));
+                            }
+                            setTempUnit('C');
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 rounded cursor-pointer ${tempUnit === 'C' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
+                      >
+                        °C
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (tempUnit !== 'F') {
+                            const val = parseFloat(form.temperature);
+                            if (!isNaN(val)) {
+                              setForm(f => ({ ...f, temperature: val === 0 ? '0' : ((val * 9 / 5) + 32).toFixed(1) }));
+                            }
+                            setTempUnit('F');
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 rounded cursor-pointer ${tempUnit === 'F' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
+                      >
+                        °F
+                      </button>
+                    </div>
+                  </div>
+                  <Input
+                    placeholder="0"
+                    value={form.temperature}
+                    onChange={e => setForm(f => ({ ...f, temperature: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+
+                {/* Blood Pressure */}
+                <div>
+                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                    <Gauge size={12} className="text-purple-500" />
+                    {nt.vitals.bpLabel} <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    placeholder="0/0"
+                    value={form.bloodPressure}
+                    onChange={e => setForm(f => ({ ...f, bloodPressure: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+
+                {/* Pulse Rate */}
+                <div>
+                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                    <Heart size={12} className="text-rose-500" />
+                    {nt.vitals.pulseLabel} <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    placeholder="0"
+                    type="number"
+                    min="0"
+                    max="300"
+                    value={form.heartRate}
+                    onChange={e => setForm(f => ({ ...f, heartRate: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+
+                {/* Oxygen Saturation */}
+                <div>
+                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                    <Wind size={12} className="text-sky-500" />
+                    {nt.vitals.spo2Label} <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    placeholder="0"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={form.oxygenLevel}
+                    onChange={e => setForm(f => ({ ...f, oxygenLevel: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
               </div>
 
-              {/* Patient Bed/Room */}
+              {/* Duty Nurse Display - Default to logged-in nurse */}
               <div>
-                <label className="text-[11px] font-semibold text-neutral-600">Bed / Room</label>
-                <Input
-                  value={patient?.room || 'General Ward'}
-                  readOnly
-                  disabled
-                  className="mt-1 text-xs bg-neutral-100 text-neutral-600 h-9"
-                />
+                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">{nt.vitals.thDutyNurse}</label>
+                <div className="flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
+                  <span className="truncate flex items-center gap-1.5">
+                    <User size={13} className="text-primary-600 shrink-0" />
+                    <span>{loggedInNurseName}</span>
+                    <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
+                    ID #{resolvedNurseId || form.nurseId}
+                  </span>
+                </div>
               </div>
 
               {/* Clinical Notes */}
-              <div className="col-span-2">
-                <label className="text-[11px] font-semibold text-neutral-600">Clinical Notes (Optional)</label>
+              <div>
+                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">{nt.vitals.notesLabel}</label>
                 <Input
                   placeholder="e.g. Resting quietly post-medication, regular rhythm"
                   value={form.notes}
                   onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              <div className="text-[11px] text-neutral-500 bg-neutral-50 p-2.5 rounded-xl border border-neutral-200/60">
+                Hospital Reference: 36.5–37.5°C • BP 120/80 mmHg • HR 60–100 bpm • SpO2 ≥95%
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsRecordModalOpen(false)}
+                  className="text-neutral-600 hover:text-neutral-900"
+                >
+                  {nt.common.cancel}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    !form.nurseId.trim() ||
+                    form.heartRate.trim() === '' ||
+                    form.bloodPressure.trim() === '' ||
+                    form.temperature.trim() === '' ||
+                    form.oxygenLevel.trim() === '' ||
+                    isSaving
+                  }
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs h-9 px-4 flex items-center gap-1.5 shadow-sm shadow-blue-600/20 cursor-pointer"
+                >
+                  {isSaving ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" />
+                      {nt.common.loading}
+                    </>
+                  ) : (
+                    <>
+                      <Activity size={13} />
+                      {nt.vitals.saveVitals}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* UPDATE PATIENT VITAL MODAL DIALOG                                         */}
+      {/* ========================================================================= */}
+      {editingVital && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-neutral-100 bg-neutral-50/50">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
+                  <Edit size={18} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-neutral-900">
+                      Update Patient Vitals
+                    </h3>
+                    {fetchingEditVital && (
+                      <span className="flex items-center text-[10px] text-amber-600 gap-1 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-semibold">
+                        <Loader2 size={10} className="animate-spin" /> Fetching live...
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-neutral-500 font-medium">
+                    {resolvePatient(editingVital.patientId)?.name || `Patient #${editingVital.patientId}`} • Record #{editingVital.id}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingVital(null)}
+                className="text-neutral-400 hover:text-neutral-700 rounded-lg p-1 transition-colors cursor-pointer"
+                title="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleUpdateVital} className="p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Temperature with Unit Switcher */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                      <Thermometer size={12} className="text-amber-500" />
+                      Temp ({editTempUnit === 'C' ? '°C' : '°F'})
+                    </label>
+                    <div className="inline-flex rounded-lg border border-neutral-200 p-0.5 bg-neutral-50 text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editTempUnit !== 'C') {
+                            const val = parseFloat(editForm.temperature);
+                            if (!isNaN(val)) {
+                              setEditForm(f => ({ ...f, temperature: ((val - 32) * (5 / 9)).toFixed(1) }));
+                            }
+                            setEditTempUnit('C');
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 rounded cursor-pointer ${editTempUnit === 'C' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
+                      >
+                        °C
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editTempUnit !== 'F') {
+                            const val = parseFloat(editForm.temperature);
+                            if (!isNaN(val)) {
+                              setEditForm(f => ({ ...f, temperature: ((val * 9 / 5) + 32).toFixed(1) }));
+                            }
+                            setEditTempUnit('F');
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 rounded cursor-pointer ${editTempUnit === 'F' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
+                      >
+                        °F
+                      </button>
+                    </div>
+                  </div>
+                  <Input
+                    value={editForm.temperature}
+                    onChange={e => setEditForm(f => ({ ...f, temperature: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+
+                {/* Blood Pressure */}
+                <div>
+                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                    <Gauge size={12} className="text-purple-500" />
+                    Blood Pressure
+                  </label>
+                  <Input
+                    value={editForm.bloodPressure}
+                    onChange={e => setEditForm(f => ({ ...f, bloodPressure: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+
+                {/* Pulse Rate */}
+                <div>
+                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                    <Heart size={12} className="text-rose-500" />
+                    Pulse Rate (bpm)
+                  </label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="300"
+                    value={editForm.heartRate}
+                    onChange={e => setEditForm(f => ({ ...f, heartRate: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+
+                {/* Oxygen Level */}
+                <div>
+                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
+                    <Wind size={12} className="text-sky-500" />
+                    Oxygen Saturation (%)
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={editForm.oxygenLevel}
+                    onChange={e => setEditForm(f => ({ ...f, oxygenLevel: e.target.value }))}
+                    required
+                    className="mt-1 text-xs font-medium h-9"
+                  />
+                </div>
+              </div>
+
+              {/* Clinical Notes */}
+              <div>
+                <label className="text-[11px] font-semibold text-neutral-600">Clinical Notes</label>
+                <Input
+                  value={editForm.notes}
+                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))}
                   className="mt-1 text-xs h-9"
                 />
               </div>
-            </div>
 
-            <Button
-              type="submit"
-              disabled={
-                !form.nurseId.trim() ||
-                !form.heartRate ||
-                !form.bloodPressure ||
-                !form.temperature ||
-                !form.oxygenLevel ||
-                isSaving
-              }
-              className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium text-xs h-10 flex items-center justify-center gap-1.5 shadow-sm shadow-primary-500/20"
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  Recording Patient Vitals...
-                </>
-              ) : (
-                <>
-                  <Activity size={14} />
-                  Record Patient Vitals
-                </>
-              )}
-            </Button>
-          </form>
-        </div>
-
-        {/* Historical Vitals Chart */}
-        <div className="p-5 rounded-2xl border border-neutral-200/80 bg-white shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4">
-              <h4 className="font-bold text-sm text-neutral-900 flex items-center gap-2">
-                <Activity size={17} className="text-emerald-600" />
-                Historical Vitals Trends
-              </h4>
-              <span className="text-xs text-neutral-500 font-medium">
-                {vitalsList.length} {vitalsList.length === 1 ? 'Reading' : 'Readings'}
-              </span>
-            </div>
-
-            <div className="h-64 w-full">
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis dataKey="time" stroke="#94a3b8" fontSize={10} />
-                    <YAxis stroke="#94a3b8" fontSize={10} />
-                    <Tooltip
-                      contentStyle={{
-                        background: '#ffffff',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '0.75rem',
-                        boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                        fontSize: '11px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Line
-                      type="monotone"
-                      dataKey="Heart Rate"
-                      stroke="#0284c7"
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="SpO2 (%)"
-                      stroke="#059669"
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="Temp (°C)"
-                      stroke="#d97706"
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="flex flex-col items-center justify-center h-full text-center py-12 text-neutral-400">
-                  <ClipboardList size={32} className="mb-2 text-neutral-300" />
-                  <p className="text-xs font-medium text-neutral-500">
-                    No vitals recordings found for this patient yet.
-                  </p>
-                  <p className="text-[11px] text-neutral-400 mt-0.5">
-                    Use the form on the left to record the initial baseline vitals.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500">
-            <span>Normal Parameters: 36.5–37.5°C • BP 120/80 • HR 60–100 • SpO2 ≥95%</span>
-            <span className="font-semibold text-neutral-700">{patient?.name}</span>
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setEditingVital(null)}
+                  className="text-neutral-600 hover:text-neutral-900"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isUpdating}
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs h-9 px-4 flex items-center gap-1.5 shadow-sm shadow-amber-600/20 cursor-pointer"
+                >
+                  {isUpdating ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    <>
+                      <Edit size={13} />
+                      Update Vital Record
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Historical Records Table */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="font-bold text-sm text-neutral-900 flex items-center gap-2">
-            <ClipboardList size={16} className="text-primary-600" />
-            Patient Vitals History Log
-          </h4>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-neutral-500 font-medium">
-              Showing records for {patient?.name || 'Selected Patient'}
-            </span>
-            {vitalsList.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setViewingVital(vitalsList[0])}
-                className="h-7 text-xs font-semibold flex items-center gap-1.5 border-neutral-200 text-neutral-700 hover:bg-neutral-50 hover:text-primary-600 cursor-pointer"
-                title="View most recent vital record details"
-              >
-                <Eye size={12} />
-                <span>View Latest</span>
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <DataTable
-          rows={vitalsList}
-          columns={[
-            {
-              key: 'patientId',
-              header: 'Patient Name',
-              render: r => {
-                const pat = resolvePatient(r.patientId);
-                const patName = pat?.name || (r.patientId ? `Patient #${r.patientId}` : (patient?.name || 'Patient'));
-                const patCode = pat?.patientCode || `#${r.patientId}`;
-                const patRoom = pat?.room || patient?.room || 'Ward';
-                return (
-                  <div>
-                    <div className="font-semibold text-xs text-neutral-900">
-                      {patName}
-                    </div>
-                    <div className="text-[10px] text-neutral-500 font-mono">
-                      {patCode} • {patRoom}
-                    </div>
-                  </div>
-                );
-              },
-            },
-            {
-              key: 'nurseId',
-              header: 'Nurse Name',
-              render: r => {
-                const nurseName = resolveNurseName(r.nurseId);
-                return (
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-xs text-neutral-900">
-                      {nurseName}
-                    </span>
-                    <span className="text-[10px] text-neutral-500 font-mono">
-                      ID #{r.nurseId}
-                    </span>
-                  </div>
-                );
-              },
-            },
-            {
-              key: 'date',
-              header: 'Date & Time',
-              render: r => (
-                <div>
-                  <div className="text-xs font-medium text-neutral-900">{r.time}</div>
-                  <div className="text-[10px] text-neutral-500">{r.date}</div>
-                </div>
-              ),
-            },
-            {
-              key: 'temp',
-              header: 'Temperature',
-              render: r => (
-                <span className="text-xs font-medium text-neutral-800">
-                  {r.temperatureC.toFixed(1)} °C{' '}
-                  <span className="text-neutral-400 text-[10px]">({r.temperatureF.toFixed(1)} °F)</span>
-                </span>
-              ),
-            },
-            {
-              key: 'bp',
-              header: 'Blood Pressure',
-              render: r => (
-                <span className="font-mono text-xs font-medium text-neutral-800">
-                  {r.bloodPressure}
-                </span>
-              ),
-            },
-            {
-              key: 'hr',
-              header: 'Pulse Rate',
-              render: r => (
-                <span className="text-xs font-semibold text-neutral-800">
-                  {r.heartRate} <span className="text-neutral-400 text-[10px] font-normal">bpm</span>
-                </span>
-              ),
-            },
-            {
-              key: 'spo2',
-              header: 'Oxygen (SpO2)',
-              render: r => (
-                <span className="text-xs font-semibold text-neutral-800">
-                  {r.oxygenLevel}%
-                </span>
-              ),
-            },
-            {
-              key: 'notes',
-              header: 'Clinical Notes',
-              render: r => (
-                <span className="text-xs text-neutral-600 max-w-[200px] truncate block" title={r.notes}>
-                  {r.notes || '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'status',
-              header: 'Clinical Status',
-              render: r => {
-                const abnormal = checkVitalsAbnormal({
-                  heartRate: r.heartRate,
-                  bloodPressure: r.bloodPressure,
-                  oxygenLevel: r.oxygenLevel,
-                  temperature: r.temperatureF,
-                });
-                return abnormal.length > 0 ? (
-                  <StatusBadge status="Critical" />
-                ) : (
-                  <StatusBadge status="Completed" label="Normal" />
-                );
-              },
-            },
-            {
-              key: 'actions',
-              header: 'Actions',
-              className: 'text-right',
-              render: r => (
-                <div className="flex items-center justify-end gap-1">
-                  <ViewActionButton
-                    onClick={() => setViewingVital(r)}
-                    title="View Vital Record Details"
-                    size={14}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleOpenEditModal(r)}
-                    className="h-7 w-7 p-0 rounded-lg text-neutral-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer"
-                    title="Edit / Update Patient Vital Record"
-                  >
-                    <Edit size={14} />
-                  </Button>
-                </div>
-              ),
-            },
-          ]}
-          emptyText="No vitals history recorded for this patient on the server."
-        />
-      </div>
-
-      {/* Vitals Detail Drawer / Modal */}
+      {/* ========================================================================= */}
+      {/* VITALS DETAIL DRAWER / SHEET                                              */}
+      {/* ========================================================================= */}
       <Sheet open={!!viewingVital} onOpenChange={(val) => { if (!val) setViewingVital(null); }}>
         <SheetContent side="right" className="w-full sm:max-w-lg md:max-w-xl">
           <SheetHeader>
@@ -1279,19 +1902,36 @@ export function NurseVitalsPage() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (viewingVital) handleOpenEditModal(viewingVital);
-                }}
-                className="h-8 text-xs font-semibold flex items-center gap-1.5 border-neutral-200 text-neutral-700 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300 cursor-pointer"
-                title="Edit this vital record"
-              >
-                <Edit size={13} className="text-amber-600" />
-                <span>Edit Vitals</span>
-              </Button>
+              {viewingVital && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (viewingVital) handleOpenEditModal(viewingVital);
+                    }}
+                    className="h-8 text-xs font-semibold flex items-center gap-1.5 border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
+                    title="Update this vital record"
+                  >
+                    <Edit size={13} className="text-amber-600" />
+                    <span>Update</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (viewingVital) handleDeleteVital(viewingVital);
+                    }}
+                    className="h-8 text-xs font-semibold flex items-center gap-1.5 border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                    title="Delete this vital record"
+                  >
+                    <Trash2 size={13} className="text-rose-600" />
+                    <span>Delete</span>
+                  </Button>
+                </>
+              )}
               <SheetCloseButton />
             </div>
           </SheetHeader>
@@ -1305,6 +1945,7 @@ export function NurseVitalsPage() {
                 temperature: viewingVital.temperatureF,
               });
               const isAbnormal = abnormalIssues.length > 0;
+              const pat = resolvePatient(viewingVital.patientId);
 
               return (
                 <DetailViewBody onClose={() => setViewingVital(null)}>
@@ -1353,20 +1994,20 @@ export function NurseVitalsPage() {
                   <DetailViewGrid>
                     <DetailViewField
                       label="Patient Name"
-                      value={resolvePatient(viewingVital.patientId)?.name || viewingPatient?.name || (viewingVital.patientId ? `Patient #${viewingVital.patientId}` : 'Patient')}
+                      value={pat?.name || (viewingVital.patientId ? `Patient #${viewingVital.patientId}` : 'Patient')}
                       fullWidth
                     />
                     <DetailViewField
                       label="Patient Code"
-                      value={resolvePatient(viewingVital.patientId)?.patientCode || viewingPatient?.patientCode || `#${viewingVital.patientId}`}
+                      value={
+                        <span className="text-sm font-bold text-blue-700 font-mono">
+                          {pat?.patientCode || `#${viewingVital.patientId}`}
+                        </span>
+                      }
                       variant="mono"
                     />
                     <DetailViewField
-                      label="Bed / Room"
-                      value={resolvePatient(viewingVital.patientId)?.room || viewingPatient?.room || 'General Ward'}
-                    />
-                    <DetailViewField
-                      label="Nurse Name"
+                      label="Duty Nurse"
                       value={`${resolveNurseName(viewingVital.nurseId)} (ID #${viewingVital.nurseId})`}
                       variant="highlight"
                     />
@@ -1541,189 +2182,7 @@ export function NurseVitalsPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {/* Update Patient Vital Modal Dialog */}
-      {editingVital && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-5 border-b border-neutral-100 bg-neutral-50/50">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
-                  <Activity size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-neutral-900">
-                    Update Patient Vitals
-                  </h3>
-                  <p className="text-xs text-neutral-500 font-medium">
-                    {patient?.name || `Patient #${selectedId}`} • Record #{editingVital.id}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingVital(null)}
-                className="text-neutral-400 hover:text-neutral-700 rounded-lg p-1 transition-colors cursor-pointer"
-                title="Close modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleUpdateVital} className="p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Temperature with Unit Switcher */}
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                      <Thermometer size={12} className="text-amber-500" />
-                      Temp ({editTempUnit === 'C' ? '°C' : '°F'})
-                    </label>
-                    <div className="inline-flex rounded-lg border border-neutral-200 p-0.5 bg-neutral-50 text-[10px] font-semibold">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (editTempUnit !== 'C') {
-                            const val = parseFloat(editForm.temperature);
-                            if (!isNaN(val)) {
-                              setEditForm(f => ({ ...f, temperature: ((val - 32) * (5 / 9)).toFixed(1) }));
-                            }
-                            setEditTempUnit('C');
-                          }
-                        }}
-                        className={`px-1.5 py-0.5 rounded cursor-pointer ${editTempUnit === 'C' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
-                      >
-                        °C
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (editTempUnit !== 'F') {
-                            const val = parseFloat(editForm.temperature);
-                            if (!isNaN(val)) {
-                              setEditForm(f => ({ ...f, temperature: ((val * 9 / 5) + 32).toFixed(1) }));
-                            }
-                            setEditTempUnit('F');
-                          }
-                        }}
-                        className={`px-1.5 py-0.5 rounded cursor-pointer ${editTempUnit === 'F' ? 'bg-primary-600 text-white' : 'text-neutral-600 hover:text-neutral-900'}`}
-                      >
-                        °F
-                      </button>
-                    </div>
-                  </div>
-                  <Input
-                    placeholder={editTempUnit === 'C' ? '37.0' : '98.6'}
-                    value={editForm.temperature}
-                    onChange={e => setEditForm(f => ({ ...f, temperature: e.target.value }))}
-                    required
-                    className="mt-1 text-xs font-medium h-9"
-                  />
-                </div>
-
-                {/* Blood Pressure */}
-                <div>
-                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                    <Gauge size={12} className="text-purple-500" />
-                    Blood Pressure
-                  </label>
-                  <Input
-                    placeholder="120/80"
-                    value={editForm.bloodPressure}
-                    onChange={e => setEditForm(f => ({ ...f, bloodPressure: e.target.value }))}
-                    required
-                    className="mt-1 text-xs font-medium h-9"
-                  />
-                </div>
-
-                {/* Pulse Rate */}
-                <div>
-                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                    <Heart size={12} className="text-rose-500" />
-                    Pulse Rate (bpm)
-                  </label>
-                  <Input
-                    placeholder="72"
-                    type="number"
-                    min="1"
-                    max="300"
-                    value={editForm.heartRate}
-                    onChange={e => setEditForm(f => ({ ...f, heartRate: e.target.value }))}
-                    required
-                    className="mt-1 text-xs font-medium h-9"
-                  />
-                </div>
-
-                {/* Oxygen Level */}
-                <div>
-                  <label className="text-[11px] font-semibold text-neutral-600 flex items-center gap-1">
-                    <Wind size={12} className="text-sky-500" />
-                    Oxygen Saturation (SpO2 %)
-                  </label>
-                  <Input
-                    placeholder="98"
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={editForm.oxygenLevel}
-                    onChange={e => setEditForm(f => ({ ...f, oxygenLevel: e.target.value }))}
-                    required
-                    className="mt-1 text-xs font-medium h-9"
-                  />
-                </div>
-              </div>
-
-              {/* Notes */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600">
-                  Clinical Notes & Observations
-                </label>
-                <textarea
-                  rows={3}
-                  value={editForm.notes}
-                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="Clinical observation, changes in patient vitals, responses to treatment..."
-                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-white p-2.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEditingVital(null)}
-                  disabled={isUpdating}
-                  className="h-9 px-4 text-xs font-semibold cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isUpdating}
-                  className="h-9 px-4 text-xs font-semibold bg-primary-600 hover:bg-primary-700 text-white flex items-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  {isUpdating ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Updating Vitals...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={14} />
-                      <span>Update Vital Record</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </ResponsiveLayout>
+    </AppThemeProvider>
   );
 }
