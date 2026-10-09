@@ -1,8 +1,10 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
-  Search, ClipboardList, Printer, Trash2, Calendar, FileText, X, User,
+  Search, ClipboardList, Printer, Trash2, FileText, X, User,
   CheckCircle, RefreshCw, AlertTriangle, Loader2, FlaskConical, Clock,
-  Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet, Eye,
+  Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet,
+  Eye, Edit2
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { StatCard } from '@/components/cards/StatCard';
@@ -11,27 +13,23 @@ import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { Pagination } from '@/components/ui/Pagination';
+import { Typography } from '@/components/ui/typography';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi,
-  downloadLabOrdersBulkTemplateApi, uploadLabOrdersBulkApi, exportLabOrdersApi,
+  downloadLabOrdersBulkTemplateApi, uploadLabOrdersBulkApi, exportLabOrdersApi, listLabOrdersApi,
+  deleteLabOrderApi, updateLabOrderApi
 } from '@/api/api';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import type { LabTest, LabOrder } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 interface OrderDetailView {
   api: LabOrder | null;
@@ -69,24 +67,32 @@ function mapApiStatus(status?: string): string {
 
 function priorityClass(priority: string) {
   const p = priority?.toLowerCase() ?? '';
-  if (p.includes('critical') || p.includes('stat')) return 'bg-rose-500/10 text-rose-400 border-rose-500/25';
-  if (p.includes('urgent') || p.includes('high')) return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
-  return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
+  if (p.includes('critical') || p.includes('stat')) return 'bg-rose-50 border-rose-200 text-rose-700';
+  if (p.includes('urgent') || p.includes('high')) return 'bg-amber-50 border-amber-200 text-amber-700';
+  return 'bg-blue-50 border-blue-200 text-blue-700';
 }
 
 function statusClass(status: string) {
   const s = status?.toLowerCase() ?? '';
-  if (s.includes('approved')) return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25';
-  if (s.includes('completed')) return 'bg-purple-500/10 text-purple-400 border-purple-500/25';
-  if (s.includes('progress')) return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
-  return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
+  if (s.includes('approved')) return 'bg-emerald-50 border-emerald-200 text-emerald-700';
+  if (s.includes('completed')) return 'bg-purple-50 border-purple-200 text-purple-700';
+  if (s.includes('progress')) return 'bg-blue-50 border-blue-200 text-blue-700';
+  return 'bg-amber-50 border-amber-200 text-amber-700';
 }
 
 export function LabTestOrderManagementPage() {
-  const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
+  const { createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
   const { patients, appointments } = useApp();
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Pagination & API State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [apiOrders, setApiOrders] = useState<LabOrder[]>([]);
+  const [isApiLoading, setIsApiLoading] = useState(false);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -104,10 +110,14 @@ export function LabTestOrderManagementPage() {
   // Form State for creating order
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [prescriptionPatientName, setPrescriptionPatientName] = useState('');
-  const [prescriptionDoctorName, setPrescriptionDoctorName] = useState('Dr. Alexander Ross');
-  const [prescriptionTestType, setPrescriptionTestType] = useState('Complete Blood Count (CBC)');
+  const [prescriptionDoctorName, setPrescriptionDoctorName] = useState('');
+  const [prescriptionTestType, setPrescriptionTestType] = useState('');
   const [prescriptionPriority, setPrescriptionPriority] = useState<'Normal' | 'Urgent' | 'Critical'>('Normal');
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
+
+  // Edit Modal State
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editOrderData, setEditOrderData] = useState({ priority: 'Normal', notes: '', order_id: null as any });
 
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
@@ -134,6 +144,43 @@ export function LabTestOrderManagementPage() {
   }, []);
 
   useEffect(() => {
+    const fetchOrders = async () => {
+      if (!hasApiAccessToken()) return;
+      setIsApiLoading(true);
+      try {
+        let statusParam = undefined;
+        if (statusFilter === 'Pending') statusParam = 'ordered';
+        else if (statusFilter === 'In Progress') statusParam = 'in_progress';
+        else if (statusFilter === 'Completed') statusParam = 'completed';
+        else if (statusFilter === 'Approved') statusParam = 'approved';
+
+        const res = await listLabOrdersApi({
+          page: currentPage,
+          size: pageSize,
+          q: searchQuery || undefined,
+          status: statusParam,
+        } as any);
+
+        if (res?.success && res?.data) {
+          setApiOrders(res.data.items || []);
+          setTotalItems(res.data.total || 0);
+          setTotalPages(res.data.pages || 0);
+        }
+      } catch (err) {
+        console.error('Failed to fetch paginated orders:', err);
+      } finally {
+        setIsApiLoading(false);
+      }
+    };
+    
+    const delayDebounceFn = setTimeout(() => {
+      fetchOrders();
+    }, 300);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [currentPage, pageSize, searchQuery, statusFilter, isRefreshing]);
+
+  useEffect(() => {
     const fetchAppointments = async () => {
       if (!hasApiAccessToken()) return;
       try {
@@ -149,9 +196,7 @@ export function LabTestOrderManagementPage() {
     fetchAppointments();
   }, []);
 
-  useEffect(() => {
-    setSelectedAppointmentId('');
-  }, [prescriptionPatientName]);
+
 
   const patientAppointments = useMemo(() => {
     if (!prescriptionPatientName) return [];
@@ -205,39 +250,9 @@ export function LabTestOrderManagementPage() {
         const res = await listLabTestsApi({ page: 1, size: 100 });
         if (res?.success && res?.data?.items) {
           const apiItems = res.data.items;
-          const merged = [...apiItems];
-          const standardTests = [
-            { id: 1, test_name: "Complete Blood Count (CBC)", test_code: "CBC-01" },
-            { id: 2, test_name: "Lipid Panel", test_code: "LIP-02" },
-            { id: 3, test_name: "Troponin Test", test_code: "TRO-03" },
-            { id: 4, test_name: "CT Scan Brain", test_code: "CTS-04" },
-            { id: 5, test_name: "X-Ray Chest", test_code: "XRY-05" },
-            { id: 6, test_name: "Liver Function Test (LFT)", test_code: "LFT-06" },
-            { id: 7, test_name: "Thyroid Stimulating Hormone (TSH)", test_code: "TSH-07" },
-            { id: 8, test_name: "Urine Routine Analysis", test_code: "URA-08" }
-          ];
-          standardTests.forEach(st => {
-            const exists = apiItems.some(item => item.test_name.toLowerCase() === st.test_name.toLowerCase());
-            if (!exists) {
-              merged.push({
-                id: st.id,
-                test_name: st.test_name,
-                test_code: st.test_code,
-                category: "General",
-                description: st.test_name,
-                price: 1000,
-                sample_type: "Blood",
-                turnaround_hours: 24,
-                normal_range: "N/A",
-                is_active: true,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
-              } as any);
-            }
-          });
-          setLabTests(merged);
-          if (merged.length > 0) {
-            setPrescriptionTestType(merged[0].test_name);
+          setLabTests(apiItems);
+          if (apiItems.length > 0) {
+            setPrescriptionTestType(apiItems[0].test_name);
           }
         }
       } catch (err) {
@@ -266,6 +281,7 @@ export function LabTestOrderManagementPage() {
   // Modals
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isDeletingOrder, setIsDeletingOrder] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailedOrder, setDetailedOrder] = useState<OrderDetailView | null>(null);
@@ -277,10 +293,10 @@ export function LabTestOrderManagementPage() {
     showCancelModal && !!selectedOrder,
   );
 
-  const resolvePatientName = (patientId: number | string, fallback?: string) => {
+  const resolvePatientName = useCallback((patientId: number | string, fallback?: string) => {
     const pat = patients.find(p => String(p.id) === String(patientId));
     return pat?.name || fallback || `Patient #${patientId}`;
-  };
+  }, [patients]);
 
   const resolveDoctorName = (doctorId: number | null | undefined, fallback?: string) => {
     if (!doctorId) return fallback || '—';
@@ -388,27 +404,73 @@ export function LabTestOrderManagementPage() {
       setPrescriptionPriority('Normal');
       setPrescriptionNotes('');
       setSelectedAppointmentId('');
-    } catch (err: any) {
+    } catch (err) {
       showApiError(err, 'Failed to create order.');
     }
   };
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (!selectedOrder) return;
+    setIsDeletingOrder(true);
     try {
-      cancelOrder(selectedOrder.id);
-      toast.success(`Order ${selectedOrder.id} canceled.`);
+      if (selectedOrder.dbId) {
+        const res = await deleteLabOrderApi(selectedOrder.dbId);
+        if (res?.success) {
+          toast.success(`Order ${selectedOrder.id} deleted successfully.`);
+          refreshOrders();
+        } else {
+          toast.error(res?.message || 'Failed to delete order.');
+        }
+      } else {
+        cancelOrder(selectedOrder.id);
+        toast.success(`Order ${selectedOrder.id} canceled locally.`);
+      }
       setShowCancelModal(false);
       setSelectedOrder(null);
     } catch (err) {
-      showApiError(err, 'Failed to cancel order.');
+      showApiError(err, 'Failed to cancel/delete order.');
+    } finally {
+      setIsDeletingOrder(false);
+    }
+  };
+
+  const handleEditClick = (order: any) => {
+    setSelectedOrder(order);
+    setEditOrderData({
+      priority: order.priority || 'Normal',
+      notes: order.notes || '',
+      order_id: order.dbId
+    });
+    setShowEditModal(true);
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editOrderData.order_id) {
+      toast.error('Cannot edit local order via API.');
+      return;
+    }
+    try {
+      const res = await updateLabOrderApi(editOrderData.order_id, {
+        priority: editOrderData.priority,
+        notes: editOrderData.notes
+      });
+      if (res?.success) {
+        toast.success('Order updated successfully.');
+        setShowEditModal(false);
+        refreshOrders();
+      } else {
+        toast.error(res?.message || 'Failed to update order.');
+      }
+    } catch (err) {
+      showApiError(err, 'Failed to update order.');
     }
   };
 
   const handleFetchStatus = async (order: any) => {
     const idToFetch = order.dbId;
     if (!idToFetch || isNaN(Number(idToFetch))) {
-      toast.error('Cannot fetch status for mock/local order.');
+      toast.error('Cannot fetch status for local order.');
       return;
     }
     if (!hasApiAccessToken()) {
@@ -432,52 +494,50 @@ export function LabTestOrderManagementPage() {
   };
 
   const resolvedOrders = useMemo(() => {
-    return testOrders.map(order => {
-      let patientName = order.patientName;
+    return apiOrders.map(item => {
+      let patientName = item.patient_name || `Patient #${item.patient_id}`;
+      
       const isPlaceholder = !patientName || /^Patient\s*#\d+/i.test(patientName) || patientName.includes('#');
-
-      if (isPlaceholder) {
-        let lookupId = order.patientId;
-        if ((!lookupId || lookupId === 'undefined') && patientName) {
-          const match = patientName.match(/\d+/);
-          if (match) lookupId = match[0];
-        }
-
-        if (lookupId) {
-          const resolved = resolvePatientName(lookupId, order.patientName);
-          if (resolved && !/^Patient\s*#\d+/i.test(resolved)) {
-            patientName = resolved;
-          }
+      if (isPlaceholder && item.patient_id) {
+        const resolved = resolvePatientName(String(item.patient_id), patientName);
+        if (resolved && !/^Patient\s*#\d+/i.test(resolved)) {
+          patientName = resolved;
         }
       }
 
+      let priorityStr = 'Normal';
+      if (item.priority?.toLowerCase() === 'urgent') priorityStr = 'Urgent';
+      if (item.priority?.toLowerCase() === 'critical') priorityStr = 'Critical';
+
+      let statusStr = 'In Progress';
+      if (item.status === 'ordered') statusStr = 'Pending';
+      if (item.status === 'completed') statusStr = 'Completed';
+      if (item.status === 'approved') statusStr = 'Approved';
+
       return {
-        ...order,
+        id: item.order_number || `ORD-${item.id}`,
+        dbId: item.id,
+        patientId: String(item.patient_id),
         patientName,
+        doctorName: item.doctor_name || item.created_by_name || 'Unknown',
+        testType: item.test_name || item.lab_test?.test_name || 'Unknown Test',
+        orderDate: item.ordered_at ? new Date(item.ordered_at).toISOString().split('T')[0] : '—',
+        priority: priorityStr,
+        status: statusStr,
+        notes: item.notes || '',
+        apiOriginal: item
       };
     });
-  }, [testOrders, patients]);
+  }, [apiOrders, resolvePatientName]);
 
   const stats = useMemo(() => ({
-    total: resolvedOrders.length,
-    pending: resolvedOrders.filter(o => o.status === 'Pending').length,
-    inProgress: resolvedOrders.filter(o => o.status === 'In Progress').length,
-    completed: resolvedOrders.filter(o => o.status === 'Completed' || o.status === 'Approved').length,
-  }), [resolvedOrders]);
+    total: totalItems,
+    pending: 0, 
+    inProgress: 0,
+    completed: 0,
+  }), [totalItems]);
 
-  const filteredOrders = useMemo(() => {
-    return resolvedOrders.filter(o => {
-      const matchSearch =
-        o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        o.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        o.testType.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        o.doctorName.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchStatus = statusFilter === 'All' || o.status === statusFilter;
-
-      return matchSearch && matchStatus;
-    });
-  }, [resolvedOrders, searchQuery, statusFilter]);
+  const filteredOrders = resolvedOrders;
 
   const downloadBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -542,16 +602,16 @@ export function LabTestOrderManagementPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="w-full space-y-4 sm:space-y-6" fullWidth padding="none" noOverflow>
       {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 px-1">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
             <ClipboardList size={20} className="text-blue-400" />
           </div>
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Order Management</h1>
-            <p className="text-neutral-400 text-sm mt-0.5">Manage prescriptions, track order lifecycles, and view order details</p>
+            <Typography variant="title">Test Order Management</Typography>
+            <Typography variant="subtitle" className="mt-0.5">Manage prescriptions, track order lifecycles, and view order details</Typography>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -559,7 +619,7 @@ export function LabTestOrderManagementPage() {
             <RefreshButton
               onRefresh={handleRefresh}
               loading={isRefreshing}
-              className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-neutral-300"
+              className="border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600"
             />
           )}
           <Button
@@ -603,20 +663,20 @@ export function LabTestOrderManagementPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 px-1">
         <StatCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" hint="All test orders" />
         <StatCard title="Pending" value={stats.pending} icon={Clock} color="amber" hint="Awaiting processing" />
         <StatCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" hint="Currently active" />
         <StatCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" hint="Finished orders" />
       </div>
 
-      <GlassCard className="border border-white/10 p-5 space-y-4" hover={false}>
+      <GlassCard hover={false} className="w-full transition-colors overflow-hidden p-0 sm:p-0 border border-neutral-200 bg-white">
         {/* Search & Filter */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-3 border-b border-white/5">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 px-4 sm:px-5 py-4 border-b border-neutral-200 bg-neutral-50/50">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-500" />
             <Input
-              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-neutral-500"
+              className="pl-9 bg-white border-neutral-200 text-neutral-900 text-sm placeholder:text-neutral-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               placeholder="Search order, patient, doctor, test..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -627,9 +687,9 @@ export function LabTestOrderManagementPage() {
               <button
                 key={status}
                 onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${statusFilter === status
-                  ? 'bg-cyan-600 text-white'
-                  : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer border ${statusFilter === status
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 bg-white border-neutral-200 shadow-sm'
                   }`}
               >
                 {status}
@@ -639,23 +699,23 @@ export function LabTestOrderManagementPage() {
         </div>
 
         {/* Order Table */}
-        {isRefreshing ? (
+        {(isRefreshing || isApiLoading) ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 size={28} className="text-neutral-600 animate-spin" />
           </div>
         ) : filteredOrders.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-16 w-16 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
-              <Inbox size={28} className="text-neutral-600" />
+            <div className="h-16 w-16 rounded-xl bg-neutral-50 border border-neutral-100 flex items-center justify-center mb-3">
+              <Inbox size={28} className="text-neutral-400" />
             </div>
-            <p className="text-sm text-neutral-400">No test orders found</p>
+            <p className="text-sm text-neutral-500">No test orders found</p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-white/10 bg-white/[0.01]">
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="w-full overflow-x-auto bg-white">
+            <table className="w-full text-left text-sm border-collapse">
               <thead>
-                <tr className="border-b border-white/10 bg-white/5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-4">Order Ref</th>
+                <tr className="border-b border-neutral-200 bg-neutral-50 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  <th className="py-3 px-4 text-center w-16">Sr No</th>
                   <th className="py-3 px-4">Patient Name</th>
                   <th className="py-3 px-4">Test Type</th>
                   <th className="py-3 px-4">Referred Doctor</th>
@@ -665,79 +725,73 @@ export function LabTestOrderManagementPage() {
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-slate-200 font-medium">
+              <tbody className="divide-y divide-neutral-200 text-neutral-700 font-medium">
                 <AnimatePresence mode="popLayout">
-                  {filteredOrders.map((order) => (
+                  {filteredOrders.map((order, index) => (
                     <motion.tr
                       key={order.dbId ?? order.id}
                       initial={{ opacity: 0, y: 4 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="hover:bg-white/[0.04] transition-colors"
+                      className="hover:bg-neutral-50 transition-colors"
                     >
-                      <td className="py-3 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <Hash size={12} className="text-cyan-500/70" />
-                          {order.id}
-                        </div>
+                      <td className="py-3 px-4 text-center text-neutral-500 font-medium">
+                        {(currentPage - 1) * pageSize + index + 1}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-bold text-white">{order.patientName}</span>
+                        <span className="font-semibold text-neutral-900">{order.patientName}</span>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <TestTube2 size={13} className="text-cyan-400 shrink-0" />
-                          <span>{order.testType}</span>
+                          <TestTube2 size={16} className="text-blue-500 shrink-0" />
+                          <span className="text-neutral-700">{order.testType}</span>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
+                      <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
                         {order.doctorName}
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase border ${priorityClass(order.priority)}`}>
+                        <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${priorityClass(order.priority)}`}>
                           {order.priority}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold border ${statusClass(order.status)}`}>
+                        <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${statusClass(order.status)}`}>
                           {order.status}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
+                      <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
                         {order.orderDate}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5 shrink-0">
-                          <Button
-                            size="sm"
-                            onClick={() => handleViewDetail(order)}
-                            className="bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] h-7 px-3 font-bold"
-                          >
-                            <FileText size={12} className="mr-1" />
-                            View
-                          </Button>
+                        <div className="flex items-center justify-end gap-1 shrink-0">
                           <button
-                            onClick={() => handleFetchStatus(order)}
-                            className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-white transition-colors cursor-pointer"
-                            title="Refresh status from API"
+                            onClick={() => handleViewDetail(order)}
+                            className="p-1.5 rounded-md hover:bg-neutral-100 text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
+                            title="View order"
                           >
-                            <RefreshCw size={14} />
+                            <Eye size={16} />
+                          </button>
+                          <button
+                            onClick={() => handleEditClick(order)}
+                            className="p-1.5 rounded-md hover:bg-neutral-100 text-amber-500 hover:text-amber-600 transition-colors cursor-pointer ml-1"
+                            title="Edit order"
+                          >
+                            <Edit2 size={16} />
                           </button>
                           <button
                             onClick={() => { setSelectedOrder(order); setShowPrintModal(true); }}
-                            className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-md hover:bg-blue-50 text-blue-500 hover:text-blue-600 transition-colors cursor-pointer ml-1"
                             title="Print receipt"
                           >
-                            <Printer size={14} />
+                            <Printer size={16} />
                           </button>
-                          {order.status === 'Pending' && (
-                            <button
-                              onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
-                              className="p-1.5 rounded-lg hover:bg-white/10 text-rose-400 transition-colors cursor-pointer"
-                              title="Cancel order"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
+                          <button
+                            onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
+                            className="p-1.5 rounded-md hover:bg-rose-50 text-rose-500 hover:text-rose-600 transition-colors cursor-pointer ml-1"
+                            title="Delete order"
+                          >
+                            <Trash2 size={16} />
+                          </button>
                         </div>
                       </td>
                     </motion.tr>
@@ -745,6 +799,14 @@ export function LabTestOrderManagementPage() {
                 </AnimatePresence>
               </tbody>
             </table>
+            <Pagination
+              page={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
           </div>
         )}
       </GlassCard>
@@ -859,166 +921,142 @@ export function LabTestOrderManagementPage() {
       </Sheet>
 
       {/* Prescription Order Modal */}
-      <AnimatePresence>
-        {showCreateModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <ClipboardList className="text-cyan-400" size={16} />
-                  Create Order from Prescription
-                </span>
-                <button onClick={() => setShowCreateModal(false)} className="text-neutral-400 hover:text-white">
-                  <X size={16} />
-                </button>
+      <Sheet open={showCreateModal} onOpenChange={setShowCreateModal}>
+        <SheetContent className="bg-white border-l border-neutral-200 sm:max-w-md w-full p-0 flex flex-col">
+          <SheetHeader className="p-5 border-b border-neutral-200 bg-neutral-50/50 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 flex items-center gap-1.5">
+              <ClipboardList className="text-blue-600" size={16} />
+              Create Order from Prescription
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-500 hover:text-neutral-700" />
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto">
+            <form onSubmit={handleCreateOrder} className="p-5 space-y-4 text-sm">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Select Patient *</label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={prescriptionPatientName}
+                  onChange={(e) => {
+                    setPrescriptionPatientName(e.target.value);
+                    setSelectedAppointmentId('');
+                  }}
+                  required
+                >
+                  <option className="bg-white" value="">-- Select Patient --</option>
+                  {patients.map(p => (
+                    <option key={p.id} className="bg-white" value={p.name}>{p.name}</option>
+                  ))}
+                </select>
               </div>
 
-              <form onSubmit={handleCreateOrder} className="p-5 space-y-4 text-xs">
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Select Patient *</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={prescriptionPatientName}
-                    onChange={(e) => setPrescriptionPatientName(e.target.value)}
-                    required
-                  >
-                    <option className="bg-[#0b0f19]" value="">-- Select Patient --</option>
-                    {patients.map(p => (
-                      <option key={p.id} className="bg-[#0b0f19]" value={p.name}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Select Appointment</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={selectedAppointmentId}
-                    onChange={(e) => {
-                      const apptId = e.target.value;
-                      setSelectedAppointmentId(apptId);
-                      const appt = patientAppointments.find(a => String(a.id) === apptId);
-                      if (appt?.doctorName) {
-                        setPrescriptionDoctorName(appt.doctorName);
-                      }
-                    }}
-                    disabled={!prescriptionPatientName}
-                  >
-                    <option className="bg-[#0b0f19]" value="">
-                      {!prescriptionPatientName
-                        ? '-- Choose Patient First --'
-                        : patientAppointments.length === 0
-                          ? '-- No Appointments Found --'
-                          : '-- Select Appointment --'}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Select Appointment</label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={selectedAppointmentId}
+                  onChange={(e) => {
+                    const apptId = e.target.value;
+                    setSelectedAppointmentId(apptId);
+                    const appt = patientAppointments.find(a => String(a.id) === apptId);
+                    if (appt?.doctorName) {
+                      setPrescriptionDoctorName(appt.doctorName);
+                    }
+                  }}
+                  disabled={!prescriptionPatientName}
+                >
+                  <option className="bg-white" value="">
+                    {!prescriptionPatientName
+                      ? '-- Choose Patient First --'
+                      : patientAppointments.length === 0
+                        ? '-- No Appointments Found --'
+                        : '-- Select Appointment --'}
+                  </option>
+                  {patientAppointments.map(appt => (
+                    <option key={appt.id} className="bg-white" value={appt.id}>
+                      {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
                     </option>
-                    {patientAppointments.map(appt => (
-                      <option key={appt.id} className="bg-[#0b0f19]" value={appt.id}>
-                        {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  ))}
+                </select>
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Doctor Name</label>
-                  {selectedAppointmentId ? (
-                    <Input
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-neutral-300 disabled:opacity-75 disabled:cursor-not-allowed"
-                      value={prescriptionDoctorName}
-                      disabled
-                      readOnly
-                    />
-                  ) : (
-                    <select
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={prescriptionDoctorName}
-                      onChange={(e) => setPrescriptionDoctorName(e.target.value)}
-                    >
-                      {doctorsList.length > 0 ? (
-                        doctorsList.map((d) => {
-                          const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
-                          return (
-                            <option key={d.id} className="bg-[#0b0f19]" value={fullName}>
-                              {fullName} {d.specialization ? `(${d.specialization})` : ''}
-                            </option>
-                          );
-                        })
-                      ) : (
-                        <>
-                          <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
-                          <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
-                          <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
-                        </>
-                      )}
-                    </select>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Diagnostic Test Type</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={prescriptionTestType}
-                    onChange={(e) => setPrescriptionTestType(e.target.value)}
-                  >
-                    {labTests.length > 0 ? (
-                      labTests.map(t => (
-                        <option key={t.id} className="bg-[#0b0f19]" value={t.test_name}>{t.test_name}</option>
-                      ))
-                    ) : (
-                      <>
-                        <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
-                        <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
-                        <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
-                        <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
-                        <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
-                        <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
-                      </>
-                    )}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Priority Level</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={prescriptionPriority}
-                    onChange={(e) => setPrescriptionPriority(e.target.value as any)}
-                  >
-                    <option className="bg-[#0b0f19]" value="Normal">Normal</option>
-                    <option className="bg-[#0b0f19]" value="Urgent">Urgent</option>
-                    <option className="bg-[#0b0f19]" value="Critical">Critical (STAT)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Prescription / Clinical Notes</label>
-                  <textarea
-                    className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    placeholder="E.g., fast for 12 hours prior to collection..."
-                    value={prescriptionNotes}
-                    onChange={(e) => setPrescriptionNotes(e.target.value)}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Doctor Name</label>
+                {selectedAppointmentId ? (
+                  <Input
+                    className="w-full h-9 rounded-lg bg-neutral-50 border border-neutral-200 px-3 text-sm text-neutral-500 disabled:opacity-75 disabled:cursor-not-allowed"
+                    value={prescriptionDoctorName}
+                    disabled
+                    readOnly
                   />
-                </div>
+                ) : (
+                  <select
+                    className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                    value={prescriptionDoctorName}
+                    onChange={(e) => setPrescriptionDoctorName(e.target.value)}
+                  >
+                    <option className="bg-white" value="">-- Select Doctor --</option>
+                    {doctorsList.map((d) => {
+                      const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+                      return (
+                        <option key={d.id} className="bg-white" value={fullName}>
+                          {fullName} {d.specialization ? `(${d.specialization})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
 
-                <div className="pt-2 flex justify-end gap-2 text-xs">
-                  <Button variant="outline" size="sm" type="button" onClick={() => setShowCreateModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-                    Cancel
-                  </Button>
-                  <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                    Create Order
-                  </Button>
-                </div>
-              </form>
-            </motion.div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Diagnostic Test Type</label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={prescriptionTestType}
+                  onChange={(e) => setPrescriptionTestType(e.target.value)}
+                >
+                  <option className="bg-white" value="">-- Select Test Type --</option>
+                    {labTests.map(t => (
+                      <option key={t.id} className="bg-white" value={t.test_name}>{t.test_name}</option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Priority Level</label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={prescriptionPriority}
+                  onChange={(e) => setPrescriptionPriority(e.target.value as any)}
+                >
+                  <option className="bg-white" value="Normal">Normal</option>
+                  <option className="bg-white" value="Urgent">Urgent</option>
+                  <option className="bg-white" value="Critical">Critical (STAT)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Prescription / Clinical Notes</label>
+                <textarea
+                  className="w-full min-h-[70px] rounded-lg bg-white border border-neutral-200 p-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  placeholder="E.g., fast for 12 hours prior to collection..."
+                  value={prescriptionNotes}
+                  onChange={(e) => setPrescriptionNotes(e.target.value)}
+                />
+              </div>
+
+              <div className="pt-4 flex justify-end gap-2 pb-6">
+                <Button variant="outline" type="button" onClick={() => setShowCreateModal(false)} className="text-neutral-700 border-neutral-200 hover:bg-neutral-50 bg-white shadow-sm">
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm">
+                  Create Order
+                </Button>
+              </div>
+            </form>
           </div>
-        )}
-      </AnimatePresence>
+        </SheetContent>
+      </Sheet>
 
       {/* Receipt Preview Modal */}
       <AnimatePresence>
@@ -1028,14 +1066,14 @@ export function LabTestOrderManagementPage() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
+              className="w-full max-w-md bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xl"
             >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <Printer className="text-cyan-400" size={16} />
+              <div className="p-4 border-b border-neutral-100 flex justify-between items-center bg-neutral-50/50">
+                <span className="font-bold text-sm text-neutral-900 flex items-center gap-1.5">
+                  <Printer className="text-blue-600" size={16} />
                   Receipt Slip
                 </span>
-                <button onClick={() => setShowPrintModal(false)} className="text-neutral-400 hover:text-white">
+                <button onClick={() => setShowPrintModal(false)} className="text-neutral-400 hover:text-neutral-600">
                   <X size={16} />
                 </button>
               </div>
@@ -1074,13 +1112,13 @@ export function LabTestOrderManagementPage() {
                 </div>
               </div>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowPrintModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+              <div className="p-3 border-t border-neutral-100 bg-neutral-50/50 flex justify-end gap-2 text-sm">
+                <Button variant="outline" size="sm" onClick={() => setShowPrintModal(false)} className="text-neutral-700 border-neutral-200 hover:bg-neutral-100 bg-white">
                   Close
                 </Button>
                 <Button size="sm" onClick={() => {
                   window.print();
-                }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                }} className="bg-blue-600 hover:bg-blue-700 text-white font-medium">
                   Print Receipt
                 </Button>
               </div>
@@ -1090,37 +1128,16 @@ export function LabTestOrderManagementPage() {
       </AnimatePresence>
 
       {/* Cancel Order Modal */}
-      <AnimatePresence>
-        {showCancelModal && selectedOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl p-5 space-y-4"
-            >
-              <div className="flex gap-3 items-start text-xs">
-                <div className="p-2 bg-rose-500/10 rounded-lg text-rose-500">
-                  <AlertTriangle size={18} />
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-white">Cancel Order {selectedOrder.id}?</h4>
-                  <p className="text-neutral-400 mt-1">This will permanently cancel and delete the test order and its sample tracking records.</p>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowCancelModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-                  Discard
-                </Button>
-                <Button size="sm" onClick={handleCancel} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
-                  Confirm Cancel
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <ConfirmDeleteDialog
+        open={showCancelModal && !!selectedOrder}
+        title={`Cancel Order ${selectedOrder?.id}?`}
+        description="This will permanently cancel and delete the test order and its sample tracking records."
+        onConfirm={handleCancel}
+        onCancel={() => { setShowCancelModal(false); setSelectedOrder(null); }}
+        isDeleting={isDeletingOrder}
+        confirmLabel="Confirm Cancel"
+        cancelLabel="Discard"
+      />
 
 
 
@@ -1128,8 +1145,8 @@ export function LabTestOrderManagementPage() {
       <Sheet open={showDetailModal && !!selectedOrder} onOpenChange={(open) => { if (!open) setShowDetailModal(false); }}>
         <SheetContent className="max-w-lg">
           <SheetHeader>
-            <SheetTitle className="flex items-center gap-2 text-sm">
-              <ClipboardList className="text-cyan-400" size={16} />
+            <SheetTitle className="flex items-center gap-2 text-sm text-neutral-900">
+              <ClipboardList className="text-blue-600" size={16} />
               Lab Order Details
               {detailedOrder?.api && (
                 <span className={`ml-1 text-[10px] px-2 py-0.5 rounded-full font-bold border ${statusClass(mapApiStatus(detailedOrder.api.status))}`}>
@@ -1275,11 +1292,11 @@ export function LabTestOrderManagementPage() {
 
           {detailedOrder && !loadingDetail && (
             <div className="flex justify-end gap-2 px-6 py-4 shrink-0 bg-neutral-50 border-t border-neutral-200">
-              <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)}>Close</Button>
+              <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)} className="text-neutral-700 hover:bg-neutral-100 bg-white border-neutral-200">Close</Button>
               <Button
                 size="sm"
                 onClick={() => { setSelectedOrder(detailedOrder.listOrder); setShowPrintModal(true); }}
-                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold"
+                className="bg-blue-600 hover:bg-blue-700 text-white font-medium"
               >
                 <Printer size={13} className="mr-1" /> Print Receipt
               </Button>
@@ -1287,6 +1304,53 @@ export function LabTestOrderManagementPage() {
           )}
         </SheetContent>
       </Sheet>
-    </div>
+      {/* Edit Order Modal */}
+      <Sheet open={showEditModal} onOpenChange={setShowEditModal}>
+        <SheetContent className="bg-white border-l border-neutral-200 sm:max-w-md w-full p-0 flex flex-col">
+          <SheetHeader className="p-5 border-b border-neutral-200 bg-neutral-50/50 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 flex items-center gap-1.5">
+              <Edit2 className="text-amber-500" size={16} />
+              Edit Order {selectedOrder?.id}
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-500 hover:text-neutral-700" />
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto">
+            <form onSubmit={handleEditSubmit} className="p-5 space-y-4 text-sm">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Priority Level</label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-sm"
+                  value={editOrderData.priority}
+                  onChange={(e) => setEditOrderData({ ...editOrderData, priority: e.target.value })}
+                >
+                  <option value="Normal">Normal</option>
+                  <option value="Urgent">Urgent</option>
+                  <option value="Critical">Critical (STAT)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600">Prescription / Clinical Notes</label>
+                <textarea
+                  className="w-full min-h-[100px] rounded-lg bg-white border border-neutral-200 p-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-sm"
+                  placeholder="Update clinical notes..."
+                  value={editOrderData.notes}
+                  onChange={(e) => setEditOrderData({ ...editOrderData, notes: e.target.value })}
+                />
+              </div>
+
+              <div className="pt-4 flex justify-end gap-2 pb-6">
+                <Button variant="outline" type="button" onClick={() => setShowEditModal(false)} className="text-neutral-700 border-neutral-200 hover:bg-neutral-50 bg-white shadow-sm">
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm">
+                  Save Changes
+                </Button>
+              </div>
+            </form>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </ResponsiveLayout>
   );
 }

@@ -1896,17 +1896,8 @@ export function DoctorManagementPage() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="bg-white border border-neutral-200 rounded-2xl p-5 h-48 animate-pulse"
-                >
-                  <div className="h-12 w-12 rounded-xl bg-neutral-100 mb-4" />
-                  <div className="h-4 bg-neutral-100 rounded w-3/4 mb-2" />
-                  <div className="h-3 bg-neutral-100 rounded w-1/2" />
-                </div>
-              ))}
+            <div className="bg-white border border-neutral-200 rounded-2xl p-4 overflow-hidden shadow-xs">
+              <TableLoadingSkeleton columns={11} rows={8} />
             </div>
           ) : doctors.length === 0 ? (
             <div className="text-center py-16 bg-white border border-dashed border-neutral-200 rounded-2xl text-neutral-400">

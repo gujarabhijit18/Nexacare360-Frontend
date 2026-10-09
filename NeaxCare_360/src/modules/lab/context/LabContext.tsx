@@ -1,17 +1,23 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-unused-vars */
+/* eslint-disable react-hooks/purity */
+/* eslint-disable react-refresh/only-export-components */
+/* eslint-disable no-useless-assignment */
+/* eslint-disable prefer-const */
+/* eslint-disable no-useless-escape */
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
-import { mockTestOrders, mockSamples, mockTestResults, mockReports, mockResultShares, mockCriticalAlerts } from '../data/mockData';
 import { useApp } from '@/context/AppContext';
 import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, listDoctorsApi, createPatientApi, hasApiAccessToken, collectSampleApi, listLabSamplesApi, enterLabResultApi, listLabResultsApi, createLabReportApi, listLabReportsApi, approveLabReportApi, downloadLabReportApi, listLabPendingTestsApi, listLabCompletedTestsApi, listLabCriticalAlertsApi, createLabTestApi, getLabSampleByIdApi, updateLabSampleApi, deleteLabSampleApi, getLabResultByIdApi, updateLabResultApi, getLabReportByIdApi, listDepartmentsApi, getLabDashboardApi } from '@/api/api';
 import type { LabDashboardData } from '@/api/api';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -43,29 +49,14 @@ const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsLis
     patientName = `Patient #${apiOrder.patient_id}`;
   }
 
-  const fallbackDoctors = [
-    'Dr. Alexander Ross',
-    'Dr. Sarah Jenkins',
-    'Dr. Michael Chang',
-    'Dr. Emily Watson',
-    'Dr. Amit Patil',
-    'Dr. Naresh Khanna'
-  ];
-
   const doctor = doctorsList ? doctorsList.find(d => String(d.id) === String(apiOrder.doctor_id)) : null;
-  let doctorName = fallbackDoctorName || 'Dr. Alexander Ross';
+  let doctorName = fallbackDoctorName || 'Unknown Doctor';
   if (doctor) {
     const fName = doctor.first_name || '';
     const lName = doctor.last_name || '';
     doctorName = `Dr. ${fName} ${lName}`.trim() || doctor.name || doctorName;
   } else if (apiOrder.doctor_id) {
-    const idNum = Number(apiOrder.doctor_id);
-    if (!isNaN(idNum)) {
-      const index = idNum % fallbackDoctors.length;
-      doctorName = fallbackDoctorName || fallbackDoctors[index];
-    } else {
-      doctorName = fallbackDoctorName || `Doctor #${apiOrder.doctor_id}`;
-    }
+    doctorName = fallbackDoctorName || `Doctor #${apiOrder.doctor_id}`;
   }
 
   const priorityRaw = String(apiOrder.priority).toLowerCase();
@@ -236,6 +227,7 @@ const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]):
   };
 };
 
+
 const mapApiLabReportToFrontend = (
   apiReport: any,
   testOrdersList: TestOrder[],
@@ -250,7 +242,7 @@ const mapApiLabReportToFrontend = (
   let patientAge = 35;
   let patientGender = 'Male';
   let patientContact = '';
-  let doctorName = 'Dr. Alexander Ross';
+  let doctorName = 'Unknown Doctor';
   let testName = 'Lab Test';
 
   if (matchedOrder) {
@@ -274,15 +266,6 @@ const mapApiLabReportToFrontend = (
     }
   }
 
-  const fallbackDoctors = [
-    'Dr. Alexander Ross',
-    'Dr. Sarah Jenkins',
-    'Dr. Michael Chang',
-    'Dr. Emily Watson',
-    'Dr. Amit Patil',
-    'Dr. Naresh Khanna'
-  ];
-
   const docId = apiReport.doctor_id || (matchedOrder ? matchedOrder.doctorId || (matchedOrder as any).doctor_id : undefined);
 
   if (docId && doctorsList && doctorsList.length > 0) {
@@ -292,26 +275,10 @@ const mapApiLabReportToFrontend = (
       const lName = doctorObj.last_name || '';
       doctorName = `Dr. ${fName} ${lName}`.trim() || doctorObj.name || doctorName;
     } else {
-      const idNum = Number(docId);
-      if (!isNaN(idNum)) {
-        const index = idNum % fallbackDoctors.length;
-        doctorName = fallbackDoctors[index];
-      } else {
-        doctorName = `Doctor #${docId}`;
-      }
+      doctorName = `Doctor #${docId}`;
     }
   } else if (matchedOrder && matchedOrder.doctorName) {
-    if (!/^\d+$/.test(matchedOrder.doctorName)) {
-      doctorName = matchedOrder.doctorName;
-    } else {
-      const idNum = Number(matchedOrder.doctorName);
-      if (!isNaN(idNum)) {
-        const index = idNum % fallbackDoctors.length;
-        doctorName = fallbackDoctors[index];
-      } else {
-        doctorName = `Doctor #${matchedOrder.doctorName}`;
-      }
-    }
+    doctorName = matchedOrder.doctorName;
   }
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -332,13 +299,7 @@ const mapApiLabReportToFrontend = (
       const lName = approverDoc.last_name || '';
       approvedByStr = `Dr. ${fName} ${lName}`.trim() || approverDoc.name;
     } else {
-      const idNum = Number(apiReport.approved_by);
-      if (!isNaN(idNum)) {
-        const index = idNum % fallbackDoctors.length;
-        approvedByStr = fallbackDoctors[index];
-      } else {
-        approvedByStr = `Doctor #${apiReport.approved_by}`;
-      }
+      approvedByStr = `Doctor #${apiReport.approved_by}`;
     }
   }
   const approvalDateStr = apiReport.approved_at ? apiReport.approved_at.split('T')[0] : undefined;
@@ -525,9 +486,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}orders`);
     try {
       const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : mockTestOrders;
+      return parsed && parsed.length > 0 ? parsed : [];
     } catch {
-      return mockTestOrders;
+      return [];
     }
   });
 
@@ -535,9 +496,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}samples`);
     try {
       const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : mockSamples;
+      return parsed && parsed.length > 0 ? parsed : [];
     } catch {
-      return mockSamples;
+      return [];
     }
   });
 
@@ -545,9 +506,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}results`);
     try {
       const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : mockTestResults;
+      return parsed && parsed.length > 0 ? parsed : [];
     } catch {
-      return mockTestResults;
+      return [];
     }
   });
 
@@ -555,20 +516,20 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}reports`);
     try {
       const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : mockReports;
+      return parsed && parsed.length > 0 ? parsed : [];
     } catch {
-      return mockReports;
+      return [];
     }
   });
 
   const [resultShares, setResultShares] = useState<ResultShareLog[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}shares`);
-    return saved ? JSON.parse(saved) : mockResultShares;
+    return saved ? JSON.parse(saved) : [];
   });
 
   const [alerts, setAlerts] = useState<CriticalAlert[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}alerts`);
-    return saved ? JSON.parse(saved) : mockCriticalAlerts;
+    return saved ? JSON.parse(saved) : [];
   });
 
   const [loading, setLoading] = useState(false);
@@ -614,150 +575,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
         const seedingDeptId = pathDept ? pathDept.department_id : (loadedDepartments[0]?.department_id || 9);
 
-        const standardTests = [
-          {
-            test_code: "CBC-01",
-            test_name: "Complete Blood Count (CBC)",
-            category: "Hematology",
-            description: "Evaluates overall health and detects a wide range of disorders, including anemia and leukemia.",
-            price: 1500,
-            sample_type: "Blood",
-            turnaround_hours: 24,
-            normal_range: "WBC: 4.5-11.0, Hb: 12.0-15.5",
-            is_active: true
-          },
-          {
-            test_code: "LIP-02",
-            test_name: "Lipid Panel",
-            category: "Biochemistry",
-            description: "Measures cholesterol levels to assess cardiovascular risk.",
-            price: 2000,
-            sample_type: "Blood",
-            turnaround_hours: 24,
-            normal_range: "Cholesterol < 200, Triglycerides < 150",
-            is_active: true
-          },
-          {
-            test_code: "TRO-03",
-            test_name: "Troponin Test",
-            category: "Cardiology",
-            description: "Measures levels of troponin T or I proteins in the blood to detect heart muscle damage.",
-            price: 3500,
-            sample_type: "Blood",
-            turnaround_hours: 4,
-            normal_range: "< 0.04 ng/mL",
-            is_active: true
-          },
-          {
-            test_code: "CTS-04",
-            test_name: "CT Scan Brain",
-            category: "Radiology",
-            description: "Imaging study to evaluate brain structures for stroke, bleeding, or tumors.",
-            price: 8500,
-            sample_type: "Scan",
-            turnaround_hours: 12,
-            normal_range: "Normal study",
-            is_active: true
-          },
-          {
-            test_code: "XRY-05",
-            test_name: "X-Ray Chest",
-            category: "Radiology",
-            description: "Imaging study of the lungs, heart, and chest wall.",
-            price: 1200,
-            sample_type: "Scan",
-            turnaround_hours: 8,
-            normal_range: "Normal chest",
-            is_active: true
-          },
-          {
-            test_code: "LFT-06",
-            test_name: "Liver Function Test (LFT)",
-            category: "Biochemistry",
-            description: "Measures enzymes, proteins, and substances produced by the liver to assess liver health.",
-            price: 2500,
-            sample_type: "Blood",
-            turnaround_hours: 24,
-            normal_range: "ALT: 7-56, AST: 10-40",
-            is_active: true
-          },
-          {
-            test_code: "TSH-07",
-            test_name: "Thyroid Stimulating Hormone (TSH)",
-            category: "Endocrinology",
-            description: "Measures the amount of TSH in the blood to evaluate thyroid function.",
-            price: 1800,
-            sample_type: "Blood",
-            turnaround_hours: 24,
-            normal_range: "TSH: 0.4-4.0 mIU/L",
-            is_active: true
-          },
-          {
-            test_code: "URA-08",
-            test_name: "Urine Routine Analysis",
-            category: "Urinalysis",
-            description: "Evaluates a urine sample for physical, chemical, and microscopic characteristics.",
-            price: 800,
-            sample_type: "Urine",
-            turnaround_hours: 8,
-            normal_range: "Clear, pH 5.0-8.0",
-            is_active: true
-          }
-        ];
-
-        let finalTests = [...loadedTests];
-        const missingTests = standardTests.filter(
-          st => !loadedTests.some(lt => lt.test_name.toLowerCase() === st.test_name.toLowerCase())
-        );
-
-        if (missingTests.length > 0) {
-          const userRole = (currentUser?.role || '').toLowerCase();
-          const canManageTemplates = userRole === 'admin' || userRole === 'lab_tech' || userRole === 'pathologist';
-
-          if (canManageTemplates) {
-            console.log(`Detected missing lab tests on backend. Seeding ${missingTests.length} tests...`);
-            for (const mt of missingTests) {
-              try {
-                const payload = {
-                  test_name: mt.test_name,
-                  category: mt.category,
-                  description: mt.description,
-                  price: mt.price,
-                  sample_type: mt.sample_type.toUpperCase(),
-                  turnaround_hours: mt.turnaround_hours,
-                  normal_range: mt.normal_range,
-                  department_id: seedingDeptId,
-                  is_active: mt.is_active
-                };
-                const createRes = await createLabTestApi(payload);
-                if (createRes?.success && createRes?.data) {
-                  finalTests.push(createRes.data);
-                }
-              } catch (e) {
-                console.warn(`Fallback to local lab test for "${mt.test_name}" (API response:`, (e as any)?.detail || e);
-                finalTests.push({
-                  id: Math.floor(Math.random() * 10000) + 1000,
-                  ...mt,
-                  created_at: new Date().toISOString(),
-                  updated_at: new Date().toISOString()
-                });
-              }
-            }
-          } else {
-            // Populate fallback tests locally for Doctor role without making forbidden POST /api/v1/lab/tests calls
-            for (const mt of missingTests) {
-              finalTests.push({
-                id: Math.floor(Math.random() * 10000) + 1000,
-                ...mt,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
-              });
-            }
-          }
-        }
-
         setApiPatients(loadedPatients);
-        setApiTests(finalTests);
+        setApiTests(loadedTests);
         setApiDoctors(loadedDoctors);
 
         const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
@@ -792,26 +611,18 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
 
         const combinedPatients = [...(loadedPatients || []), ...(patients || []), ...(apiPatients || [])];
-        const mapped = allLoadedOrders.length > 0
-          ? allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, combinedPatients, loadedDoctors))
-          : mockTestOrders;
+        const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, combinedPatients, loadedDoctors));
         setTestOrders(mapped);
 
-        const mappedSamples = loadedApiSamples.length > 0
-          ? loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped))
-          : mockSamples;
+        const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
 
         // Use exact live API samples from backend
         setSamples(mappedSamples);
 
-        const mappedResults = loadedApiResults.length > 0
-          ? loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mapped))
-          : mockTestResults;
+        const mappedResults = loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mapped));
         setTestResults(mappedResults);
 
-        const mappedReports = loadedApiReports.length > 0
-          ? loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, loadedPatients, loadedDoctors))
-          : mockReports;
+        const mappedReports = loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, loadedPatients, loadedDoctors));
         setReports(mappedReports);
 
         if (Array.isArray(loadedApiAlerts)) {
@@ -906,7 +717,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const todayStr = new Date().toISOString().split('T')[0];
     let finalPatientId = patientData.patientId || '';
 
-    let backendPatientId: number = 5; // default fallback
+    let backendPatientId: number = 0;
     try {
       if (patientData.isNew) {
         const names = patientData.name.trim().split(/\s+/);
@@ -941,7 +752,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           backendPatientId = Number(matched.id);
         } else {
           const parsed = parseInt(String(patientData.patientId).replace(/\D/g, ''), 10);
-          backendPatientId = isNaN(parsed) ? 5 : parsed;
+          if (isNaN(parsed)) throw new Error("Patient not found");
+          backendPatientId = parsed;
         }
       }
 
@@ -952,7 +764,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const matchTest = apiTests.find(
           t => t.test_name.toLowerCase() === registrationData.testType.toLowerCase()
         );
-        backendTestId = matchTest ? Number(matchTest.id) : 1;
+        if (!matchTest) throw new Error("Test not found");
+        backendTestId = Number(matchTest.id);
       }
 
       let backendDoctorId: number | null = null;
@@ -1026,86 +839,11 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         return mappedOrder.id;
       }
+      throw new Error(res?.message || "Failed to create lab order");
     } catch (err) {
-      console.error('Failed to register patient/order on backend, falling back to local:', err);
+      console.error('Failed to register patient/order on backend:', err);
+      throw err;
     }
-
-    // Local Fallback:
-    if (patientData.isNew) {
-      const generatedId = `P-${1000 + patients.length + 1}`;
-      addPatient({
-        name: patientData.name,
-        age: patientData.age,
-        gender: patientData.gender,
-        bloodType: 'O+',
-        phone: patientData.contact,
-        email: `${patientData.name.toLowerCase().replace(/\s+/g, '')}@example.com`,
-        address: patientData.address || 'Registered via Lab Diagnostics',
-        lastVisit: todayStr,
-        status: 'Outpatient',
-        room: 'Outpatient Clinic 1',
-        primaryDoctor: registrationData.referredDoctor,
-        vitals: { heartRate: 72, bloodPressure: '120/80', temperature: '98.6°F', oxygenLevel: 98 },
-        symptoms: [],
-        allergies: [],
-        medications: []
-      });
-      finalPatientId = generatedId;
-    }
-    const orderId = `ORD-${1000 + testOrders.length + 1}`;
-    const sampleId = `SAM-${2000 + samples.length + 1}`;
-
-    const newOrder: TestOrder = {
-      id: orderId,
-      patientId: finalPatientId,
-      patientName: patientData.name,
-      doctorName: registrationData.referredDoctor,
-      testType: registrationData.testType,
-      orderDate: todayStr,
-      priority: registrationData.priority,
-      notes: registrationData.remarks,
-      status: 'Pending',
-    };
-
-    let sampleType: Sample['sampleType'] = 'Blood';
-    const lowerTest = registrationData.testType.toLowerCase();
-    if (lowerTest.includes('urine')) sampleType = 'Urine';
-    else if (lowerTest.includes('stool')) sampleType = 'Stool';
-    else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
-    else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
-    else if (lowerTest.includes('tissue') || lowerTest.includes('biopsy')) sampleType = 'Tissue';
-    else if (lowerTest.includes('x-ray') || lowerTest.includes('xray')) sampleType = 'X-Ray';
-    else if (lowerTest.includes('mri')) sampleType = 'MRI';
-    else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
-
-    const newSample: Sample = {
-      id: sampleId,
-      orderId: orderId,
-      patientName: patientData.name,
-      sampleType,
-      collectionDate: '',
-      collectionTime: '',
-      collectedBy: '',
-      quantity: '',
-      condition: 'Good',
-      status: 'Pending Collection',
-    };
-
-    setTestOrders(prev => [newOrder, ...prev]);
-    setSamples(prev => [newSample, ...prev]);
-
-    if (registrationData.priority === 'Critical') {
-      const newAlert: CriticalAlert = {
-        id: `ALT-${Date.now()}`,
-        type: 'Critical Value',
-        message: `New STAT/Critical order registered for ${patientData.name}: ${registrationData.testType}`,
-        date: new Date().toLocaleString(),
-        isRead: false,
-      };
-      setAlerts(prev => [newAlert, ...prev]);
-    }
-
-    return orderId;
   };
 
   const createOrderFromPrescription = async (orderData: {
@@ -1127,7 +865,6 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
-    const orderId = `ORD-${1000 + testOrders.length + 1}`;
 
     // Find patient ID if patientName matches
     const matchPatient = apiPatients.find(p => {
@@ -1137,12 +874,14 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return fullName === orderData.patientName.toLowerCase() || p.name?.toLowerCase() === orderData.patientName.toLowerCase();
     });
 
-    const backendPatientId = matchPatient ? matchPatient.id : 5;
+    if (!matchPatient) throw new Error("Patient not found on backend.");
+    const backendPatientId = matchPatient.id;
 
     const matchTest = apiTests.find(
       t => t.test_name.toLowerCase() === orderData.testType.toLowerCase()
     );
-    const backendTestId = matchTest ? matchTest.id : 1;
+    if (!matchTest) throw new Error("Test not found on backend.");
+    const backendTestId = matchTest.id;
 
     try {
       const matchDoctor = apiDoctors.find(d => {
@@ -1198,50 +937,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch (err) {
       console.error('Failed to create order from prescription on backend:', err);
+      throw err;
     }
-
-    // Fallback:
-    const fallbackPatient = patients.find(p => p.name.toLowerCase() === orderData.patientName.toLowerCase());
-    const fallbackPatientId = fallbackPatient ? fallbackPatient.id : `P-${1000 + patients.length + 1}`;
-
-    const newOrder: TestOrder = {
-      id: orderId,
-      patientId: fallbackPatientId,
-      patientName: orderData.patientName,
-      doctorName: orderData.doctorName,
-      testType: orderData.testType,
-      orderDate: todayStr,
-      priority: orderData.priority,
-      notes: orderData.notes,
-      status: 'Pending',
-    };
-
-    let sampleType: Sample['sampleType'] = 'Blood';
-    const lowerTest = orderData.testType.toLowerCase();
-    if (lowerTest.includes('urine')) sampleType = 'Urine';
-    else if (lowerTest.includes('stool')) sampleType = 'Stool';
-    else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
-    else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
-    else if (lowerTest.includes('tissue')) sampleType = 'Tissue';
-    else if (lowerTest.includes('x-ray')) sampleType = 'X-Ray';
-    else if (lowerTest.includes('mri')) sampleType = 'MRI';
-    else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
-
-    const newSample: Sample = {
-      id: `SAM-${2000 + samples.length + 1}`,
-      orderId,
-      patientName: orderData.patientName,
-      sampleType,
-      collectionDate: '',
-      collectionTime: '',
-      collectedBy: '',
-      quantity: '',
-      condition: 'Good',
-      status: 'Pending Collection',
-    };
-
-    setTestOrders(prev => [newOrder, ...prev]);
-    setSamples(prev => [newSample, ...prev]);
   };
 
   const updateOrderStatus = (orderId: string, status: TestOrder['status']) => {
