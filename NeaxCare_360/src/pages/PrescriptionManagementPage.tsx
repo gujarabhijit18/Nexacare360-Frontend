@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -140,6 +141,7 @@ interface EditMedicineItem {
 }
 
 export function PrescriptionManagementPage() {
+  const { t } = useTranslation();
   const { theme, currentUser } = useApp();
   const [rawPrescriptions, setRawPrescriptions] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1270,9 +1272,9 @@ export function PrescriptionManagementPage() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <PageHeader title="Prescription Management" />
+          <PageHeader title={t('prescriptionManagement.pageTitle')} />
           <p className="text-neutral-500 text-sm mt-0.5">
-            Create, update, and manage patient clinical prescriptions
+            {t('prescriptionManagement.pageSubtitle')}
           </p>
         </div>
         <RefreshButton
@@ -1292,7 +1294,7 @@ export function PrescriptionManagementPage() {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 text-xs h-10"
-              placeholder="Search by patient name or medicine..."
+              placeholder={t('prescriptionManagement.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -1305,9 +1307,9 @@ export function PrescriptionManagementPage() {
               onChange={(e) => setFilterStatus(e.target.value)}
               className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
             >
-              <option value="all">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Completed">Completed</option>
+              <option value="all">{t('prescriptionManagement.allStatuses')}</option>
+              <option value="Pending">{t('prescriptionManagement.status.pending')}</option>
+              <option value="Completed">{t('prescriptionManagement.status.completed')}</option>
             </select>
           </div>
 
@@ -1322,7 +1324,7 @@ export function PrescriptionManagementPage() {
               className="h-10 text-xs px-3 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
               title="Reset Filters"
             >
-              <X className="h-3.5 w-3.5 mr-1" /> Clear
+              <X className="h-3.5 w-3.5 mr-1" /> {t('common.reset')}
             </Button>
           )}
 
@@ -1331,7 +1333,7 @@ export function PrescriptionManagementPage() {
             onClick={openAddModal}
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto h-10"
           >
-            <Plus size={14} className="mr-1" /> Create Prescription
+            <Plus size={14} className="mr-1" /> {t('prescriptionManagement.addPrescription')}
           </Button>
         </div>
       </div>
@@ -1349,7 +1351,7 @@ export function PrescriptionManagementPage() {
             { key: 'id', label: 'ID' },
             {
               key: 'patientName',
-              label: 'Patient Name',
+              label: t('prescriptionManagement.table.patientName'),
               render: (row: Prescription) => (
                 <div className="font-semibold text-neutral-900">
                   <ExpandableText text={row.patientName} maxLength={28} />
@@ -1358,7 +1360,7 @@ export function PrescriptionManagementPage() {
             },
             {
               key: 'doctorName',
-              label: 'Doctor Name',
+              label: t('prescriptionManagement.table.doctorName'),
               render: (row: Prescription) => (
                 <div className="text-neutral-700 text-xs font-medium">
                   {row.doctorName || '—'}
@@ -1367,7 +1369,7 @@ export function PrescriptionManagementPage() {
             },
             {
               key: 'medicine',
-              label: 'Medicine',
+              label: t('prescriptionManagement.table.medicines'),
               render: (row: Prescription) => {
                 const items = row.itemsList && row.itemsList.length > 0
                   ? row.itemsList
@@ -1391,7 +1393,7 @@ export function PrescriptionManagementPage() {
             },
             {
               key: 'dosage',
-              label: 'Dosage',
+              label: t('prescriptionManagement.fields.dosage'),
               render: (row: Prescription) => {
                 const items = row.itemsList && row.itemsList.length > 0
                   ? row.itemsList
@@ -1414,7 +1416,7 @@ export function PrescriptionManagementPage() {
             },
             {
               key: 'duration',
-              label: 'Duration',
+              label: t('prescriptionManagement.fields.duration'),
               render: (row: Prescription) => {
                 const items = row.itemsList && row.itemsList.length > 0
                   ? row.itemsList
@@ -1437,7 +1439,7 @@ export function PrescriptionManagementPage() {
             },
             {
               key: 'notes',
-              label: 'Notes',
+              label: t('common.notes'),
               render: (row: Prescription) => (
                 <span className="truncate max-w-[150px] block text-neutral-300" title={row.notes}>
                   {row.notes || '—'}
@@ -1446,7 +1448,7 @@ export function PrescriptionManagementPage() {
             },
             {
               key: 'status',
-              label: 'Status',
+              label: t('prescriptionManagement.table.status'),
               render: (row: Prescription) => {
                 return (
                   <Badge variant={getPrescriptionStatusBadgeVariant(row.status)}>
@@ -1455,23 +1457,23 @@ export function PrescriptionManagementPage() {
                 );
               }
             },
-            { key: 'date', label: 'Date' },
+            { key: 'date', label: t('common.date') },
             {
               key: 'actions',
-              label: 'Actions',
+              label: t('prescriptionManagement.table.actions'),
               render: (row: Prescription) => {
                 return (
                   <div className="flex items-center gap-2">
                     <ViewActionButton
                       onClick={() => openViewModal(row)}
-                      title="View Details"
+                      title={t('prescriptionManagement.actions.viewDetails')}
                       size={14}
                     />
                     {!isPrescriptionCompleted(row.status) && (
                       <button
                         onClick={() => openEditModal(row)}
                         className="p-1 text-neutral-500 hover:text-cyan-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                        title="Edit"
+                        title={t('prescriptionManagement.actions.edit')}
                       >
                         <Edit2 size={14} />
                       </button>
@@ -1479,7 +1481,7 @@ export function PrescriptionManagementPage() {
                     <button
                       onClick={() => setDeleteConfirm({ id: row.id, label: `Rx for ${row.patientName}` })}
                       className="p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                      title="Delete"
+                      title={t('prescriptionManagement.actions.delete')}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -1493,8 +1495,8 @@ export function PrescriptionManagementPage() {
         {!loading && filteredPrescriptions.length === 0 && (
           <div className="p-8 text-center text-neutral-500">
             <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
-            <p className="text-sm font-semibold">No prescriptions found</p>
-            <p className="text-xs mt-1">Try refining your search or add a new prescription.</p>
+            <p className="text-sm font-semibold">{t('prescriptionManagement.noPrescriptionsFound')}</p>
+            <p className="text-xs mt-1">{t('prescriptionManagement.noPrescriptionsDescription')}</p>
           </div>
         )}
       </div>
@@ -1505,7 +1507,7 @@ export function PrescriptionManagementPage() {
           <SheetHeader>
             <SheetTitle>
               <Pill className="text-cyan-600 inline mr-2" size={18} />
-              {modalMode === 'add' ? 'Create Prescription' : 'Edit Prescription'}
+              {modalMode === 'add' ? t('prescriptionManagement.addPrescriptionTitle') : t('prescriptionManagement.editPrescriptionTitle')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>

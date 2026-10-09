@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, Upload, Loader2, Download } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -84,6 +85,7 @@ const cleanString = (val: any): string => {
 };
 
 export function MedicalRecordsPage() {
+  const { t } = useTranslation();
   const { theme, currentUser } = useApp();
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -772,9 +774,9 @@ export function MedicalRecordsPage() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <PageHeader title="Medical Records" />
+          <PageHeader title={t('medicalRecords.pageTitle')} />
           <p className="text-neutral-500 text-sm mt-0.5">
-            Maintain and review comprehensive patient medical files
+            {t('medicalRecords.pageSubtitle')}
           </p>
         </div>
         <RefreshButton
@@ -792,7 +794,7 @@ export function MedicalRecordsPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
           <Input
             className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
-            placeholder="Search by patient name or diagnosis..."
+            placeholder={t('medicalRecords.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -801,17 +803,17 @@ export function MedicalRecordsPage() {
           onClick={openAddModal}
           className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
         >
-          <Plus size={14} className="mr-1" /> Add Record
+          <Plus size={14} className="mr-1" /> {t('medicalRecords.uploadRecord')}
         </Button>
       </div>
 
       <div className="flex items-center justify-between">
         <p className="text-xs text-neutral-500 font-medium">
-          Showing <span className="font-bold text-neutral-800">{filteredRecords.length}</span> of{' '}
-          <span className="font-bold text-neutral-800">{pagination.total}</span> medical records
+          {t('medicalRecords.showingText')} <span className="font-bold text-neutral-800">{filteredRecords.length}</span> {t('medicalRecords.ofText')}{' '}
+          <span className="font-bold text-neutral-800">{pagination.total}</span> {t('medicalRecords.recordsText')}
         </p>
         <p className="text-xs text-neutral-400 font-mono">
-          Page {pagination.page} / {pagination.pages}
+          {t('medicalRecords.pageText')} {pagination.page} / {pagination.pages}
         </p>
       </div>
 
@@ -825,32 +827,32 @@ export function MedicalRecordsPage() {
         <AISmartTable
           title=""
           columns={[
-            { key: 'patientName', label: 'Patient Name' },
-            { key: 'diagnosis', label: 'Diagnosis' },
+            { key: 'patientName', label: t('medicalRecords.table.patientName') },
+            { key: 'diagnosis', label: t('medicalRecords.table.diagnosis') },
             {
               key: 'treatmentNotes',
-              label: 'Treatment Notes',
+              label: t('medicalRecords.table.treatmentNotes'),
               render: (row: MedicalRecord) => (
                 <span className="truncate max-w-[200px] block text-neutral-300" title={row.treatmentNotes}>
                   {row.treatmentNotes}
                 </span>
               )
             },
-            { key: 'createdDate', label: 'Created Date' },
+            { key: 'createdDate', label: t('medicalRecords.table.date') },
             {
               key: 'actions',
-              label: 'Actions',
+              label: t('medicalRecords.table.actions'),
               render: (row: MedicalRecord) => (
                 <div className="flex items-center gap-2">
                   <ViewActionButton
                     onClick={() => openViewModal(row)}
-                    title="View Details"
+                    title={t('medicalRecords.actions.viewDetails')}
                     size={14}
                   />
                   <button
                     onClick={() => openEditModal(row)}
                     className="p-1 text-neutral-500 hover:text-cyan-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                    title="Edit"
+                    title={t('medicalRecords.actions.edit')}
                   >
                     <Edit2 size={14} />
                   </button>
@@ -859,7 +861,7 @@ export function MedicalRecordsPage() {
                       onClick={() => handleDownload(row)}
                       disabled={downloadingId === row.id}
                       className="p-1 text-neutral-500 hover:text-emerald-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      title="Download Report"
+                      title={t('medicalRecords.actions.download')}
                     >
                       {downloadingId === row.id ? (
                         <Loader2 size={14} className="animate-spin" />
@@ -871,7 +873,7 @@ export function MedicalRecordsPage() {
                   <button
                     onClick={() => setDeleteConfirm({ id: row.id, label: `Record for ${row.patientName}` })}
                     className="p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                    title="Delete"
+                    title={t('medicalRecords.actions.delete')}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -885,8 +887,8 @@ export function MedicalRecordsPage() {
         {filteredRecords.length === 0 && !loadingRecords && (
           <div className="p-8 text-center text-neutral-500">
             <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
-            <p className="text-sm font-semibold">No medical records found</p>
-            <p className="text-xs mt-1">Try adjusting search query or create a new profile record.</p>
+            <p className="text-sm font-semibold">{t('medicalRecords.noRecordsFound')}</p>
+            <p className="text-xs mt-1">{t('medicalRecords.noRecordsDescription')}</p>
           </div>
         )}
         {pagination.total > 0 && (
@@ -910,7 +912,7 @@ export function MedicalRecordsPage() {
             <SheetTitle>
               <span className="flex items-center gap-2">
                 <FileText className="text-cyan-600 dark:text-cyan-400" />
-                {modalMode === 'add' ? 'Add Medical Record' : 'Edit Medical Record'}
+                {modalMode === 'add' ? t('medicalRecords.uploadRecordTitle') : t('medicalRecords.editRecordTitle')}
               </span>
             </SheetTitle>
             <SheetCloseButton />

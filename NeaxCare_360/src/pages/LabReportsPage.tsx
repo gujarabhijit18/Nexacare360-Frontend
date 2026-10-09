@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -137,6 +138,7 @@ const resolveOrderPatientName = (
 };
 
 export function LabReportsPage() {
+  const { t } = useTranslation();
   const { theme, currentUser } = useApp();
   const [tests, setTests] = useState<any[]>([]);
   const [dropdownTests, setDropdownTests] = useState<LabTest[]>([]);
@@ -205,6 +207,31 @@ export function LabReportsPage() {
 
   const testsRef = useRef<any[]>(tests);
   testsRef.current = tests;
+
+  const getTranslatedStatusLabel = useCallback((st: string) => {
+    const lower = (st || '').toLowerCase();
+    switch (lower) {
+      case 'ordered': return t('labReportsPage.statusOptions.ordered');
+      case 'pending': return t('labReportsPage.statusOptions.pending');
+      case 'collected': return t('labReportsPage.statusOptions.collected');
+      case 'completed': return t('labReportsPage.statusOptions.completed');
+      case 'cancelled': return t('labReportsPage.statusOptions.cancelled');
+      case 'active': return t('labReportsPage.statusOptions.active');
+      case 'inactive': return t('labReportsPage.statusOptions.inactive');
+      default: return st;
+    }
+  }, [t]);
+
+  const getTranslatedPriorityLabel = useCallback((pr: string) => {
+    const lower = (pr || '').toLowerCase();
+    switch (lower) {
+      case 'low': return t('labReportsPage.priorityOptions.low');
+      case 'normal': return t('labReportsPage.priorityOptions.normal');
+      case 'high': return t('labReportsPage.priorityOptions.high');
+      case 'urgent': return t('labReportsPage.priorityOptions.urgent');
+      default: return pr;
+    }
+  }, [t]);
 
   const loggedInDoctorId = useMemo(() => {
     if (!currentUser || currentUser.role !== 'doctor') return null;
@@ -328,6 +355,7 @@ export function LabReportsPage() {
 
     const doctorCompletedPatientIds = new Set<string>();
     const doctorCompletedPatientNames = new Set<string>();
+    const dynamicPatientsFromAppts: any[] = [];
 
     const combinedAppts = patientAppointmentsList.length > 0
       ? [...appointmentsList, ...patientAppointmentsList]
@@ -337,7 +365,18 @@ export function LabReportsPage() {
       if (!isAppointmentForDoctor(a)) return;
 
       const frontendAppt = mapApiAppointmentToFrontend(a);
-      const st = String(frontendAppt.status || a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const st = String(
+        frontendAppt.status ||
+        a.appointment_status ||
+        a.status ||
+        a.visit_status ||
+        a.visitStatus ||
+        a.queue_status ||
+        a.queueStatus ||
+        a.queue?.status ||
+        a.queue?.queue_status ||
+        ''
+      ).trim().toLowerCase();
       const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
 
       const isCompleted =
@@ -381,9 +420,24 @@ export function LabReportsPage() {
       if (patName) {
         doctorCompletedPatientNames.add(patName);
       }
+
+      if (patId && !dynamicPatientsFromAppts.some((p: any) => String(p.id) === patId)) {
+        const rawPatName =
+          a.patient_name ||
+          a.patientName ||
+          (a.patient ? `${a.patient.first_name || ''} ${a.patient.last_name || ''}`.trim() || a.patient.name : '') ||
+          `Patient #${patId}`;
+        const parts = rawPatName.split(' ');
+        dynamicPatientsFromAppts.push({
+          id: patId,
+          first_name: parts[0] || rawPatName,
+          last_name: parts.slice(1).join(' ') || '',
+          name: rawPatName,
+        });
+      }
     });
 
-    return patientsList.filter((p: any) => {
+    const matchedFromMain = patientsList.filter((p: any) => {
       const pId = String(p.id);
 
       if (orderPatientId && String(orderPatientId) === pId) {
@@ -411,6 +465,11 @@ export function LabReportsPage() {
 
       return false;
     });
+
+    const existingIds = new Set(matchedFromMain.map((p: any) => String(p.id)));
+    const extraPatients = dynamicPatientsFromAppts.filter((p: any) => !existingIds.has(String(p.id)));
+
+    return [...matchedFromMain, ...extraPatients];
   }, [currentUser, isAppointmentForDoctor, patientsList, appointmentsList, patientAppointmentsList, orderPatientId]);
 
   const filteredOrderAppointments = useMemo(() => {
@@ -464,7 +523,18 @@ export function LabReportsPage() {
       }
 
       const frontendAppt = mapApiAppointmentToFrontend(a);
-      const st = String(frontendAppt.status || a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const st = String(
+        frontendAppt.status ||
+        a.appointment_status ||
+        a.status ||
+        a.visit_status ||
+        a.visitStatus ||
+        a.queue_status ||
+        a.queueStatus ||
+        a.queue?.status ||
+        a.queue?.queue_status ||
+        ''
+      ).trim().toLowerCase();
       const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
 
       const isCompleted =
@@ -1396,9 +1466,9 @@ export function LabReportsPage() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <PageHeader title="Lab Reports & Tests" />
+          <PageHeader title={t('labReportsPage.pageTitle')} />
           <p className="text-neutral-500 text-sm mt-0.5">
-            Manage test templates and process patient lab orders
+            {t('labReportsPage.pageSubtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -1412,7 +1482,7 @@ export function LabReportsPage() {
               className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
             >
               <Plus size={16} />
-              Create Lab Test
+              {t('labReportsPage.createLabTest')}
             </Button>
           )}
         </div>
@@ -1427,7 +1497,7 @@ export function LabReportsPage() {
             : 'border-transparent text-neutral-500 hover:text-neutral-700'
             }`}
         >
-          Test Orders
+          {t('labReportsPage.tabs.testOrders')}
         </button>
         <button
           onClick={() => setActiveTab('orders')}
@@ -1436,7 +1506,7 @@ export function LabReportsPage() {
             : 'border-transparent text-neutral-500 hover:text-neutral-700'
             }`}
         >
-          Lab Reports
+          {t('labReportsPage.tabs.labReports')}
         </button>
       </div>
 
@@ -1448,13 +1518,13 @@ export function LabReportsPage() {
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
               <Input
                 className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
-                placeholder="Search by test name, category, or code..."
+                placeholder={t('labReportsPage.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-600">Status:</span>
+              <span className="text-xs font-semibold text-neutral-600">{t('labReportsPage.statusFilter')}</span>
               <select
                 value={testStatusFilter}
                 onChange={(e) => {
@@ -1463,23 +1533,23 @@ export function LabReportsPage() {
                 }}
                 className="h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium cursor-pointer"
               >
-                <option value="all">All Statuses</option>
-                <option value="ordered">Ordered</option>
-                <option value="pending">Pending</option>
-                <option value="collected">Collected</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
+                <option value="all">{t('labReportsPage.allStatuses')}</option>
+                <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
+                <option value="pending">{t('labReportsPage.statusOptions.pending')}</option>
+                <option value="collected">{t('labReportsPage.statusOptions.collected')}</option>
+                <option value="completed">{t('labReportsPage.statusOptions.completed')}</option>
+                <option value="cancelled">{t('labReportsPage.statusOptions.cancelled')}</option>
               </select>
             </div>
           </div>
 
           <div className="flex items-center justify-between">
             <p className="text-xs text-neutral-500 font-medium">
-              Showing <span className="font-bold text-neutral-800">{tests.length}</span> of{' '}
-              <span className="font-bold text-neutral-800">{pagination.total}</span> test orders
+              {t('labReportsPage.showingText')} <span className="font-bold text-neutral-800">{tests.length}</span> {t('labReportsPage.ofText')}{' '}
+              <span className="font-bold text-neutral-800">{pagination.total}</span> {t('labReportsPage.testOrdersText')}
             </p>
             <p className="text-xs text-neutral-400 font-mono">
-              Page {pagination.page} / {pagination.pages}
+              {t('labReportsPage.pageText')} {pagination.page} / {pagination.pages}
             </p>
           </div>
 
@@ -1495,7 +1565,7 @@ export function LabReportsPage() {
               columns={[
                 {
                   key: 'test_code',
-                  label: 'Test Code',
+                  label: t('labReportsPage.table.testCode'),
                   render: (row: LabTest) => (
                     <span className="font-mono text-neutral-600 font-semibold text-xs">
                       {row.test_code}
@@ -1504,28 +1574,28 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'test_name',
-                  label: 'Test Name',
+                  label: t('labReportsPage.table.testName'),
                   render: (row: LabTest) => (
                     <span className="font-semibold text-neutral-900">
-                      <ExpandableText text={row.test_name} maxLength={25} />
+                      <ExpandableText text={row.test_name} maxLength={60} />
                     </span>
                   )
                 },
                 {
                   key: 'patient_name',
-                  label: 'Patient Name',
+                  label: t('labReportsPage.table.patientName'),
                   render: (row: any) => {
                     const displayName = resolveOrderPatientName(row, patientsList, appointmentsList);
                     return (
                       <span className="font-semibold text-neutral-800">
-                        <ExpandableText text={displayName} maxLength={22} />
+                        <ExpandableText text={displayName} maxLength={50} />
                       </span>
                     );
                   }
                 },
                 {
                   key: 'category',
-                  label: 'Category',
+                  label: t('labReportsPage.table.category'),
                   render: (row: LabTest) => (
                     <Badge variant="secondary" className="bg-neutral-100 text-neutral-700 hover:bg-neutral-100 border-none">
                       {row.category}
@@ -1534,7 +1604,7 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'sample_type',
-                  label: 'Sample Type',
+                  label: t('labReportsPage.table.sampleType'),
                   render: (row: LabTest) => (
                     <span className="capitalize text-neutral-600 font-medium">
                       {row.sample_type}
@@ -1543,7 +1613,7 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'price',
-                  label: 'Price',
+                  label: t('labReportsPage.table.price'),
                   render: (row: LabTest) => (
                     <span className="font-semibold text-neutral-900">
                       ₹{row.price}
@@ -1552,7 +1622,7 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'turnaround_hours',
-                  label: 'Turnaround',
+                  label: t('labReportsPage.table.turnaround'),
                   render: (row: LabTest) => (
                     <span className="font-medium text-neutral-700">
                       {row.turnaround_hours} hrs
@@ -1561,34 +1631,34 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'is_active',
-                  label: 'Status',
+                  label: t('labReportsPage.table.status'),
                   render: (row: LabTest) => (
                     <Badge variant={row.is_active ? 'success' : 'secondary'}>
-                      {row.is_active ? 'Active' : 'Inactive'}
+                      {row.is_active ? t('labReportsPage.statusOptions.active') : t('labReportsPage.statusOptions.inactive')}
                     </Badge>
                   )
                 },
                 {
                   key: 'actions',
-                  label: 'Actions',
+                  label: t('labReportsPage.table.actions'),
                   render: (row: LabTest) => (
                     <div className="flex items-center gap-2">
                       <ViewActionButton
                         onClick={() => openViewModal(row)}
-                        title="View Details"
+                        title={t('labReportsPage.actions.viewDetails')}
                         size={14}
                       />
                       <button
                         onClick={() => openEditModal(row)}
                         className="p-1 text-neutral-500 hover:text-cyan-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                        title="Edit"
+                        title={t('labReportsPage.actions.edit')}
                       >
                         <Edit2 size={14} />
                       </button>
                       <button
                         onClick={() => setDeleteConfirm({ id: (row as any).order_id || row.id, label: row.test_name })}
                         className="p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                        title="Delete"
+                        title={t('labReportsPage.actions.delete')}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -1602,8 +1672,8 @@ export function LabReportsPage() {
             {!loading && tests.length === 0 && (
               <div className="p-8 text-center text-neutral-500">
                 <FlaskConical className="mx-auto mb-2 text-neutral-300" size={32} />
-                <p className="text-sm font-semibold">No lab reports found</p>
-                <p className="text-xs mt-1">Try adapting your search parameters.</p>
+                <p className="text-sm font-semibold">{t('labReportsPage.noReportsFound')}</p>
+                <p className="text-xs mt-1">{t('labReportsPage.noReportsDescription')}</p>
               </div>
             )}
             {pagination.total > 0 && (
@@ -1626,7 +1696,7 @@ export function LabReportsPage() {
           {/* Order Lab Report Sub-module view */}
           <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-600">Status Filter:</span>
+              <span className="text-xs font-semibold text-neutral-600">{t('labReportsPage.statusFilter')}</span>
               <select
                 value={orderStatusFilter}
                 onChange={(e) => {
@@ -1635,12 +1705,12 @@ export function LabReportsPage() {
                 }}
                 className="h-9 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium cursor-pointer"
               >
-                <option value="all">All Statuses</option>
-                <option value="ordered">Ordered</option>
-                <option value="pending">Pending</option>
-                <option value="collected">Collected</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
+                <option value="all">{t('labReportsPage.allStatuses')}</option>
+                <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
+                <option value="pending">{t('labReportsPage.statusOptions.pending')}</option>
+                <option value="collected">{t('labReportsPage.statusOptions.collected')}</option>
+                <option value="completed">{t('labReportsPage.statusOptions.completed')}</option>
+                <option value="cancelled">{t('labReportsPage.statusOptions.cancelled')}</option>
               </select>
             </div>
             {orderStatusFilter !== 'all' && (
@@ -1651,7 +1721,7 @@ export function LabReportsPage() {
                 }}
                 className="text-xs text-cyan-600 hover:text-cyan-700 font-medium transition-colors"
               >
-                Clear Filter
+                {t('labReportsPage.clearFilter')}
               </button>
             )}
           </div>
@@ -1667,7 +1737,7 @@ export function LabReportsPage() {
               columns={[
                 {
                   key: 'order_number',
-                  label: 'Order Number',
+                  label: t('labReportsPage.table.orderNumber'),
                   render: (row: TestOrder) => (
                     <span className="font-mono text-neutral-600 font-semibold text-xs">
                       {row.order_number}
@@ -1676,42 +1746,42 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'patient_name',
-                  label: 'Patient',
+                  label: t('labReportsPage.table.patient'),
                   render: (row: TestOrder) => {
                     const pat = patientsList.find(p => p.id === row.patient_id);
                     const name = pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : row.patient_name || `Patient #${row.patient_id}`;
                     return (
                       <span className="font-semibold text-neutral-900">
-                        <ExpandableText text={name} maxLength={22} />
+                        <ExpandableText text={name} maxLength={50} />
                       </span>
                     );
                   }
                 },
                 {
                   key: 'lab_test_name',
-                  label: 'Lab Report',
+                  label: t('labReportsPage.table.labReport'),
                   render: (row: TestOrder) => (
                     <span className="font-medium text-neutral-700">
-                      <ExpandableText text={row.lab_test_name} maxLength={25} />
+                      <ExpandableText text={row.lab_test_name} maxLength={60} />
                     </span>
                   )
                 },
                 {
                   key: 'doctor_name',
-                  label: 'Referring Doctor',
+                  label: t('labReportsPage.table.referringDoctor'),
                   render: (row: TestOrder) => {
                     const doc = doctorsList.find(d => d.id === row.doctor_id);
                     const name = doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : row.doctor_name || (row.doctor_id ? `Doctor #${row.doctor_id}` : '—');
                     return (
                       <span className="text-neutral-600">
-                        <ExpandableText text={name} maxLength={22} />
+                        <ExpandableText text={name} maxLength={50} />
                       </span>
                     );
                   }
                 },
                 {
                   key: 'priority',
-                  label: 'Priority',
+                  label: t('labReportsPage.table.priority'),
                   render: (row: TestOrder) => {
                     let variant: 'success' | 'warning' | 'destructive' | 'secondary' = 'secondary';
                     if (row.priority === 'high') variant = 'warning';
@@ -1719,14 +1789,14 @@ export function LabReportsPage() {
                     if (row.priority === 'low') variant = 'secondary';
                     return (
                       <Badge variant={variant} className="capitalize">
-                        {row.priority}
+                        {getTranslatedPriorityLabel(row.priority)}
                       </Badge>
                     );
                   }
                 },
                 {
                   key: 'status',
-                  label: 'Status',
+                  label: t('labReportsPage.table.status'),
                   render: (row: TestOrder) => {
                     let variant: 'success' | 'warning' | 'destructive' | 'secondary' = 'secondary';
                     if (row.status === 'completed') variant = 'success';
@@ -1734,14 +1804,14 @@ export function LabReportsPage() {
                     if (row.status === 'cancelled') variant = 'destructive';
                     return (
                       <Badge variant={variant} className="capitalize">
-                        {row.status}
+                        {getTranslatedStatusLabel(row.status)}
                       </Badge>
                     );
                   }
                 },
                 {
                   key: 'ordered_at',
-                  label: 'Ordered At',
+                  label: t('labReportsPage.table.orderedAt'),
                   render: (row: TestOrder) => (
                     <span>
                       {row.ordered_at.split('T')[0]}
@@ -1750,7 +1820,7 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'actions',
-                  label: 'Actions',
+                  label: t('labReportsPage.table.actions'),
                   render: (row: TestOrder) => {
                     const statusLower = row.status.toLowerCase();
                     const canEdit = statusLower === 'ordered' || statusLower === 'pending';
@@ -1762,13 +1832,13 @@ export function LabReportsPage() {
                       <div className="flex items-center gap-2">
                         <ViewActionButton
                           onClick={() => openViewModal(row)}
-                          title="View Details"
+                          title={t('labReportsPage.actions.viewDetails')}
                           size={14}
                         />
                         <button
                           onClick={() => handleDeleteOrderClick(row)}
                           className="inline-flex items-center justify-center p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                          title="Delete Order"
+                          title={t('labReportsPage.actions.delete')}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1779,7 +1849,7 @@ export function LabReportsPage() {
                             ? 'text-neutral-500 hover:text-emerald-600 hover:bg-neutral-100 dark:hover:bg-white/5'
                             : 'text-neutral-300 dark:text-neutral-600 cursor-not-allowed opacity-40'
                             }`}
-                          title="Download Report"
+                          title={t('labReportsPage.actions.downloadReport')}
                         >
                           {downloadingOrderId === row.id ? (
                             <Loader2 size={14} className="animate-spin text-emerald-600" />
@@ -1797,8 +1867,8 @@ export function LabReportsPage() {
             {orders.length === 0 && (
               <div className="p-8 text-center text-neutral-500">
                 <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
-                <p className="text-sm font-semibold">No lab report orders placed yet</p>
-                <p className="text-xs mt-1">Click 'Order Lab Report' to request a new diagnostic test.</p>
+                <p className="text-sm font-semibold">{t('labReportsPage.noOrdersFound')}</p>
+                <p className="text-xs mt-1">{t('labReportsPage.noOrdersDescription')}</p>
               </div>
             )}
           </div>

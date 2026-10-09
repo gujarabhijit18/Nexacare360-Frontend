@@ -191,11 +191,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.dashboard', fallback));
       case 'reception-billing':
         return String(t('sidebar.receptionBilling', 'Basic Billing Information'));
-      case 'billing':
       case 'pharmacy-billing':
-        if (userRole === 'pharmacy') {
-          return String(t('sidebar.pharmaBilling', 'Pharma Billing'));
-        }
+        return String(t('sidebar.pharmaBilling', 'Pharmacy Billing'));
+      case 'billing':
         return String(t('sidebar.billing', fallback));
       case 'appointments':
         return String(t('sidebar.appointments', fallback));
@@ -247,6 +245,12 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.dischargeClearances', fallback));
       case 'consultation':
         return String(t('sidebar.consultation', fallback));
+      case 'prescription-management':
+        return String(t('sidebar.prescriptionManagement', fallback));
+      case 'medical-records':
+        return String(t('sidebar.medicalRecords', fallback));
+      case 'lab-reports':
+        return String(t('sidebar.labReports', fallback));
       default:
         return fallback;
     }
