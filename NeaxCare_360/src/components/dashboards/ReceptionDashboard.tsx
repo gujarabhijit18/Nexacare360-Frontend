@@ -6,7 +6,7 @@ import {
   Users, Clock, Calendar, CheckCircle, CheckCircle2,
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
   ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
-  LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered, Building2
+  LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered, Building2, CalendarClock
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -20,6 +20,7 @@ import { mapApiAppointmentToFrontend, buildAppointmentNameLookups, type Appointm
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DashboardError } from '@/components/common/DashboardError';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
 
 // Queue item interface
 interface QueueItem {
@@ -605,6 +606,7 @@ export function ReceptionDashboard() {
   const [allApiAppointments, setAllApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
   const [selectedDayByDoctor, setSelectedDayByDoctor] = useState<Record<string, string>>({});
+  const [receptionBills, setReceptionBills] = useState<any[]>([]);
 
   // API Reception Stats state
   const [apiStats, setApiStats] = useState<{
@@ -892,6 +894,16 @@ export function ReceptionDashboard() {
             }
           } catch (err: any) {
             console.warn("Failed to fetch appointments list from API:", err);
+          }
+        })(),
+        (async () => {
+          try {
+            const fetched = await fetchReceptionBills();
+            if (Array.isArray(fetched)) {
+              setReceptionBills(fetched);
+            }
+          } catch (err: any) {
+            console.warn("Failed to fetch reception bills:", err);
           }
         })(),
       ];
@@ -1332,26 +1344,23 @@ export function ReceptionDashboard() {
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const actualPendingBillsCount = safeBills.filter(b => {
-    const s = String((b as any).paymentStatus || b.payment_status || '').toLowerCase().trim();
-    return s === 'pending' || s === 'partial' || s === 'overdue';
+  const allBillsList = receptionBills.length > 0 ? receptionBills : safeBills;
+  const actualPendingBillsCount = allBillsList.filter(b => {
+    const s = String((b as any).paymentStatus || b.payment_status || (b as any).status || '').toLowerCase().trim();
+    return s === 'pending' || s === 'partial' || s === 'overdue' || s === 'unpaid' || s === 'due';
   }).length;
 
-  const pendingBillingCount = safeBills.length > 0
-    ? actualPendingBillsCount
-    : (apiStats?.pending_billing ?? actualPendingBillsCount);
+  const pendingBillingCount = (apiStats && (apiStats.pending_billing !== undefined || (apiStats as any).pending_bills !== undefined))
+    ? Number(apiStats.pending_billing ?? (apiStats as any).pending_bills)
+    : (allBillsList.length > 0 ? actualPendingBillsCount : (apiStats?.pending_billing ?? actualPendingBillsCount));
 
-  const rescheduledCount = (apiStats && apiStats.rescheduled_appointments !== undefined)
-    ? apiStats.rescheduled_appointments
-    : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
+  const rescheduledCount = (apiStats && (apiStats.rescheduled_appointments !== undefined || (apiStats as any).rescheduled !== undefined || (apiStats as any).rescheduled_count !== undefined))
+    ? Number(apiStats.rescheduled_appointments ?? (apiStats as any).rescheduled ?? (apiStats as any).rescheduled_count)
+    : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled') || (a.status as string)?.toLowerCase() === 'rescheduled').length;
 
-  const queueWaitingCount = (apiStats && apiStats.queue_waiting !== undefined)
-    ? apiStats.queue_waiting
+  const queueWaitingCount = (apiStats && (apiStats.queue_waiting !== undefined || (apiStats as any).queueWaiting !== undefined || (apiStats as any).queue_waiting_count !== undefined))
+    ? Number(apiStats.queue_waiting ?? (apiStats as any).queueWaiting ?? (apiStats as any).queue_waiting_count)
     : safeQueue.filter(q => q.status === 'Waiting').length;
-
-  const queueCompletedCount = (apiStats && apiStats.queue_completed !== undefined)
-    ? apiStats.queue_completed
-    : safeQueue.filter(q => q.status === 'Completed').length;
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative" fullWidth padding="none" noOverflow>
@@ -1587,31 +1596,31 @@ export function ReceptionDashboard() {
           }}
         />
         <StatCard
-          title={t('receptionDashboard.quickActions.billing')}
+          title={t('receptionDashboard.stats.pendingBilling', 'Pending Billing')}
           value={`${pendingBillingCount}`}
-          hint={t('receptionDashboard.quickActions.billing')}
+          hint={t('receptionDashboard.stats.pendingBilling', 'Pending Billing')}
           icon={CreditCard}
           color="rose"
           className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-billing`, { state: { statusFilter: 'Pending' } })}
         />
         <StatCard
-          title={t('receptionDashboard.tokenQueuePreview.waiting')}
+          title={t('receptionDashboard.stats.queueWaiting', 'Queue Waiting')}
           value={`${queueWaitingCount}`}
-          hint={t('receptionDashboard.tokenQueuePreview.waiting')}
+          hint={t('receptionDashboard.stats.queueWaiting', 'Queue Waiting')}
           icon={ListOrdered}
           color="amber"
           className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Waiting' } })}
         />
         <StatCard
-          title={t('receptionDashboard.tokenQueuePreview.title')}
-          value={`${queueCompletedCount}`}
-          hint={t('receptionDashboard.stats.completed')}
-          icon={CheckCircle2}
-          color="emerald"
+          title={t('receptionDashboard.stats.rescheduledAppts', 'Rescheduled Appts')}
+          value={`${rescheduledCount}`}
+          hint={t('receptionDashboard.stats.rescheduledAppts', 'Rescheduled Appts')}
+          icon={CalendarClock}
+          color="violet"
           className="cursor-pointer transition-all hover:scale-[1.02]"
-          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Completed' } })}
+          onClick={() => navigate(`/${role}/appointments`, { state: { viewType: 'list', statusFilter: 'Rescheduled' } })}
         />
       </div>
 

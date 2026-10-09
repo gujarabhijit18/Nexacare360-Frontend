@@ -14,6 +14,16 @@ import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetBody,
+  SheetFooter,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -1194,24 +1204,29 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
         </div>
       )}
 
-      {open && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(520px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-                {editing ? 'Edit Supplier' : 'Add New Supplier'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+      {/* DRAWER / SHEET: ADD & EDIT SUPPLIER */}
+      <Sheet open={open} onOpenChange={(isOpen) => { if (!isOpen) setOpen(false); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                <Truck size={20} />
+              </div>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  {editing ? 'Edit Supplier' : 'Add New Supplier'}
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Enter supplier partner information and contact profile
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
             {validationError && (
-              <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2.5 shadow-xs animate-in fade-in duration-200">
+              <div className="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-900/50 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2.5 shadow-xs animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
                   <AlertCircle size={14} className="shrink-0 text-rose-600" />
                   <span className="font-semibold">{validationError}</span>
@@ -1219,101 +1234,225 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
                 <button
                   type="button"
                   onClick={() => setValidationError(null)}
-                  className="p-1 hover:bg-rose-100 rounded-lg text-rose-600 transition-all shrink-0 cursor-pointer"
+                  className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/50 rounded-lg text-rose-600 transition-all shrink-0 cursor-pointer"
                 >
                   <X size={14} />
                 </button>
               </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                ['name', 'Supplier Name'],
-                ['contactPerson', 'Contact Person'],
-                ['contact', 'Contact Phone'],
-                ['email', 'Email'],
-                ['address', 'Address'],
-                ['gstNumber', 'GST Number'],
-              ].map(([key, label]) => (
-                <label key={key} className="text-[10px] text-neutral-500 font-bold uppercase block space-y-1">
-                  {label}
-                  <input
-                    value={String(form[key as keyof Supplier] ?? '')}
-                    onChange={(e) => {
-                      let val = e.target.value;
-                      if (key === 'contactPerson') {
-                        val = val.replace(/[^a-zA-Z\s]/g, '');
-                      } else if (key === 'contact') {
-                        let digits = val.replace(/\D/g, '');
-                        if (digits.length > 0 && !/^[6-9]/.test(digits)) {
-                          return;
-                        }
-                        val = digits.slice(0, 10);
-                      } else if (key === 'gstNumber') {
-                        val = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
-                      }
-                      setForm((prev) => ({ ...prev, [key]: val }));
-                    }}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs"
-                  />
+
+            <form
+              id="supplier-form"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveSupplier();
+              }}
+              autoComplete="off"
+              className="space-y-4"
+            >
+              {/* Supplier Name */}
+              <div className="space-y-1">
+                <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                  Supplier Name <span className="text-rose-500">*</span>
                 </label>
-              ))}
-            </div>
-            <div className="flex justify-end gap-2 mt-5 pt-3 border-t border-neutral-100">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="px-4 py-2 rounded-xl border border-neutral-200 text-xs font-bold text-neutral-600 hover:bg-neutral-100 cursor-pointer transition-all"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={saveSupplier}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer shadow-xs transition-all"
-              >
-                {saving && <Loader2 size={12} className="animate-spin" />}
-                {saving ? 'Saving...' : 'Save Supplier'}
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {viewingSupplier && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setViewingSupplier(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(520px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Supplier Details</h3>
-              <button
-                type="button"
-                onClick={() => setViewingSupplier(null)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <DetailViewBody onClose={() => setViewingSupplier(null)}>
-              <DetailViewGrid>
-                <DetailViewField label="Supplier Name" value={viewingSupplier.name} fullWidth />
-                <DetailViewField label="Contact Person" value={viewingSupplier.contactPerson} />
-                <DetailViewField label="Contact Phone" value={viewingSupplier.contact} />
-                <DetailViewField label="Email" value={viewingSupplier.email} />
-                <DetailViewField label="GST Number" value={viewingSupplier.gstNumber} variant="highlight" />
-                <DetailViewField label="Address" value={<ExpandableText text={viewingSupplier.address} maxLength={100} />} fullWidth />
-                <DetailViewField
-                  label="Status"
-                  value={viewingSupplier.status}
-                  variant="badge"
-                  badgeActive={viewingSupplier.status === 'Active'}
+                <input
+                  type="text"
+                  placeholder="e.g. Abbott Healthcare Pvt Ltd"
+                  value={String(form.name ?? '')}
+                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                 />
-              </DetailViewGrid>
-            </DetailViewBody>
-          </div>
-        </>
-      )}
+              </div>
+
+              {/* Contact Person & Phone */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Contact Person
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Akash Patel"
+                    value={String(form.contactPerson ?? '')}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^a-zA-Z\s]/g, '');
+                      setForm((prev) => ({ ...prev, contactPerson: val }));
+                    }}
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Contact Phone
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="10-digit mobile number"
+                    value={String(form.contact ?? '')}
+                    onChange={(e) => {
+                      let digits = e.target.value.replace(/\D/g, '');
+                      if (digits.length > 0 && !/^[6-9]/.test(digits)) {
+                        return;
+                      }
+                      setForm((prev) => ({ ...prev, contact: digits.slice(0, 10) }));
+                    }}
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* Email & GST */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="orders@supplier.com"
+                    value={String(form.email ?? '')}
+                    onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    GST Number (15 Digits)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="27ABCDE1234F1Z5"
+                    value={String(form.gstNumber ?? '')}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
+                      setForm((prev) => ({ ...prev, gstNumber: val }));
+                    }}
+                    maxLength={15}
+                    className="w-full px-3.5 py-2.5 font-mono uppercase border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* Address */}
+              <div className="space-y-1">
+                <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                  Business Address / Location
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Plot 12, Industrial Area, Mumbai, Maharashtra"
+                  value={String(form.address ?? '')}
+                  onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none resize-none transition-all"
+                />
+              </div>
+            </form>
+          </SheetBody>
+
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="supplier-form"
+              disabled={saving}
+              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-[0.98] rounded-xl shadow-md shadow-purple-600/20 transition-all cursor-pointer disabled:opacity-50"
+            >
+              {saving && <Loader2 size={14} className="animate-spin" />}
+              <span>{saving ? 'Saving...' : (editing ? 'Save Changes' : 'Save Supplier')}</span>
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* DRAWER / SHEET: VIEW SUPPLIER DETAILS */}
+      <Sheet open={Boolean(viewingSupplier)} onOpenChange={(isOpen) => { if (!isOpen) setViewingSupplier(null); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          {viewingSupplier && (
+            <>
+              <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                    <Truck size={20} />
+                  </div>
+                  <div className="text-left">
+                    <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                      {viewingSupplier.name}
+                    </SheetTitle>
+                    <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                      Supplier ID: #{viewingSupplier.id}
+                    </SheetDescription>
+                  </div>
+                </div>
+                <SheetCloseButton />
+              </SheetHeader>
+
+              <SheetBody className="space-y-4 py-4 text-xs font-medium">
+                <DetailViewBody>
+                  <DetailViewGrid>
+                    <DetailViewField label="Supplier Name" value={viewingSupplier.name} fullWidth />
+                    <DetailViewField label="Contact Person" value={viewingSupplier.contactPerson || '-'} />
+                    <DetailViewField label="Contact Phone" value={viewingSupplier.contact || '-'} />
+                    <DetailViewField label="Email Address" value={viewingSupplier.email || '-'} />
+                    <DetailViewField label="GST Number" value={viewingSupplier.gstNumber || '-'} variant="highlight" />
+                    <DetailViewField label="Total Orders" value={viewingSupplier.totalOrders ?? 0} />
+                    <DetailViewField
+                      label="Account Status"
+                      value={
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                            viewingSupplier.status === 'Active'
+                              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
+                          }`}
+                        >
+                          {viewingSupplier.status || 'Active'}
+                        </span>
+                      }
+                    />
+                  </DetailViewGrid>
+
+                  <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-white/10">
+                    <DetailViewField label="Business Address" value={viewingSupplier.address || 'Not specified'} fullWidth />
+                  </div>
+                </DetailViewBody>
+              </SheetBody>
+
+              <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingSupplier;
+                    setViewingSupplier(null);
+                    setEditing(target);
+                    setForm({ ...target });
+                    setValidationError(null);
+                    setOpen(true);
+                  }}
+                  className="px-4 py-2.5 text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50 rounded-xl transition-all cursor-pointer"
+                >
+                  Edit Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingSupplier(null)}
+                  className="px-4 py-2.5 text-xs font-bold text-white bg-neutral-800 hover:bg-neutral-900 dark:bg-neutral-700 dark:hover:bg-neutral-600 rounded-xl transition-all cursor-pointer"
+                >
+                  Close
+                </button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {showBulkSupplierModal && (
         <>

@@ -137,6 +137,13 @@ export interface PharmacyVendor {
 }
 
 
+export interface PurchasesSummary {
+  total_orders?: number;
+  pending_orders?: number;
+  completed_orders?: number;
+  total_spent?: number;
+}
+
 export interface PurchaseOrder {
   id: string;
   dbId?: number;

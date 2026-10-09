@@ -29,6 +29,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const {
     medicines,
     purchases,
+    purchasesSummary,
     suppliers,
     createPurchaseOrder,
     receivePurchaseOrder,
@@ -39,6 +40,11 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     loading,
     error
   } = usePharmacy();
+
+  // Refetch latest purchases and summary from Swagger API on mount
+  useEffect(() => {
+    loadAllData({ force: true });
+  }, []);
 
   const [supplierIndex, setSupplierIndex] = useState(0);
   const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
@@ -77,9 +83,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     }
   }, [selectedMedicineId, supplierIndex, selectedMed]);
 
-  const pending = purchases.filter((order) => order.deliveryStatus === 'Pending').length;
-  const completed = purchases.filter((order) => order.deliveryStatus === 'Delivered').length;
-  const totalSpend = purchases.reduce((sum, order) => sum + order.totalAmount, 0);
+  const totalOrdersCount = purchasesSummary?.total_orders ?? purchases.length;
+  const pending = purchasesSummary?.pending_orders ?? purchases.filter((order) => order.deliveryStatus === 'Pending' || order.status === 'pending' || order.status === 'ordered').length;
+  const completed = purchasesSummary?.completed_orders ?? purchases.filter((order) => order.deliveryStatus === 'Delivered' || order.status === 'received' || order.status === 'delivered' || order.status === 'completed').length;
+  const totalSpend = purchasesSummary?.total_spent ?? purchases.reduce((sum, order) => sum + order.totalAmount, 0);
 
   const [pageError, setPageError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
@@ -449,7 +456,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
       {/* Purchase Analytics Stat Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Purchase Orders" value={purchases.length} hint="Total PO records" icon={ShoppingCart} color="indigo" className="h-full" />
+        <StatCard title="Total Purchase Orders" value={totalOrdersCount} hint="Total PO records" icon={ShoppingCart} color="indigo" className="h-full" />
         <StatCard title="Pending Orders" value={pending} hint="Awaiting delivery" icon={Truck} color="amber" className="h-full" />
         <StatCard title="Completed Orders" value={completed} hint="Stock received" icon={CheckCircle2} color="emerald" className="h-full" />
         <StatCard title="Total Spend" value={`Rs. ${totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Cumulative order cost" icon={IndianRupee} color="teal" className="h-full" />

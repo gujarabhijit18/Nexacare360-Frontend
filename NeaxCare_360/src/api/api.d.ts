@@ -3552,5 +3552,9 @@ export declare const listPatientVitalsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const downloadVendorsBulkTemplateApi: () => Promise<{ blob: Blob; filename: string }>;
+export declare const uploadVendorsBulkApi: (file: File | Blob) => Promise<any>;
+export declare const exportVendorsApi: (params?: Record<string, any>) => Promise<{ blob: Blob; filename: string }>;
+
 declare const api: import('axios').AxiosInstance;
 export default api;

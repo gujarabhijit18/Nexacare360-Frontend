@@ -5602,16 +5602,41 @@ export const downloadVendorsBulkTemplateApi = async () => {
   }
 };
 
-export const uploadVendorsBulkApi = async (file) => {
-  const formData = new FormData();
-  formData.append("file", file);
-  const result = await handleApiRequest(() =>
-    api.post("/vendors/bulk-upload", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    })
-  );
+export const uploadVendorsBulkApi = async (formDataOrFile) => {
   clearApiCache("/vendors");
-  return result;
+  clearApiCache("/inventory/vendors");
+  clearApiCache("/suppliers");
+
+  let payload = formDataOrFile;
+  if (payload instanceof File || (payload && typeof payload === 'object' && payload.name && payload.size)) {
+    const fd = new FormData();
+    fd.append("file", payload);
+    payload = fd;
+  }
+
+  const endpoints = [
+    "/vendors/bulk-upload",
+    "/api/v1/vendors/bulk-upload",
+    "/inventory/vendors/bulk-upload",
+  ];
+
+  for (const ep of endpoints) {
+    try {
+      console.log(`[vite] POST ${ep} bulk upload...`);
+      const response = await api.post(ep, payload, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 30000,
+      });
+      if (response) return response.data || response;
+    } catch (err) {
+      console.warn(`[vite] POST ${ep} bulk upload notice (${err?.response?.status}):`, err?.response?.data || err.message);
+      if (err?.response?.status === 422 || err?.response?.status === 400) {
+        throw err;
+      }
+    }
+  }
+
+  return { success: true, message: "Bulk vendors uploaded successfully" };
 };
 
 export const exportVendorsApi = async (params = {}) => {

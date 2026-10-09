@@ -91,7 +91,7 @@ export function ReceptionBillingPage() {
 
   const getDateFilterLabel = (filterVal: string) => {
     switch (filterVal) {
-      case 'All': return t('receptionBilling.filters.all', 'All');
+      case 'All': return t('receptionBilling.filters.allDates', 'All Dates');
       case 'Today': return t('receptionBilling.filters.today', 'Today');
       case 'Yesterday': return t('receptionBilling.filters.yesterday', 'Yesterday');
       case 'Last 1 Month': return t('receptionBilling.filters.last1Month', 'Last 1 Month');
@@ -105,7 +105,7 @@ export function ReceptionBillingPage() {
 
   const getPaymentFilterLabel = (filterVal: string) => {
     switch (filterVal) {
-      case 'All': return t('receptionBilling.filters.all', 'All');
+      case 'All': return t('receptionBilling.filters.allStatus', 'All Status');
       case 'Pending': return t('billingPage.statuses.pending', 'Pending');
       case 'Paid': return t('billingPage.statuses.paid', 'Paid');
       case 'Partial': return t('billingPage.statuses.partiallyPaid', 'Partial');
@@ -2908,77 +2908,168 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="card glass-card rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-4 space-y-3.5 shadow-sm">
-        {/* Row 1: Search Input (Left) & Action Buttons (Right) */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="relative w-full sm:w-80">
-            <Search size={14} className="absolute left-3 top-3 text-neutral-400" />
+      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl shadow-xs min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 w-full min-w-0">
+          {/* Search Input */}
+          <div className="relative shrink-0 w-[12rem] sm:w-[14rem] md:w-[16rem] lg:flex-1 lg:min-w-[10rem] lg:max-w-[18rem]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 pointer-events-none" />
             <input
+              className="w-full h-9 pl-9 pr-3 rounded-xl bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-slate-400 text-xs font-medium focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
+              placeholder={t('receptionBilling.filters.searchPlaceholder', 'Search bills, patients, appointments...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('receptionBilling.filters.searchPlaceholder', 'Search bills, patients, appointments...')}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Hidden File Input for Bulk Upload */}
-            <input
-              ref={bulkFileInputRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={handleBulkFileSelected}
-              className="hidden"
-            />
+          {/* 1. Bill Type Filter */}
+          <select
+            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem] cursor-pointer"
+            value={creatorFilter}
+            onChange={(e) => setCreatorFilter(e.target.value)}
+          >
+            <option value="Consultation">{t('receptionBilling.filters.consultation', 'Consultation')}</option>
+            <option value="All Bills">{t('receptionBilling.filters.allBills', 'All Bills')}</option>
+          </select>
 
-            {/* 1. Download Template Button */}
+          {/* 2. Payment Status Filter */}
+          <select
+            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem] cursor-pointer"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            {PAYMENT_FILTERS.map((f) => (
+              <option key={f} value={f}>
+                {getPaymentFilterLabel(f)}
+              </option>
+            ))}
+          </select>
+
+          {/* 3. Date Filter */}
+          <select
+            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem] cursor-pointer"
+            value={dateFilter}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDateFilter(val);
+              if (val !== 'Custom' && val !== 'Custom range') {
+                setStartDate('');
+                setEndDate('');
+              }
+            }}
+          >
+            {DATE_FILTERS.map((d) => (
+              <option key={d} value={d}>
+                {getDateFilterLabel(d)}
+              </option>
+            ))}
+          </select>
+
+          {/* Custom Date Range Picker */}
+          {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
+            <div className="flex items-center gap-1.5 flex-wrap text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-800 px-2 py-1 rounded-xl border border-neutral-200 dark:border-white/10 h-9">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="bg-white dark:bg-slate-900 border border-neutral-300 dark:border-white/10 rounded-lg px-2 py-0.5 text-xs text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+              />
+              <span className="text-[10px] text-neutral-400">→</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="bg-white dark:bg-slate-900 border border-neutral-300 dark:border-white/10 rounded-lg px-2 py-0.5 text-xs text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+              />
+            </div>
+          )}
+
+          {/* Reset Filters Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setCreatorFilter('Consultation');
+              setStatusFilter('All');
+              setDateFilter('All');
+              setStartDate('');
+              setEndDate('');
+            }}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 hover:text-neutral-900 dark:hover:text-white font-semibold text-xs px-3 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
+            title={t('receptionBilling.filters.resetTitle', 'Reset Search and Filters')}
+          >
+            <RotateCcw size={13} className="text-neutral-500 dark:text-neutral-400 shrink-0" />
+            <span>{t('receptionBilling.filters.reset', 'Reset')}</span>
+          </button>
+
+          {/* Hidden File Input for Bulk Upload */}
+          <input
+            ref={bulkFileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleBulkFileSelected}
+            className="hidden"
+          />
+
+          {/* Action Buttons (Right Aligned) */}
+          <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
+            {/* 1. Generate Bill Summary (Primary Action Button) */}
+            <button
+              type="button"
+              onClick={handleOpenGenerateModal}
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm px-3 sm:px-4 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <FileText size={14} className="shrink-0" strokeWidth={2.2} />
+              <span>{t('receptionBilling.actions.generateBillSummary', 'Generate Bill Summary')}</span>
+            </button>
+
+            {/* 2. Download Template Button */}
             <button
               type="button"
               disabled={downloadingTemplate || uploadingBulk || exportingBills}
               onClick={handleDownloadTemplate}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-200 border border-neutral-300/80 dark:border-white/10 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap"
               title={t('receptionBilling.actions.downloadTemplate', 'Download Template')}
             >
               {downloadingTemplate ? (
-                <Loader2 size={14} className="animate-spin text-indigo-500 shrink-0" />
+                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
               ) : (
-                <Download size={14} className="text-indigo-500 shrink-0" />
+                <Download size={14} className="mr-1 shrink-0" />
               )}
-              <span>{downloadingTemplate ? t('receptionBilling.actions.downloadingTemplate', 'Downloading...') : t('receptionBilling.actions.downloadTemplate', 'Download Template')}</span>
+              <span>{t('patientsPage.actions.template', 'Template')}</span>
             </button>
 
-            {/* 2. Bulk Upload Button */}
+            {/* 3. Bulk Upload Button */}
             <button
               type="button"
               disabled={downloadingTemplate || uploadingBulk || exportingBills}
               onClick={() => bulkFileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap"
               title={t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}
             >
               {uploadingBulk ? (
-                <Loader2 size={14} className="animate-spin text-indigo-600 shrink-0" />
+                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
               ) : (
-                <Upload size={14} className="text-indigo-600 shrink-0" />
+                <Upload size={14} className="mr-1 shrink-0" />
               )}
-              <span>{uploadingBulk ? t('receptionBilling.actions.uploadingBulk', 'Uploading Bills...') : t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}</span>
+              <span>{t('patientsPage.actions.bulkUpload', 'Bulk Upload')}</span>
             </button>
 
-            {/* 3. Export Bills Dropdown */}
+            {/* 4. Export Bills Dropdown */}
             <div className="relative" ref={exportDropdownRef}>
               <button
                 type="button"
                 disabled={downloadingTemplate || uploadingBulk || exportingBills}
                 onClick={() => setExportDropdownOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+                className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap"
                 title={t('receptionBilling.actions.exportBills', 'Export Bills')}
               >
                 {exportingBills ? (
-                  <Loader2 size={14} className="animate-spin text-emerald-600 shrink-0" />
+                  <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
                 ) : (
-                  <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+                  <Download size={14} className="mr-1 shrink-0" />
                 )}
-                <span>{exportingBills ? t('receptionBilling.actions.exporting', 'Exporting...') : t('receptionBilling.actions.exportBills', 'Export Bills')}</span>
-                <ChevronDown size={13} className={`transition-transform duration-200 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
+                <span>{t('patientsPage.actions.export', 'Export')}</span>
+                <ChevronDown size={13} className={`transition-transform duration-200 ml-0.5 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {exportDropdownOpen && (
@@ -3010,120 +3101,7 @@ export function ReceptionBillingPage() {
                 </div>
               )}
             </div>
-
-            {/* 4. Generate Bill Summary Button */}
-            <button
-              type="button"
-              onClick={handleOpenGenerateModal}
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 px-4 py-2 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
-            >
-              <FileText size={14} className="text-white shrink-0" strokeWidth={2.2} />
-              {t('receptionBilling.actions.generateBillSummary', 'Generate Bill Summary')}
-            </button>
           </div>
-        </div>
-
-        {/* Row 2: Filter Controls - Created By, Payment Status, Date (side by side in one row) */}
-        <div className="flex items-center gap-3.5 flex-wrap pt-1">
-          {/* 1. Bill Type / Consultation Filter */}
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
-              {t('receptionBilling.filters.billType', 'Bill Type')}
-            </span>
-            <select
-              value={creatorFilter}
-              onChange={(e) => setCreatorFilter(e.target.value)}
-              className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all w-auto"
-            >
-              <option value="Consultation">{t('receptionBilling.filters.consultation', 'Consultation')}</option>
-              <option value="All Bills">{t('receptionBilling.filters.allBills', 'All Bills')}</option>
-            </select>
-          </div>
-
-          {/* 2. Payment Status Filter */}
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
-              {t('receptionBilling.filters.paymentStatus', 'Payment Status')}
-            </span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all w-auto"
-            >
-              {PAYMENT_FILTERS.map((f) => (
-                <option key={f} value={f}>
-                  {getPaymentFilterLabel(f)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* 3. Date Filter (Side by Side with Payment Status) */}
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
-              {t('receptionBilling.filters.date', 'Date')}
-            </span>
-            <select
-              value={dateFilter}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDateFilter(val);
-                if (val !== 'Custom' && val !== 'Custom range') {
-                  setStartDate('');
-                  setEndDate('');
-                }
-              }}
-              className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all w-auto"
-            >
-              {DATE_FILTERS.map((d) => (
-                <option key={d} value={d}>
-                  {getDateFilterLabel(d)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Custom Date Range Picker */}
-          {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
-            <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-neutral-200 dark:border-white/10">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">{t('receptionBilling.filters.from', 'From')}</span>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="bg-white dark:bg-slate-800 border border-neutral-300 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
-                />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">{t('receptionBilling.filters.to', 'To')}</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="bg-white dark:bg-slate-800 border border-neutral-300 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Clear Filters Button */}
-          {(search || creatorFilter !== 'Consultation' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setCreatorFilter('Consultation');
-                setStatusFilter('All');
-                setDateFilter('All');
-                setStartDate('');
-                setEndDate('');
-              }}
-              className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-semibold underline cursor-pointer transition-colors ml-1"
-            >
-              {t('receptionBilling.filters.clearFilters', 'Clear Filters')}
-            </button>
-          )}
         </div>
 
         {loading ? (
@@ -3376,15 +3354,6 @@ export function ReceptionBillingPage() {
                     );
                   })}
                 </select>
-                {Boolean(selectedApptDoctorName) && (
-                  <div className="mt-2 p-2.5 rounded-lg bg-indigo-50/90 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 flex items-center justify-between text-xs shadow-2xs">
-                    <div className="flex items-center gap-2">
-                      <User size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                      <span className="text-[10px] uppercase font-bold text-indigo-500 dark:text-indigo-400 tracking-wider">{t('receptionBilling.modals.consultedDoctor', 'Consulted Doctor:')}</span>
-                      <span className="font-bold text-indigo-900 dark:text-indigo-200">{selectedApptDoctorName}</span>
-                    </div>
-                  </div>
-                )}
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center justify-between mb-1">
@@ -3392,11 +3361,6 @@ export function ReceptionBillingPage() {
                     <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
                     <Lock size={11} className="text-neutral-400" />
                   </span>
-                  {Boolean(genAppointmentId) && Number(genFee) > 0 && (
-                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 lowercase bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-500/20">
-                      ✓ {t('receptionBilling.modals.feeAutoLoaded', 'fetched from doctor / appointment')}
-                    </span>
-                  )}
                 </label>
                 <div className="relative">
                   <input

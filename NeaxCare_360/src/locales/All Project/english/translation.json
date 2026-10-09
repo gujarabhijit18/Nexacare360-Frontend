@@ -1280,7 +1280,10 @@
       "inConsultation": "In Consultation",
       "pendingCheckIn": "Pending Check-In",
       "totalPatients": "Registered Patients",
-      "activeDoctors": "Active Doctors"
+      "activeDoctors": "Active Doctors",
+      "pendingBilling": "Pending Billing",
+      "queueWaiting": "Queue Waiting",
+      "rescheduledAppts": "Rescheduled Appts"
     },
     "quickActions": {
       "title": "Quick Reception Actions",
@@ -1662,6 +1665,10 @@
       "allBills": "All Bills",
       "receptionOnly": "Reception Only",
       "all": "All",
+      "allStatus": "All Status",
+      "allDates": "All Dates",
+      "reset": "Reset",
+      "resetTitle": "Reset Search and Filters",
       "today": "Today",
       "yesterday": "Yesterday",
       "last1Month": "Last 1 Month",
