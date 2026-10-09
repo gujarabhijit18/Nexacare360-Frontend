@@ -503,7 +503,8 @@ export const TransactionHistoryPage: React.FC = () => {
         if (historyFormErrors.historyReferenceNo) {
             setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
         }
-        const numId = Number(val.trim());
+        const cleaned = val.replace(/\D/g, '');
+        const numId = Number(cleaned || val.trim());
         if (!isNaN(numId) && numId > 0) {
             try {
                 const res = await getTransactionByIdApi(numId);
@@ -513,7 +514,11 @@ export const TransactionHistoryPage: React.FC = () => {
                         setHistoryAmount(String(txn.amount));
                     }
                     if (txn.status) {
-                        setHistoryStatus(String(txn.status).toLowerCase());
+                        const rawStatus = String(txn.status).toLowerCase();
+                        const validStatus = ['completed', 'pending', 'refunded', 'rejected', 'approved', 'under_review'].includes(rawStatus)
+                            ? rawStatus
+                            : 'completed';
+                        setHistoryStatus(validStatus);
                     }
                 }
             } catch (err) {
@@ -775,9 +780,13 @@ export const TransactionHistoryPage: React.FC = () => {
         setHistoryFormErrors({});
 
         try {
+            const parsedTxnId = historyReferenceNo.trim()
+                ? (Number(historyReferenceNo.replace(/\D/g, '')) || historyReferenceNo.trim())
+                : undefined;
+
             const payload = {
                 event_type: historyEventType.trim() || 'Payment Received',
-                transaction_id: historyReferenceNo.trim() ? Number(historyReferenceNo.trim()) || historyReferenceNo.trim() : undefined,
+                transaction_id: parsedTxnId,
                 reference_no: historyReferenceNo.trim() || undefined,
                 description: historyDescription.trim(),
                 amount: Number(historyAmount) || 0,
@@ -2464,22 +2473,25 @@ export const TransactionHistoryPage: React.FC = () => {
                                         )}
                                     </div>
 
-                                    {/* Reference No */}
+                                    {/* Transaction ID / Reference No */}
                                     <div>
                                         <label className="block text-xs font-bold text-neutral-700 mb-1">
-                                            Reference No
+                                            Transaction ID / Reference No
                                         </label>
                                         <input
                                             id="create-history-transaction-id"
                                             type="text"
                                             value={historyReferenceNo}
                                             onChange={(e) => handleReferenceNoChange(e.target.value)}
-                                            placeholder="e.g. REF-2026-001"
+                                            placeholder="e.g. 101 or TXN-101"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
                                                 ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
                                                 : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
+                                        <p className="text-[11px] text-neutral-400 mt-1">
+                                            Entering a valid Transaction ID auto-fetches Amount &amp; Status.
+                                        </p>
                                         {historyFormErrors.historyReferenceNo && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
                                                 <AlertCircle size={12} />
