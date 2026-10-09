@@ -908,7 +908,12 @@ export async function callNextPatient(): Promise<QueueToken | null> {
   return { ...waiting, status: 'Called' };
 }
 
-export async function updateTokenStatus(tokenId: string, status: TokenStatus, cancelReason?: string): Promise<QueueToken | null> {
+export async function updateTokenStatus(
+  tokenId: string,
+  status: TokenStatus,
+  cancelReason?: string,
+  skipApiCall: boolean = false
+): Promise<QueueToken | null> {
   let storedTokens: QueueToken[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -953,7 +958,7 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
     }
   }
 
-  if (status === 'Cancelled' && updatedToken) {
+  if (!skipApiCall && status === 'Cancelled' && updatedToken) {
     const target = updatedToken as QueueToken;
     const apptId = target.appointmentId;
     if (apptId) {
@@ -972,7 +977,7 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
     }
   }
 
-  if (status === 'Completed' && updatedToken) {
+  if (!skipApiCall && status === 'Completed' && updatedToken) {
     const target = updatedToken as QueueToken;
     const apptId = target.appointmentId;
     if (apptId) {

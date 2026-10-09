@@ -7,14 +7,11 @@ import {
   Clock,
   Activity,
   Pill,
-  FlaskConical,
-  MessageSquare,
   Calendar,
   Loader2,
   AlertTriangle,
   History,
   CheckCircle2,
-  ArrowRight,
   ShieldAlert,
   Bed,
   Sparkles,
@@ -400,15 +397,6 @@ export function NurseDashboard() {
         },
       ];
   const unreadAlertsCount = alerts.length;
-
-  const quickLinks = [
-    { label: nt.dashboard.medicationsLink, page: 'nurse-medications' as const, icon: Pill, color: 'text-amber-400', count: medsDueCount },
-    { label: nt.dashboard.tasksLink, page: 'nurse-tasks' as const, icon: ClipboardCheck, color: 'text-purple-400', count: pendingTasksCount },
-    { label: nt.dashboard.labLink, page: 'nurse-lab' as const, icon: FlaskConical, color: 'text-cyan-400', count: 2 },
-    { label: nt.dashboard.commLink, page: 'nurse-communication' as const, icon: MessageSquare, color: 'text-blue-400', count: 1 },
-    { label: nt.dashboard.shiftRosterLink, page: 'nurse-shifts' as const, icon: Calendar, color: 'text-emerald-400', count: null },
-    { label: nt.dashboard.vitalsLink, page: 'nurse-vitals' as const, icon: Activity, color: 'text-rose-400', count: null },
-  ];
 
   const getActionBadgeClass = (action: string) => {
     const act = String(action || '').toLowerCase();
@@ -1328,43 +1316,6 @@ export function NurseDashboard() {
           </div>
         </GlassCard>
       </div>
-
-      {/* Quick Access Toolbar */}
-      <GlassCard className="flex flex-col justify-between">
-        <div>
-          <div className="border-b border-white/10 pb-3 mb-4">
-            <h3 className="font-bold text-sm text-white">{nt.dashboard.quickNavTitle}</h3>
-            <p className="text-[11px] text-neutral-400">{nt.dashboard.quickNavSubtitle}</p>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {quickLinks.map((link) => (
-              <button
-                key={link.page}
-                type="button"
-                onClick={() => goTo(link.page)}
-                className="flex flex-col items-start p-3 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20 transition-all text-left cursor-pointer group"
-              >
-                <div className="flex items-center justify-between w-full mb-2">
-                  <link.icon size={16} className={`${link.color} group-hover:scale-110 transition-transform`} />
-                  {link.count !== null && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold bg-white/15 text-white">
-                      {link.count}
-                    </span>
-                  )}
-                </div>
-                <span className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">{link.label}</span>
-                <span className="text-[10px] text-neutral-300 mt-0.5 flex items-center gap-1">
-                  {nt.dashboard.openPage} <ArrowRight size={9} className="opacity-0 group-hover:opacity-100 transition-opacity text-neutral-300" />
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="pt-3 mt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-300">
-          <span>{nt.dashboard.terminalId}</span>
-          <span className="text-cyan-400 font-mono font-semibold">{nt.dashboard.activeSession}</span>
-        </div>
-      </GlassCard>
     </ResponsiveLayout>
   );
 }

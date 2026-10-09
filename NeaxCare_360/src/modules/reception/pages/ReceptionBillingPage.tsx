@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
+import { AppTheme } from '@/theme/AppTheme';
+import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RotateCcw, Search, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -2775,7 +2777,8 @@ export function ReceptionBillingPage() {
   }
 
   return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
+    <AppThemeProvider>
+      <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <PageTitleBlock
           title={t('receptionBilling.title', 'Basic Billing Information')}
@@ -2905,7 +2908,7 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-3.5 shadow-sm">
+      <div className="card glass-card rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-4 space-y-3.5 shadow-sm">
         {/* Row 1: Search Input (Left) & Action Buttons (Right) */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="relative w-full sm:w-80">
@@ -2914,7 +2917,7 @@ export function ReceptionBillingPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('receptionBilling.filters.searchPlaceholder', 'Search bills, patients, appointments...')}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
             />
           </div>
 
@@ -3024,13 +3027,13 @@ export function ReceptionBillingPage() {
         <div className="flex items-center gap-3.5 flex-wrap pt-1">
           {/* 1. Bill Type / Consultation Filter */}
           <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
               {t('receptionBilling.filters.billType', 'Bill Type')}
             </span>
             <select
               value={creatorFilter}
               onChange={(e) => setCreatorFilter(e.target.value)}
-              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+              className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all w-auto"
             >
               <option value="Consultation">{t('receptionBilling.filters.consultation', 'Consultation')}</option>
               <option value="All Bills">{t('receptionBilling.filters.allBills', 'All Bills')}</option>
@@ -3039,13 +3042,13 @@ export function ReceptionBillingPage() {
 
           {/* 2. Payment Status Filter */}
           <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
               {t('receptionBilling.filters.paymentStatus', 'Payment Status')}
             </span>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+              className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all w-auto"
             >
               {PAYMENT_FILTERS.map((f) => (
                 <option key={f} value={f}>
@@ -3057,7 +3060,7 @@ export function ReceptionBillingPage() {
 
           {/* 3. Date Filter (Side by Side with Payment Status) */}
           <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">
+            <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
               {t('receptionBilling.filters.date', 'Date')}
             </span>
             <select
@@ -3070,7 +3073,7 @@ export function ReceptionBillingPage() {
                   setEndDate('');
                 }
               }}
-              className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer shadow-xs transition-all w-auto"
+              className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all w-auto"
             >
               {DATE_FILTERS.map((d) => (
                 <option key={d} value={d}>
@@ -3082,23 +3085,23 @@ export function ReceptionBillingPage() {
 
           {/* Custom Date Range Picker */}
           {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
-            <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-700 bg-neutral-50 px-2.5 py-1 rounded-xl border border-neutral-200">
+            <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-neutral-200 dark:border-white/10">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.from', 'From')}</span>
+                <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">{t('receptionBilling.filters.from', 'From')}</span>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="bg-white border border-neutral-300 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+                  className="bg-white dark:bg-slate-800 border border-neutral-300 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
                 />
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.to', 'To')}</span>
+                <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">{t('receptionBilling.filters.to', 'To')}</span>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="bg-white border border-neutral-300 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
+                  className="bg-white dark:bg-slate-800 border border-neutral-300 dark:border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
                 />
               </div>
             </div>
@@ -3116,7 +3119,7 @@ export function ReceptionBillingPage() {
                 setStartDate('');
                 setEndDate('');
               }}
-              className="text-[11px] text-indigo-600 hover:text-indigo-700 font-semibold underline cursor-pointer transition-colors ml-1"
+              className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-semibold underline cursor-pointer transition-colors ml-1"
             >
               {t('receptionBilling.filters.clearFilters', 'Clear Filters')}
             </button>
@@ -3137,44 +3140,44 @@ export function ReceptionBillingPage() {
               {
                 key: 'srNo',
                 header: t('receptionBilling.table.srNo', 'Sr. No.'),
-                className: 'w-14 whitespace-nowrap text-neutral-500 font-bold',
-                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
+                className: 'w-14 whitespace-nowrap text-neutral-500 dark:text-neutral-400 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700 dark:text-neutral-300">{rowIndex}</span>,
               },
               {
                 key: 'id',
                 header: t('receptionBilling.table.billNumber', 'Bill Number'),
-                render: (row) => <span className="font-bold text-neutral-900">{row.billNumber || row.billId}</span>,
+                render: (row) => <span className="font-bold text-neutral-900 dark:text-neutral-100">{row.billNumber || row.billId}</span>,
               },
-              { key: 'patient', header: t('receptionBilling.table.patientName', 'Patient Name'), render: (row) => row.patientName },
-              { key: 'appt', header: t('receptionBilling.table.apptId', 'APPT ID'), render: (row) => row.appointmentId ?? '—' },
+              { key: 'patient', header: t('receptionBilling.table.patientName', 'Patient Name'), render: (row) => <span className="text-neutral-800 dark:text-neutral-200">{row.patientName}</span> },
+              { key: 'appt', header: t('receptionBilling.table.apptId', 'APPT ID'), render: (row) => <span className="text-neutral-700 dark:text-neutral-300">{row.appointmentId ?? '—'}</span> },
               {
                 key: 'date',
                 header: t('receptionBilling.table.billDate', 'Bill Date'),
                 render: (row) => {
                   const rawDate = row.createdAt || (row as any).created_at || row.billDate || (row as any).bill_date || row.dueDate || (row as any).date;
-                  if (!rawDate) return <span className="text-neutral-400">—</span>;
+                  if (!rawDate) return <span className="text-neutral-400 dark:text-neutral-500">—</span>;
                   try {
                     const d = parseApiDate(rawDate);
-                    if (!d || isNaN(d.getTime())) return <span className="text-neutral-600 font-medium">{rawDate}</span>;
+                    if (!d || isNaN(d.getTime())) return <span className="text-neutral-600 dark:text-neutral-300 font-medium">{rawDate}</span>;
                     return (
-                      <span className="text-neutral-600 font-medium text-xs">
+                      <span className="text-neutral-600 dark:text-neutral-300 font-medium text-xs">
                         {new Intl.DateTimeFormat(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' }).format(d)}
                       </span>
                     );
                   } catch {
-                    return <span className="text-neutral-600 font-medium">{rawDate}</span>;
+                    return <span className="text-neutral-600 dark:text-neutral-300 font-medium">{rawDate}</span>;
                   }
                 },
               },
               {
                 key: 'fee',
                 header: t('receptionBilling.table.consultationFee', 'Consultation Fee'),
-                render: (row) => `Rs. ${row.consultationFee.toLocaleString()}`,
+                render: (row) => <span className="font-mono text-neutral-800 dark:text-neutral-200">Rs. {row.consultationFee.toLocaleString()}</span>,
               },
               {
                 key: 'total',
                 header: t('receptionBilling.table.totalAmount', 'Total Amount'),
-                render: (row) => `Rs. ${row.totalAmount.toLocaleString()}`,
+                render: (row) => <span className="font-mono text-neutral-800 dark:text-neutral-200">Rs. {row.totalAmount.toLocaleString()}</span>,
               },
               {
                 key: 'paid',
@@ -3183,7 +3186,7 @@ export function ReceptionBillingPage() {
                   const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
                     ? row.paidAmount
                     : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
-                  return <span className="font-mono text-emerald-600 font-bold">Rs. {paid.toLocaleString()}</span>;
+                  return <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">Rs. {paid.toLocaleString()}</span>;
                 },
               },
               {
@@ -3197,7 +3200,7 @@ export function ReceptionBillingPage() {
                     ? 0
                     : (row.balanceAmount !== undefined && row.balanceAmount !== null ? Math.max(0, row.balanceAmount) : Math.max(0, row.totalAmount - paid));
                   return (
-                    <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-neutral-500'}`}>
+                    <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-neutral-500 dark:text-neutral-400'}`}>
                       Rs. {bal.toLocaleString()}
                     </span>
                   );
@@ -3219,7 +3222,7 @@ export function ReceptionBillingPage() {
                     row.consultationFee > 0
                   );
                   return (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20' : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-slate-700'
                       }`}>
                       {isReception ? t('receptionBilling.table.reception', 'Reception') : (isPharmacy ? t('receptionBilling.table.pharmacy', 'Pharmacy') : (row.createdBy === 'Reception' ? t('receptionBilling.table.reception', 'Reception') : row.createdBy === 'Pharmacy' ? t('receptionBilling.table.pharmacy', 'Pharmacy') : t('receptionBilling.table.billing', 'Billing')))}
                     </span>
@@ -3232,7 +3235,6 @@ export function ReceptionBillingPage() {
                 header: t('receptionBilling.table.actions', 'Actions'),
                 className: 'whitespace-nowrap min-w-[175px]',
                 render: (row) => {
-                  const isOverdue = String(row.paymentStatus || '').toLowerCase() === 'overdue';
                   const isDownloading = downloadingInvoiceId === (row.billNumber || row.billId);
                   return (
                     <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[175px]">
@@ -3244,30 +3246,30 @@ export function ReceptionBillingPage() {
                         type="button"
                         onClick={() => handleOpenEdit(row)}
                         title={t('receptionBilling.actions.editBilling', 'Edit Billing')}
-                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                        className="p-1.5 rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                       >
-                        <Pencil size={13} className="text-indigo-600" />
+                        <Pencil size={13} className="text-indigo-600 dark:text-indigo-400" />
                       </button>
                       <button
                         type="button"
                         disabled={isDownloading}
                         onClick={() => handleDownloadInvoice(row)}
                         title={t('receptionBilling.actions.downloadInvoice', 'Download Invoice')}
-                        className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0 disabled:opacity-50"
+                        className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0 disabled:opacity-50"
                       >
                         {isDownloading ? (
-                          <Loader2 size={13} className="animate-spin text-emerald-600" />
+                          <Loader2 size={13} className="animate-spin text-emerald-600 dark:text-emerald-400" />
                         ) : (
-                          <Download size={13} className="text-emerald-600" />
+                          <Download size={13} className="text-emerald-600 dark:text-emerald-400" />
                         )}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenDelete(row)}
                         title={t('receptionBilling.actions.deleteBill', 'Delete Bill')}
-                        className="p-1.5 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                        className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                       >
-                        <Trash2 size={13} className="text-rose-600" />
+                        <Trash2 size={13} className="text-rose-600 dark:text-rose-400" />
                       </button>
                     </div>
                   );
@@ -3297,21 +3299,21 @@ export function ReceptionBillingPage() {
       {generateOpen && (
         <>
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40" onClick={handleCloseGenerateModal} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 shrink-0 mb-3">
-              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">{t('receptionBilling.modals.generateTitle', 'Generate Bill Summary')}</h3>
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 shadow-2xl text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-white/10 shrink-0 mb-3">
+              <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">{t('receptionBilling.modals.generateTitle', 'Generate Bill Summary')}</h3>
               <button
                 type="button"
                 onClick={handleCloseGenerateModal}
-                className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer"
               >
                 <XCircle size={18} />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 dark:text-neutral-300 custom-scrollbar">
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.patient', 'Patient *')}</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.patient', 'Patient *')}</label>
                 <SearchableSelect
                   options={patientOptions}
                   value={selectedPatientId}
@@ -3322,14 +3324,14 @@ export function ReceptionBillingPage() {
                 />
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">
-                  {t('receptionBilling.modals.appointment', 'Appointment *')} {selectedPatientId && <span className="text-indigo-600 font-semibold">({patientAppointments.length} {t('receptionBilling.modals.completedAvailable', 'Completed Available')})</span>}
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">
+                  {t('receptionBilling.modals.appointment', 'Appointment *')} {selectedPatientId && <span className="text-indigo-600 dark:text-indigo-400 font-semibold">({patientAppointments.length} {t('receptionBilling.modals.completedAvailable', 'Completed Available')})</span>}
                 </label>
                 <select
                   value={genAppointmentId}
                   onChange={(e) => handleAppointmentChange(e.target.value)}
                   disabled={!selectedPatientId}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer font-medium"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer font-medium"
                 >
                   {!selectedPatientId ? (
                     <option value="">{t('receptionBilling.modals.selectPatientFirst', 'Select a patient first')}</option>
@@ -3353,13 +3355,13 @@ export function ReceptionBillingPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">
                   {t('receptionBilling.modals.doctor', 'Consulting Doctor *')}
                 </label>
                 <select
                   value={genDoctorId}
                   onChange={(e) => handleDoctorChange(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-medium cursor-pointer"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-medium cursor-pointer"
                 >
                   <option value="">{t('receptionBilling.modals.selectDoctorPlaceholder', '-- Select Consulting Doctor --')}</option>
                   {doctors.map((d: any) => {
@@ -3375,23 +3377,23 @@ export function ReceptionBillingPage() {
                   })}
                 </select>
                 {Boolean(selectedApptDoctorName) && (
-                  <div className="mt-2 p-2.5 rounded-lg bg-indigo-50/90 border border-indigo-200/80 flex items-center justify-between text-xs shadow-2xs">
+                  <div className="mt-2 p-2.5 rounded-lg bg-indigo-50/90 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 flex items-center justify-between text-xs shadow-2xs">
                     <div className="flex items-center gap-2">
-                      <User size={14} className="text-indigo-600 shrink-0" />
-                      <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">{t('receptionBilling.modals.consultedDoctor', 'Consulted Doctor:')}</span>
-                      <span className="font-bold text-indigo-900">{selectedApptDoctorName}</span>
+                      <User size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                      <span className="text-[10px] uppercase font-bold text-indigo-500 dark:text-indigo-400 tracking-wider">{t('receptionBilling.modals.consultedDoctor', 'Consulted Doctor:')}</span>
+                      <span className="font-bold text-indigo-900 dark:text-indigo-200">{selectedApptDoctorName}</span>
                     </div>
                   </div>
                 )}
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center justify-between mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center justify-between mb-1">
                   <span className="flex items-center gap-1">
                     <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
                     <Lock size={11} className="text-neutral-400" />
                   </span>
                   {Boolean(genAppointmentId) && Number(genFee) > 0 && (
-                    <span className="text-[10px] font-semibold text-emerald-600 lowercase bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 lowercase bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-500/20">
                       ✓ {t('receptionBilling.modals.feeAutoLoaded', 'fetched from doctor / appointment')}
                     </span>
                   )}
@@ -3403,7 +3405,7 @@ export function ReceptionBillingPage() {
                     disabled
                     placeholder="0"
                     value={genFee}
-                    className="w-full bg-neutral-100/80 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
+                    className="w-full bg-neutral-100/80 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 dark:text-neutral-400 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                   />
                 </div>
                 <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
@@ -3413,7 +3415,7 @@ export function ReceptionBillingPage() {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.gstRate', 'GST Rate (%)')}</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.gstRate', 'GST Rate (%)')}</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -3421,11 +3423,11 @@ export function ReceptionBillingPage() {
                     value={genTax}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleTaxChange(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.discountPercent', 'Discount (%)')}</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.discountPercent', 'Discount (%)')}</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -3433,11 +3435,11 @@ export function ReceptionBillingPage() {
                     value={genDiscountPercent}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleDiscountPercentChange(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.discountRs', 'Discount (₹)')}</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.discountRs', 'Discount (₹)')}</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -3445,13 +3447,13 @@ export function ReceptionBillingPage() {
                     value={genDiscount}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleDiscountChange(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.dueDate', 'Due Date *')}</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.dueDate', 'Due Date *')}</label>
                 <input
                   type="date"
                   min={minGenerateDueDate}
@@ -3464,18 +3466,18 @@ export function ReceptionBillingPage() {
                       setGenDueDate(val);
                     }
                   }}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 shadow-2xs cursor-pointer"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.notes', 'Notes')}</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.notes', 'Notes')}</label>
                 <input
                   type="text"
                   placeholder={t('receptionBilling.modals.notesPlaceholder', 'Optional billing notes...')}
                   value={genNotes}
                   onChange={(e) => setGenNotes(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 shadow-2xs"
                 />
               </div>
 
@@ -3489,39 +3491,39 @@ export function ReceptionBillingPage() {
                 const gstAmt = (f * tVal) / 100;
                 const totalPayable = Math.max(0, Math.round((net + gstAmt) * 100) / 100);
                 return (
-                  <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 overflow-hidden shadow-2xs">
-                    <div className="bg-neutral-100/90 px-3 py-1.5 border-b border-neutral-200">
-                      <span className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">{t('receptionBilling.modals.billDetails', 'Bill Details')}</span>
+                  <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/90 dark:bg-slate-900/60 overflow-hidden shadow-2xs">
+                    <div className="bg-neutral-100/90 dark:bg-slate-800/80 px-3 py-1.5 border-b border-neutral-200 dark:border-white/10">
+                      <span className="text-[10px] font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider">{t('receptionBilling.modals.billDetails', 'Bill Details')}</span>
                     </div>
                     <table className="w-full text-left text-xs border-collapse table-fixed">
                       <colgroup>
                         <col className="w-7/12" />
                         <col className="w-5/12" />
                       </colgroup>
-                      <tbody className="divide-y divide-slate-200/60 bg-white">
+                      <tbody className="divide-y divide-slate-200/60 dark:divide-white/10 bg-white dark:bg-slate-900">
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">{t('receptionBilling.table.consultationFee', 'Consultation Fee')}</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">Rs. {f.toLocaleString()}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 dark:text-slate-200 truncate">{t('receptionBilling.table.consultationFee', 'Consultation Fee')}</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 dark:text-white whitespace-nowrap">Rs. {f.toLocaleString()}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">
+                          <td className="px-3 py-1.5 font-medium text-slate-800 dark:text-slate-200 truncate">
                             {t('billingPage.details.discount', 'Discount')} {dp > 0 ? `(${dp}%)` : ''}
                           </td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 dark:text-white whitespace-nowrap">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">
+                          <td className="px-3 py-1.5 font-medium text-slate-800 dark:text-slate-200 truncate">
                             {t('billingPage.details.gst', 'GST')} {tVal > 0 ? `(${tVal}%)` : ''}
                           </td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 dark:text-white whitespace-nowrap">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
-                        <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-200">
-                          <td className="px-3 py-2 text-slate-900 uppercase text-[10px] tracking-wider truncate">{t('receptionBilling.modals.totalPayable', 'Total Payable')}</td>
-                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 font-bold whitespace-nowrap">Rs. {totalPayable.toLocaleString()}</td>
+                        <tr className="bg-slate-100/80 dark:bg-slate-800/80 font-bold border-t-2 border-slate-200 dark:border-white/20">
+                          <td className="px-3 py-2 text-slate-900 dark:text-white uppercase text-[10px] tracking-wider truncate">{t('receptionBilling.modals.totalPayable', 'Total Payable')}</td>
+                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 dark:text-white font-bold whitespace-nowrap">Rs. {totalPayable.toLocaleString()}</td>
                         </tr>
-                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
-                          <td className="px-3 py-1.5 text-slate-800 text-[11px] truncate">{t('receptionBilling.modals.paymentDueDate', 'Payment Due Date')}</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700 whitespace-nowrap">{genDueDate || t('receptionBilling.filters.today', 'Today')}</td>
+                        <tr className="bg-slate-50 dark:bg-slate-950 font-semibold border-t border-slate-200 dark:border-white/10">
+                          <td className="px-3 py-1.5 text-slate-800 dark:text-slate-200 text-[11px] truncate">{t('receptionBilling.modals.paymentDueDate', 'Payment Due Date')}</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700 dark:text-indigo-400 whitespace-nowrap">{genDueDate || t('receptionBilling.filters.today', 'Today')}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -3530,14 +3532,14 @@ export function ReceptionBillingPage() {
               })()}
 
               {/* Payment Collection Options while Bill Generating */}
-              <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5">
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">{t('receptionBilling.modals.paymentCollectionRefund', 'Payment Collection & Refund')}</span>
+                  <span className="text-[10px] font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider">{t('receptionBilling.modals.paymentCollectionRefund', 'Payment Collection & Refund')}</span>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    ? 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/20'
                     : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-neutral-200 text-neutral-700'
+                      ? 'bg-amber-100 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/20'
+                      : 'bg-neutral-200 dark:bg-slate-800 text-neutral-700 dark:text-neutral-300'
                     }`}>
                     {t('receptionBilling.modals.status', 'Status')}: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? t('pharmacy.status.paid', 'Paid') : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? t('pharmacy.status.partial', 'Partial') : t('pharmacy.status.pending', 'Pending'))}
                   </span>
@@ -3545,7 +3547,7 @@ export function ReceptionBillingPage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.collectPaymentRs', 'Collect Payment (₹)')}</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.collectPaymentRs', 'Collect Payment (₹)')}</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -3553,15 +3555,15 @@ export function ReceptionBillingPage() {
                       value={genPaidAmount}
                       onKeyDown={blockInvalidNumberKeys}
                       onChange={(e) => setGenPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                      className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
+                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>
                     <select
                       value={genPaymentMode}
                       onChange={(e) => setGenPaymentMode(e.target.value)}
-                      className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
                     >
                       <option value="Cash">{t('receptionBilling.modals.cash', 'Cash')}</option>
                       <option value="UPI">{t('receptionBilling.modals.upi', 'UPI')}</option>
@@ -3573,11 +3575,11 @@ export function ReceptionBillingPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 pt-3 border-t border-neutral-100 mt-3 shrink-0">
+            <div className="flex gap-3 pt-3 border-t border-neutral-100 dark:border-white/10 mt-3 shrink-0">
               <button
                 type="button"
                 onClick={handleCloseGenerateModal}
-                className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="flex-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 {t('receptionBilling.modals.cancel', 'Cancel')}
               </button>
@@ -3603,29 +3605,29 @@ export function ReceptionBillingPage() {
       {editModalOpen && editingBill && (
         <>
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40" onClick={() => setEditModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 shrink-0 mb-3">
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 shadow-2xl text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-white/10 shrink-0 mb-3">
               <div>
-                <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">{t('receptionBilling.modals.editTitle', 'Edit Billing Information')}</h3>
-                <p className="text-[11px] text-neutral-500 font-mono mt-0.5">Bill #{editingBill.billNumber || editingBill.billId}</p>
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">{t('receptionBilling.modals.editTitle', 'Edit Billing Information')}</h3>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono mt-0.5">Bill #{editingBill.billNumber || editingBill.billId}</p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/20">
                   {editingBill.patientName}
                 </span>
                 <button
                   type="button"
                   onClick={() => setEditModalOpen(false)}
-                  className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
+                  className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer"
                 >
                   <XCircle size={18} />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 dark:text-neutral-300 custom-scrollbar">
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center gap-1 mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mb-1">
                   <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
                   <Lock size={11} className="text-neutral-400" />
                 </label>
@@ -3635,7 +3637,7 @@ export function ReceptionBillingPage() {
                   disabled
                   placeholder="0"
                   value={editFee}
-                  className="w-full bg-neutral-100/80 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
+                  className="w-full bg-neutral-100/80 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 dark:text-neutral-400 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                 />
                 <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
                   <Lock size={10} className="text-neutral-400 shrink-0" />
@@ -3645,7 +3647,7 @@ export function ReceptionBillingPage() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.gstRate', 'GST Rate (%)')}</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.gstRate', 'GST Rate (%)')}</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -3653,11 +3655,11 @@ export function ReceptionBillingPage() {
                     value={editTax}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleEditTaxChange(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.discountPercent', 'Discount (%)')}</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.discountPercent', 'Discount (%)')}</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -3665,11 +3667,11 @@ export function ReceptionBillingPage() {
                     value={editDiscountPercent}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleEditDiscountPercentChange(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.discountRs', 'Discount (₹)')}</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.discountRs', 'Discount (₹)')}</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -3677,13 +3679,13 @@ export function ReceptionBillingPage() {
                     value={editDiscount}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleEditDiscountChange(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.dueDate', 'Due Date *')}</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.dueDate', 'Due Date *')}</label>
                 <input
                   type="date"
                   min={minEditDueDate}
@@ -3696,17 +3698,17 @@ export function ReceptionBillingPage() {
                       setEditDueDate(val);
                     }
                   }}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 shadow-2xs cursor-pointer"
                 />
               </div>
 
               {/* Payment Collection & Refund Options for Edit Billing */}
-              <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5">
-                <div className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">{t('receptionBilling.modals.paymentCollectionRefund', 'Payment Collection & Refund')}</div>
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 space-y-2.5">
+                <div className="text-[10px] font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider">{t('receptionBilling.modals.paymentCollectionRefund', 'Payment Collection & Refund')}</div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.collectPaymentRs', 'Collect Payment (₹)')}</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.collectPaymentRs', 'Collect Payment (₹)')}</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -3714,20 +3716,20 @@ export function ReceptionBillingPage() {
                       value={editPaidAmount}
                       onKeyDown={blockInvalidNumberKeys}
                       onChange={(e) => setEditPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                      className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
+                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold focus:outline-none focus:border-indigo-600"
                     />
                     {editingBill && (editingBill.paidAmount || 0) > 0 && (
                       <p className="text-[10px] text-neutral-400 font-mono mt-0.5">
-                        {t('receptionBilling.modals.previouslyPaid', 'Previously Paid:')} <span className="font-bold text-neutral-600">Rs. {editingBill.paidAmount}</span>
+                        {t('receptionBilling.modals.previouslyPaid', 'Previously Paid:')} <span className="font-bold text-neutral-600 dark:text-neutral-300">Rs. {editingBill.paidAmount}</span>
                       </p>
                     )}
                   </div>
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>
                     <select
                       value={editPaymentMode}
                       onChange={(e) => setEditPaymentMode(e.target.value)}
-                      className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
                     >
                       <option value="Cash">{t('receptionBilling.modals.cash', 'Cash')}</option>
                       <option value="UPI">{t('receptionBilling.modals.upi', 'UPI')}</option>
@@ -3737,10 +3739,10 @@ export function ReceptionBillingPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-neutral-200 space-y-2">
+                <div className="pt-2 border-t border-neutral-200 dark:border-white/10 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.refundAmountRs', 'Refund Amount (₹)')}</label>
+                      <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.refundAmountRs', 'Refund Amount (₹)')}</label>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -3748,15 +3750,15 @@ export function ReceptionBillingPage() {
                         value={editRefundAmount}
                         onKeyDown={blockInvalidNumberKeys}
                         onChange={(e) => setEditRefundAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                        className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 font-bold focus:outline-none focus:border-rose-500"
+                        className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 dark:text-rose-400 font-bold focus:outline-none focus:border-rose-500"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.refundMode', 'Refund Mode')}</label>
+                      <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.refundMode', 'Refund Mode')}</label>
                       <select
                         value={editRefundMode}
                         onChange={(e) => setEditRefundMode(e.target.value)}
-                        className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                        className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
                       >
                         <option value="Cash">{t('receptionBilling.modals.cash', 'Cash')}</option>
                         <option value="UPI">{t('receptionBilling.modals.upi', 'UPI')}</option>
@@ -3771,18 +3773,18 @@ export function ReceptionBillingPage() {
                       placeholder={t('receptionBilling.modals.refundReason', 'Reason for refund...')}
                       value={editRefundReason}
                       onChange={(e) => setEditRefundReason(e.target.value)}
-                      className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-600"
+                      className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-600"
                     />
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.paymentStatus', 'Payment Status')}</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentStatus', 'Payment Status')}</label>
                 <select
                   value={editPaymentStatus}
                   onChange={(e) => setEditPaymentStatus(e.target.value as ReceptionPaymentStatus)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900"
                 >
                   <option value="Pending">{t('pharmacy.status.pending', 'Pending')}</option>
                   <option value="Paid">{t('pharmacy.status.paid', 'Paid')}</option>
@@ -3794,45 +3796,45 @@ export function ReceptionBillingPage() {
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">{t('receptionBilling.modals.notes', 'Notes')}</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.notes', 'Notes')}</label>
                 <input
                   type="text"
                   placeholder={t('receptionBilling.modals.notesPlaceholder', 'Optional billing notes...')}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
+                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
 
-              <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 p-3 space-y-1.5 text-xs text-neutral-800">
-                <div className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider mb-1 border-b border-neutral-200 pb-1">
+              <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/90 dark:bg-slate-900/60 p-3 space-y-1.5 text-xs text-neutral-800 dark:text-neutral-200">
+                <div className="text-[10px] font-bold text-neutral-800 dark:text-white uppercase tracking-wider mb-1 border-b border-neutral-200 dark:border-white/10 pb-1">
                   {t('receptionBilling.modals.billDetails', 'Bill Details')}
                 </div>
-                <div className="flex justify-between items-center text-neutral-700">
+                <div className="flex justify-between items-center text-neutral-700 dark:text-neutral-300">
                   <span>{t('receptionBilling.table.consultationFee', 'Consultation Fee')}:</span>
-                  <span className="font-mono font-semibold text-neutral-900">
+                  <span className="font-mono font-semibold text-neutral-900 dark:text-white">
                     Rs. {(Number(editFee) || 0).toLocaleString()}
                   </span>
                 </div>
                 {Number(editDiscount) > 0 && (
-                  <div className="flex justify-between items-center text-neutral-700 font-medium">
+                  <div className="flex justify-between items-center text-neutral-700 dark:text-neutral-300 font-medium">
                     <span>{t('billingPage.details.discount', 'Discount')} ({editDiscountPercent}%):</span>
-                    <span className="font-mono font-bold text-neutral-900">
+                    <span className="font-mono font-bold text-neutral-900 dark:text-white">
                       -Rs. {(Number(editDiscount) || 0).toLocaleString()}
                     </span>
                   </div>
                 )}
                 {Number(editTax) > 0 && (
-                  <div className="flex justify-between items-center text-neutral-700">
+                  <div className="flex justify-between items-center text-neutral-700 dark:text-neutral-300">
                     <span>{t('billingPage.details.gst', 'GST')} ({editTax}%):</span>
-                    <span className="font-mono font-semibold text-neutral-900">
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-white">
                       +Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-neutral-900 pt-1.5 border-t border-neutral-200 font-bold">
-                  <span className="text-xs uppercase tracking-wide text-neutral-900">{t('receptionBilling.modals.totalPayable', 'Total Payable')}:</span>
-                  <span className="font-mono text-sm text-neutral-900 font-bold">
+                <div className="flex justify-between items-center text-neutral-900 dark:text-white pt-1.5 border-t border-neutral-200 dark:border-white/10 font-bold">
+                  <span className="text-xs uppercase tracking-wide text-neutral-900 dark:text-white">{t('receptionBilling.modals.totalPayable', 'Total Payable')}:</span>
+                  <span className="font-mono text-sm text-neutral-900 dark:text-white font-bold">
                     Rs. {(
                       Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
                       (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)
@@ -3842,14 +3844,14 @@ export function ReceptionBillingPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 pt-3 border-t border-neutral-100 mt-3 shrink-0">
+            <div className="flex gap-3 pt-3 border-t border-neutral-100 dark:border-white/10 mt-3 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setEditModalOpen(false);
                   setEditingBill(null);
                 }}
-                className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="flex-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 {t('receptionBilling.modals.cancel', 'Cancel')}
               </button>
@@ -3883,15 +3885,15 @@ export function ReceptionBillingPage() {
               }
             }}
           />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 shrink-0 mb-3">
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 shadow-2xl text-neutral-800 dark:text-neutral-200 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-white/10 shrink-0 mb-3">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-rose-50 border border-rose-100 text-rose-600">
+                <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-100 dark:border-rose-500/20 text-rose-600 dark:text-rose-400">
                   <Trash2 size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">{t('receptionBilling.modals.deleteTitle', 'Delete Bill')}</h3>
-                  <p className="text-[11px] text-neutral-500 font-medium">{t('receptionBilling.modals.deletePermanently', 'Permanently remove billing record')}</p>
+                  <h3 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">{t('receptionBilling.modals.deleteTitle', 'Delete Bill')}</h3>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">{t('receptionBilling.modals.deletePermanently', 'Permanently remove billing record')}</p>
                 </div>
               </div>
               <button
@@ -3901,32 +3903,32 @@ export function ReceptionBillingPage() {
                   setDeleteModalOpen(false);
                   setBillToDelete(null);
                 }}
-                className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
+                className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <XCircle size={18} />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-neutral-600 py-1">
+            <div className="space-y-3 text-xs text-neutral-600 dark:text-neutral-300 py-1">
               <p>
-                {t('receptionBilling.modals.deleteConfirm', 'Are you sure you want to delete this bill?')} <span className="font-bold text-neutral-900">#{billToDelete.billNumber || billToDelete.billId}</span> ({billToDelete.patientName})
+                {t('receptionBilling.modals.deleteConfirm', 'Are you sure you want to delete this bill?')} <span className="font-bold text-neutral-900 dark:text-white">#{billToDelete.billNumber || billToDelete.billId}</span> ({billToDelete.patientName})
               </p>
-              <div className="p-3 bg-neutral-50 border border-neutral-200/80 rounded-xl space-y-1 text-xs">
+              <div className="p-3 bg-neutral-50 dark:bg-slate-900 border border-neutral-200/80 dark:border-white/10 rounded-xl space-y-1 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-neutral-500">{t('receptionBilling.table.totalAmount', 'Total Amount')}:</span>
-                  <span className="font-mono font-bold text-neutral-800">Rs. {billToDelete.totalAmount?.toLocaleString()}</span>
+                  <span className="text-neutral-500 dark:text-neutral-400">{t('receptionBilling.table.totalAmount', 'Total Amount')}:</span>
+                  <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200">Rs. {billToDelete.totalAmount?.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-neutral-500">{t('receptionBilling.table.status', 'Payment Status')}:</span>
-                  <span className="font-semibold text-neutral-700">{billToDelete.paymentStatus}</span>
+                  <span className="text-neutral-500 dark:text-neutral-400">{t('receptionBilling.table.status', 'Payment Status')}:</span>
+                  <span className="font-semibold text-neutral-700 dark:text-neutral-300">{billToDelete.paymentStatus}</span>
                 </div>
               </div>
-              <p className="text-[11px] text-rose-600 font-medium">
+              <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
                 {t('receptionBilling.modals.permanentDeleteHint', 'This action will delete the billing entry from the database.')}
               </p>
             </div>
 
-            <div className="flex gap-2.5 pt-3 border-t border-neutral-100 mt-3 shrink-0">
+            <div className="flex gap-2.5 pt-3 border-t border-neutral-100 dark:border-white/10 mt-3 shrink-0">
               <button
                 type="button"
                 disabled={deleting}
@@ -3934,7 +3936,7 @@ export function ReceptionBillingPage() {
                   setDeleteModalOpen(false);
                   setBillToDelete(null);
                 }}
-                className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs disabled:opacity-50"
+                className="flex-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs disabled:opacity-50"
               >
                 {t('receptionBilling.modals.cancel', 'Cancel')}
               </button>
@@ -3961,5 +3963,6 @@ export function ReceptionBillingPage() {
         </>
       )}
     </ResponsiveLayout>
+    </AppThemeProvider>
   );
 }

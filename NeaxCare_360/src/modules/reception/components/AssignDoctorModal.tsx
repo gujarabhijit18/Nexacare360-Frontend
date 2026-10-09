@@ -36,19 +36,19 @@ export function AssignDoctorModal({
 }: AssignDoctorModalProps) {
   return (
     <Dialog open={open && !!visit} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <DialogContent className="bg-[#0b0f19] border border-white/10 text-neutral-200 sm:max-w-md p-6">
-        <DialogHeader className="pb-2 border-b border-white/10">
-          <DialogTitle className="text-sm font-bold text-white uppercase tracking-wider">Assign Doctor</DialogTitle>
+      <DialogContent className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-neutral-200 sm:max-w-md p-6">
+        <DialogHeader className="pb-2 border-b border-neutral-100 dark:border-white/10">
+          <DialogTitle className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Assign Doctor</DialogTitle>
         </DialogHeader>
-        <div className="space-y-3 text-xs text-neutral-300 pt-2">
+        <div className="space-y-3 text-xs text-neutral-600 dark:text-neutral-300 pt-2">
           <p>
-            Patient: <span className="font-bold text-white">{visit?.patientName}</span>
+            Patient: <span className="font-bold text-neutral-900 dark:text-white">{visit?.patientName}</span>
           </p>
           <p>
-            Appointment Number: <span className="font-bold text-white">{visit?.appointmentNumber || visit?.appointmentId}</span>
+            Appointment Number: <span className="font-bold text-neutral-900 dark:text-white">{visit?.appointmentNumber || visit?.appointmentId}</span>
           </p>
           <div>
-            <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Select Doctor</label>
+            <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">Select Doctor</label>
             {loadingDoctors ? (
               <div className="flex items-center gap-2 py-2">
                 <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
@@ -58,11 +58,11 @@ export function AssignDoctorModal({
               <select
                 value={selectedDoctorId}
                 onChange={(e) => onDoctorChange(e.target.value)}
-                className="w-full bg-[#0f172a] border border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="w-full bg-white dark:bg-slate-900 border border-neutral-300 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
-                <option value="">Select a doctor</option>
+                <option value="" className="bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-200">Select a doctor</option>
                 {doctors.map((d) => (
-                  <option key={d.id} value={d.id}>
+                  <option key={d.id} value={d.id} className="bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-200">
                     {d.name} — {d.specialization}
                   </option>
                 ))}
@@ -73,7 +73,7 @@ export function AssignDoctorModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-neutral-300 hover:bg-white/5 transition-colors cursor-pointer"
+              className="flex-1 rounded-xl border border-neutral-300 dark:border-white/10 px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-white/5 hover:bg-neutral-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -81,7 +81,7 @@ export function AssignDoctorModal({
               type="button"
               disabled={!selectedDoctorId || submitting}
               onClick={onConfirm}
-              className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 px-3 py-2 text-xs font-semibold disabled:opacity-50 transition-colors cursor-pointer"
+              className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 text-xs font-bold disabled:opacity-50 transition-colors cursor-pointer"
             >
               {submitting ? 'Assigning...' : 'Assign Doctor'}
             </button>

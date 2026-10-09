@@ -24,22 +24,22 @@ export function CompleteVisitConfirmModal({
         if (!val) onClose();
       }}
     >
-      <DialogContent className="bg-[#0b0f19] border border-white/10 text-neutral-200 sm:max-w-md p-6">
-        <DialogHeader className="pb-2 border-b border-white/10">
-          <DialogTitle className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <CheckCircle2 size={16} className="text-emerald-400" />
+      <DialogContent className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-neutral-200 sm:max-w-md p-6">
+        <DialogHeader className="pb-2 border-b border-neutral-100 dark:border-white/10">
+          <DialogTitle className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400" />
             Confirm Complete Visit
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-3 text-xs text-neutral-300 pt-2">
+        <div className="space-y-3 text-xs text-neutral-600 dark:text-neutral-300 pt-2">
           <p>
-            Complete and finalize visit for <span className="font-bold text-white">{visit?.patientName}</span>?
+            Complete and finalize visit for <span className="font-bold text-neutral-900 dark:text-white">{visit?.patientName}</span>?
           </p>
           <p>
             Appointment Number:{' '}
-            <span className="font-bold text-white">{visit?.appointmentNumber || visit?.appointmentId}</span>
+            <span className="font-bold text-neutral-900 dark:text-white">{visit?.appointmentNumber || visit?.appointmentId}</span>
           </p>
-          <p className="text-neutral-400">
+          <p className="text-neutral-500 dark:text-neutral-400">
             This will mark the visit as officially Completed and finalize all reception workflows for this patient.
           </p>
 
@@ -47,7 +47,7 @@ export function CompleteVisitConfirmModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-neutral-300 hover:bg-white/5 transition-colors cursor-pointer"
+              className="flex-1 rounded-xl border border-neutral-300 dark:border-white/10 px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-white/5 hover:bg-neutral-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               Cancel
             </button>
