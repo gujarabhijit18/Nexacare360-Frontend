@@ -3418,37 +3418,47 @@ export const getLowStockAlertsApi = async (params = {}) =>
 
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
-    const requestedSize = params.size != null ? Math.max(1, Math.floor(Number(params.size))) : (params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : 500);
-    const queryParams = {
-      ...params,
-      page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
-      size: requestedSize,
-      limit: requestedSize,
-      pageSize: requestedSize,
-      page_size: requestedSize,
-      per_page: requestedSize,
-      days: params.days != null ? Number(params.days) : 30,
-      threshold_days: params.threshold_days != null ? Number(params.threshold_days) : (params.days != null ? Number(params.days) : 30),
-    };
+    const cleanParams = {};
+    if (params.days != null && !isNaN(Number(params.days))) {
+      cleanParams.days = Number(params.days);
+    }
 
     let res;
-    let usedUrl = "/pharmacy/expiry-alerts";
-    const endpoints = [
-      "/pharmacy/expiry-alerts",
-      "/inventory/expiry-alerts",
-      "/pharmacy/medicines/expiry-alerts",
-      "/pharmacy/reports/expiry",
-      "/inventory/reports/expiry",
-      "/pharmacy/expiry",
-    ];
-    for (const url of endpoints) {
-      try {
-        usedUrl = url;
-        res = await api.get(url, { params: queryParams });
-        if (res && res.data) break;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
+    const usedUrl = "/pharmacy/expiry-alerts";
+
+    // 1. Direct call to Swagger reference: GET /api/v1/pharmacy/expiry-alerts
+    try {
+      res = await api.get(usedUrl, Object.keys(cleanParams).length > 0 ? { params: cleanParams } : {});
+    } catch (err) {
+      if (err.response?.status === 422 || err.response?.status === 400) {
+        try {
+          // Retry with no query params matching raw Swagger endpoint
+          res = await api.get(usedUrl);
+        } catch (subErr) {
+          console.warn("[API] /pharmacy/expiry-alerts retry failed:", subErr.message);
+        }
+      } else if (err.response?.status !== 404) {
+        console.warn("[API] /pharmacy/expiry-alerts error:", err.message);
+      }
+    }
+
+    // 2. Fallbacks only if primary /pharmacy/expiry-alerts was not found (404)
+    if (!res || !res.data) {
+      const endpoints = [
+        "/inventory/expiry-alerts",
+        "/pharmacy/medicines/expiry-alerts",
+        "/pharmacy/reports/expiry",
+        "/inventory/reports/expiry",
+        "/pharmacy/expiry",
+      ];
+      for (const url of endpoints) {
+        try {
+          res = await api.get(url, Object.keys(cleanParams).length > 0 ? { params: cleanParams } : {});
+          if (res && res.data) break;
+        } catch (err) {
+          if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+            console.warn(`[API] ${url} error:`, err.message);
+          }
         }
       }
     }
@@ -3460,10 +3470,10 @@ export const getExpiryAlertsApi = async (params = {}) =>
     const raw = res?.data ?? res;
     const items = Array.isArray(raw)
       ? raw
-      : Array.isArray(raw?.items)
-        ? raw.items
-        : Array.isArray(raw?.data)
-          ? raw.data
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.items)
+          ? raw.items
           : Array.isArray(raw?.expiring_items)
             ? raw.expiring_items
             : Array.isArray(raw?.expired_items)
@@ -3474,72 +3484,12 @@ export const getExpiryAlertsApi = async (params = {}) =>
       raw?.total ??
       raw?.total_count ??
       raw?.totalCount ??
-      raw?.total_items ??
-      raw?.total_records ??
       raw?.count ??
-      raw?.pagination?.total ??
-      raw?.meta?.total ??
-      res?.total ??
-      res?.total_count ??
       items.length
     );
 
-    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? items.length) || (items.length || 10);
+    const finalTotal = !isNaN(total) && total >= 0 ? total : items.length;
 
-    // If there are more items across subsequent pages, fetch all remaining pages
-    if (total > items.length && pageSize > 0 && (!params.page || Number(params.page) === 1)) {
-      const totalPages = Math.ceil(total / pageSize);
-      const pagePromises = [];
-      for (let p = 2; p <= Math.min(totalPages, 50); p++) {
-        pagePromises.push(
-          api
-            .get(usedUrl, {
-              params: {
-                ...queryParams,
-                page: p,
-                size: pageSize,
-                limit: pageSize,
-              },
-            })
-            .then((r) => {
-              const rData = r?.data ?? r;
-              return Array.isArray(rData)
-                ? rData
-                : Array.isArray(rData?.items)
-                  ? rData.items
-                  : Array.isArray(rData?.data)
-                    ? rData.data
-                    : [];
-            })
-            .catch(() => [])
-        );
-      }
-      const otherPages = await Promise.all(pagePromises);
-      const allItems = [...items];
-      for (const pageItems of otherPages) {
-        allItems.push(...pageItems);
-      }
-      const effectiveTotal = Math.max(total, allItems.length);
-      return {
-        success: true,
-        data: {
-          items: allItems,
-          total: effectiveTotal,
-          total_count: effectiveTotal,
-          count: effectiveTotal,
-          page: 1,
-          size: allItems.length,
-          pages: totalPages,
-          ...(typeof raw === 'object' && !Array.isArray(raw) ? raw : {}),
-        },
-        total: effectiveTotal,
-        total_count: effectiveTotal,
-        count: effectiveTotal,
-        items: allItems,
-      };
-    }
-
-    const finalTotal = Math.max(total, items.length);
     return {
       success: true,
       data: {
@@ -3547,7 +3497,6 @@ export const getExpiryAlertsApi = async (params = {}) =>
         total: finalTotal,
         total_count: finalTotal,
         count: finalTotal,
-        page: queryParams.page || 1,
         size: items.length,
         ...(typeof raw === 'object' && !Array.isArray(raw) ? raw : {}),
       },
@@ -3566,63 +3515,77 @@ export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
       "/inventory/dashboard",
-      "/inventory/stock-summary",
       "/pharmacy/inventory/overview",
       "/pharmacy/dashboard/summary",
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params });
-        if (res && res.data) return res;
+        const res = await api.get(url, Object.keys(params).length > 0 ? { params } : {});
+        const raw = res?.data ?? res;
+        const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          return {
+            success: true,
+            data,
+            ...data,
+          };
+        }
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 422) {
           console.warn(`[API] ${url} error:`, err.message);
         }
       }
     }
-    return { data: {} };
+    return { success: false, data: {} };
   });
 
 export const getInventoryDashboardApi = async (params = {}) =>
   handleApiRequest(async () => {
+    // 1. Direct call to Swagger reference: GET /api/v1/inventory/dashboard
+    try {
+      const res = await api.get("/inventory/dashboard");
+      const raw = res?.data ?? res;
+      const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+      if (data && typeof data === "object" && !Array.isArray(data)) {
+        return {
+          success: true,
+          data,
+          ...data,
+        };
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn("[API] /inventory/dashboard error:", err.message);
+      }
+    }
+
+    // 2. Fallbacks if /inventory/dashboard was not found
     const endpoints = [
-      "/inventory/dashboard",
-      "/inventory/stock-summary",
       "/pharmacy/dashboard/summary",
       "/pharmacy/inventory/overview",
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params });
-        if (res && res.data) return res;
+        const res = await api.get(url, Object.keys(params).length > 0 ? { params } : {});
+        const raw = res?.data ?? res;
+        const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          return {
+            success: true,
+            data,
+            ...data,
+          };
+        }
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 422) {
           console.warn(`[API] ${url} error:`, err.message);
         }
       }
     }
-    return { data: {} };
+    return { success: false, data: {} };
   });
 
-export const getInventoryDashboardStatsApi = async (params = {}) =>
-  handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/dashboard",
-      "/inventory/stock-summary",
-      "/pharmacy/dashboard/summary",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url, { params });
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
-      }
-    }
-    return { data: {} };
-  });
+export const getInventoryDashboardStatsApi = getInventoryDashboardApi;
 
 
 // INVENTORY - TRANSACTIONS
@@ -4378,17 +4341,33 @@ export const getReorderAlertsApi = async (params = {}) =>
 
 export const getStockSummaryApi = async (params = {}) =>
   handleApiRequest(async () => {
+    // 1. Direct call to Swagger reference: GET /api/v1/inventory/dashboard
+    try {
+      const res = await api.get("/inventory/dashboard");
+      const raw = res?.data ?? res;
+      const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+      if (data && typeof data === "object" && !Array.isArray(data)) {
+        return {
+          success: true,
+          data,
+          ...data,
+        };
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn("[API] /inventory/dashboard error in getStockSummaryApi:", err.message);
+      }
+    }
+
     const endpoints = [
-      "/inventory/stock-summary",
-      "/inventory/dashboard",
-      "/inventory/dashboard/stats",
       "/pharmacy/inventory/overview",
+      "/inventory/dashboard/stats",
     ];
     let mergedData = {};
     let foundAny = false;
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params });
+        const res = await api.get(url, Object.keys(params).length > 0 ? { params } : {});
         const raw = res?.data?.data ?? res?.data ?? res;
         if (raw && typeof raw === "object" && !Array.isArray(raw)) {
           foundAny = true;
@@ -4415,7 +4394,7 @@ export const getStockSummaryApi = async (params = {}) =>
         }
       }
     }
-    return foundAny ? { data: mergedData } : { data: {} };
+    return foundAny ? { success: true, data: mergedData, ...mergedData } : { success: false, data: {} };
   });
 
 export const getConsumptionReportsApi = async (params = {}) =>
@@ -5641,15 +5620,17 @@ export const uploadVendorsBulkApi = async (formDataOrFile) => {
 
 export const exportVendorsApi = async (params = {}) => {
   try {
+    const format = params.format === "pdf" ? "pdf" : "excel";
     const response = await api.get("/vendors/export", {
-      params: { format: "excel", ...params },
+      params: { ...params, format },
       responseType: "blob",
     });
+    const ext = format === "pdf" ? "pdf" : "xlsx";
     return {
       blob: response.data,
       filename:
         extractFilenameFromDisposition(response.headers) ||
-        `vendors_export_${new Date().toISOString().split("T")[0]}.xlsx`,
+        `vendors_export_${new Date().toISOString().split("T")[0]}.${ext}`,
     };
   } catch (error) {
     throw await parseBlobApiError(error);

@@ -35,7 +35,7 @@ function toNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(numberValue) ? numberValue : fallback;
 }
 
-function getMedicineAlertStatus(row: Medicine) {
+function getMedicineAlertStatus(row: Medicine, expiryAlertsList?: any[]) {
   const qty = Number(row.quantity ?? 0);
   const reorder = Number(row.reorderLevel ?? (row as any).reorder_level ?? 10);
 
@@ -52,24 +52,43 @@ function getMedicineAlertStatus(row: Medicine) {
   let isExpiringSoon = false;
   let daysLeft: number | null = null;
 
-  if (row.expiryDate && row.expiryDate !== '-' && row.expiryDate !== '—') {
-    const exp = new Date(row.expiryDate);
-    if (!isNaN(exp.getTime())) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      exp.setHours(0, 0, 0, 0);
-      const diffTime = exp.getTime() - today.getTime();
-      daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      if (daysLeft <= 0) {
+  // Ground truth: If backend expiry alerts list is provided, match against backend alerts
+  if (Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0) {
+    const matched = expiryAlertsList.find((a: any) =>
+      String(a.medicine_id || a.item_id || a.id) === String(row.dbId || row.id) ||
+      (a.sku && row.sku && String(a.sku).toLowerCase().trim() === String(row.sku).toLowerCase().trim()) ||
+      (a.sku && row.barcode && String(a.sku).toLowerCase().trim() === String(row.barcode).toLowerCase().trim()) ||
+      (a.batch_number && row.batchNumber && row.batchNumber !== '-' && String(a.batch_number).toLowerCase().trim() === String(row.batchNumber).toLowerCase().trim())
+    );
+    if (matched) {
+      daysLeft = matched.days_until_expiry != null ? Number(matched.days_until_expiry) : null;
+      if (daysLeft !== null && daysLeft <= 0) {
         isExpired = true;
-      } else if (daysLeft <= 30) {
+      } else {
         isExpiringSoon = true;
       }
     }
-  }
+  } else if (!hasApiAccessToken()) {
+    // Only in offline/mock mode calculate client-side synthetic expiry
+    if (row.expiryDate && row.expiryDate !== '-' && row.expiryDate !== '—') {
+      const exp = new Date(row.expiryDate);
+      if (!isNaN(exp.getTime())) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        exp.setHours(0, 0, 0, 0);
+        const diffTime = exp.getTime() - today.getTime();
+        daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        if (daysLeft <= 0) {
+          isExpired = true;
+        } else if (daysLeft <= 30) {
+          isExpiringSoon = true;
+        }
+      }
+    }
 
-  if (statusNorm === 'expired') isExpired = true;
-  if (statusNorm === 'expiring soon') isExpiringSoon = true;
+    if (statusNorm === 'expired') isExpired = true;
+    if (statusNorm === 'expiring soon') isExpiringSoon = true;
+  }
 
   return { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder };
 }
@@ -1020,7 +1039,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           categoryFilter === 'All' ||
           (m.category || '').toLowerCase() === categoryFilter.toLowerCase();
 
-        const { isLowStock, isOutOfStock, isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
+        const { isLowStock, isOutOfStock, isExpired, isExpiringSoon } = getMedicineAlertStatus(m, expiryAlerts);
 
         let matchesAlert = true;
         if (alertFilter === 'Low Stock') {
@@ -1042,15 +1061,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             const expiryIds = new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)));
             const expirySkus = new Set(expiryAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
             const expiryBatches = new Set(expiryAlerts.map(a => String(a.batch_number || (a as any).batchNumber || '').toLowerCase().trim()).filter(Boolean));
-            matchesAlert =
+            matchesAlert = Boolean(
               expiryIds.has(String(m.dbId || m.id)) ||
               (m.sku && expirySkus.has(m.sku.toLowerCase().trim())) ||
               (m.barcode && expirySkus.has(m.barcode.toLowerCase().trim())) ||
-              (m.batchNumber && m.batchNumber !== '-' && expiryBatches.has(m.batchNumber.toLowerCase().trim())) ||
-              isExpired ||
-              isExpiringSoon;
+              (m.batchNumber && m.batchNumber !== '-' && expiryBatches.has(m.batchNumber.toLowerCase().trim()))
+            );
           } else {
-            matchesAlert = isExpired || isExpiringSoon;
+            matchesAlert = Boolean(!hasApiAccessToken() && (isExpired || isExpiringSoon));
           }
         }
 
@@ -1074,7 +1092,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       return lowStockAlerts.length;
     }
     const liveCount = medicines.filter((m) => {
-      const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m);
+      const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m, expiryAlerts);
       return isLowStock || isOutOfStock;
     }).length;
     if (liveCount > 0) {
@@ -1092,7 +1110,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     }
     if (!hasApiAccessToken()) {
       return medicines.filter((m) => {
-        const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
+        const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m, expiryAlerts);
         return isExpired || isExpiringSoon;
       }).length;
     }
@@ -1310,17 +1328,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   type="button"
                   onClick={() => {
                     setShowExportMedicineDropdown(false);
-                    handleExportMedicines('csv');
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                >
-                  <span>Export as CSV (.csv)</span>
-                  <FileSpreadsheet size={14} className="text-blue-600" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportMedicineDropdown(false);
                     handleExportMedicines('pdf');
                   }}
                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
@@ -1396,7 +1403,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             key: 'alerts',
             header: 'Alerts / Status',
             render: (row) => {
-              const { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder } = getMedicineAlertStatus(row);
+              const { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder } = getMedicineAlertStatus(row, expiryAlerts);
 
               return (
                 <div className="flex flex-wrap items-center gap-1">

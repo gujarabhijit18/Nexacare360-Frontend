@@ -665,26 +665,95 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
   };
 
   // Export Vendors (GET /api/v1/vendors/export)
-  const handleExport = async (format: 'xlsx' | 'csv' | 'json') => {
+  const handleExport = async (format: 'xlsx' | 'pdf') => {
     setShowExportDropdown(false);
     setExporting(true);
 
     try {
-      if (format === 'xlsx' || format === 'csv') {
-        try {
-          const { blob, filename } = await exportVendorsApi({ format: format === 'csv' ? 'csv' : 'excel' });
-          const url = window.URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.setAttribute('download', filename || `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.${format}`);
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.URL.revokeObjectURL(url);
-          toast.success(`Vendors exported as ${format.toUpperCase()}`);
+      const exportFormat = format === 'pdf' ? 'pdf' : 'excel';
+      try {
+        const { blob, filename } = await exportVendorsApi({ format: exportFormat });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+        link.setAttribute('download', filename || `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.${ext}`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        toast.success(`Vendors exported as ${format === 'pdf' ? 'PDF' : 'Excel'}`);
+        return;
+      } catch (apiErr) {
+        console.warn('Backend export endpoint notice, using local export fallback:', apiErr);
+      }
+
+      if (format === 'pdf') {
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Vendors Directory</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #7c3aed; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #7c3aed; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Authorized Vendors Directory</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Vendors: ${filteredVendors.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Vendor Name</th>
+                      <th>Type</th>
+                      <th>Service Category</th>
+                      <th>Contact Person</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>GST Number</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${filteredVendors.map((v, i) => `
+                      <tr>
+                        <td>${i + 1}</td>
+                        <td><strong>${v.name || '-'}</strong></td>
+                        <td>${v.vendor_type || 'inventory'}</td>
+                        <td>${v.service_type || 'Pharmaceuticals'}</td>
+                        <td>${v.contact_person || '-'}</td>
+                        <td>${v.phone || '-'}</td>
+                        <td>${v.email || '-'}</td>
+                        <td>${v.gst_number || '-'}</td>
+                        <td>${v.status || (v.is_active ? 'Active' : 'Inactive')}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch { }
+          }, 350);
+          toast.success('Vendors exported as PDF');
           return;
-        } catch (apiErr) {
-          console.warn('Backend export endpoint notice, using local export fallback:', apiErr);
         }
       }
 
@@ -702,22 +771,12 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
         'Status': v.status || (v.is_active ? 'Active' : 'Inactive'),
       }));
 
-      if (format === 'json') {
-        const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
-        const downloadAnchor = document.createElement('a');
-        downloadAnchor.setAttribute('href', dataStr);
-        downloadAnchor.setAttribute('download', `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.json`);
-        document.body.appendChild(downloadAnchor);
-        downloadAnchor.click();
-        downloadAnchor.remove();
-      } else {
-        const ws = XLSX.utils.json_to_sheet(exportData);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Vendors');
-        XLSX.writeFile(wb, `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.${format}`);
-      }
+      const ws = XLSX.utils.json_to_sheet(exportData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Vendors');
+      XLSX.writeFile(wb, `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.xlsx`);
 
-      toast.success(`Vendors exported as ${format.toUpperCase()}`);
+      toast.success('Vendors exported as Excel (.xlsx)');
     } catch (err) {
       console.error('Export error:', err);
       toast.error('Failed to export vendors.');
@@ -947,7 +1006,7 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                   className="fixed inset-0 z-20"
                   onClick={() => setShowExportDropdown(false)}
                 />
-                <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-neutral-200 rounded-xl shadow-xl p-1 z-30 space-y-0.5">
+                <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-neutral-200 rounded-xl shadow-xl p-1 z-30 space-y-0.5">
                   <button
                     type="button"
                     onClick={() => handleExport('xlsx')}
@@ -958,19 +1017,11 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleExport('csv')}
+                    onClick={() => handleExport('pdf')}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-purple-50 hover:text-purple-700 rounded-lg text-left cursor-pointer"
                   >
-                    <FileText size={14} className="text-blue-600" />
-                    CSV File (.csv)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExport('json')}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-purple-50 hover:text-purple-700 rounded-lg text-left cursor-pointer"
-                  >
-                    <FileText size={14} className="text-amber-600" />
-                    JSON Document (.json)
+                    <FileText size={14} className="text-rose-600" />
+                    Export / Print PDF (.pdf)
                   </button>
                 </div>
               </>

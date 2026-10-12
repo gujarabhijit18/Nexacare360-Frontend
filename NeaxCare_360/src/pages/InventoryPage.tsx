@@ -2782,44 +2782,70 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  /** KPI cards: values from GET /inventory/stock-summary with robust fallbacks to reorderAlerts, dashboardData, and live items */
+  /** KPI cards: values from GET /inventory/dashboard with robust fallbacks */
   const inventorySummaryMetrics = useMemo(() => {
-    const s = stockSummary ?? EMPTY_STOCK_SUMMARY;
-    const n = (value: number | undefined) =>
-      value !== undefined && value !== null && !Number.isNaN(Number(value)) ? Number(value) : 0;
+    const hasField = (obj: any, keys: string[]) => {
+      if (!obj) return undefined;
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== null && !Number.isNaN(Number(obj[k]))) {
+          return Number(obj[k]);
+        }
+      }
+      return undefined;
+    };
 
-    const rawLowStock = n(s.low_stock_count);
-    const rawStockAlerts = n(s.stock_alerts);
-    const dashAlerts = n(dashboardData?.stock_alerts ?? dashboardData?.low_stock_count ?? dashboardData?.low_stock);
     const liveLowStock = items.filter(
       (item) => item.status === 'Low Stock' || (Number(item.quantity ?? 0) <= Number(item.minRequired ?? 10) && Number(item.quantity ?? 0) > 0)
     ).length;
 
-    const effectiveLowStock = rawLowStock > 0
-      ? rawLowStock
-      : (reorderAlerts.length > 0
-          ? reorderAlerts.length
-          : (dashAlerts > 0 ? dashAlerts : (liveLowStock > 0 ? liveLowStock : 0)));
+    const apiLowStock = hasField(stockSummary, ['low_stock_count', 'low_stock', 'low_stock_alerts']) ??
+      hasField(dashboardData, ['low_stock_count', 'low_stock', 'low_stock_alerts']);
 
-    const effectiveStockAlerts = rawStockAlerts > 0
-      ? rawStockAlerts
-      : (dashAlerts > 0
-          ? dashAlerts
-          : (reorderAlerts.length > 0 ? reorderAlerts.length : (liveLowStock > 0 ? liveLowStock : 0)));
+    const effectiveLowStock = apiLowStock !== undefined
+      ? apiLowStock
+      : (reorderAlerts.length > 0 ? reorderAlerts.length : liveLowStock);
+
+    const apiStockAlerts = hasField(stockSummary, ['stock_alerts', 'alerts_count']) ??
+      hasField(dashboardData, ['stock_alerts', 'alerts_count']);
+
+    const effectiveStockAlerts = apiStockAlerts !== undefined
+      ? apiStockAlerts
+      : effectiveLowStock;
+
+    const apiTotalItems = hasField(stockSummary, ['total_items', 'totalItems', 'total_registered_items']) ??
+      hasField(dashboardData, ['total_items', 'totalItems', 'total_registered_items']);
+
+    const apiTotalQty = hasField(stockSummary, ['total_quantity', 'totalQuantity']) ??
+      hasField(dashboardData, ['total_quantity', 'totalQuantity']);
+
+    const apiExpired = hasField(stockSummary, ['expired_count', 'expiredCount', 'expired_items']) ??
+      hasField(dashboardData, ['expired_count', 'expiredCount', 'expired_items']);
+
+    const apiTotalVal = hasField(stockSummary, ['total_value', 'totalValue', 'inventory_value']) ??
+      hasField(dashboardData, ['total_value', 'totalValue', 'inventory_value']);
+
+    const apiActiveWh = hasField(stockSummary, ['active_warehouse_units', 'activeWarehouseUnits', 'total_warehouses']) ??
+      hasField(dashboardData, ['active_warehouse_units', 'activeWarehouseUnits', 'total_warehouses']);
+
+    const apiInactiveWh = hasField(stockSummary, ['inactive_warehouse_units']) ??
+      hasField(dashboardData, ['inactive_warehouse_units']);
+
+    const apiTotalVendors = hasField(stockSummary, ['total_vendors', 'totalVendors', 'vendors_count']) ??
+      hasField(dashboardData, ['total_vendors', 'totalVendors', 'vendors_count']);
 
     return {
-      totalItems: n(s.total_items) > 0 ? n(s.total_items) : (items.length > 0 ? total : n(dashboardData?.total_registered_items)),
-      totalQuantity: n(s.total_quantity),
+      totalItems: apiTotalItems !== undefined ? apiTotalItems : (items.length > 0 ? total : 0),
+      totalQuantity: apiTotalQty !== undefined ? apiTotalQty : 0,
       lowStock: effectiveLowStock,
-      expiredCount: n(s.expired_count),
-      totalValue: n(s.total_value),
-      registeredItems: n(s.total_registered_items) > 0 ? n(s.total_registered_items) : (n(dashboardData?.total_registered_items) > 0 ? n(dashboardData?.total_registered_items) : (items.length > 0 ? total : 0)),
+      expiredCount: apiExpired !== undefined ? apiExpired : 0,
+      totalValue: apiTotalVal !== undefined ? apiTotalVal : 0,
+      registeredItems: apiTotalItems !== undefined ? apiTotalItems : (items.length > 0 ? total : 0),
       stockAlerts: effectiveStockAlerts,
-      activeWarehouses: n(s.active_warehouse_units) > 0 ? n(s.active_warehouse_units) : n(dashboardData?.active_warehouse_units),
-      inactiveWarehouses: n(s.inactive_warehouse_units),
-      totalVendors: n(s.total_vendors) > 0 ? n(s.total_vendors) : (n(dashboardData?.total_vendors) > 0 ? n(dashboardData?.total_vendors) : vendors.length),
+      activeWarehouses: apiActiveWh !== undefined ? apiActiveWh : (warehouses.length > 0 ? warehouses.length : lookupWarehouses.length),
+      inactiveWarehouses: apiInactiveWh !== undefined ? apiInactiveWh : 0,
+      totalVendors: apiTotalVendors !== undefined ? apiTotalVendors : (vendors.length > 0 ? vendTotal : lookupVendors.length),
     };
-  }, [stockSummary, reorderAlerts, items, dashboardData, total, vendors.length]);
+  }, [stockSummary, reorderAlerts, items, dashboardData, total, warehouses.length, lookupWarehouses.length, vendors.length, vendTotal, lookupVendors.length]);
 
   const formattedInventoryValue = useMemo(
     () =>

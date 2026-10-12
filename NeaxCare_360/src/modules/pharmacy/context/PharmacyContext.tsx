@@ -1269,7 +1269,8 @@ export function buildUnifiedLowStockAlerts(
 export function buildUnifiedExpiryAlerts(
   medicinesList: Medicine[] = [],
   apiAlertsList: any[] = [],
-  daysThreshold = 30
+  daysThreshold = 30,
+  isApiMode = false
 ): ExpiryAlertItem[] {
   const uniqueMap = new Map<string, ExpiryAlertItem>();
   const today = new Date();
@@ -1336,13 +1337,14 @@ export function buildUnifiedExpiryAlerts(
     }
   };
 
-  // 1. Process API alerts first for highest accuracy from backend
+  // 1. Process API alerts first for highest accuracy from backend GET /api/v1/pharmacy/expiry-alerts
   if (Array.isArray(apiAlertsList) && apiAlertsList.length > 0) {
     apiAlertsList.forEach(addAlert);
   }
 
-  // 2. Include all backend medicines matching expiry criteria
-  if (Array.isArray(medicinesList)) {
+  // 2. Only synthesize client-side expiry alerts from medicinesList in offline/mock mode
+  // When connected to backend API, the backend /pharmacy/expiry-alerts endpoint is the true authority
+  if (!isApiMode && (!apiAlertsList || apiAlertsList.length === 0) && Array.isArray(medicinesList)) {
     medicinesList.forEach((m) => {
       const expStr = m.expiryDate;
       const isExpSt = m.status === 'Expired' || m.status === 'Expiring Soon';
@@ -1475,9 +1477,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchExpiryAlerts = async (days = 30, overrideMeds?: Medicine[]): Promise<ExpiryAlertItem[]> => {
     let apiItems: any[] = [];
     let apiTotal: number | null = null;
+    let apiFetched = false;
     if (hasApiAccessToken()) {
       try {
-        const res = await getExpiryAlertsApi({ days, threshold_days: days, size: 500, limit: 500 });
+        clearApiCache('/pharmacy/expiry-alerts');
+        const res = await getExpiryAlertsApi({ days: Number(days) || 30 });
         const raw: any = (res as any)?.data ?? res;
         apiItems = Array.isArray(raw)
           ? raw
@@ -1485,25 +1489,30 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? raw.items
             : (Array.isArray(raw?.data)
               ? raw.data
-              : (Array.isArray(raw?.expiring_items)
-                ? raw.expiring_items
-                : (Array.isArray(raw?.expired_items) ? raw.expired_items : []))));
+              : (Array.isArray(raw?.alerts)
+                ? raw.alerts
+                : (Array.isArray(raw?.expiring_items)
+                  ? raw.expiring_items
+                  : (Array.isArray(raw?.expired_items) ? raw.expired_items : [])))));
 
         const parsedTotal = Number(
-          raw?.total ?? raw?.total_count ?? raw?.count ?? (res as any)?.total ?? (res as any)?.total_count ?? apiItems.length
+          raw?.total ?? raw?.total_count ?? raw?.totalCount ?? raw?.count ?? (res as any)?.total ?? (res as any)?.total_count ?? (res as any)?.count ?? apiItems.length
         );
         if (!isNaN(parsedTotal) && parsedTotal >= 0) {
           apiTotal = parsedTotal;
         }
+        apiFetched = true;
       } catch (err) {
         console.error('Failed to load expiry alerts from API', err);
       }
     }
 
     const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicines;
-    const unified = buildUnifiedExpiryAlerts(medsToUse, apiItems, days);
+    const unified = buildUnifiedExpiryAlerts(medsToUse, apiItems, days, apiFetched);
     setExpiryAlerts(unified);
-    const finalCount = unified.length;
+    const finalCount = apiTotal != null && apiTotal >= 0
+      ? apiTotal
+      : (apiItems.length > 0 ? apiItems.length : unified.length);
     setExpiryCount(finalCount);
     return unified;
   };

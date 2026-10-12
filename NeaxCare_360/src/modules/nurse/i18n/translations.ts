@@ -169,6 +169,7 @@ export interface NurseTranslations {
     missedDosesHint: string;
     tabSchedule: string;
     tabPrescriptions: string;
+    tabInactivePrescriptions: string;
     searchPlaceholder: string;
     filterAll: string;
     filterDue: string;
@@ -178,6 +179,7 @@ export interface NurseTranslations {
     thMedicationId: string;
     thPatient: string;
     thMedicineDosage: string;
+    thFrequency: string;
     thScheduledTime: string;
     thGivenBy: string;
     thGivenTime: string;
@@ -533,6 +535,7 @@ export const englishTranslations: NurseTranslations = {
     missedDosesHint: 'Missed/delayed doses',
     tabSchedule: 'Active Medication Schedule',
     tabPrescriptions: 'Active Prescriptions',
+    tabInactivePrescriptions: 'Inactive Prescriptions',
     searchPlaceholder: 'Search patient, medicine, IDs...',
     filterAll: 'All',
     filterDue: 'Due',
@@ -542,6 +545,7 @@ export const englishTranslations: NurseTranslations = {
     thMedicationId: 'MEDICATION ID',
     thPatient: 'PATIENT',
     thMedicineDosage: 'MEDICINE & DOSAGE',
+    thFrequency: 'FREQUENCY',
     thScheduledTime: 'SCHEDULED TIME',
     thGivenBy: 'GIVEN BY',
     thGivenTime: 'GIVEN TIME',
@@ -886,6 +890,7 @@ export const hindiTranslations: NurseTranslations = {
     missedDosesHint: 'छूटी या विलंबित खुराक',
     tabSchedule: 'सक्रिय दवा शेड्यूल',
     tabPrescriptions: 'सक्रिय प्रिस्क्रिप्शन्स',
+    tabInactivePrescriptions: 'निष्क्रिय प्रिस्क्रिप्शन',
     searchPlaceholder: 'रोगी, दवा, आईडी खोजें...',
     filterAll: 'सभी',
     filterDue: 'देय',
@@ -895,6 +900,7 @@ export const hindiTranslations: NurseTranslations = {
     thMedicationId: 'दवा आईडी',
     thPatient: 'रोगी का नाम',
     thMedicineDosage: 'दवा और खुराक',
+    thFrequency: 'आवृत्ति (फ्रीक्वेंसी)',
     thScheduledTime: 'निर्धारित समय',
     thGivenBy: 'नर्स का नाम',
     thGivenTime: 'देने का समय',
@@ -1239,6 +1245,7 @@ export const marathiTranslations: NurseTranslations = {
     missedDosesHint: 'चुकलेले किंवा उशिराचे डोस',
     tabSchedule: 'सक्रिय औषध वेळापत्रक',
     tabPrescriptions: 'सक्रिय प्रिस्क्रिप्शन्स',
+    tabInactivePrescriptions: 'निष्क्रिय प्रिस्क्रिप्शन',
     searchPlaceholder: 'रुग्ण, औषध, आयडी शोधा...',
     filterAll: 'सर्व',
     filterDue: 'देय',
@@ -1248,6 +1255,7 @@ export const marathiTranslations: NurseTranslations = {
     thMedicationId: 'औषध आयडी',
     thPatient: 'रुग्णाचे नाव',
     thMedicineDosage: 'औषध आणि डोस',
+    thFrequency: 'वारंवारता (फ्रीक्वेंसी)',
     thScheduledTime: 'नियोजित वेळ',
     thGivenBy: 'परिचारिकेचे नाव',
     thGivenTime: 'दिलेली वेळ',

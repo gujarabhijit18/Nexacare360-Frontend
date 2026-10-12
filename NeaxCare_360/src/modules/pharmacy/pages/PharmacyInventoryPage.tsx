@@ -300,10 +300,10 @@ export function PharmacyInventoryPage() {
     total_vendors: number;
     total_registered_items?: number;
   }>({
-    stock_alerts: 16,
-    active_warehouse_units: 18,
-    total_vendors: 23,
-    total_registered_items: 15,
+    stock_alerts: 0,
+    active_warehouse_units: 0,
+    total_vendors: 0,
+    total_registered_items: 0,
   });
 
   const loadInventoryItems = async () => {
@@ -927,7 +927,7 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  const handleExportInventory = async (format: 'excel' | 'pdf' | 'csv') => {
+  const handleExportInventory = async (format: 'excel' | 'pdf' = 'excel') => {
     setShowExportDropdown(false);
     setExportingInventory(true);
     try {
@@ -957,7 +957,7 @@ export function PharmacyInventoryPage() {
           // If backend provided a direct Blob stream, download directly
           if (blob && blob.size > 0 && !blob.type?.includes('json')) {
             const isPdf = format === 'pdf' || (blob.type && blob.type.includes('pdf'));
-            const ext = isPdf ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
+            const ext = isPdf ? 'pdf' : 'xlsx';
             let fileName = `inventory_items_${todayStr}.${ext}`;
             const disposition = (val as any)?.headers?.['content-disposition'] || (val as any)?.headers?.['Content-Disposition'];
             if (disposition && typeof disposition === 'string') {
@@ -1088,30 +1088,7 @@ export function PharmacyInventoryPage() {
         return;
       }
 
-      // 4. Format CSV (.csv)
-      if (format === 'csv') {
-        const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date,Status\n";
-        const rows = itemsToExport.map((item, idx) => {
-          return `${idx + 1},"${item.sku}","${(item.name || '').replace(/"/g, '""')}","${item.category}",${item.quantity},${item.unit_cost},"${item.unit}","${(item.vendor_name || '').replace(/"/g, '""')}",${item.reorder_level},"${item.expiry_date}","${item.status}"`;
-        }).join('\n');
 
-        const bom = "\uFEFF";
-        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `inventory_items_${todayStr}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          try {
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-          } catch { }
-        }, 500);
-        toast.success(`Successfully exported ${itemsToExport.length} inventory items as CSV!`);
-        return;
-      }
 
       // 5. Format PDF (.pdf)
       if (format === 'pdf') {
@@ -1863,12 +1840,12 @@ export function PharmacyInventoryPage() {
       if (raw && typeof raw === 'object') {
         const statsData = (raw.data || raw) as Record<string, any>;
         console.log('[PharmacyInventory] inventory/dashboard API loaded:', statsData);
-        setDashboardStats((prev) => ({
-          stock_alerts: Number(statsData.stock_alerts ?? statsData.stockAlerts ?? statsData.low_stock ?? statsData.low_stock_count ?? prev.stock_alerts ?? 16),
-          active_warehouse_units: Number(statsData.active_warehouse_units ?? statsData.activeWarehouseUnits ?? statsData.warehouses_count ?? (warehouses.length || 18)),
-          total_vendors: Number(statsData.total_vendors ?? statsData.totalVendors ?? statsData.vendors_count ?? (vendors.length || 23)),
-          total_registered_items: Number(statsData.total_registered_items ?? statsData.totalRegisteredItems ?? statsData.total_items ?? prev.total_registered_items ?? 15),
-        }));
+        setDashboardStats({
+          stock_alerts: statsData.stock_alerts != null ? Number(statsData.stock_alerts) : (statsData.low_stock_count != null ? Number(statsData.low_stock_count) : 0),
+          active_warehouse_units: statsData.active_warehouse_units != null ? Number(statsData.active_warehouse_units) : (statsData.total_warehouses != null ? Number(statsData.total_warehouses) : warehouses.length),
+          total_vendors: statsData.total_vendors != null ? Number(statsData.total_vendors) : vendors.length,
+          total_registered_items: statsData.total_items != null ? Number(statsData.total_items) : (statsData.total_registered_items != null ? Number(statsData.total_registered_items) : 0),
+        });
         setApiStockSummary((prev: any) => ({ ...(prev || {}), ...statsData }));
       }
     } catch (err) {
@@ -2282,14 +2259,29 @@ export function PharmacyInventoryPage() {
       return acc + qty * cost;
     }, 0);
 
+    // Helper to extract numeric field from rawSum or dash
+    const getVal = (key: string, altKeys: string[] = []) => {
+      const allKeys = [key, ...altKeys];
+      for (const k of allKeys) {
+        if (rawSum[k] !== undefined && rawSum[k] !== null && !isNaN(Number(rawSum[k]))) {
+          return Number(rawSum[k]);
+        }
+        if (dash[k] !== undefined && dash[k] !== null && !isNaN(Number(dash[k]))) {
+          return Number(dash[k]);
+        }
+      }
+      return null;
+    };
+
     // 1. In Stock Count
+    const apiInStock = getVal('in_stock', ['in_stock_medicines']);
+    const apiTotalItems = getVal('total_items', ['total_registered_items']);
+    const apiLowStock = getVal('low_stock_count', ['low_stock', 'low_stock_alerts']);
     let inStock = 0;
-    if (rawSum.in_stock != null && Number(rawSum.in_stock) > 0) {
-      inStock = Number(rawSum.in_stock);
-    } else if (rawSum.in_stock_medicines != null && Number(rawSum.in_stock_medicines) > 0) {
-      inStock = Number(rawSum.in_stock_medicines);
-    } else if (dash.in_stock != null && Number(dash.in_stock) > 0) {
-      inStock = Number(dash.in_stock);
+    if (apiInStock !== null) {
+      inStock = apiInStock;
+    } else if (apiTotalItems !== null) {
+      inStock = Math.max(0, apiTotalItems - (apiLowStock ?? 0));
     } else if (liveItemsInStock > 0) {
       inStock = liveItemsInStock;
     } else if (liveMedsInStock > 0) {
@@ -2297,31 +2289,19 @@ export function PharmacyInventoryPage() {
     } else if (items.length > 0) {
       inStock = Math.max(0, items.length - (activeLowStockAlerts.length || liveItemsLowStock));
     } else {
-      inStock = Number(rawSum.total_items ?? rawSum.total_registered_items ?? 18);
+      inStock = 0;
     }
 
     // 2. Low Stock Count
     let lowStock = 0;
-    if (typeof contextLowStockCount === 'number' && contextLowStockCount > 0) {
+    if (apiLowStock !== null) {
+      lowStock = apiLowStock;
+    } else if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
       lowStock = contextLowStockCount;
     } else if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
       lowStock = lowStockAlerts.length;
     } else if (activeLowStockAlerts.length > 0) {
       lowStock = activeLowStockAlerts.length;
-    } else if (rawSum.low_stock_count != null && Number(rawSum.low_stock_count) > 0) {
-      lowStock = Number(rawSum.low_stock_count);
-    } else if (rawSum.low_stock != null && Number(rawSum.low_stock) > 0) {
-      lowStock = Number(rawSum.low_stock);
-    } else if (rawSum.low_stock_alerts != null && Number(rawSum.low_stock_alerts) > 0) {
-      lowStock = Number(rawSum.low_stock_alerts);
-    } else if (dash.low_stock_count != null && Number(dash.low_stock_count) > 0) {
-      lowStock = Number(dash.low_stock_count);
-    } else if (dash.low_stock != null && Number(dash.low_stock) > 0) {
-      lowStock = Number(dash.low_stock);
-    } else if (dash.low_stock_alerts != null && Number(dash.low_stock_alerts) > 0) {
-      lowStock = Number(dash.low_stock_alerts);
-    } else if (dash.stock_alerts != null && Number(dash.stock_alerts) > 0) {
-      lowStock = Number(dash.stock_alerts);
     } else if ((Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any)?.total || 0)) > 0) {
       lowStock = Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any).total);
     } else if (liveItemsLowStock > 0) {
@@ -2333,13 +2313,10 @@ export function PharmacyInventoryPage() {
     }
 
     // 3. Out of Stock Count
+    const apiOutOfStock = getVal('out_of_stock_count', ['out_of_stock']);
     let outOfStock = 0;
-    if (rawSum.out_of_stock_count != null && Number(rawSum.out_of_stock_count) > 0) {
-      outOfStock = Number(rawSum.out_of_stock_count);
-    } else if (rawSum.out_of_stock != null && Number(rawSum.out_of_stock) > 0) {
-      outOfStock = Number(rawSum.out_of_stock);
-    } else if (dash.out_of_stock != null && Number(dash.out_of_stock) > 0) {
-      outOfStock = Number(dash.out_of_stock);
+    if (apiOutOfStock !== null) {
+      outOfStock = apiOutOfStock;
     } else if (liveItemsOutOfStock > 0) {
       outOfStock = liveItemsOutOfStock;
     } else if (liveMedsOutOfStock > 0) {
@@ -2349,76 +2326,76 @@ export function PharmacyInventoryPage() {
     }
 
     // 4. Expiring Soon Count
+    const apiExpired = getVal('expired_count', ['expiring_soon', 'expired_items']);
     let expiringSoon = 0;
-    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+    if (apiExpired !== null) {
+      expiringSoon = apiExpired;
+    } else if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
       expiringSoon = contextExpiryCount;
     } else if (activeExpiryAlerts.length > 0) {
       expiringSoon = activeExpiryAlerts.length;
-    } else if (rawSum.expired_count != null && Number(rawSum.expired_count) > 0) {
-      expiringSoon = Number(rawSum.expired_count);
-    } else if (rawSum.expiring_soon != null && Number(rawSum.expiring_soon) > 0) {
-      expiringSoon = Number(rawSum.expiring_soon);
-    } else if (dash.expiring_soon != null && Number(dash.expiring_soon) > 0) {
-      expiringSoon = Number(dash.expiring_soon);
     } else {
       expiringSoon = 0;
     }
 
     // 5. Stock Alerts Count
+    const apiStockAlerts = getVal('stock_alerts', ['stockAlerts', 'alerts_count']);
     let stockAlerts = 0;
-    if (activeLowStockAlerts.length > 0) {
+    if (apiStockAlerts !== null) {
+      stockAlerts = apiStockAlerts;
+    } else if (activeLowStockAlerts.length > 0) {
       stockAlerts = activeLowStockAlerts.length;
-    } else if (rawSum.stock_alerts != null && Number(rawSum.stock_alerts) > 0) {
-      stockAlerts = Number(rawSum.stock_alerts);
-    } else if (dash.stock_alerts != null && Number(dash.stock_alerts) > 0) {
-      stockAlerts = Number(dash.stock_alerts);
     } else {
-      stockAlerts = (lowStock + outOfStock + expiringSoon) || (activeLowStockAlerts.length + activeExpiryAlerts.length) || 0;
+      stockAlerts = (lowStock + outOfStock + expiringSoon) || 0;
     }
 
     // 6. Active Warehouse Units
-    let warehouseCount = warehouses.length > 0 ? warehouses.length : 0;
-    if (warehouseCount === 0) {
-      if (rawSum.active_warehouse_units != null && Number(rawSum.active_warehouse_units) > 0) {
-        warehouseCount = Number(rawSum.active_warehouse_units);
-      } else if (dash.active_warehouse_units != null && Number(dash.active_warehouse_units) > 0) {
-        warehouseCount = Number(dash.active_warehouse_units);
-      } else {
-        warehouseCount = 3;
-      }
+    const apiWarehouses = getVal('active_warehouse_units', ['activeWarehouseUnits', 'total_warehouses', 'warehouses_count', 'active_warehouses']);
+    let warehouseCount = 0;
+    if (apiWarehouses !== null) {
+      warehouseCount = apiWarehouses;
+    } else if (warehouses.length > 0) {
+      warehouseCount = warehouses.length;
+    } else {
+      warehouseCount = 0;
     }
 
     // 7. Total Suppliers & Total Vendors
-    const supplierCount = suppliers.length > 0 ? suppliers.length : 13;
-    let vendorCount = vendors.length > 0 ? vendors.length : 6;
-    if (rawSum.total_vendors != null && Number(rawSum.total_vendors) > 0) {
-      vendorCount = Number(rawSum.total_vendors);
-    } else if (dash.total_vendors != null && Number(dash.total_vendors) > 0) {
-      vendorCount = Number(dash.total_vendors);
+    const apiVendors = getVal('total_vendors', ['totalVendors', 'vendors_count']);
+    const supplierCount = suppliers.length > 0 ? suppliers.length : 0;
+    let vendorCount = 0;
+    if (apiVendors !== null) {
+      vendorCount = apiVendors;
+    } else if (vendors.length > 0) {
+      vendorCount = vendors.length;
+    } else {
+      vendorCount = 0;
     }
 
     // 8. Total Stock Quantity
+    const apiQty = getVal('total_quantity', ['totalQuantity', 'total_stock_quantity']);
     let totalQuantity = 0;
-    if (rawSum.total_quantity != null && Number(rawSum.total_quantity) > 0) {
-      totalQuantity = Number(rawSum.total_quantity);
+    if (apiQty !== null) {
+      totalQuantity = apiQty;
     } else if (calculatedTotalQty > 0) {
       totalQuantity = calculatedTotalQty;
     } else if (medsTotalQty > 0) {
       totalQuantity = medsTotalQty;
     } else {
-      totalQuantity = items.length * 100;
+      totalQuantity = 0;
     }
 
     // 9. Total Inventory Value
+    const apiVal = getVal('total_value', ['totalValue', 'inventory_value']);
     let totalValue = 0;
-    if (rawSum.total_value != null && Number(rawSum.total_value) > 0) {
-      totalValue = Number(rawSum.total_value);
+    if (apiVal !== null) {
+      totalValue = apiVal;
     } else if (calculatedTotalVal > 0) {
       totalValue = calculatedTotalVal;
     } else if (medsTotalVal > 0) {
       totalValue = medsTotalVal;
     } else {
-      totalValue = totalQuantity * 45.5;
+      totalValue = 0;
     }
 
     return {
@@ -3482,17 +3459,6 @@ export function PharmacyInventoryPage() {
                       >
                         <span>Export as Excel (.xlsx)</span>
                         <FileSpreadsheet size={14} className="text-emerald-600" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowExportDropdown(false);
-                          handleExportInventory('csv');
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                      >
-                        <span>Export as CSV (.csv)</span>
-                        <FileSpreadsheet size={14} className="text-blue-600" />
                       </button>
                       <button
                         type="button"

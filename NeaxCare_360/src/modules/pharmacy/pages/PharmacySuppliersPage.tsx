@@ -554,31 +554,14 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
     }
   };
 
-  const handleExportSuppliers = async (format: 'excel' | 'pdf' | 'csv') => {
+  const handleExportSuppliers = async (format: 'excel' | 'pdf' = 'excel') => {
     setShowExportSupplierDropdown(false);
     setExportingSuppliers(true);
     setPageError(null);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
 
-      if (format === 'csv') {
-        const headers = "Supplier Name,Contact Person,Contact Phone,Email,Address,GST Number,Total Orders,Status\n";
-        const rows = suppliers.map((s) => {
-          return `"${(s.name || '').replace(/"/g, '""')}","${(s.contactPerson || '').replace(/"/g, '""')}","${s.contact || ''}","${s.email || ''}","${(s.address || '').replace(/"/g, '""')}","${s.gstNumber || ''}",${s.totalOrders || 0},"${s.status || 'Active'}"`;
-        }).join('\n');
-
-        const bom = "\uFEFF";
-        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `suppliers_export_${todayStr}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        setSuccessMsg('Suppliers list exported as CSV successfully!');
-      } else if (format === 'pdf') {
+      if (format === 'pdf') {
         let pdfBlob: Blob | null = null;
         try {
           const timeoutPromise = new Promise<null>((res) => setTimeout(() => res(null), 1200));
@@ -1059,17 +1042,6 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
                 >
                   <span>Export as Excel (.xlsx)</span>
                   <FileSpreadsheet size={14} className="text-emerald-600" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExportSupplierDropdown(false);
-                    handleExportSuppliers('csv');
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                >
-                  <span>Export as CSV (.csv)</span>
-                  <FileSpreadsheet size={14} className="text-blue-600" />
                 </button>
                 <button
                   type="button"

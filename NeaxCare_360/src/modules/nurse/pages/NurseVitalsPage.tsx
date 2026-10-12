@@ -958,26 +958,6 @@ export function NurseVitalsPage() {
             </span>
           </button>
         </div>
-
-        {/* Tab Quick Info */}
-        <div className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-slate-300 px-2">
-          <span className="text-[11px] font-bold text-neutral-400 dark:text-slate-500 uppercase tracking-wider">
-            Active View:
-          </span>
-          <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80 flex items-center gap-1.5 shadow-2xs">
-            {tab === 'record' ? (
-              <>
-                <Activity size={14} className="text-blue-600 dark:text-blue-400" />
-                <span>{nt.vitals.patientRosterTitle}</span>
-              </>
-            ) : (
-              <>
-                <ClipboardList size={14} className="text-blue-600 dark:text-blue-400" />
-                <span>{nt.vitals.vitalsHistoryTitle}</span>
-              </>
-            )}
-          </span>
-        </div>
       </div>
 
       {/* Abnormal Global Alert Banner */}
@@ -1090,58 +1070,141 @@ export function NurseVitalsPage() {
                   render: p => <StatusBadge status={p.status} />,
                 },
                 {
-                  key: 'latestVital',
-                  header: nt.vitals.thLatestVitals,
+                  key: 'temperature',
+                  header: nt.vitals.thTemperature,
+                  className: 'whitespace-nowrap',
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    if (!latest) {
+                      return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
+                    }
+                    const isAbnormal = latest.temperatureF > 100.4 || latest.temperatureF < 96;
+                    return (
+                      <span
+                        className={cn(
+                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          isAbnormal
+                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                        )}
+                      >
+                        {latest.temperatureC.toFixed(1)} °C
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'bp',
+                  header: nt.vitals.thBp,
+                  className: 'whitespace-nowrap',
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    if (!latest) {
+                      return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
+                    }
+                    const [sys] = (latest.bloodPressure || '').split('/').map(Number);
+                    const isAbnormal = sys > 160 || sys < 90;
+                    return (
+                      <span
+                        className={cn(
+                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          isAbnormal
+                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                        )}
+                      >
+                        {latest.bloodPressure}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'pulse',
+                  header: nt.vitals.thPulse,
+                  className: 'whitespace-nowrap',
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    if (!latest) {
+                      return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
+                    }
+                    const isAbnormal = latest.heartRate > 120 || latest.heartRate < 50;
+                    return (
+                      <span
+                        className={cn(
+                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          isAbnormal
+                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                        )}
+                      >
+                        {latest.heartRate} bpm
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'spo2',
+                  header: nt.vitals.thSpo2,
+                  className: 'whitespace-nowrap',
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    if (!latest) {
+                      return <span className="text-neutral-400 dark:text-slate-500 font-mono text-xs">--</span>;
+                    }
+                    const isAbnormal = latest.oxygenLevel < 92;
+                    return (
+                      <span
+                        className={cn(
+                          'text-xs font-semibold font-mono px-2 py-0.5 rounded-md inline-block',
+                          isAbnormal
+                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+                            : 'text-neutral-800 dark:text-slate-200 bg-neutral-100/80 dark:bg-slate-800 border border-neutral-200/60 dark:border-slate-700'
+                        )}
+                      >
+                        {latest.oxygenLevel}%
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'vitalStatus',
+                  header: nt.vitals.thStatus,
+                  className: 'whitespace-nowrap',
                   render: p => {
                     const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
                     if (!latest) {
                       return (
-                        <span className="text-[11px] text-neutral-400 dark:text-slate-500 italic">
-                          No vitals recorded today
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-neutral-100 dark:bg-slate-800 text-neutral-500 dark:text-slate-400 border border-neutral-200 dark:border-slate-700">
+                          Pending
                         </span>
                       );
                     }
-
                     const abnormal = checkVitalsAbnormal({
                       heartRate: latest.heartRate,
                       bloodPressure: latest.bloodPressure,
                       oxygenLevel: latest.oxygenLevel,
                       temperature: latest.temperatureF,
                     });
-                    const isAbnormal = abnormal.length > 0;
-
+                    return abnormal.length > 0 ? (
+                      <StatusBadge status="Critical" label="Abnormal" />
+                    ) : (
+                      <StatusBadge status="Completed" label="Normal" />
+                    );
+                  },
+                },
+                {
+                  key: 'recordedAt',
+                  header: nt.vitals.thRecordedAt,
+                  className: 'whitespace-nowrap',
+                  render: p => {
+                    const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
+                    if (!latest) {
+                      return <span className="text-[11px] text-neutral-400 dark:text-slate-500 italic">No vitals today</span>;
+                    }
                     return (
-                      <div className="text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
-                            {latest.temperatureC.toFixed(1)}°C
-                          </span>
-                          <span className="text-neutral-400 dark:text-slate-600">•</span>
-                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
-                            {latest.bloodPressure}
-                          </span>
-                          <span className="text-neutral-400 dark:text-slate-600">•</span>
-                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
-                            {latest.heartRate} bpm
-                          </span>
-                          <span className="text-neutral-400 dark:text-slate-600">•</span>
-                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
-                            {latest.oxygenLevel}%
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                          <span>{latest.time}</span>
-                          <span
-                            className={cn(
-                              'px-1.5 py-0.2 rounded text-[9px] font-bold uppercase',
-                              isAbnormal
-                                ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
-                                : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                            )}
-                          >
-                            {isAbnormal ? 'Abnormal' : 'Stable'}
-                          </span>
-                        </div>
+                      <div>
+                        <div className="text-xs font-medium text-neutral-900 dark:text-slate-100 font-mono">{latest.time}</div>
+                        <div className="text-[10px] text-neutral-500 dark:text-slate-400">{latest.date || 'Today'}</div>
                       </div>
                     );
                   },
