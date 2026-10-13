@@ -4915,6 +4915,9 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
     if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
     if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
     if (params.status && params.status !== "all" && params.status !== "All") cleanParams.status = params.status;
+    if (params.gender && params.gender !== "all" && params.gender !== "All") cleanParams.gender = params.gender;
+    if (params.blood_group && params.blood_group !== "all" && params.blood_group !== "All") cleanParams.blood_group = params.blood_group;
+    if (params.bloodGroup && params.bloodGroup !== "all" && params.bloodGroup !== "All") cleanParams.blood_group = params.bloodGroup;
     if (params.sort_by) cleanParams.sort_by = params.sort_by;
     if (params.sort_order) cleanParams.sort_order = params.sort_order;
     return await api.get(`/nurses/${nId}/patients`, { params: cleanParams });

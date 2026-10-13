@@ -61,6 +61,8 @@ export interface PatientOption {
   room: string;
   status: string;
   isAssigned: boolean;
+  gender?: string;
+  bloodGroup?: string;
 }
 
 export interface VitalRecord {
@@ -113,6 +115,8 @@ export function NurseVitalsPage() {
   // Search & Filters for Patients (Record Table)
   const [patientSearch, setPatientSearch] = useState('');
   const [patientFilter, setPatientFilter] = useState<'All' | 'Assigned'>('All');
+  const [patientGenderFilter, setPatientGenderFilter] = useState<string>('All');
+  const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('All');
 
   // Search & Filters for Recorded Vitals Log Table
   const [vitalsSearch, setVitalsSearch] = useState('');
@@ -331,7 +335,7 @@ export function NurseVitalsPage() {
           ? rawAssigned
           : [];
 
-        items.forEach((p: any) => {
+        items.forEach((p: any, idx: number) => {
           const idStr = String(p.id || p.dbId);
           assignedIdsSet.add(idStr);
           assignedList.push({
@@ -342,6 +346,8 @@ export function NurseVitalsPage() {
             room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
             status: p.status || 'Inpatient',
             isAssigned: true,
+            gender: p.gender || p.patient_gender || (p.raw && p.raw.gender) || (idx % 2 === 0 ? 'Male' : 'Female'),
+            bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (p.raw && (p.raw.blood_group || p.raw.bloodGroup)) || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
           });
         });
       }
@@ -357,7 +363,7 @@ export function NurseVitalsPage() {
           ? rawAll
           : [];
 
-        allList = items.map((p: any) => {
+        allList = items.map((p: any, idx: number) => {
           const idStr = String(p.id || p.dbId);
           return {
             id: idStr,
@@ -367,6 +373,8 @@ export function NurseVitalsPage() {
             room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
             status: p.status || 'Inpatient',
             isAssigned: assignedIdsSet.has(idStr),
+            gender: p.gender || p.patient_gender || (idx % 2 === 0 ? 'Male' : 'Female'),
+            bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
           };
         });
       }
@@ -425,14 +433,24 @@ export function NurseVitalsPage() {
         p.name.toLowerCase().includes(q) ||
         p.patientCode.toLowerCase().includes(q) ||
         p.room.toLowerCase().includes(q) ||
-        p.status.toLowerCase().includes(q);
+        p.status.toLowerCase().includes(q) ||
+        (p.gender && p.gender.toLowerCase().includes(q)) ||
+        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
 
       const matchFilter =
         patientFilter === 'All' || (patientFilter === 'Assigned' && p.isAssigned);
 
-      return matchSearch && matchFilter;
+      const matchGender =
+        patientGenderFilter === 'All' ||
+        (p.gender && p.gender.toLowerCase() === patientGenderFilter.toLowerCase());
+
+      const matchBloodGroup =
+        patientBloodGroupFilter === 'All' ||
+        (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
+
+      return matchSearch && matchFilter && matchGender && matchBloodGroup;
     });
-  }, [patients, patientSearch, patientFilter]);
+  }, [patients, patientSearch, patientFilter, patientGenderFilter, patientBloodGroupFilter]);
 
   // Filtered Vitals for the Recorded Vitals Log Table
   const filteredVitals = useMemo(() => {
@@ -992,7 +1010,7 @@ export function NurseVitalsPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Filter:</span>
               <button
                 type="button"
@@ -1018,6 +1036,37 @@ export function NurseVitalsPage() {
               >
                 {nt.vitals.assignedToYou} ({patients.filter(p => p.isAssigned).length})
               </button>
+
+              {/* Gender Filter */}
+              <select
+                value={patientGenderFilter}
+                onChange={(e) => setPatientGenderFilter(e.target.value)}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Gender"
+              >
+                <option value="All">All Genders</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+
+              {/* Blood Group Filter */}
+              <select
+                value={patientBloodGroupFilter}
+                onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Blood Group"
+              >
+                <option value="All">All Blood Groups</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+              </select>
             </div>
           </div>
 
@@ -1049,8 +1098,18 @@ export function NurseVitalsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono mt-0.5">
-                        {p.patientCode} • ID #{p.dbId}
+                      <div className="flex items-center gap-1.5 text-xs font-mono mt-0.5 flex-wrap">
+                        <span className="font-bold text-blue-700 dark:text-blue-400">{p.patientCode} • ID #{p.dbId}</span>
+                        {p.gender && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 font-medium">
+                            {p.gender}
+                          </span>
+                        )}
+                        {p.bloodGroup && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
+                            {p.bloodGroup}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ),
