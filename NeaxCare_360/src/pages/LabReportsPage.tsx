@@ -34,6 +34,7 @@ import { showApiError } from '@/utils/showApiError';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -471,6 +472,16 @@ export function LabReportsPage() {
 
     return [...matchedFromMain, ...extraPatients];
   }, [currentUser, isAppointmentForDoctor, patientsList, appointmentsList, patientAppointmentsList, orderPatientId]);
+
+  const patientSelectOptions = useMemo(() => {
+    return filteredPatientsList.map((p: any) => {
+      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`;
+      return {
+        value: String(p.id),
+        label: name,
+      };
+    });
+  }, [filteredPatientsList]);
 
   const filteredOrderAppointments = useMemo(() => {
     if (!orderPatientId) return [];
@@ -2094,23 +2105,18 @@ export function LabReportsPage() {
                 <label className="font-semibold text-neutral-500 block mb-1">
                   Select Patient <span className="text-rose-600">*</span>
                 </label>
-                <select
+                <SearchableSelect
+                  options={patientSelectOptions}
                   value={orderPatientId}
-                  onChange={(e) => {
-                    setOrderPatientId(e.target.value);
+                  onChange={(val) => {
+                    setOrderPatientId(val);
                     setOrderAppointmentId('');
                     setLinkedEditAppointment(null);
                   }}
-                  className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${orderErrors.patient ? 'border-rose-400' : 'border-neutral-200'}`}
-                  required
-                >
-                  <option value="">Choose Patient</option>
-                  {filteredPatientsList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Select Patient"
+                  searchPlaceholder="Search patient by name..."
+                  className="w-full text-xs"
+                />
                 {orderErrors.patient && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>}
               </div>
               <div>
@@ -2277,23 +2283,17 @@ export function LabReportsPage() {
                 <label className="font-semibold text-neutral-500 block mb-1">
                   Select Patient <span className="text-rose-600">*</span>
                 </label>
-                <select
+                <SearchableSelect
+                  options={patientSelectOptions}
                   value={orderPatientId}
-                  onChange={(e) => {
-                    setOrderPatientId(e.target.value);
+                  onChange={(val) => {
+                    setOrderPatientId(val);
                     setOrderAppointmentId('');
                   }}
-                  className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${orderErrors.patient ? 'border-rose-400' : 'border-neutral-200'
-                    }`}
-                  required
-                >
-                  <option value="">Choose Patient</option>
-                  {filteredPatientsList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Select Patient"
+                  searchPlaceholder="Search patient by name..."
+                  className="w-full text-xs"
+                />
                 {orderErrors.patient && (
                   <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>
                 )}

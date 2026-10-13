@@ -2614,11 +2614,60 @@ export const exportInventoryItemsApi = async (params = {}) => {
 };
 
 // Aliases for Pharmacy
-export const listMedicinesApi = (params = {}) => listInventoryItemsApi(params);
-export const getMedicineByIdApi = (id) => getInventoryItemByIdApi(id);
-export const createMedicineApi = (payload) => createInventoryItemApi(payload);
-export const updateMedicineApi = (id, payload) => updateInventoryItemApi(id, payload);
-export const deleteMedicineApi = (id) => deleteInventoryItemApi(id);
+export const listMedicinesApi = async (params = {}) => {
+  const queryParams = {
+    page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
+    size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : (params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : 200),
+    sort_by: params.sort_by ? String(params.sort_by).trim() : "created_at",
+    sort_order: params.sort_order ? String(params.sort_order).trim() : "desc",
+    ...(params.category && params.category !== 'All' ? { category: String(params.category).trim() } : {}),
+    ...(params.q ? { q: String(params.q).trim() } : {}),
+    ...(params.search ? { search: String(params.search).trim() } : {})
+  };
+
+  const cached = cacheGet("/pharmacy/medicines", queryParams);
+  if (cached) return cached;
+
+  return dedupeRequest("/pharmacy/medicines", queryParams, async () => {
+    const res = await handleApiRequest(async () => {
+      const endpoints = [
+        "/pharmacy/medicines",
+        "/api/v1/pharmacy/medicines",
+        "/inventory/items"
+      ];
+
+      for (const ep of endpoints) {
+        try {
+          const resp = await api.get(ep, { params: queryParams });
+          const raw = resp?.data ?? resp;
+          const items = Array.isArray(raw)
+            ? raw
+            : (Array.isArray(raw?.items)
+              ? raw.items
+              : (Array.isArray(raw?.data)
+                ? raw.data
+                : (Array.isArray(raw?.data?.items) ? raw.data.items : [])));
+
+          if (items.length > 0 || resp?.status === 200) {
+            return resp;
+          }
+        } catch (err) {
+          console.warn(`[vite] GET ${ep} attempt notice:`, err.message);
+        }
+      }
+
+      return { success: true, data: { items: [], total: 0, page: 1, size: queryParams.size, pages: 1 } };
+    });
+
+    cacheSet("/pharmacy/medicines", queryParams, res, 15000);
+    return res;
+  });
+};
+
+export const getMedicineByIdApi = (id) => getPharmacyMedicineByIdApi(id);
+export const createMedicineApi = (payload) => createPharmacyMedicineApi(payload);
+export const updateMedicineApi = (id, payload) => updatePharmacyMedicineApi(id, payload);
+export const deleteMedicineApi = (id) => deletePharmacyMedicineApi(id);
 
 export const downloadMedicineBulkTemplateApi = async () => {
   return handleApiRequest(async () => {

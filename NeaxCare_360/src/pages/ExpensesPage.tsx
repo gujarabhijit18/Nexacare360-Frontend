@@ -1700,76 +1700,45 @@ export const ExpensesPage: React.FC = () => {
                                 className="hidden"
                                 onChange={handleExpenseBulkFileSelected}
                             />
-                            <div className="relative" ref={bulkActionsRef}>
-                                <button
-                                    type="button"
-                                    disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
-                                    onClick={() => setBulkActionsOpen((prev) => !prev)}
-                                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300 transition-all font-bold text-xs text-neutral-700 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-75 disabled:cursor-not-allowed"
-                                >
-                                    {downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses ? (
-                                        <Loader2 size={15} className="animate-spin text-indigo-600 shrink-0" />
-                                    ) : (
-                                        <Layers size={15} className="text-indigo-600 shrink-0" />
-                                    )}
-                                    <span>
-                                        {exportingExpenses
-                                            ? 'Exporting...'
-                                            : uploadingExpenseBulk
-                                                ? 'Uploading...'
-                                                : downloadingExpenseTemplate
-                                                    ? 'Downloading...'
-                                                    : 'Bulk Actions'}
-                                    </span>
-                                    <ChevronDown size={14} className={`text-neutral-400 transition-transform duration-200 ${bulkActionsOpen ? 'rotate-180' : ''}`} />
-                                </button>
-                                {bulkActionsOpen && (
-                                    <div className="absolute right-0 mt-2 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl z-50">
-                                        <button
-                                            type="button"
-                                            disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
-                                            onClick={handleDownloadExpenseBulkTemplate}
-                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            {downloadingExpenseTemplate ? (
-                                                <Loader2 size={15} className="animate-spin text-indigo-500 shrink-0" />
-                                            ) : (
-                                                <Download size={15} className="text-indigo-500 shrink-0" />
-                                            )}
-                                            <span>{downloadingExpenseTemplate ? 'Downloading Template...' : 'Download Bulk Template'}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
-                                            onClick={() => {
-                                                setBulkActionsOpen(false);
-                                                expenseBulkUploadInputRef.current?.click();
-                                            }}
-                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            {uploadingExpenseBulk ? (
-                                                <Loader2 size={15} className="animate-spin text-purple-500 shrink-0" />
-                                            ) : (
-                                                <Upload size={15} className="text-purple-500 shrink-0" />
-                                            )}
-                                            <span>{uploadingExpenseBulk ? 'Uploading Expenses...' : 'Upload Expenses Bulk'}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
-                                            onClick={handleExportExpenses}
-                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            {exportingExpenses ? (
-                                                <Loader2 size={15} className="animate-spin text-emerald-500 shrink-0" />
-                                            ) : (
-                                                <FileSpreadsheet size={15} className="text-emerald-500 shrink-0" />
-                                            )}
-                                            <span>{exportingExpenses ? 'Exporting Expenses...' : 'Export Expenses'}</span>
-                                        </button>
-                                    </div>
+                            <button
+                                type="button"
+                                disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                onClick={handleDownloadExpenseBulkTemplate}
+                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {downloadingExpenseTemplate ? (
+                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                ) : (
+                                    <Download size={14} className="mr-1 shrink-0" />
                                 )}
-                            </div>
+                                Template
+                            </button>
+                            <button
+                                type="button"
+                                disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                onClick={() => expenseBulkUploadInputRef.current?.click()}
+                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {uploadingExpenseBulk ? (
+                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                ) : (
+                                    <Upload size={14} className="mr-1 shrink-0" />
+                                )}
+                                Bulk Upload
+                            </button>
+                            <button
+                                type="button"
+                                disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                onClick={handleExportExpenses}
+                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {exportingExpenses ? (
+                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                ) : (
+                                    <Download size={14} className="mr-1 shrink-0" />
+                                )}
+                                Export
+                            </button>
                             <button
                                 onClick={() => setShowExpenseModal(true)}
                                 className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
@@ -2318,9 +2287,16 @@ export const ExpensesPage: React.FC = () => {
 
                         {vendorSubTab === 'vendors' && (
                             <motion.div key="sub-vendors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
-                                <div className="flex justify-between items-center mb-4">
+                                <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                                     <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Vendor Management</h3>
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <input
+                                            ref={vendorBulkUploadInputRef}
+                                            type="file"
+                                            accept=".csv,.xlsx,.xls"
+                                            className="hidden"
+                                            onChange={handleVendorBulkFileSelected}
+                                        />
                                         <div className="flex items-center gap-1.5">
                                             <Filter size={14} className="text-neutral-400" />
                                             <select
@@ -2338,12 +2314,14 @@ export const ExpensesPage: React.FC = () => {
                                         </div>
                                         <div className="flex items-center bg-neutral-100 p-1 rounded-lg border border-neutral-200">
                                             <button
+                                                type="button"
                                                 onClick={() => setVendorViewMode('list')}
                                                 className={`p-1.5 rounded-md transition-all ${vendorViewMode === 'list' ? 'bg-white shadow-sm text-indigo-600' : 'text-neutral-500 hover:text-neutral-700'}`}
                                             >
                                                 <List size={14} />
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => setVendorViewMode('grid')}
                                                 className={`p-1.5 rounded-md transition-all ${vendorViewMode === 'grid' ? 'bg-white shadow-sm text-indigo-600' : 'text-neutral-500 hover:text-neutral-700'}`}
                                             >
@@ -2351,94 +2329,52 @@ export const ExpensesPage: React.FC = () => {
                                             </button>
                                         </div>
                                         <button
+                                            type="button"
+                                            disabled={activeVendorBulkAction !== null}
+                                            onClick={() => handleVendorBulkActionClick('download')}
+                                            className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {activeVendorBulkAction === 'download' ? (
+                                                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                            ) : (
+                                                <Download size={14} className="mr-1 shrink-0" />
+                                            )}
+                                            Template
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={activeVendorBulkAction !== null}
+                                            onClick={() => handleVendorBulkActionClick('upload')}
+                                            className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {activeVendorBulkAction === 'upload' ? (
+                                                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                            ) : (
+                                                <Upload size={14} className="mr-1 shrink-0" />
+                                            )}
+                                            Bulk Upload
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={activeVendorBulkAction !== null}
+                                            onClick={() => handleVendorBulkActionClick('export')}
+                                            className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {activeVendorBulkAction === 'export' ? (
+                                                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                            ) : (
+                                                <Download size={14} className="mr-1 shrink-0" />
+                                            )}
+                                            Export
+                                        </button>
+                                        <button
                                             onClick={() => setShowVendorModal(true)}
-                                            className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                            className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                                         >
                                             <Plus size={14} /> Add Vendor
                                         </button>
                                     </div>
                                 </div>
-
-                                <section className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
-                                    <input
-                                        ref={vendorBulkUploadInputRef}
-                                        type="file"
-                                        accept=".csv,.xlsx,.xls"
-                                        className="hidden"
-                                        onChange={handleVendorBulkFileSelected}
-                                    />
-                                    <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-500 mb-3">Bulk Actions</h4>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => handleVendorBulkActionClick('download')}
-                                            disabled={activeVendorBulkAction !== null}
-                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeVendorBulkAction === 'download'
-                                                    ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
-                                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                                }`}
-                                        >
-                                            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
-                                                {activeVendorBulkAction === 'download' ? (
-                                                    <Loader2 size={16} className="animate-spin" />
-                                                ) : (
-                                                    <Download size={16} />
-                                                )}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="text-sm font-bold text-neutral-900">Download Template</p>
-                                                <p className="text-xs text-neutral-500">Get the bulk upload template</p>
-                                            </div>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => handleVendorBulkActionClick('upload')}
-                                            disabled={activeVendorBulkAction !== null}
-                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeVendorBulkAction === 'upload'
-                                                    ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
-                                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                                }`}
-                                        >
-                                            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
-                                                {activeVendorBulkAction === 'upload' ? (
-                                                    <Loader2 size={16} className="animate-spin" />
-                                                ) : (
-                                                    <Upload size={16} />
-                                                )}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="text-sm font-bold text-neutral-900">Upload Vendors</p>
-                                                <p className="text-xs text-neutral-500">Upload filled template file</p>
-                                            </div>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => handleVendorBulkActionClick('export')}
-                                            disabled={activeVendorBulkAction !== null}
-                                            className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeVendorBulkAction === 'export'
-                                                    ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
-                                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                                }`}
-                                        >
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-violet-50 text-violet-600 shrink-0">
-                                                    {activeVendorBulkAction === 'export' ? (
-                                                        <Loader2 size={16} className="animate-spin" />
-                                                    ) : (
-                                                        <Download size={16} />
-                                                    )}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <p className="text-sm font-bold text-neutral-900">Export Vendors</p>
-                                                    <p className="text-xs text-neutral-500">Export vendor items</p>
-                                                </div>
-                                            </div>
-                                            <ChevronDown size={16} className="text-neutral-400 shrink-0" />
-                                        </button>
-                                    </div>
-                                </section>
 
                                 <section className="space-y-4">
                                     {vendorViewMode === 'grid' ? (

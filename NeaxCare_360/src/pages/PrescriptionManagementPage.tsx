@@ -618,8 +618,16 @@ export function PrescriptionManagementPage() {
 
       if (medicinesRes.status === 'fulfilled') {
         const raw: any = medicinesRes.value;
-        const data = raw?.data ?? raw;
-        const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.medicines || []);
+        const payload = raw?.data ?? raw;
+        const items = Array.isArray(payload)
+          ? payload
+          : (Array.isArray(payload?.items)
+            ? payload.items
+            : (Array.isArray(payload?.data?.items)
+              ? payload.data.items
+              : (Array.isArray(payload?.data)
+                ? payload.data
+                : (Array.isArray(payload?.medicines) ? payload.medicines : []))));
         setMedicinesList(items);
       }
     } catch (err) {
@@ -841,7 +849,26 @@ export function PrescriptionManagementPage() {
       setSelectedPatientId(String(filteredPatientsList[0].id));
     }
     setSelectedAppointmentId('');
-    if (medicinesList.length > 0) setSelectedMedicineId(String(medicinesList[0].id));
+    if (medicinesList.length > 0) {
+      setSelectedMedicineId(String(medicinesList[0].id));
+    } else {
+      listMedicinesApi({ page: 1, size: 1000 })
+        .then((res: any) => {
+          const raw = res?.data ?? res;
+          const items = Array.isArray(raw)
+            ? raw
+            : (Array.isArray(raw?.items)
+              ? raw.items
+              : (Array.isArray(raw?.data?.items)
+                ? raw.data.items
+                : (Array.isArray(raw?.data) ? raw.data : [])));
+          if (items.length > 0) {
+            setMedicinesList(items);
+            setSelectedMedicineId(String(items[0].id));
+          }
+        })
+        .catch(() => {});
+    }
 
     setShowModal(true);
   };
@@ -1628,11 +1655,15 @@ export function PrescriptionManagementPage() {
                         className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
                       >
                         <option value="">Select Medicine</option>
-                        {availableMedicines.map((m: any) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name || m.medicine_name || `Medicine #${m.id}`}
-                          </option>
-                        ))}
+                        {availableMedicines.map((m: any) => {
+                          const medName = m.name || m.medicine_name || `Medicine #${m.id}`;
+                          const extraInfo = m.generic_name && m.generic_name !== medName ? ` (${m.generic_name})` : '';
+                          return (
+                            <option key={m.id} value={m.id}>
+                              {medName}{extraInfo}
+                            </option>
+                          );
+                        })}
                       </select>
                       {formErrors.selectedMedicineId && (
                         <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
@@ -1812,11 +1843,15 @@ export function PrescriptionManagementPage() {
                               className={`w-full h-9 rounded-xl bg-white border ${formErrors[`med_${idx}_name`] ? 'border-rose-400' : 'border-neutral-200'} px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium`}
                             >
                               <option value="">Select Medicine</option>
-                              {medicinesList.map((m: any) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.name || m.medicine_name || `Medicine #${m.id}`}
-                                </option>
-                              ))}
+                              {medicinesList.map((m: any) => {
+                                const medName = m.name || m.medicine_name || `Medicine #${m.id}`;
+                                const extraInfo = m.generic_name && m.generic_name !== medName ? ` (${m.generic_name})` : '';
+                                return (
+                                  <option key={m.id} value={m.id}>
+                                    {medName}{extraInfo}
+                                  </option>
+                                );
+                              })}
                             </select>
                             {formErrors[`med_${idx}_name`] && (
                               <p className="text-rose-600 text-[10px] mt-0.5">{formErrors[`med_${idx}_name`]}</p>
