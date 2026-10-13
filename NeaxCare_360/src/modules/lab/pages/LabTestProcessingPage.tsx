@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock, useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageTitleBlock } from '@/components/ui/typography';
 import { 
   TableLoadingSkeleton,
   EmptyDataState 
@@ -244,6 +245,13 @@ export function LabTestProcessingPage() {
     });
   }, [testOrders, searchQuery]);
 
+  const allOrdersWithSr = useMemo(() => {
+    return allOrders.map((order, idx) => ({
+      ...order,
+      srNo: idx + 1,
+    }));
+  }, [allOrders]);
+
   const getPriorityBadgeClass = (priority: string) => {
     switch (priority) {
       case 'Critical': return 'bg-rose-500/10 text-rose-500 border border-rose-500/20';
@@ -278,10 +286,10 @@ export function LabTestProcessingPage() {
   return (
     <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Processing</h1>
-          <p className="text-neutral-400 text-sm mt-0.5">Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.</p>
-        </div>
+        <PageTitleBlock
+          title="Test Processing"
+          subtitle="Analyze patient specimens, record diagnostic values, and submit for clinical sign-off."
+        />
         <RefreshButton onRefresh={refreshOrders} />
       </div>
 
@@ -313,6 +321,7 @@ export function LabTestProcessingPage() {
             <AISmartTable
               title=""
               columns={[
+                { key: 'srNo', label: 'Sr. No' },
                 { key: 'id', label: 'Order ID' },
                 { key: 'patientName', label: 'Patient Name' },
                 { key: 'testType', label: 'Test Type' },
@@ -334,7 +343,7 @@ export function LabTestProcessingPage() {
                   )
                 }
               ]}
-              data={allOrders}
+              data={allOrdersWithSr}
             />
           )}
         </div>

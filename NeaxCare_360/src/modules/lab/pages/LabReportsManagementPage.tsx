@@ -18,6 +18,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageTitleBlock } from '@/components/ui/typography';
 import { useApiQuery, TableLoadingSkeleton, EmptyDataState, QueryErrorState } from '@/shared/performance';
 import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/Pagination';
@@ -352,7 +353,7 @@ export function LabReportsManagementPage() {
 
   const handleCreate = async () => {
     const orderId = parseInt(createForm.test_order_id, 10);
-    if (isNaN(orderId) || orderId <= 0) { toast.error('Please enter a valid Test Order ID.'); return; }
+    if (isNaN(orderId) || orderId <= 0) { toast.error('Please enter a valid Test Order.'); return; }
     if (!createForm.summary.trim()) { toast.error('Summary is required.'); return; }
     setActionLoading(true);
     try {
@@ -377,10 +378,10 @@ export function LabReportsManagementPage() {
 
       {/* Header */}
       <div className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Lab Reports</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Manage, review, verify and approve laboratory reports.</p>
-        </div>
+        <PageTitleBlock
+          title="Lab Reports"
+          subtitle="Manage, review, verify and approve laboratory reports."
+        />
         <div className="flex flex-wrap gap-2">
           <Button onClick={handleRefresh} disabled={isBusy} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-sm" aria-label="Refresh">
             <RefreshCcw size={15} className={`mr-2 ${isBusy ? 'animate-spin' : ''}`} />Refresh
@@ -436,7 +437,7 @@ export function LabReportsManagementPage() {
               <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                 <thead>
                   <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
-                    {['Report #', 'Patient', 'Test Name', 'Generated At', 'Status', 'Actions'].map((h) => (
+                    {['Sr. No', 'Report #', 'Patient', 'Test Name', 'Generated At', 'Status', 'Actions'].map((h) => (
                       <th key={h} className="px-4 py-3">{h}</th>
                     ))}
                   </tr>
@@ -444,6 +445,7 @@ export function LabReportsManagementPage() {
                 <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700">
                   {filteredReports.map((row, i) => (
                     <tr key={row.id ?? i} className="hover:bg-neutral-50/50 transition-colors cursor-pointer group bg-white">
+                      <td className="px-4 py-3 font-medium text-neutral-600 text-xs">{(page - 1) * limit + i + 1}</td>
                       <td className="px-4 py-3 font-medium text-neutral-700 font-mono text-xs">{row.report_number || `#${row.id}`}</td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-neutral-900 group-hover:text-emerald-600 transition-colors">
@@ -724,7 +726,7 @@ export function LabReportsManagementPage() {
         <div className="space-y-4 w-full max-w-full min-w-0">
           <p className="text-sm text-slate-600">Create a new lab report by providing the test order reference and diagnostic summary.</p>
           <div>
-            <label htmlFor="create-order-id" className="block text-xs font-semibold text-slate-600 mb-1.5">Test Order ID <span className="text-rose-500">*</span></label>
+            <label htmlFor="create-order-id" className="block text-xs font-semibold text-slate-600 mb-1.5">Test Order<span className="text-rose-500">*</span></label>
             <SearchableSelect
               options={testOrderOptions}
               value={createForm.test_order_id}

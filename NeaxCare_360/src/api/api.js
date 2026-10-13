@@ -262,6 +262,7 @@ api.interceptors.response.use(
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
+            originalRequest._retry = true;
             originalRequest.headers.Authorization = `Bearer ${token}`;
             return api(originalRequest);
           })
@@ -4662,6 +4663,15 @@ export const listLabCriticalAlertsApi = async (params = {}) =>
 
 export const getLabDashboardApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/dashboard", { params }));
+
+export const getLabAnalyticsApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/lab/dashboard/analytics", { params });
+    } catch {
+      return await api.get("/lab/analytics", { params });
+    }
+  });
 
 export const approveLabReportApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));

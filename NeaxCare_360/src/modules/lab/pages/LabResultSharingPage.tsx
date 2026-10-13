@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButt
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -90,6 +91,20 @@ export function LabResultSharingPage() {
     });
   }, [resultShares, searchQuery]);
 
+  const approvedReportsWithSr = useMemo(() => {
+    return approvedReports.map((item, idx) => ({
+      ...item,
+      srNo: idx + 1,
+    }));
+  }, [approvedReports]);
+
+  const filteredLogsWithSr = useMemo(() => {
+    return filteredLogs.map((item, idx) => ({
+      ...item,
+      srNo: idx + 1,
+    }));
+  }, [filteredLogs]);
+
   const getMethodIcon = (method: string) => {
     switch (method) {
       case 'Email': return <Mail size={12} className="text-blue-400" />;
@@ -101,10 +116,10 @@ export function LabResultSharingPage() {
   return (
     <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Result Sharing</h1>
-          <p className="text-neutral-400 text-sm mt-0.5">Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.</p>
-        </div>
+        <PageTitleBlock
+          title="Result Sharing"
+          subtitle="Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers."
+        />
         <RefreshButton onRefresh={refreshOrders} />
       </div>
 
@@ -151,6 +166,7 @@ export function LabResultSharingPage() {
             <AISmartTable
               title=""
               columns={[
+                { key: 'srNo', label: 'Sr. No' },
                 { key: 'id', label: 'Report ID' },
                 { key: 'patientName', label: 'Patient Name' },
                 { key: 'testName', label: 'Diagnostic Test' },
@@ -171,12 +187,13 @@ export function LabResultSharingPage() {
                   )
                 }
               ]}
-              data={approvedReports}
+              data={approvedReportsWithSr}
             />
           ) : (
             <AISmartTable
               title=""
               columns={[
+                { key: 'srNo', label: 'Sr. No' },
                 { key: 'id', label: 'Share ID' },
                 { key: 'reportId', label: 'Report ID' },
                 { key: 'recipientName', label: 'Recipient' },
@@ -210,7 +227,7 @@ export function LabResultSharingPage() {
                   )
                 }
               ]}
-              data={filteredLogs}
+              data={filteredLogsWithSr}
             />
           )}
         </div>
