@@ -67,19 +67,19 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
 
         <div className="space-y-4 py-4">
           {error && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-600">
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 p-3 text-xs text-rose-600 dark:text-rose-400">
               {error}
             </div>
           )}
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-neutral-700">
+            <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
               Report Type <span className="text-rose-500">*</span>
             </label>
             <select
               value={reportType}
               onChange={(e) => setReportType(e.target.value)}
-              className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
             >
               {REPORT_TYPES.map((type) => (
                 <option key={type} value={type}>
@@ -91,36 +91,36 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-neutral-700">
+              <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
                 Start Date
               </label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-neutral-700">
+              <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
                 End Date
               </label>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
               />
             </div>
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-neutral-100 pt-4">
+        <div className="flex justify-end gap-2 border-t border-neutral-100 dark:border-neutral-800 pt-4">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="border-neutral-200 text-neutral-700"
+            className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300"
             disabled={isExporting}
           >
             Cancel

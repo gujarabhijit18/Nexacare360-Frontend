@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw, Search, Filter, RotateCcw, Calendar } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -451,6 +451,49 @@ export function PharmacyBillingPage() {
   // View Particular Invoice Details state
   const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  // Invoice Filters state (Swagger API params: patient_name, status, date)
+  const [filterPatientName, setFilterPatientName] = useState('');
+  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [filterDate, setFilterDate] = useState('');
+
+  const filteredInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      // Patient Name Filter (case-insensitive search)
+      if (filterPatientName.trim()) {
+        const query = filterPatientName.trim().toLowerCase();
+        const pName = String(inv.patientName || '').toLowerCase();
+        if (!pName.includes(query)) return false;
+      }
+
+      // Status Filter (PAID, PENDING, CANCELLED/REFUNDED)
+      if (filterStatus && filterStatus !== 'ALL') {
+        const invStatus = String(inv.paymentStatus || (inv as any).payment_status || (inv as any).status || '').toUpperCase();
+        const targetStatus = filterStatus.toUpperCase();
+        if (targetStatus === 'CANCELLED') {
+          if (invStatus !== 'CANCELLED' && invStatus !== 'REFUNDED') return false;
+        } else {
+          if (invStatus !== targetStatus) return false;
+        }
+      }
+
+      // Date Filter (YYYY-MM-DD matching invoice date)
+      if (filterDate) {
+        const invDate = String(inv.date || '').trim();
+        if (!invDate.startsWith(filterDate)) return false;
+      }
+
+      return true;
+    });
+  }, [invoices, filterPatientName, filterStatus, filterDate]);
+
+  const hasActiveFilters = Boolean(filterPatientName.trim() || (filterStatus && filterStatus !== 'ALL') || filterDate);
+
+  const handleClearFilters = () => {
+    setFilterPatientName('');
+    setFilterStatus('ALL');
+    setFilterDate('');
+  };
 
   useOverlayScrollLockAny(!!editingInvoice, !!viewingInvoice);
 
@@ -1573,7 +1616,7 @@ export function PharmacyBillingPage() {
             <h3 className="text-sm font-bold text-neutral-900 tracking-wide flex items-center gap-2">
               Pharmacy Invoices List
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold font-mono bg-indigo-100 text-indigo-800 border border-indigo-200">
-                {invoices.length} Invoices Fetched
+                {filteredInvoices.length} Invoices {hasActiveFilters ? 'Filtered' : 'Fetched'}
               </span>
             </h3>
             <p className="text-[11px] text-neutral-500">All generated pharmacy billing records fetched directly from backend API</p>
@@ -1589,8 +1632,77 @@ export function PharmacyBillingPage() {
         </button>
       </div>
 
+      {/* Pharmacy Invoices Filter Bar (Swagger API query parameters: patient_name, status, date) */}
+      <div className="bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-600 px-1">
+            <Filter size={14} className="text-indigo-600" />
+            <span>Filters:</span>
+          </div>
+
+          {/* Patient Name Search */}
+          <div className="relative flex-1 min-w-[180px]">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search by patient name..."
+              value={filterPatientName}
+              onChange={(e) => setFilterPatientName(e.target.value)}
+              className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs text-neutral-800 placeholder-neutral-400 transition-all font-medium shadow-2xs"
+            />
+            {filterPatientName && (
+              <button
+                type="button"
+                onClick={() => setFilterPatientName('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                title="Clear patient name filter"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          {/* Status Dropdown Filter */}
+          <div className="min-w-[140px]">
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="w-full px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs font-medium text-neutral-800 transition-all cursor-pointer shadow-2xs"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="PAID">Paid</option>
+              <option value="PENDING">Pending</option>
+              <option value="CANCELLED">Cancelled / Refunded</option>
+            </select>
+          </div>
+
+          {/* Date Picker Filter */}
+          <div className="relative min-w-[150px]">
+            <input
+              type="date"
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+              className="w-full px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs font-medium text-neutral-800 transition-all cursor-pointer shadow-2xs"
+              title="Filter by invoice date"
+            />
+          </div>
+        </div>
+
+        {/* Reset / Clear Filters */}
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs shrink-0"
+          >
+            <RotateCcw size={13} />
+            Clear Filters
+          </button>
+        )}
+      </div>
+
       <DataTable
-        rows={invoices}
+        rows={filteredInvoices}
         pageSize={10}
         columns={[
           {

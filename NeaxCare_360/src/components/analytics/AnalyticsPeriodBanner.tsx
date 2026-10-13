@@ -10,22 +10,22 @@ interface AnalyticsPeriodBannerProps {
 export function AnalyticsPeriodBanner({
   periodStart,
   periodEnd,
-  accentClassName = 'border-neutral-200',
+  accentClassName = 'border-neutral-200 dark:border-neutral-800',
 }: AnalyticsPeriodBannerProps) {
   return (
     <div
-      className={`flex flex-col gap-2 rounded-2xl border bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between ${accentClassName}`}
+      className={`flex flex-col gap-2 rounded-2xl border bg-white dark:bg-neutral-900 px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between ${accentClassName}`}
     >
       <div className="flex items-center gap-2">
-        <CalendarRange className="h-4 w-4 text-indigo-600" />
-        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-700">
+        <CalendarRange className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">
           Reporting Period
         </span>
       </div>
-      <p className="text-xs text-neutral-500">
-        <span className="font-medium text-neutral-800">{formatPeriodDateTime(periodStart)}</span>
-        <span className="mx-2 text-neutral-400">→</span>
-        <span className="font-medium text-neutral-800">{formatPeriodDateTime(periodEnd)}</span>
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        <span className="font-medium text-neutral-800 dark:text-neutral-200">{formatPeriodDateTime(periodStart)}</span>
+        <span className="mx-2 text-neutral-400 dark:text-neutral-500">→</span>
+        <span className="font-medium text-neutral-800 dark:text-neutral-200">{formatPeriodDateTime(periodEnd)}</span>
       </p>
     </div>
   );

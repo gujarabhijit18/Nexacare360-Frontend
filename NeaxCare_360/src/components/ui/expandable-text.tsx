@@ -44,7 +44,7 @@ function closePopover(id?: string) {
 }
 
 const DEFAULT_BUTTON_CLASS =
-  'ml-1 inline-flex shrink-0 items-center text-sm font-semibold text-[#6366F1] hover:text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 focus-visible:ring-offset-1 rounded select-none cursor-pointer';
+  'ml-1 inline-flex shrink-0 items-center text-sm font-semibold text-[#6366F1] dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 focus-visible:ring-offset-1 rounded select-none cursor-pointer';
 
 export const ExpandableText: React.FC<ExpandableTextProps> = ({
   text,
@@ -195,7 +195,7 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
               aria-modal="true"
               aria-label={popoverTitle ?? 'Expanded text'}
               className={cn(
-                'fixed z-[9999] rounded-xl border border-neutral-200 bg-white p-4 shadow-xl max-h-[min(70dvh,calc(100vh-2rem))] overflow-y-auto',
+                'fixed z-[9999] rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-4 shadow-xl max-h-[min(70dvh,calc(100vh-2rem))] overflow-y-auto',
                 !position && 'invisible pointer-events-none',
               )}
               data-overlay-scrollable
@@ -212,17 +212,17 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               {popoverTitle && (
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                   {popoverTitle}
                 </p>
               )}
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-800">
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-800 dark:text-neutral-200">
                 {str}
               </p>
               <button
                 type="button"
                 onClick={handleClose}
-                className="mt-3 text-sm font-semibold text-[#6366F1] hover:text-indigo-700 hover:underline focus:outline-none rounded"
+                className="mt-3 text-sm font-semibold text-[#6366F1] dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline focus:outline-none rounded"
               >
                 less
               </button>

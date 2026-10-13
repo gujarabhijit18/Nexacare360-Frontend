@@ -4,7 +4,7 @@ import {
   Search, ClipboardList, Printer, Trash2, FileText, X, User,
   CheckCircle, RefreshCw, AlertTriangle, Loader2, FlaskConical, Clock,
   Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet,
-  Eye, Edit2
+  Eye, Edit2, ShieldCheck
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { StatCard } from '@/components/cards/StatCard';
@@ -14,13 +14,13 @@ import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Pagination } from '@/components/ui/Pagination';
-import { Typography } from '@/components/ui/typography';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi,
   downloadLabOrdersBulkTemplateApi, uploadLabOrdersBulkApi, exportLabOrdersApi, listLabOrdersApi,
-  deleteLabOrderApi, updateLabOrderApi
+  deleteLabOrderApi, updateLabOrderApi, getLabDashboardApi
 } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -81,7 +81,7 @@ function statusClass(status: string) {
 }
 
 export function LabTestOrderManagementPage() {
-  const { createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
+  const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
   const { patients, appointments } = useApp();
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -143,42 +143,91 @@ export function LabTestOrderManagementPage() {
     fetchDoctors();
   }, []);
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      if (!hasApiAccessToken()) return;
-      setIsApiLoading(true);
-      try {
-        let statusParam = undefined;
-        if (statusFilter === 'Pending') statusParam = 'ordered';
-        else if (statusFilter === 'In Progress') statusParam = 'in_progress';
-        else if (statusFilter === 'Completed') statusParam = 'completed';
-        else if (statusFilter === 'Approved') statusParam = 'approved';
+  // Stats state - decoupled so counts never change on card click
+  const [stats, setStats] = useState({
+    total: 0,
+    pending: 0,
+    inProgress: 0,
+    completed: 0,
+    approved: 0,
+  });
 
-        const res = await listLabOrdersApi({
-          page: currentPage,
-          size: pageSize,
-          q: searchQuery || undefined,
-          status: statusParam,
-        } as any);
-
-        if (res?.success && res?.data) {
-          setApiOrders(res.data.items || []);
-          setTotalItems(res.data.total || 0);
-          setTotalPages(res.data.pages || 0);
-        }
-      } catch (err) {
-        console.error('Failed to fetch paginated orders:', err);
-      } finally {
-        setIsApiLoading(false);
+  const fetchStats = useCallback(async () => {
+    if (!hasApiAccessToken()) {
+      if (testOrders && testOrders.length > 0) {
+        setStats({
+          total: testOrders.length,
+          pending: testOrders.filter(o => o.status === 'Pending').length,
+          inProgress: testOrders.filter(o => o.status === 'In Progress').length,
+          completed: testOrders.filter(o => o.status === 'Completed').length,
+          approved: testOrders.filter(o => o.status === 'Approved').length,
+        });
       }
-    };
-    
-    const delayDebounceFn = setTimeout(() => {
-      fetchOrders();
-    }, 300);
+      return;
+    }
 
-    return () => clearTimeout(delayDebounceFn);
-  }, [currentPage, pageSize, searchQuery, statusFilter, isRefreshing]);
+    try {
+      const [dashRes, allRes, orderedRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
+        getLabDashboardApi().catch(() => null),
+        listLabOrdersApi({ page: 1, size: 1 }).catch(() => null),
+        listLabOrdersApi({ page: 1, size: 1, status: 'ordered' }).catch(() => null),
+        listLabOrdersApi({ page: 1, size: 1, status: 'pending' }).catch(() => null),
+        listLabOrdersApi({ page: 1, size: 1, status: 'in_progress' }).catch(() => null),
+        listLabOrdersApi({ page: 1, size: 1, status: 'completed' }).catch(() => null),
+        listLabOrdersApi({ page: 1, size: 1, status: 'approved' }).catch(() => null),
+      ]);
+
+      const dash = (dashRes as any)?.data || dashRes || {};
+      const totalCount = (allRes as any)?.data?.total ?? dash?.total_tests ?? dash?.total_orders ?? (testOrders?.length || 0);
+      const pendingCount = Math.max(
+        ((orderedRes as any)?.data?.total || 0) + ((pendingRes as any)?.data?.total || 0),
+        dash?.pending_tests ?? 0
+      );
+      const inProgCount = (inProgRes as any)?.data?.total ?? dash?.tests_in_progress ?? 0;
+      const compCount = (compRes as any)?.data?.total ?? dash?.completed_tests ?? 0;
+      const appCount = (appRes as any)?.data?.total ?? dash?.approved_reports ?? 0;
+
+      setStats({
+        total: totalCount,
+        pending: pendingCount,
+        inProgress: inProgCount,
+        completed: compCount,
+        approved: appCount,
+      });
+    } catch (err) {
+      console.error('Failed to fetch order stats:', err);
+    }
+  }, [testOrders]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+
+  const fetchOrders = useCallback(async () => {
+    if (!hasApiAccessToken()) return;
+    setIsApiLoading(true);
+    try {
+      const res = await listLabOrdersApi({
+        page: 1,
+        size: 500,
+      } as any);
+
+      if (res?.success && res?.data) {
+        const items = res.data.items || (Array.isArray(res.data) ? res.data : []);
+        setApiOrders(items);
+        setTotalItems(res.data.total ?? items.length);
+        setTotalPages(res.data.pages ?? 1);
+      }
+    } catch (err) {
+      console.error('Failed to fetch orders:', err);
+    } finally {
+      setIsApiLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   useEffect(() => {
     const fetchAppointments = async () => {
@@ -309,7 +358,7 @@ export function LabTestOrderManagementPage() {
     if (!hasApiAccessToken()) return;
     setIsRefreshing(true);
     try {
-      await refreshOrders();
+      await Promise.all([refreshOrders(), fetchStats(), fetchOrders()]);
       toast.success('Orders refreshed successfully.');
     } catch (err) {
       showApiError(err, 'Failed to refresh orders.');
@@ -418,12 +467,14 @@ export function LabTestOrderManagementPage() {
         if (res?.success) {
           toast.success(`Order ${selectedOrder.id} deleted successfully.`);
           refreshOrders();
+          fetchStats();
         } else {
           toast.error(res?.message || 'Failed to delete order.');
         }
       } else {
         cancelOrder(selectedOrder.id);
         toast.success(`Order ${selectedOrder.id} canceled locally.`);
+        fetchStats();
       }
       setShowCancelModal(false);
       setSelectedOrder(null);
@@ -509,10 +560,7 @@ export function LabTestOrderManagementPage() {
       if (item.priority?.toLowerCase() === 'urgent') priorityStr = 'Urgent';
       if (item.priority?.toLowerCase() === 'critical') priorityStr = 'Critical';
 
-      let statusStr = 'In Progress';
-      if (item.status === 'ordered') statusStr = 'Pending';
-      if (item.status === 'completed') statusStr = 'Completed';
-      if (item.status === 'approved') statusStr = 'Approved';
+      const statusStr = mapApiStatus(item.status);
 
       return {
         id: item.order_number || `ORD-${item.id}`,
@@ -530,14 +578,31 @@ export function LabTestOrderManagementPage() {
     });
   }, [apiOrders, resolvePatientName]);
 
-  const stats = useMemo(() => ({
-    total: totalItems,
-    pending: 0, 
-    inProgress: 0,
-    completed: 0,
-  }), [totalItems]);
+  const filteredOrders = useMemo(() => {
+    let result = resolvedOrders;
+    if (statusFilter !== 'All') {
+      result = result.filter(o => o.status === statusFilter);
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      result = result.filter(o =>
+        o.patientName?.toLowerCase().includes(q) ||
+        o.doctorName?.toLowerCase().includes(q) ||
+        o.testType?.toLowerCase().includes(q) ||
+        o.id?.toLowerCase().includes(q) ||
+        o.patientId?.toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [resolvedOrders, statusFilter, searchQuery]);
 
-  const filteredOrders = resolvedOrders;
+  const totalFilteredItems = filteredOrders.length;
+  const totalFilteredPages = Math.max(1, Math.ceil(totalFilteredItems / pageSize));
+
+  const paginatedOrders = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredOrders.slice(start, start + pageSize);
+  }, [filteredOrders, currentPage, pageSize]);
 
   const downloadBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -609,10 +674,10 @@ export function LabTestOrderManagementPage() {
           <div className="h-10 w-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
             <ClipboardList size={20} className="text-blue-400" />
           </div>
-          <div>
-            <Typography variant="title">Test Order Management</Typography>
-            <Typography variant="subtitle" className="mt-0.5">Manage prescriptions, track order lifecycles, and view order details</Typography>
-          </div>
+          <PageTitleBlock
+            title="Test Order Management"
+            subtitle="Manage prescriptions, track order lifecycles, and view order details"
+          />
         </div>
         <div className="flex items-center gap-2">
           {hasApiAccessToken() && (
@@ -662,12 +727,63 @@ export function LabTestOrderManagementPage() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 px-1">
-        <StatCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" hint="All test orders" />
-        <StatCard title="Pending" value={stats.pending} icon={Clock} color="amber" hint="Awaiting processing" />
-        <StatCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" hint="Currently active" />
-        <StatCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" hint="Finished orders" />
+      {/* KPI Cards - Clickable to filter table data while card counts remain constant */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 px-1">
+        <StatCard
+          title="Total Orders"
+          value={stats.total}
+          icon={ClipboardList}
+          color="blue"
+          hint="All test orders"
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.preventDefault(); setStatusFilter('All'); setCurrentPage(1); }}
+          className="cursor-pointer"
+        />
+        <StatCard
+          title="Pending"
+          value={stats.pending}
+          icon={Clock}
+          color="amber"
+          hint="Awaiting processing"
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.preventDefault(); setStatusFilter('Pending'); setCurrentPage(1); }}
+          className="cursor-pointer"
+        />
+        <StatCard
+          title="In Progress"
+          value={stats.inProgress}
+          icon={Activity}
+          color="cyan"
+          hint="Currently active"
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.preventDefault(); setStatusFilter('In Progress'); setCurrentPage(1); }}
+          className="cursor-pointer"
+        />
+        <StatCard
+          title="Completed"
+          value={stats.completed}
+          icon={CheckCircle}
+          color="emerald"
+          hint="Finished orders"
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.preventDefault(); setStatusFilter('Completed'); setCurrentPage(1); }}
+          className="cursor-pointer"
+        />
+        <StatCard
+          title="Approved"
+          value={stats.approved}
+          icon={ShieldCheck}
+          color="purple"
+          hint="Clinically approved"
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.preventDefault(); setStatusFilter('Approved'); setCurrentPage(1); }}
+          className="cursor-pointer"
+        />
       </div>
 
       <GlassCard hover={false} className="w-full transition-colors overflow-hidden p-0 sm:p-0 border border-neutral-200 bg-white">
@@ -682,24 +798,24 @@ export function LabTestOrderManagementPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <div className="flex gap-1.5 flex-wrap">
-            {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map(status => (
+          {statusFilter !== 'All' && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-neutral-500 font-medium">
+                Active Filter: <span className="font-bold text-neutral-800">{statusFilter}</span>
+              </span>
               <button
-                key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer border ${statusFilter === status
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 bg-white border-neutral-200 shadow-sm'
-                  }`}
+                type="button"
+                onClick={() => { setStatusFilter('All'); setCurrentPage(1); }}
+                className="text-xs text-blue-600 hover:text-blue-800 font-semibold cursor-pointer underline"
               >
-                {status}
+                Reset to All
               </button>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Order Table */}
-        {(isRefreshing || isApiLoading) ? (
+        {(isRefreshing || (isApiLoading && apiOrders.length === 0)) ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 size={28} className="text-neutral-600 animate-spin" />
           </div>
@@ -726,83 +842,79 @@ export function LabTestOrderManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200 text-neutral-700 font-medium">
-                <AnimatePresence mode="popLayout">
-                  {filteredOrders.map((order, index) => (
-                    <motion.tr
-                      key={order.dbId ?? order.id}
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="hover:bg-neutral-50 transition-colors"
-                    >
-                      <td className="py-3 px-4 text-center text-neutral-500 font-medium">
-                        {(currentPage - 1) * pageSize + index + 1}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-semibold text-neutral-900">{order.patientName}</span>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <TestTube2 size={16} className="text-blue-500 shrink-0" />
-                          <span className="text-neutral-700">{order.testType}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
-                        {order.doctorName}
-                      </td>
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${priorityClass(order.priority)}`}>
-                          {order.priority}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${statusClass(order.status)}`}>
-                          {order.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
-                        {order.orderDate}
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1 shrink-0">
-                          <button
-                            onClick={() => handleViewDetail(order)}
-                            className="p-1.5 rounded-md hover:bg-neutral-100 text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
-                            title="View order"
-                          >
-                            <Eye size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleEditClick(order)}
-                            className="p-1.5 rounded-md hover:bg-neutral-100 text-amber-500 hover:text-amber-600 transition-colors cursor-pointer ml-1"
-                            title="Edit order"
-                          >
-                            <Edit2 size={16} />
-                          </button>
-                          <button
-                            onClick={() => { setSelectedOrder(order); setShowPrintModal(true); }}
-                            className="p-1.5 rounded-md hover:bg-blue-50 text-blue-500 hover:text-blue-600 transition-colors cursor-pointer ml-1"
-                            title="Print receipt"
-                          >
-                            <Printer size={16} />
-                          </button>
-                          <button
-                            onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
-                            className="p-1.5 rounded-md hover:bg-rose-50 text-rose-500 hover:text-rose-600 transition-colors cursor-pointer ml-1"
-                            title="Delete order"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  ))}
-                </AnimatePresence>
+                {paginatedOrders.map((order, index) => (
+                  <tr
+                    key={order.dbId ?? order.id}
+                    className="hover:bg-neutral-50 transition-colors"
+                  >
+                    <td className="py-3 px-4 text-center text-neutral-500 font-medium">
+                      {(currentPage - 1) * pageSize + index + 1}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="font-semibold text-neutral-900">{order.patientName}</span>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <TestTube2 size={16} className="text-blue-500 shrink-0" />
+                        <span className="text-neutral-700">{order.testType}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
+                      {order.doctorName}
+                    </td>
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${priorityClass(order.priority)}`}>
+                        {order.priority}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${statusClass(order.status)}`}>
+                        {order.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
+                      {order.orderDate}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1 shrink-0">
+                        <button
+                          onClick={() => handleViewDetail(order)}
+                          className="p-1.5 rounded-md hover:bg-neutral-100 text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
+                          title="View order"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => handleEditClick(order)}
+                          className="p-1.5 rounded-md hover:bg-neutral-100 text-amber-500 hover:text-amber-600 transition-colors cursor-pointer ml-1"
+                          title="Edit order"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        <button
+                          onClick={() => { setSelectedOrder(order); setShowPrintModal(true); }}
+                          className="p-1.5 rounded-md hover:bg-blue-50 text-blue-500 hover:text-blue-600 transition-colors cursor-pointer ml-1"
+                          title="Print receipt"
+                        >
+                          <Printer size={16} />
+                        </button>
+                        <button
+                          onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
+                          className="p-1.5 rounded-md hover:bg-rose-50 text-rose-500 hover:text-rose-600 transition-colors cursor-pointer ml-1"
+                          title="Delete order"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
             <Pagination
               page={currentPage}
-              totalPages={totalPages}
-              totalItems={totalItems}
+              totalPages={totalFilteredPages}
+              totalItems={totalFilteredItems}
               pageSize={pageSize}
               onPageChange={setCurrentPage}
               onPageSizeChange={setPageSize}

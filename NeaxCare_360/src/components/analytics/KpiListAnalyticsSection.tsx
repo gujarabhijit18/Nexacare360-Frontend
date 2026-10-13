@@ -20,12 +20,12 @@ const KPI_CATEGORIES = [
 function getStatusClasses(status: string) {
   const normalized = status.toLowerCase();
   if (normalized === 'on_track') {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+    return 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400';
   }
   if (normalized === 'at_risk') {
-    return 'border-amber-200 bg-amber-50 text-amber-700';
+    return 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400';
   }
-  return 'border-rose-200 bg-rose-50 text-rose-700';
+  return 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400';
 }
 
 function formatKpiValue(item: KpiItem): string {
@@ -48,8 +48,8 @@ export function KpiListAnalyticsSection() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800">KPI List</h2>
-          <p className="text-xs text-neutral-500">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">KPI List</h2>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
             Cross-module performance indicators with status tracking
           </p>
         </div>
@@ -57,7 +57,7 @@ export function KpiListAnalyticsSection() {
           <select
             value={category}
             onChange={(event) => setCategory(event.target.value)}
-            className="h-9 rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-700 outline-none focus:ring-2 focus:ring-blue-500/40 shadow-sm"
+            className="h-9 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-3 text-xs text-neutral-700 dark:text-neutral-300 outline-none focus:ring-2 focus:ring-blue-500/40 shadow-sm"
           >
             {KPI_CATEGORIES.map((item) => (
               <option key={item} value={item}>
@@ -83,7 +83,7 @@ export function KpiListAnalyticsSection() {
           {Array.from({ length: 4 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-36 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100"
+              className="h-36 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800"
             />
           ))}
         </div>
@@ -104,12 +104,12 @@ export function KpiListAnalyticsSection() {
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {data.map((kpi) => (
-              <Card key={kpi.id} className="border-neutral-200 bg-white shadow-sm">
+              <Card key={kpi.id} className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
                 <CardContent className="space-y-3 pt-6">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-neutral-900">{kpi.kpi_name}</p>
-                      <p className="text-xs text-neutral-400">{formatLabelText(kpi.category)}</p>
+                      <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{kpi.kpi_name}</p>
+                      <p className="text-xs text-neutral-400 dark:text-neutral-500">{formatLabelText(kpi.category)}</p>
                     </div>
                     <span
                       className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getStatusClasses(
@@ -121,17 +121,17 @@ export function KpiListAnalyticsSection() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2">
-                      <p className="text-[10px] uppercase text-neutral-500">Current</p>
+                    <div className="rounded-lg border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2">
+                      <p className="text-[10px] uppercase text-neutral-500 dark:text-neutral-400">Current</p>
                       <p className="text-base font-bold text-cyan-600">{formatKpiValue(kpi)}</p>
                     </div>
-                    <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2">
-                      <p className="text-[10px] uppercase text-neutral-500">Target</p>
-                      <p className="text-base font-bold text-emerald-600">{formatTargetValue(kpi)}</p>
+                    <div className="rounded-lg border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2">
+                      <p className="text-[10px] uppercase text-neutral-500 dark:text-neutral-400">Target</p>
+                      <p className="text-base font-bold text-emerald-600 dark:text-emerald-400">{formatTargetValue(kpi)}</p>
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-neutral-500">
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
                     Updated: {new Date(kpi.updated_at).toLocaleString('en-IN')}
                   </p>
                 </CardContent>
@@ -142,15 +142,15 @@ export function KpiListAnalyticsSection() {
 
         </>
       ) : (
-        <Card className="border-neutral-200 bg-white shadow-sm">
+        <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-indigo-50 p-3">
-                <Target className="h-5 w-5 text-indigo-600" />
+              <div className="rounded-xl bg-indigo-50 dark:bg-indigo-900/30 p-3">
+                <Target className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
               </div>
               <div>
-                <p className="text-sm text-neutral-700">No KPIs available for this category.</p>
-                <p className="text-xs text-neutral-400">Try switching category or refresh data.</p>
+                <p className="text-sm text-neutral-700 dark:text-neutral-300">No KPIs available for this category.</p>
+                <p className="text-xs text-neutral-400 dark:text-neutral-500">Try switching category or refresh data.</p>
               </div>
             </div>
           </CardContent>

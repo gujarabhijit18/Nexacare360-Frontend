@@ -1,9 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Calendar, Users, Activity, Loader2, FileText, X, FlaskConical, AlertTriangle, TestTube, Pill, Clock, Check } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
 import { GlassCard } from '@/components/cards/GlassCard';
-import { getDoctorDashboardApi, listPatientsApi, listDoctorsApi, listDepartmentsApi, listLabTestsApi } from '@/api/api';
+import {
+  getDoctorDashboardApi,
+  listPatientsApi,
+  listDoctorsApi,
+  listDepartmentsApi,
+  listLabTestsApi,
+  getPatientByIdApi,
+  getLabTestByIdApi,
+} from '@/api/api';
 import type { DoctorDashboardData, PendingLabReportItem } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -17,6 +25,10 @@ export function DoctorDashboard() {
   const [labTests, setLabTests] = useState<any[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState<any | null>(null);
   const [selectedPendingReport, setSelectedPendingReport] = useState<PendingLabReportItem | null>(null);
+  const [patientNameMap, setPatientNameMap] = useState<Record<string, string>>({});
+  const [labTestNameMap, setLabTestNameMap] = useState<Record<string, string>>({});
+  const fetchingPatientIdsRef = useRef<Set<string>>(new Set());
+  const fetchingLabTestIdsRef = useRef<Set<string>>(new Set());
 
   useOverlayScrollLockAny(!!selectedAppointment, !!selectedPendingReport);
 
@@ -63,13 +75,70 @@ export function DoctorDashboard() {
     fetchDashboard();
   }, []);
 
-  const getPatientName = (patientId: number, backendPatientName?: string) => {
-    if (backendPatientName) return backendPatientName;
-    const patient = patients.find((p) => String(p.id) === String(patientId));
-    if (patient) {
-      return `${patient.first_name || ''} ${patient.last_name || ''}`.trim();
+  const extractPatientName = (p: any): string => {
+    if (!p) return '';
+    if (typeof p === 'string' && p.trim()) return p.trim();
+    const direct = p.patient_name || p.patientName || p.full_name || p.fullName || p.name;
+    if (direct && typeof direct === 'string' && direct.trim()) return direct.trim();
+    const composed = `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`.trim();
+    if (composed) return composed;
+    return '';
+  };
+
+  const extractLabTestName = (lt: any): string => {
+    if (!lt) return '';
+    if (typeof lt === 'string' && lt.trim()) return lt.trim();
+    const direct = lt.test_name || lt.testName || lt.name || lt.title || lt.lab_test_name || lt.labTestName;
+    if (direct && typeof direct === 'string' && direct.trim()) return direct.trim();
+    return '';
+  };
+
+  const getPatientName = (patientId?: number | string, itemOrBackendName?: any) => {
+    if (typeof itemOrBackendName === 'string' && itemOrBackendName.trim()) {
+      return itemOrBackendName.trim();
     }
-    return `Patient ID: ${patientId}`;
+    if (itemOrBackendName && typeof itemOrBackendName === 'object') {
+      const direct =
+        itemOrBackendName.patient_name ||
+        itemOrBackendName.patientName ||
+        itemOrBackendName.patient_full_name ||
+        itemOrBackendName.patientFullName ||
+        itemOrBackendName.patient?.patient_name ||
+        itemOrBackendName.patient?.full_name ||
+        itemOrBackendName.patient?.name ||
+        itemOrBackendName.patient_details?.name ||
+        itemOrBackendName.patient_details?.full_name ||
+        itemOrBackendName.patient_details?.patient_name;
+      if (direct && typeof direct === 'string' && direct.trim()) {
+        return direct.trim();
+      }
+      if (itemOrBackendName.patient) {
+        const fromPatient = extractPatientName(itemOrBackendName.patient);
+        if (fromPatient) return fromPatient;
+      }
+      if (itemOrBackendName.patient_details) {
+        const fromDetails = extractPatientName(itemOrBackendName.patient_details);
+        if (fromDetails) return fromDetails;
+      }
+    }
+    const pidStr = String(patientId ?? '').trim();
+    if (pidStr && patientNameMap[pidStr]) {
+      return patientNameMap[pidStr];
+    }
+    if (pidStr) {
+      const patient = patients.find(
+        (p) =>
+          String(p.id ?? '') === pidStr ||
+          String(p.patient_id ?? '') === pidStr ||
+          String(p._id ?? '') === pidStr ||
+          String(p.patientId ?? '') === pidStr
+      );
+      if (patient) {
+        const extracted = extractPatientName(patient);
+        if (extracted) return extracted;
+      }
+    }
+    return pidStr ? `Patient ID: ${pidStr}` : '—';
   };
 
   const getDoctorName = (doctorId: number) => {
@@ -88,13 +157,50 @@ export function DoctorDashboard() {
     return `Department ID: ${deptId}`;
   };
 
-  const getLabTestName = (labTestId: number, backendLabTestName?: string) => {
-    if (backendLabTestName) return backendLabTestName;
-    const labTest = labTests.find((lt) => String(lt.id) === String(labTestId));
-    if (labTest) {
-      return labTest.test_name || labTest.name || `Lab Test #${labTestId}`;
+  const getLabTestName = (labTestId?: number | string, itemOrBackendName?: any) => {
+    if (typeof itemOrBackendName === 'string' && itemOrBackendName.trim()) {
+      return itemOrBackendName.trim();
     }
-    return `Lab Test #${labTestId}`;
+    if (itemOrBackendName && typeof itemOrBackendName === 'object') {
+      const direct =
+        itemOrBackendName.lab_test_name ||
+        itemOrBackendName.labTestName ||
+        itemOrBackendName.test_name ||
+        itemOrBackendName.testName ||
+        itemOrBackendName.lab_test?.test_name ||
+        itemOrBackendName.lab_test?.name ||
+        itemOrBackendName.test?.test_name ||
+        itemOrBackendName.test?.name;
+      if (direct && typeof direct === 'string' && direct.trim()) {
+        return direct.trim();
+      }
+      if (itemOrBackendName.lab_test) {
+        const fromLt = extractLabTestName(itemOrBackendName.lab_test);
+        if (fromLt) return fromLt;
+      }
+      if (itemOrBackendName.test) {
+        const fromTest = extractLabTestName(itemOrBackendName.test);
+        if (fromTest) return fromTest;
+      }
+    }
+    const ltidStr = String(labTestId ?? '').trim();
+    if (ltidStr && labTestNameMap[ltidStr]) {
+      return labTestNameMap[ltidStr];
+    }
+    if (ltidStr) {
+      const labTest = labTests.find(
+        (lt) =>
+          String(lt.id ?? '') === ltidStr ||
+          String(lt.lab_test_id ?? '') === ltidStr ||
+          String(lt.test_id ?? '') === ltidStr ||
+          String(lt.labTestId ?? '') === ltidStr
+      );
+      if (labTest) {
+        const extracted = extractLabTestName(labTest);
+        if (extracted) return extracted;
+      }
+    }
+    return ltidStr ? `Lab Test #${ltidStr}` : '—';
   };
 
   const renderKpiValue = (value: React.ReactNode) => {
@@ -112,6 +218,93 @@ export function DoctorDashboard() {
   const pendingLabCount = dashboardData ? String(dashboardData.pending_lab_reports?.count ?? 0) : '0';
   const appointmentsList = dashboardData?.upcoming_appointments || [];
   const pendingLabReportsList = dashboardData?.pending_lab_reports?.recent || [];
+
+  // Dynamically fetch missing patient and lab test details on demand
+  useEffect(() => {
+    const pendingList = dashboardData?.pending_lab_reports?.recent || [];
+    const recentPrescriptions = dashboardData?.prescription_summary?.recent_prescriptions || [];
+
+    const allPatientHolders: any[] = [...pendingList, ...recentPrescriptions];
+    allPatientHolders.forEach((item) => {
+      const pid = item.patient_id || item.patientId;
+      if (!pid) return;
+      const pidStr = String(pid).trim();
+      if (!pidStr) return;
+
+      const resolvedDirect =
+        item.patient_name ||
+        item.patient?.full_name ||
+        item.patient?.name ||
+        item.patient_details?.name;
+      if (resolvedDirect) return;
+      if (patientNameMap[pidStr]) return;
+      if (fetchingPatientIdsRef.current.has(pidStr)) return;
+
+      const foundInList = patients.some(
+        (p) =>
+          String(p.id ?? '') === pidStr ||
+          String(p.patient_id ?? '') === pidStr ||
+          String(p._id ?? '') === pidStr
+      );
+      if (foundInList) return;
+
+      fetchingPatientIdsRef.current.add(pidStr);
+
+      getPatientByIdApi(pidStr)
+        .then((res: any) => {
+          const p = res?.data || res?.patient || res;
+          if (p) {
+            const name = extractPatientName(p);
+            if (name) {
+              setPatientNameMap((prev) => ({ ...prev, [pidStr]: name }));
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn(`Could not dynamically fetch patient #${pidStr}:`, err);
+        });
+    });
+
+    pendingList.forEach((item: any) => {
+      const ltid = item.lab_test_id || item.labTestId;
+      if (!ltid) return;
+      const ltidStr = String(ltid).trim();
+      if (!ltidStr) return;
+
+      const resolvedDirect =
+        item.lab_test_name ||
+        item.test_name ||
+        item.lab_test?.test_name ||
+        item.lab_test?.name;
+      if (resolvedDirect) return;
+      if (labTestNameMap[ltidStr]) return;
+      if (fetchingLabTestIdsRef.current.has(ltidStr)) return;
+
+      const foundInList = labTests.some(
+        (lt) =>
+          String(lt.id ?? '') === ltidStr ||
+          String(lt.lab_test_id ?? '') === ltidStr ||
+          String(lt.test_id ?? '') === ltidStr
+      );
+      if (foundInList) return;
+
+      fetchingLabTestIdsRef.current.add(ltidStr);
+
+      getLabTestByIdApi(ltidStr)
+        .then((res: any) => {
+          const lt = res?.data || res?.test || res?.lab_test || res;
+          if (lt) {
+            const name = extractLabTestName(lt);
+            if (name) {
+              setLabTestNameMap((prev) => ({ ...prev, [ltidStr]: name }));
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn(`Could not dynamically fetch lab test #${ltidStr}:`, err);
+        });
+    });
+  }, [dashboardData, patients, labTests, patientNameMap, labTestNameMap]);
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
@@ -293,10 +486,10 @@ export function DoctorDashboard() {
                   {pendingLabReportsList.map((item) => (
                     <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="px-4 py-3 font-medium text-white">
-                        {getPatientName(item.patient_id, item.patient_name)}
+                        {getPatientName(item.patient_id, item)}
                       </td>
                       <td className="px-4 py-3 font-medium text-neutral-200">
-                        {getLabTestName(item.lab_test_id, item.lab_test_name || item.lab_test?.test_name)}
+                        {getLabTestName(item.lab_test_id, item)}
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -394,7 +587,7 @@ export function DoctorDashboard() {
                         {p.prescription_number ?? '—'}
                       </td>
                       <td className="px-4 py-3 font-medium text-white">
-                        {getPatientName(p.patient_id)}
+                        {getPatientName(p.patient_id, p)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-mono">{p.created_at ? p.created_at.split('T')[0] : '—'}</div>
@@ -571,7 +764,7 @@ export function DoctorDashboard() {
                 <div>
                   <p className="text-xs text-neutral-400">Patient</p>
                   <p className="text-lg font-bold text-white mt-1">
-                    {getPatientName(selectedPendingReport.patient_id, selectedPendingReport.patient_name)}
+                    {getPatientName(selectedPendingReport.patient_id, selectedPendingReport)}
                   </p>
                   <p className="text-xs text-neutral-500 font-mono">Patient ID: {selectedPendingReport.patient_id}</p>
                 </div>
@@ -602,7 +795,7 @@ export function DoctorDashboard() {
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
                   <p className="text-xs text-neutral-400 font-medium">Lab Test</p>
                   <p className="text-neutral-100 font-semibold">
-                    {getLabTestName(selectedPendingReport.lab_test_id, selectedPendingReport.lab_test_name || selectedPendingReport.lab_test?.test_name)}
+                    {getLabTestName(selectedPendingReport.lab_test_id, selectedPendingReport)}
                   </p>
                   <p className="text-xs text-neutral-500 font-mono">Lab Test ID: {selectedPendingReport.lab_test_id}</p>
                 </div>

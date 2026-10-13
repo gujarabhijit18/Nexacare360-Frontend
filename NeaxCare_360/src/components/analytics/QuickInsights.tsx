@@ -35,10 +35,10 @@ export function QuickInsights({ dashboard }: QuickInsightsProps) {
   }, [dashboard]);
 
   return (
-    <Card className="border-neutral-200 bg-white shadow-sm">
+    <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base text-neutral-900">
-          <Sparkles className="h-4 w-4 text-indigo-600" />
+        <CardTitle className="flex items-center gap-2 text-base text-neutral-900 dark:text-neutral-100">
+          <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
           Quick Hospital Statistics
         </CardTitle>
       </CardHeader>
@@ -46,7 +46,7 @@ export function QuickInsights({ dashboard }: QuickInsightsProps) {
         {insights.map((insight) => (
           <p
             key={insight}
-            className="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-sm text-neutral-700"
+            className="rounded-lg border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300"
           >
             {insight}
           </p>

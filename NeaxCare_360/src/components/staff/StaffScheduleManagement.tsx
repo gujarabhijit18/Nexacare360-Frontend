@@ -609,18 +609,6 @@ export function StaffScheduleManagement({
             </h3>
             <p className="text-xs text-neutral-400 mt-0.5">Overview of staff schedule shifts across the week</p>
           </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const freshStaff = await fetchCompleteStaffList();
-              await fetchAllSchedules(freshStaff);
-            }}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-600 hover:bg-neutral-50 transition cursor-pointer"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin text-emerald-600' : ''} />
-            <span>Refresh Roster</span>
-          </button>
         </div>
 
         {loading ? (

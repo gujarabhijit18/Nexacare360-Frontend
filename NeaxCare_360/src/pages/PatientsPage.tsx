@@ -467,6 +467,7 @@ export function PatientsPage() {
   const [apiIpdCount, setApiIpdCount] = useState<number | null>(null);
   const [apiOpdCount, setApiOpdCount] = useState<number | null>(null);
   const [apiTodayDischargeCount, setApiTodayDischargeCount] = useState<number | null>(null);
+  const [apiNewTodayCount, setApiNewTodayCount] = useState<number | null>(null);
   const [allPatientsForCount, setAllPatientsForCount] = useState<PatientApi[]>([]);
 
   const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
@@ -495,6 +496,9 @@ export function PatientsPage() {
     }
     if (typeof data.today_discharge === 'number') {
       setApiTodayDischargeCount(data.today_discharge);
+    }
+    if (typeof data.new_today === 'number') {
+      setApiNewTodayCount(data.new_today);
     }
   }, []);
 
@@ -1125,9 +1129,8 @@ export function PatientsPage() {
     setMedicalHistory('');
     setChronicDisease('');
     setDiagnosis('');
-    setPreferredLanguage('English');
-    setPatientStatus('active');
     setPreferredLanguage('');
+    setPatientStatus('active');
     setConsentFormFile(null);
     setFormErrors({});
     editingPatientSnapshotRef.current = null;
@@ -1682,8 +1685,9 @@ export function PatientsPage() {
   }, [apiOpdCount, countSourcePatients]);
 
   const newTodayCount = useMemo(() => {
+    if (typeof apiNewTodayCount === 'number') return apiNewTodayCount;
     return countSourcePatients.filter((p) => String(p.created_at || '').split('T')[0] === todayStr).length;
-  }, [countSourcePatients, todayStr]);
+  }, [apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
@@ -3154,6 +3158,7 @@ export function PatientsPage() {
                     onChange={(e) => setPreferredLanguage(e.target.value)}
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 dark:text-white border border-neutral-200 dark:border-white/10 px-3 py-2 text-sm"
                   >
+                    <option value="" disabled>Select Language</option>
                     <option value="English">English</option>
                     <option value="Marathi">Marathi</option>
                     <option value="Hindi">Hindi</option>

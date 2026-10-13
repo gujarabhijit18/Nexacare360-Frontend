@@ -27,10 +27,10 @@ export function WhatsappAnalyticsSection() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
             WhatsApp Analytics
           </h2>
-          <p className="text-xs text-neutral-500">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
             Message delivery, read rates, and content type distribution
           </p>
         </div>
@@ -50,16 +50,16 @@ export function WhatsappAnalyticsSection() {
 
       {isLoading ? (
         <div className="space-y-4">
-          <div className="h-14 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
+          <div className="h-14 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <div
                 key={index}
-                className="h-32 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100"
+                className="h-32 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800"
               />
             ))}
           </div>
-          <div className="h-80 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
+          <div className="h-80 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800" />
         </div>
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">
@@ -88,11 +88,11 @@ export function WhatsappAnalyticsSection() {
             <WhatsappMessageTypeChart data={whatsapp.metrics.message_type_breakdown} />
 
             {whatsapp.charts.length === 0 ? (
-              <Card className="flex h-full items-center justify-center border-neutral-200 bg-white shadow-sm">
+              <Card className="flex h-full items-center justify-center border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
                 <CardContent className="pt-6 text-center">
                   <MessageCircle className="mx-auto mb-3 h-8 w-8 text-green-400/50" />
-                  <p className="text-sm text-neutral-600">No additional charts available.</p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-sm text-neutral-600 dark:text-neutral-400">No additional charts available.</p>
+                  <p className="text-xs text-neutral-400 dark:text-neutral-500">
                     Dynamic charts will appear as WhatsApp activity grows.
                   </p>
                 </CardContent>
@@ -103,17 +103,17 @@ export function WhatsappAnalyticsSection() {
           </div>
 
           {whatsapp.metrics.message_type_breakdown.length > 0 && (
-            <Card className="border-neutral-200 bg-white shadow-sm">
+            <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
               <CardContent className="space-y-3 pt-6">
-                <p className="text-sm font-semibold text-neutral-900">Message Type Summary</p>
+                <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Message Type Summary</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {whatsapp.metrics.message_type_breakdown.map((item) => (
                     <div
                       key={item.type}
-                      className="flex items-center justify-between rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2.5"
+                      className="flex items-center justify-between rounded-xl border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2.5"
                     >
-                      <span className="text-xs font-medium text-neutral-700">{item.type}</span>
-                      <span className="text-sm font-bold text-neutral-900">
+                      <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">{item.type}</span>
+                      <span className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                         {formatNumberIN(item.count)}
                       </span>
                     </div>
@@ -125,16 +125,16 @@ export function WhatsappAnalyticsSection() {
 
 
 
-          <Card className="border-neutral-200 bg-white shadow-sm">
+          <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
             <CardContent className="flex items-center gap-3 pt-6">
-              <div className="rounded-xl bg-green-50 p-3">
-                <MessageCircle className="h-5 w-5 text-green-600" />
+              <div className="rounded-xl bg-green-50 dark:bg-green-900/30 p-3">
+                <MessageCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
                   Module
                 </p>
-                <p className="text-sm font-bold text-neutral-900">
+                <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                   {formatLabelText(whatsapp.module)}
                 </p>
               </div>

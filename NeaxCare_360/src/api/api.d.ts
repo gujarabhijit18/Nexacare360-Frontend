@@ -1898,6 +1898,10 @@ export declare const listLabOrdersApi: (params?: {
   sort_by?: string;
   sort_order?: string;
   q?: string;
+  status?: string;
+  patient_id?: number;
+  doctor_id?: number;
+  priority?: string;
 }) => Promise<ApiResponse<{
   items: LabOrder[];
   total: number;
@@ -2220,6 +2224,7 @@ export interface LabDashboardData {
 }
 
 export declare const getLabDashboardApi: (params?: { filter?: string }) => Promise<ApiResponse<LabDashboardData>>;
+export declare const getLabAnalyticsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 
 export interface VitalsPayload {
   temperature: number;

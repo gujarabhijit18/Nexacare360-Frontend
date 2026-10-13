@@ -47,6 +47,7 @@ import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -558,24 +559,10 @@ export const BillingPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'ledger' | 'reports'>('dashboard');
 
   // Ledger Bulk Actions State & Ref
-  const [bulkActionsOpen, setBulkActionsOpen] = useState<boolean>(false);
   const [downloadingBillingTemplate, setDownloadingBillingTemplate] = useState<boolean>(false);
   const [uploadingBillingBulk, setUploadingBillingBulk] = useState<boolean>(false);
   const [exportingBillings, setExportingBillings] = useState<boolean>(false);
-  const bulkActionsRef = useRef<HTMLDivElement>(null);
   const billingBulkUploadInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (bulkActionsRef.current && !bulkActionsRef.current.contains(event.target as Node)) {
-        setBulkActionsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
 
   // Time Filter for Dashboard UI (Daily, Monthly, Yearly)
   const [dashboardTimeFilter, setDashboardTimeFilter] = useState<'daily' | 'monthly' | 'yearly'>('daily');
@@ -2030,7 +2017,6 @@ export const BillingPage: React.FC = () => {
   const handleDownloadBillingBulkTemplate = useCallback(async () => {
     if (downloadingBillingTemplate) return;
     setDownloadingBillingTemplate(true);
-    setBulkActionsOpen(false);
     try {
       const { blob, filename } = await downloadBillingBulkTemplateApi();
       const url = window.URL.createObjectURL(blob);
@@ -2114,7 +2100,6 @@ export const BillingPage: React.FC = () => {
   const handleExportBillings = useCallback(async () => {
     if (exportingBillings) return;
     setExportingBillings(true);
-    setBulkActionsOpen(false);
     try {
       const { blob, filename } = await exportBillingsApi({ format: 'excel' });
       const url = window.URL.createObjectURL(blob);
@@ -2329,76 +2314,45 @@ export const BillingPage: React.FC = () => {
                   className="hidden"
                   onChange={handleBillingBulkFileSelected}
                 />
-                <div className="relative" ref={bulkActionsRef}>
-                  <button
-                    type="button"
-                    disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                    onClick={() => setBulkActionsOpen((prev) => !prev)}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 dark:bg-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-300 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-75 disabled:cursor-not-allowed"
-                  >
-                    {downloadingBillingTemplate || uploadingBillingBulk || exportingBillings ? (
-                      <Loader2 size={15} className="animate-spin text-indigo-600 shrink-0" />
-                    ) : (
-                      <Layers size={15} className="text-indigo-600 shrink-0" />
-                    )}
-                    <span>
-                      {exportingBillings
-                        ? 'Exporting...'
-                        : uploadingBillingBulk
-                          ? 'Uploading...'
-                          : downloadingBillingTemplate
-                            ? 'Downloading...'
-                            : 'Bulk Actions'}
-                    </span>
-                    <ChevronDown size={14} className={`text-neutral-400 dark:text-neutral-500 transition-transform duration-200 ${bulkActionsOpen ? 'rotate-180' : ''}`} />
-                  </button>
-                  {bulkActionsOpen && (
-                    <div className="absolute right-0 mt-2 w-56 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-1.5 shadow-xl z-50">
-                      <button
-                        type="button"
-                        disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                        onClick={handleDownloadBillingBulkTemplate}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {downloadingBillingTemplate ? (
-                          <Loader2 size={15} className="animate-spin text-indigo-500 shrink-0" />
-                        ) : (
-                          <Download size={15} className="text-indigo-500 shrink-0" />
-                        )}
-                        <span>{downloadingBillingTemplate ? 'Downloading Template...' : 'Download Bulk Template'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                        onClick={() => {
-                          setBulkActionsOpen(false);
-                          billingBulkUploadInputRef.current?.click();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {uploadingBillingBulk ? (
-                          <Loader2 size={15} className="animate-spin text-purple-500 shrink-0" />
-                        ) : (
-                          <Upload size={15} className="text-purple-500 shrink-0" />
-                        )}
-                        <span>{uploadingBillingBulk ? 'Uploading Billings...' : 'Upload Billing Bulk'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                        onClick={handleExportBillings}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {exportingBillings ? (
-                          <Loader2 size={15} className="animate-spin text-emerald-500 shrink-0" />
-                        ) : (
-                          <FileSpreadsheet size={15} className="text-emerald-500 shrink-0" />
-                        )}
-                        <span>{exportingBillings ? 'Exporting Billings...' : 'Export Billings'}</span>
-                      </button>
-                    </div>
+                <Button
+                  variant="outline"
+                  disabled={downloadingBillingTemplate}
+                  onClick={handleDownloadBillingBulkTemplate}
+                  className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+                >
+                  {downloadingBillingTemplate ? (
+                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                  ) : (
+                    <Download size={14} className="mr-1 shrink-0" />
                   )}
-                </div>
+                  {t('billingPage.actions.template', 'Template')}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={uploadingBillingBulk}
+                  onClick={() => billingBulkUploadInputRef.current?.click()}
+                  className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+                >
+                  {uploadingBillingBulk ? (
+                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                  ) : (
+                    <Upload size={14} className="mr-1 shrink-0" />
+                  )}
+                  {t('billingPage.actions.bulkUpload', 'Bulk Upload')}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={exportingBillings}
+                  onClick={handleExportBillings}
+                  className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+                >
+                  {exportingBillings ? (
+                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                  ) : (
+                    <Download size={14} className="mr-1 shrink-0" />
+                  )}
+                  {t('billingPage.actions.export', 'Export')}
+                </Button>
               </>
             )}
             <button

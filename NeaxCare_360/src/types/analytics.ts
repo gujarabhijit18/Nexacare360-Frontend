@@ -34,6 +34,7 @@ export interface PaymentMethodBreakdownItem {
   name?: string;
   value?: number;
   amount?: number;
+  count?: number;
   metadata?: unknown;
 }
 

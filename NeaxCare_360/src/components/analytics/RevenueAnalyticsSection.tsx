@@ -31,10 +31,10 @@ export function RevenueAnalyticsSection() {
       <div className="space-y-2">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
               Revenue Analytics
             </h2>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
               Billing, collections, and payment channel insights
             </p>
           </div>
@@ -67,11 +67,11 @@ export function RevenueAnalyticsSection() {
             {Array.from({ length: 3 }).map((_, index) => (
               <div
                 key={index}
-                className="h-32 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100"
+                className="h-32 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800"
               />
             ))}
           </div>
-          <div className="h-80 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
+          <div className="h-80 animate-pulse rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800" />
         </div>
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">

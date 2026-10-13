@@ -47,10 +47,10 @@ export function VoicePreview({ config }: VoicePreviewProps) {
   }, [playing]);
 
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-5 md:p-6 shadow-sm h-full flex flex-col">
+    <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 md:p-6 shadow-sm h-full flex flex-col">
       <div>
-        <h3 className="text-lg font-bold text-neutral-900">AI Voice Preview</h3>
-        <p className="mt-1 text-sm text-neutral-500 flex items-center gap-2">
+        <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">AI Voice Preview</h3>
+        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400 flex items-center gap-2">
           <span
             className={cn(
               'h-2 w-2 rounded-full',
@@ -63,27 +63,27 @@ export function VoicePreview({ config }: VoicePreviewProps) {
       </div>
 
       <dl className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-        <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-3">
-          <dt className="text-neutral-500 text-xs">Provider</dt>
-          <dd className="font-semibold mt-1 text-neutral-900">{config.provider}</dd>
+        <div className="rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 p-3">
+          <dt className="text-neutral-500 dark:text-neutral-400 text-xs">Provider</dt>
+          <dd className="font-semibold mt-1 text-neutral-900 dark:text-neutral-100">{config.provider}</dd>
         </div>
-        <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-3">
-          <dt className="text-neutral-500 text-xs">Voice</dt>
-          <dd className="font-semibold mt-1 text-neutral-900">{config.voiceProfile}</dd>
+        <div className="rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 p-3">
+          <dt className="text-neutral-500 dark:text-neutral-400 text-xs">Voice</dt>
+          <dd className="font-semibold mt-1 text-neutral-900 dark:text-neutral-100">{config.voiceProfile}</dd>
         </div>
-        <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-3">
-          <dt className="text-neutral-500 text-xs">Language</dt>
-          <dd className="font-semibold mt-1 text-neutral-900">{config.defaultLanguage}</dd>
+        <div className="rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 p-3">
+          <dt className="text-neutral-500 dark:text-neutral-400 text-xs">Language</dt>
+          <dd className="font-semibold mt-1 text-neutral-900 dark:text-neutral-100">{config.defaultLanguage}</dd>
         </div>
-        <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-3">
-          <dt className="text-neutral-500 text-xs">Speaking style</dt>
-          <dd className="font-semibold mt-1 text-neutral-900">{config.voiceGender}</dd>
+        <div className="rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 p-3">
+          <dt className="text-neutral-500 dark:text-neutral-400 text-xs">Speaking style</dt>
+          <dd className="font-semibold mt-1 text-neutral-900 dark:text-neutral-100">{config.voiceGender}</dd>
         </div>
       </dl>
 
-      <div className="mt-6 rounded-xl bg-neutral-50 border border-neutral-200 p-4">
-        <p className="text-xs text-neutral-500 mb-3">Reception number</p>
-        <p className="font-mono text-sm text-neutral-900">{config.receptionNumber}</p>
+      <div className="mt-6 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 p-4">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Reception number</p>
+        <p className="font-mono text-sm text-neutral-900 dark:text-neutral-100">{config.receptionNumber}</p>
         <div
           className="mt-4 flex items-end gap-1 h-16"
           role="img"
@@ -107,7 +107,7 @@ export function VoicePreview({ config }: VoicePreviewProps) {
           {playing ? <Pause size={16} className="mr-2" /> : <Play size={16} className="mr-2" />}
           {playing ? 'Stop Preview' : 'Play Preview'}
         </Button>
-        <p className="text-center text-xs text-neutral-500" aria-live="polite">
+        <p className="text-center text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
           {playing ? 'Playing preview...' : 'Simulate AI greeting playback'}
         </p>
       </div>

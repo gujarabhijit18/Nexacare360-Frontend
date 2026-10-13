@@ -503,7 +503,8 @@ export const TransactionHistoryPage: React.FC = () => {
         if (historyFormErrors.historyReferenceNo) {
             setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
         }
-        const numId = Number(val.trim());
+        const cleaned = val.replace(/\D/g, '');
+        const numId = Number(cleaned || val.trim());
         if (!isNaN(numId) && numId > 0) {
             try {
                 const res = await getTransactionByIdApi(numId);
@@ -513,7 +514,11 @@ export const TransactionHistoryPage: React.FC = () => {
                         setHistoryAmount(String(txn.amount));
                     }
                     if (txn.status) {
-                        setHistoryStatus(String(txn.status).toLowerCase());
+                        const rawStatus = String(txn.status).toLowerCase();
+                        const validStatus = ['completed', 'pending', 'refunded', 'rejected', 'approved', 'under_review'].includes(rawStatus)
+                            ? rawStatus
+                            : 'completed';
+                        setHistoryStatus(validStatus);
                     }
                 }
             } catch (err) {
@@ -775,9 +780,13 @@ export const TransactionHistoryPage: React.FC = () => {
         setHistoryFormErrors({});
 
         try {
+            const parsedTxnId = historyReferenceNo.trim()
+                ? (Number(historyReferenceNo.replace(/\D/g, '')) || historyReferenceNo.trim())
+                : undefined;
+
             const payload = {
                 event_type: historyEventType.trim() || 'Payment Received',
-                transaction_id: historyReferenceNo.trim() ? Number(historyReferenceNo.trim()) || historyReferenceNo.trim() : undefined,
+                transaction_id: parsedTxnId,
                 reference_no: historyReferenceNo.trim() || undefined,
                 description: historyDescription.trim(),
                 amount: Number(historyAmount) || 0,
@@ -1161,14 +1170,55 @@ export const TransactionHistoryPage: React.FC = () => {
                 />
                 <div className="flex flex-wrap items-center gap-2">
                     {activeTab === 'transactions' && (
-                        <button
-                            id="btn-new-transaction"
-                            onClick={() => setShowCreateTxnModal(true)}
-                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-md cursor-pointer"
-                        >
-                            <Plus size={15} />
-                            New Transaction
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                disabled={activeTxnBulkAction !== null}
+                                onClick={() => handleTxnBulkActionClick('download')}
+                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {activeTxnBulkAction === 'download' ? (
+                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                ) : (
+                                    <Download size={14} className="mr-1 shrink-0" />
+                                )}
+                                Template
+                            </button>
+                            <button
+                                type="button"
+                                disabled={activeTxnBulkAction !== null}
+                                onClick={() => handleTxnBulkActionClick('upload')}
+                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {activeTxnBulkAction === 'upload' ? (
+                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                ) : (
+                                    <Upload size={14} className="mr-1 shrink-0" />
+                                )}
+                                Bulk Upload
+                            </button>
+                            <button
+                                type="button"
+                                disabled={activeTxnBulkAction !== null}
+                                onClick={() => handleTxnBulkActionClick('export')}
+                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {activeTxnBulkAction === 'export' ? (
+                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                                ) : (
+                                    <Download size={14} className="mr-1 shrink-0" />
+                                )}
+                                Export
+                            </button>
+                            <button
+                                id="btn-new-transaction"
+                                onClick={() => setShowCreateTxnModal(true)}
+                                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-md cursor-pointer"
+                            >
+                                <Plus size={15} />
+                                New Transaction
+                            </button>
+                        </>
                     )}
                     {activeTab === 'history' && (
                         <button
@@ -1361,79 +1411,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         onChange={handleTxnBulkFileSelected}
                     />
 
-                    <section className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
-                        <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-500 mb-3">Bulk Actions</h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            <button
-                                type="button"
-                                onClick={() => handleTxnBulkActionClick('download')}
-                                disabled={activeTxnBulkAction !== null}
-                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'download'
-                                    ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
-                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                    }`}
-                            >
-                                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
-                                    {activeTxnBulkAction === 'download' ? (
-                                        <Loader2 size={16} className="animate-spin" />
-                                    ) : (
-                                        <Download size={16} />
-                                    )}
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="text-sm font-bold text-neutral-900">Download Template</p>
-                                    <p className="text-xs text-neutral-500">Get the bulk upload template</p>
-                                </div>
-                            </button>
 
-                            <button
-                                type="button"
-                                onClick={() => handleTxnBulkActionClick('upload')}
-                                disabled={activeTxnBulkAction !== null}
-                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'upload'
-                                    ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
-                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                    }`}
-                            >
-                                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
-                                    {activeTxnBulkAction === 'upload' ? (
-                                        <Loader2 size={16} className="animate-spin" />
-                                    ) : (
-                                        <Upload size={16} />
-                                    )}
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="text-sm font-bold text-neutral-900">Upload Transactions</p>
-                                    <p className="text-xs text-neutral-500">Upload filled template file</p>
-                                </div>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => handleTxnBulkActionClick('export')}
-                                disabled={activeTxnBulkAction !== null}
-                                className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'export'
-                                    ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
-                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                    }`}
-                            >
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-violet-50 text-violet-600 shrink-0">
-                                        {activeTxnBulkAction === 'export' ? (
-                                            <Loader2 size={16} className="animate-spin" />
-                                        ) : (
-                                            <Download size={16} />
-                                        )}
-                                    </div>
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-bold text-neutral-900">Export Transactions</p>
-                                        <p className="text-xs text-neutral-500">Export transactions using current filters</p>
-                                    </div>
-                                </div>
-                                <ChevronDown size={16} className="text-neutral-400 shrink-0" />
-                            </button>
-                        </div>
-                    </section>
 
                     {/* Count Badge */}
                     <div className="flex items-center justify-between">
@@ -2464,22 +2442,25 @@ export const TransactionHistoryPage: React.FC = () => {
                                         )}
                                     </div>
 
-                                    {/* Reference No */}
+                                    {/* Transaction ID / Reference No */}
                                     <div>
                                         <label className="block text-xs font-bold text-neutral-700 mb-1">
-                                            Reference No
+                                            Transaction ID / Reference No
                                         </label>
                                         <input
                                             id="create-history-transaction-id"
                                             type="text"
                                             value={historyReferenceNo}
                                             onChange={(e) => handleReferenceNoChange(e.target.value)}
-                                            placeholder="e.g. REF-2026-001"
+                                            placeholder="e.g. 101 or TXN-101"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
                                                 ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
                                                 : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
+                                        <p className="text-[11px] text-neutral-400 mt-1">
+                                            Entering a valid Transaction ID auto-fetches Amount &amp; Status.
+                                        </p>
                                         {historyFormErrors.historyReferenceNo && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
                                                 <AlertCircle size={12} />
