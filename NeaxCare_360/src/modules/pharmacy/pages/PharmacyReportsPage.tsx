@@ -61,7 +61,7 @@ import {
 
 
 export function PharmacyReportsPage() {
-  const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading, loadAllData } = usePharmacy() as any;
+  const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading, loadAllData, expiryCount: contextExpiryCount } = usePharmacy() as any;
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [selectedReportType, setSelectedReportType] = useState<'sales' | 'inventory' | 'expiry' | 'profit_loss'>('sales');
   const [startDate, setStartDate] = useState<string>('');
@@ -948,7 +948,10 @@ export function PharmacyReportsPage() {
   const expiryMetrics = useMemo(() => {
     const totalMeds = Number(expiryApiData?.total_medicines ?? medicines.length);
     const expiredMeds = Number(
-      expiryApiData?.expired_medicines ?? medicines.filter((m: any) => m.status === 'Expired').length
+      expiryApiData?.expired_medicines ??
+      (Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0 ? expiryAlertsList.length : undefined) ??
+      (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0 ? contextExpiryCount : undefined) ??
+      medicines.filter((m: any) => m.status === 'Expired').length
     );
     const expiring30 = Number(
       expiryApiData?.expiring_30_days ??

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { AppTheme } from '@/theme/AppTheme';
+import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import {
   AlertCircle,
   Calendar,
@@ -607,7 +609,8 @@ export function CheckInCheckOutPage() {
   }
 
   return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
+    <AppThemeProvider>
+      <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <PageTitleBlock
           title={t('checkInCheckOutPage.title')}
@@ -690,7 +693,7 @@ export function CheckInCheckOutPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
+      <div className="card glass-card rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-4 space-y-4 shadow-sm">
         <SearchFilterBar
           searchValue={search}
           onSearchChange={setSearch}
@@ -740,17 +743,26 @@ export function CheckInCheckOutPage() {
               {
                 key: 'srNo',
                 header: t('checkInCheckOutPage.table.srNo'),
-                className: 'w-16 whitespace-nowrap text-neutral-500 font-bold',
-                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
+                className: 'w-16 whitespace-nowrap text-neutral-500 dark:text-neutral-400 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700 dark:text-neutral-300">{rowIndex}</span>,
               },
               {
                 key: 'id',
                 header: t('checkInCheckOutPage.table.appointmentNumber'),
                 className: 'whitespace-nowrap',
-                render: (row) => <span className="font-bold text-neutral-900 font-mono">{row.appointmentNumber || row.appointmentId}</span>,
+                render: (row) => <span className="font-bold text-neutral-900 dark:text-white font-mono">{row.appointmentNumber || row.appointmentId}</span>,
               },
-              { key: 'patient', header: t('checkInCheckOutPage.table.patientName'), className: 'whitespace-nowrap font-medium text-neutral-900', render: (row) => row.patientName },
-              { key: 'doctor', header: t('checkInCheckOutPage.table.doctorName'), className: 'whitespace-nowrap text-neutral-700', render: (row) => row.doctorName },
+              { key: 'patient', header: t('checkInCheckOutPage.table.patientName'), className: 'whitespace-nowrap font-bold text-neutral-900 dark:text-white', render: (row) => row.patientName },
+              {
+                key: 'doctor',
+                header: t('checkInCheckOutPage.table.doctorName'),
+                className: 'whitespace-nowrap text-neutral-700 dark:text-neutral-300',
+                render: (row) => (
+                  <span className="inline-flex items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/20 px-2.5 py-1 rounded-md border border-indigo-200/80 dark:border-indigo-500/30 shadow-xs">
+                    {row.doctorName}
+                  </span>
+                ),
+              },
               {
                 key: 'dateTime',
                 header: t('checkInCheckOutPage.table.dateTime'),
@@ -758,9 +770,9 @@ export function CheckInCheckOutPage() {
                 render: (row) => {
                   const { formattedDate, formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime, dateLocale);
                   return (
-                    <div className="flex flex-col items-start leading-snug text-neutral-500 font-medium text-xs">
-                      <span>{formattedDate}</span>
-                      {formattedTime && <span className="text-[11px] text-neutral-400">{formattedTime}</span>}
+                    <div className="flex flex-col items-start leading-snug text-neutral-500 dark:text-neutral-400 font-medium text-xs">
+                      <span className="text-neutral-800 dark:text-neutral-200 font-semibold">{formattedDate}</span>
+                      {formattedTime && <span className="text-[11px] text-neutral-400 dark:text-neutral-500">{formattedTime}</span>}
                     </div>
                   );
                 },
@@ -773,7 +785,7 @@ export function CheckInCheckOutPage() {
                 render: (row) => {
                   const s = row.visitStatus;
                   if (s === 'Completed' || s === 'Checked Out') {
-                    return <span className="text-neutral-400 font-medium text-xs px-2">—</span>;
+                    return <span className="text-neutral-400 dark:text-neutral-500 font-medium text-xs px-2">—</span>;
                   }
 
                   const isCheckedIn = s === 'Checked In' || s === 'In Consultation';
@@ -797,8 +809,8 @@ export function CheckInCheckOutPage() {
                       }
                       onClick={() => handleSimpleAdvance(row)}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isCheckOut
-                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500/30'
+                        ? 'bg-amber-100 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30'
+                        : 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/30'
                         }`}
                     >
                       {isCheckOut ? <LogOut size={13} /> : <LogIn size={13} />}
@@ -860,5 +872,6 @@ export function CheckInCheckOutPage() {
         submitting={actionLoading}
       />
     </ResponsiveLayout>
+    </AppThemeProvider>
   );
 }

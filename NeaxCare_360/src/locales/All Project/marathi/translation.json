@@ -1280,7 +1280,10 @@
       "inConsultation": "सल्लामसलत चालू",
       "pendingCheckIn": "चेक-इन प्रलंबित",
       "totalPatients": "नोंदणीकृत रुग्ण",
-      "activeDoctors": "सक्रिय डॉक्टर"
+      "activeDoctors": "सक्रिय डॉक्टर",
+      "pendingBilling": "प्रलंबित बिलिंग",
+      "queueWaiting": "रांगेत प्रतीक्षा",
+      "rescheduledAppts": "पुन्हा नियोजित अपॉइंटमेंट्स"
     },
     "quickActions": {
       "title": "जलद रिसेप्शन कृती",
@@ -1660,6 +1663,10 @@
       "allBills": "सर्व बिल",
       "receptionOnly": "फक्त रिसेप्शन",
       "all": "सर्व",
+      "allStatus": "सर्व स्थिती",
+      "allDates": "सर्व तारखा",
+      "reset": "रीसेट",
+      "resetTitle": "शोध आणि फिल्टर रीसेट करा",
       "today": "आज",
       "yesterday": "काल",
       "last1Month": "मागील 1 महिना",

@@ -23,8 +23,10 @@ const LEGEND_DOT_CLASSES = [
 function normalizeBreakdown(data: PaymentMethodBreakdownItem[]) {
   return data
     .map((item, index) => {
-      const name = item.label ?? item.method ?? item.name ?? `Method ${index + 1}`;
+      const baseName = item.label ?? item.method ?? item.name ?? `Method ${index + 1}`;
       const rawValue = item.value ?? item.amount ?? 0;
+      const count = item.count ?? (item.metadata as any)?.count ?? rawValue;
+      const name = `${baseName} - ${count}`;
       const value = Number(Number(rawValue).toFixed(2));
       return {
         name,
@@ -58,7 +60,7 @@ export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
             return (
               <div
                 key={item.name}
-                className="flex items-center justify-between rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2"
+                className="flex items-center justify-between rounded-lg border border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2"
               >
                 <div className="flex items-center gap-2">
                   <span
@@ -67,11 +69,11 @@ export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
                       LEGEND_DOT_CLASSES[index % LEGEND_DOT_CLASSES.length]
                     )}
                   />
-                  <span className="text-xs font-medium text-neutral-700">{item.name}</span>
+                  <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">{item.name}</span>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-bold text-neutral-900">{formatCurrencyINR(item.value)}</p>
-                  <p className="text-[10px] text-neutral-500">{share}%</p>
+                  <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">{formatCurrencyINR(item.value)}</p>
+                  <p className="text-[10px] text-neutral-500 dark:text-neutral-400">{share}%</p>
                 </div>
               </div>
             );

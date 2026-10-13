@@ -6,7 +6,7 @@ import {
   Users, Clock, Calendar, CheckCircle, CheckCircle2,
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
   ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
-  LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered
+  LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered, Building2, CalendarClock
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -20,6 +20,7 @@ import { mapApiAppointmentToFrontend, buildAppointmentNameLookups, type Appointm
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DashboardError } from '@/components/common/DashboardError';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
 
 // Queue item interface
 interface QueueItem {
@@ -605,6 +606,7 @@ export function ReceptionDashboard() {
   const [allApiAppointments, setAllApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
   const [selectedDayByDoctor, setSelectedDayByDoctor] = useState<Record<string, string>>({});
+  const [receptionBills, setReceptionBills] = useState<any[]>([]);
 
   // API Reception Stats state
   const [apiStats, setApiStats] = useState<{
@@ -892,6 +894,16 @@ export function ReceptionDashboard() {
             }
           } catch (err: any) {
             console.warn("Failed to fetch appointments list from API:", err);
+          }
+        })(),
+        (async () => {
+          try {
+            const fetched = await fetchReceptionBills();
+            if (Array.isArray(fetched)) {
+              setReceptionBills(fetched);
+            }
+          } catch (err: any) {
+            console.warn("Failed to fetch reception bills:", err);
           }
         })(),
       ];
@@ -1332,26 +1344,23 @@ export function ReceptionDashboard() {
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const actualPendingBillsCount = safeBills.filter(b => {
-    const s = String((b as any).paymentStatus || b.payment_status || '').toLowerCase().trim();
-    return s === 'pending' || s === 'partial' || s === 'overdue';
+  const allBillsList = receptionBills.length > 0 ? receptionBills : safeBills;
+  const actualPendingBillsCount = allBillsList.filter(b => {
+    const s = String((b as any).paymentStatus || b.payment_status || (b as any).status || '').toLowerCase().trim();
+    return s === 'pending' || s === 'partial' || s === 'overdue' || s === 'unpaid' || s === 'due';
   }).length;
 
-  const pendingBillingCount = safeBills.length > 0
-    ? actualPendingBillsCount
-    : (apiStats?.pending_billing ?? actualPendingBillsCount);
+  const pendingBillingCount = (apiStats && (apiStats.pending_billing !== undefined || (apiStats as any).pending_bills !== undefined))
+    ? Number(apiStats.pending_billing ?? (apiStats as any).pending_bills)
+    : (allBillsList.length > 0 ? actualPendingBillsCount : (apiStats?.pending_billing ?? actualPendingBillsCount));
 
-  const rescheduledCount = (apiStats && apiStats.rescheduled_appointments !== undefined)
-    ? apiStats.rescheduled_appointments
-    : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
+  const rescheduledCount = (apiStats && (apiStats.rescheduled_appointments !== undefined || (apiStats as any).rescheduled !== undefined || (apiStats as any).rescheduled_count !== undefined))
+    ? Number(apiStats.rescheduled_appointments ?? (apiStats as any).rescheduled ?? (apiStats as any).rescheduled_count)
+    : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled') || (a.status as string)?.toLowerCase() === 'rescheduled').length;
 
-  const queueWaitingCount = (apiStats && apiStats.queue_waiting !== undefined)
-    ? apiStats.queue_waiting
+  const queueWaitingCount = (apiStats && (apiStats.queue_waiting !== undefined || (apiStats as any).queueWaiting !== undefined || (apiStats as any).queue_waiting_count !== undefined))
+    ? Number(apiStats.queue_waiting ?? (apiStats as any).queueWaiting ?? (apiStats as any).queue_waiting_count)
     : safeQueue.filter(q => q.status === 'Waiting').length;
-
-  const queueCompletedCount = (apiStats && apiStats.queue_completed !== undefined)
-    ? apiStats.queue_completed
-    : safeQueue.filter(q => q.status === 'Completed').length;
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative" fullWidth padding="none" noOverflow>
@@ -1587,31 +1596,31 @@ export function ReceptionDashboard() {
           }}
         />
         <StatCard
-          title={t('receptionDashboard.quickActions.billing')}
+          title={t('receptionDashboard.stats.pendingBilling', 'Pending Billing')}
           value={`${pendingBillingCount}`}
-          hint={t('receptionDashboard.quickActions.billing')}
+          hint={t('receptionDashboard.stats.pendingBilling', 'Pending Billing')}
           icon={CreditCard}
           color="rose"
           className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-billing`, { state: { statusFilter: 'Pending' } })}
         />
         <StatCard
-          title={t('receptionDashboard.tokenQueuePreview.waiting')}
+          title={t('receptionDashboard.stats.queueWaiting', 'Queue Waiting')}
           value={`${queueWaitingCount}`}
-          hint={t('receptionDashboard.tokenQueuePreview.waiting')}
+          hint={t('receptionDashboard.stats.queueWaiting', 'Queue Waiting')}
           icon={ListOrdered}
           color="amber"
           className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Waiting' } })}
         />
         <StatCard
-          title={t('receptionDashboard.tokenQueuePreview.title')}
-          value={`${queueCompletedCount}`}
-          hint={t('receptionDashboard.stats.completed')}
-          icon={CheckCircle2}
-          color="emerald"
+          title={t('receptionDashboard.stats.rescheduledAppts', 'Rescheduled Appts')}
+          value={`${rescheduledCount}`}
+          hint={t('receptionDashboard.stats.rescheduledAppts', 'Rescheduled Appts')}
+          icon={CalendarClock}
+          color="violet"
           className="cursor-pointer transition-all hover:scale-[1.02]"
-          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Completed' } })}
+          onClick={() => navigate(`/${role}/appointments`, { state: { viewType: 'list', statusFilter: 'Rescheduled' } })}
         />
       </div>
 
@@ -1619,18 +1628,18 @@ export function ReceptionDashboard() {
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
         <div ref={appointmentsOverviewRef}>
-          <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
-            <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col gap-1.5">
+          <GlassCard hover={false} className="w-full p-0 overflow-hidden transition-colors">
+            <div className="px-6 py-4 border-b border-neutral-200 dark:border-white/10 flex flex-col gap-1.5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
-                  <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 shrink-0">
+                  <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900 dark:text-white shrink-0">
                     {t('receptionDashboard.appointmentsOverview.title')}
                   </h4>
-                  <div className="inline-flex p-0.5 rounded-lg bg-neutral-100 border border-neutral-200 text-[11px] font-bold shrink-0">
+                  <div className="inline-flex p-0.5 rounded-lg bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 text-[11px] font-bold shrink-0">
                     <button
                       type="button"
                       onClick={() => setShowAllDates(false)}
-                      className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${!showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
+                      className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${!showAllDates ? 'bg-white dark:bg-white/10 text-indigo-700 dark:text-indigo-300 shadow-2xs font-extrabold' : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                     >
                       {activeDateRange.label} ({dateAppointments.length})
@@ -1871,50 +1880,65 @@ export function ReceptionDashboard() {
 
         {/* Doctor Duty Schedule & Availability Card */}
         <div ref={doctorScheduleRef}>
-          <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
-            <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-              <div>
-                <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 flex items-center gap-2">
-                  <Stethoscope size={16} className="text-indigo-600" />
-                  {t('receptionDashboard.doctorSchedule.title')}
-                </h4>
-                <p className="text-[10px] text-neutral-500 mt-0.5">
-                  {t('receptionDashboard.doctorSchedule.subtitle')} <strong className="text-neutral-700">{dateFilterPreset === 'today' ? formattedDateLabel : activeDateRange.label}</strong>.
-                </p>
+          <GlassCard hover={false} className="w-full p-0 overflow-hidden transition-colors">
+            <div className="px-6 py-4 border-b border-neutral-200 dark:border-white/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex-shrink-0 p-2 rounded-xl border border-indigo-300 text-indigo-600 bg-indigo-50 dark:bg-indigo-500/10 dark:border-indigo-500/30 dark:text-indigo-400">
+                  <Stethoscope size={18} />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white flex items-center gap-2">
+                    {t('receptionDashboard.doctorSchedule.title')}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                    {t('receptionDashboard.doctorSchedule.subtitle')} <strong className="text-slate-800 dark:text-neutral-200">{dateFilterPreset === 'today' ? formattedDateLabel : activeDateRange.label}</strong>.
+                  </p>
+                </div>
               </div>
 
-
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:w-48">
-                  <Search size={12} className="absolute left-2.5 top-2 text-neutral-400" />
+                <div className="relative flex-1 sm:w-52">
+                  <Search size={13} className="absolute left-3 top-2.5 text-neutral-400 dark:text-neutral-500" />
                   <input
                     type="text"
                     placeholder="Filter doctor..."
                     value={docSearch}
                     onChange={(e) => setDocSearch(e.target.value)}
-                    className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/5 text-xs text-slate-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-400 transition-colors"
                   />
                 </div>
 
-                <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg">
+                <div className="flex items-center gap-1 bg-neutral-100 dark:bg-white/5 border border-neutral-200/80 dark:border-white/10 p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => setDocFilter('all')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                      docFilter === 'all'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
                   >
                     {t('common.all')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDocFilter('available')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs' : 'text-neutral-600 hover:text-neutral-900'}`}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                      docFilter === 'available'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 shadow-xs'
+                        : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
                   >
                     {t('receptionDashboard.doctorSchedule.available')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDocFilter('on_leave')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                      docFilter === 'on_leave'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
                   >
                     {t('receptionDashboard.doctorSchedule.unavailable')}
                   </button>
@@ -1922,14 +1946,14 @@ export function ReceptionDashboard() {
               </div>
             </div>
 
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {loadingDoctors ? (
-                <div className="col-span-full text-center py-8 text-xs text-neutral-500 flex items-center justify-center gap-2">
-                  <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
+                <div className="col-span-full text-center py-10 text-xs text-neutral-500 dark:text-neutral-400 flex items-center justify-center gap-2">
+                  <span className="animate-spin h-4 w-4 border-2 border-indigo-600 dark:border-indigo-400 border-t-transparent rounded-full" />
                   {t('common.loading')}
                 </div>
               ) : filteredDoctorsList.length === 0 ? (
-                <div className="col-span-full text-center py-8 text-xs text-neutral-400 italic">
+                <div className="col-span-full text-center py-10 text-xs text-neutral-400 dark:text-neutral-500 italic">
                   {t('receptionDashboard.doctorSchedule.noSchedule')}
                 </div>
               ) : (
@@ -2047,62 +2071,69 @@ export function ReceptionDashboard() {
                   return (
                     <div
                       key={doc.id || doc.first_name || idx}
-                      className="flex flex-col justify-between p-3 rounded-xl bg-neutral-50/80 border border-neutral-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
+                      className="flex flex-col justify-between p-4 rounded-2xl bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/80 dark:border-white/10 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 shadow-xs hover:shadow-md transition-all duration-200 space-y-3 text-xs group"
                     >
                       <div>
                         {/* Doctor Header */}
-                        <div className="flex items-start justify-between gap-2 mb-1.5">
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-[11px] shadow-2xs shrink-0">
+                        <div className="flex items-start justify-between gap-2.5 mb-2">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center font-bold text-xs shadow-sm ring-2 ring-indigo-500/20 shrink-0">
                               {initials}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h5 className="font-bold text-xs text-neutral-900 leading-snug truncate">{displayName}</h5>
-                              <p className="text-[10px] text-neutral-500 font-medium truncate">
+                              <h5 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                                {displayName}
+                              </h5>
+                              <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-medium truncate mt-0.5">
                                 {specName}{docQual ? ` • ${docQual}` : ''}{docExp ? ` (${docExp})` : ''}
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => fetchSingleDoctorSchedule(doc.id, true)}
-                              className="p-1 rounded-md text-neutral-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                              className="p-1 rounded-lg text-neutral-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
                               title="Re-fetch doctor schedule"
                             >
-                              <RefreshCw size={11} className={isRefreshing ? "animate-spin text-indigo-600" : ""} />
+                              <RefreshCw size={12} className={isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""} />
                             </button>
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold ${isAvailable
-                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
-                                : 'bg-rose-600 text-white shadow-2xs'
-                                }`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                                isAvailable
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 shadow-2xs'
+                                  : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 shadow-2xs'
+                              }`}
                             >
-                              {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                              {isAvailable ? (
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                              ) : (
+                                <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                              )}
                               {isAvailable ? 'Available' : 'On Leave'}
                             </span>
                           </div>
                         </div>
 
                         {/* Badges: Room / Cabin & Consultation Fee */}
-                        <div className="flex items-center gap-1.5 flex-wrap mb-2">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-neutral-100 text-neutral-700 border border-neutral-200">
-                            <Stethoscope size={9} className="text-neutral-500" /> {docRoom}
+                        <div className="flex items-center gap-2 flex-wrap mb-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-medium bg-neutral-100 dark:bg-white/5 text-slate-700 dark:text-neutral-300 border border-neutral-200/80 dark:border-white/10">
+                            <Building2 size={11} className="text-neutral-500 dark:text-neutral-400" /> {docRoom}
                           </span>
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/20">
                             Fee: {docFee}
                           </span>
                         </div>
 
                         {/* Shifts and Schedule Details */}
-                        <div className="space-y-1.5 text-[10px] text-neutral-600 pt-1.5 border-t border-neutral-200/60">
-                          <div className="space-y-1">
+                        <div className="space-y-2 text-[11px] text-slate-600 dark:text-neutral-300 pt-2.5 border-t border-neutral-100 dark:border-white/5">
+                          <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-neutral-500 flex items-center gap-1 font-semibold text-[9.5px]">
-                                <Clock size={10} className="text-indigo-500" /> Shift Schedule:
+                              <span className="text-slate-500 dark:text-neutral-400 flex items-center gap-1.5 font-semibold text-[10px]">
+                                <Clock size={11} className="text-indigo-500 dark:text-indigo-400" /> Shift Schedule:
                               </span>
-                              <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
+                              <span className="text-[9.5px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-1.5 py-0.5 rounded-md border border-indigo-200/60 dark:border-indigo-500/25 font-mono">
                                 {docShifts.length > 1 ? `${docShifts.length} Shifts` : `${slotDuration}m / slot`} ({activeDayShort})
                               </span>
                             </div>
@@ -2111,17 +2142,18 @@ export function ReceptionDashboard() {
                               <select
                                 onFocus={() => fetchSingleDoctorSchedule(doc.id)}
                                 onClick={() => fetchSingleDoctorSchedule(doc.id)}
-                                className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${selectedDaySlots.length > 0
-                                  ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
-                                  : 'bg-neutral-100/90 text-neutral-600 font-medium border-neutral-300 focus:ring-neutral-400'
-                                  }`}
+                                className={`w-full font-mono text-[10.5px] py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 transition-all cursor-pointer ${
+                                  selectedDaySlots.length > 0
+                                    ? 'bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-300 font-bold border-emerald-300 dark:border-emerald-500/30 focus:ring-emerald-500/20'
+                                    : 'bg-neutral-50 dark:bg-white/5 text-slate-600 dark:text-neutral-300 font-medium border-neutral-200 dark:border-white/10 focus:ring-indigo-500/20'
+                                }`}
                                 defaultValue={docShifts[0]}
                                 key={`${strDocId}-${activeDayShort}`}
                               >
                                 {docShifts.map((shift: string, sIdx: number) => {
                                   const optionText = selectedDaySlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
                                   return (
-                                    <option key={sIdx} value={shift} className="bg-white text-neutral-900 font-sans">
+                                    <option key={sIdx} value={shift} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-sans">
                                       {optionText}
                                     </option>
                                   );
@@ -2130,29 +2162,29 @@ export function ReceptionDashboard() {
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between pt-1 border-t border-neutral-200/40">
-                            <span className="text-neutral-500 flex items-center gap-1 text-[9.5px]">
-                              <Activity size={10} className="text-indigo-500" /> Today's Appointment:
+                          <div className="flex items-center justify-between pt-1.5 border-t border-neutral-100 dark:border-white/5">
+                            <span className="text-slate-500 dark:text-neutral-400 flex items-center gap-1.5 text-[10px]">
+                              <Activity size={11} className="text-indigo-500 dark:text-indigo-400" /> Today's Appointment:
                             </span>
-                            <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[9.5px]">
+                            <span className="font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-md text-[10px] font-mono">
                               {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
                             </span>
                           </div>
                         </div>
 
                         {/* Doctor Week Schedule Badges */}
-                        <div className="mt-2 pt-1.5 border-t border-neutral-200/60 space-y-1">
+                        <div className="mt-2 pt-2 border-t border-neutral-100 dark:border-white/5 space-y-1.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-neutral-500 font-semibold text-[9.5px] flex items-center gap-1">
-                              <Calendar size={10} className="text-indigo-500" /> Week Schedule:
+                            <span className="text-slate-500 dark:text-neutral-400 font-semibold text-[10px] flex items-center gap-1.5">
+                              <Calendar size={11} className="text-indigo-500 dark:text-indigo-400" /> Week Schedule:
                             </span>
-                            <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-100">
+                            <span className="text-[9.5px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-md border border-indigo-200/60 dark:border-indigo-500/25">
                               {weekSummary}
                             </span>
                           </div>
 
                           {/* 7-Day Day Badges */}
-                          <div className="grid grid-cols-7 gap-0.5 pt-0.5">
+                          <div className="grid grid-cols-7 gap-1 pt-0.5">
                             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
                               const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
                               const isCurrentSelectedDay = day === activeDayShort;
@@ -2168,12 +2200,13 @@ export function ReceptionDashboard() {
                                       [strDocId]: day,
                                     }));
                                   }}
-                                  className={`text-center py-0.5 rounded text-[8px] font-bold transition-all cursor-pointer select-none active:scale-95 ${isCurrentSelectedDay
-                                    ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400 font-extrabold scale-105 z-10'
-                                    : isWorking
-                                      ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400'
-                                      : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-400 border border-neutral-200/50'
-                                    }`}
+                                  className={`text-center py-1 rounded-lg text-[9px] font-bold transition-all cursor-pointer select-none active:scale-95 ${
+                                    isCurrentSelectedDay
+                                      ? 'bg-indigo-600 text-white shadow-xs ring-2 ring-indigo-500/40 font-extrabold scale-105 z-10'
+                                      : isWorking
+                                        ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-300/80 dark:border-emerald-500/30'
+                                        : 'bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 text-neutral-400 dark:text-neutral-500 border border-neutral-200/40 dark:border-white/5'
+                                  }`}
                                   title={
                                     isCurrentSelectedDay
                                       ? `Viewing ${day} Schedule`
@@ -2196,11 +2229,11 @@ export function ReceptionDashboard() {
             </div>
 
             {/* Doctor Schedule Pagination Footer */}
-            <div className="px-6 py-3 bg-neutral-50 border-t border-neutral-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
-              <div className="font-medium text-neutral-600">
-                Showing <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
-                <strong className="text-neutral-900 font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
-                <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length}</strong> doctors
+            <div className="px-6 py-3.5 bg-neutral-50/60 dark:bg-white/[0.02] border-t border-neutral-200 dark:border-white/10 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-neutral-400">
+              <div className="font-medium text-slate-600 dark:text-neutral-400">
+                Showing <strong className="text-slate-900 dark:text-white font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
+                <strong className="text-slate-900 dark:text-white font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
+                <strong className="text-slate-900 dark:text-white font-mono">{filteredDoctorsList.length}</strong> doctors
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -2208,7 +2241,7 @@ export function ReceptionDashboard() {
                   type="button"
                   onClick={() => setDocPage((p) => Math.max(1, p - 1))}
                   disabled={docPage === 1}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 dark:text-neutral-200 hover:text-indigo-600 dark:hover:text-indigo-400 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
                 >
                   <ChevronLeft size={14} />
                   Prev
@@ -2226,10 +2259,11 @@ export function ReceptionDashboard() {
                           <button
                             type="button"
                             onClick={() => setDocPage(p)}
-                            className={`min-w-[26px] h-6 px-1.5 rounded-md text-xs font-bold font-mono transition-all cursor-pointer ${docPage === p
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100'
-                              }`}
+                            className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${
+                              docPage === p
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 text-slate-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10'
+                            }`}
                           >
                             {p}
                           </button>
@@ -2242,7 +2276,7 @@ export function ReceptionDashboard() {
                   type="button"
                   onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
                   disabled={docPage === totalDocPages}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 dark:text-neutral-200 hover:text-indigo-600 dark:hover:text-indigo-400 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
                 >
                   Next
                   <ChevronRight size={14} />

@@ -17,6 +17,7 @@ import {
   PlusCircle,
   Stethoscope,
   Zap,
+  X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -25,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import {
   listPatientsApi,
   listNursePatientsApi,
@@ -191,6 +193,9 @@ export function NurseCommunicationPage() {
   const [updateType, setUpdateType] = useState('Status Update');
   const [severity, setSeverity] = useState<'NORMAL' | 'WARNING' | 'CRITICAL'>('NORMAL');
   const [isSendingUpdate, setIsSendingUpdate] = useState(false);
+  const [showClinicalUpdateModal, setShowClinicalUpdateModal] = useState(false);
+
+  useOverlayScrollLock(showClinicalUpdateModal);
 
   // Form states: Emergency Alert to Attending Doctor
   const [abnormalActivity, setAbnormalActivity] = useState<string>('Critical Vitals Spike');
@@ -391,6 +396,7 @@ export function NurseCommunicationPage() {
 
       toast.success(`Patient update recorded for ${activePatient?.name || `Patient #${cleanId}`}!`);
       setUpdateText('');
+      setShowClinicalUpdateModal(false);
 
       // Refresh list from backend
       await fetchPatientUpdates(cleanId, false);
@@ -522,6 +528,13 @@ export function NurseCommunicationPage() {
           subtitle={nt.communication.pageSubtitle}
           action={
             <div className="flex items-center gap-2">
+              <Button
+                onClick={() => setShowClinicalUpdateModal(true)}
+                className="h-9 px-3.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-cyan-600/20 flex items-center gap-1.5 cursor-pointer transition-all"
+              >
+                <PlusCircle size={15} />
+                <span>Record Clinical Update</span>
+              </Button>
               <RefreshButton
                 onClick={handleFullRefresh}
                 loading={refreshing || loadingUpdates}
@@ -603,6 +616,14 @@ export function NurseCommunicationPage() {
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
+                    onClick={() => setShowClinicalUpdateModal(true)}
+                    className="h-8 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
+                  >
+                    <PlusCircle size={13} />
+                    <span>Record Update</span>
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="outline"
                     onClick={() => {
                       const cleanId = typeof selectedPatient === 'number'
@@ -668,8 +689,16 @@ export function NurseCommunicationPage() {
                     <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
                       {searchQuery || severityFilter !== 'ALL'
                         ? 'No updates match the selected filter criteria. Try clearing search or severity filter.'
-                        : `No clinical updates have been logged yet for ${activePatient?.name || 'this patient'}. Use the clinical update form below to record an observation.`}
+                        : `No clinical updates have been logged yet for ${activePatient?.name || 'this patient'}. Click below to record a new bedside observation.`}
                     </p>
+                    <Button
+                      size="sm"
+                      onClick={() => setShowClinicalUpdateModal(true)}
+                      className="mt-2 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
+                    >
+                      <PlusCircle size={13} />
+                      <span>Record Patient Clinical Update</span>
+                    </Button>
                   </div>
                 ) : (
                   filteredUpdates.map((u, idx) => {
@@ -748,95 +777,28 @@ export function NurseCommunicationPage() {
               </div>
             </div>
 
-            {/* Card 2: Record Patient Clinical Update */}
-            <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
-              <div className="flex items-center gap-2 mb-3">
-                <PlusCircle size={17} className="text-cyan-600 dark:text-cyan-400" />
+            {/* Quick Action Banner: Record Patient Clinical Update */}
+            <div className="bg-gradient-to-r from-cyan-50/80 via-teal-50/50 to-white dark:from-slate-900 dark:via-cyan-950/20 dark:to-slate-900 border border-cyan-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-cyan-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <PlusCircle size={20} />
+                </div>
                 <div>
-                  <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                    {nt.communication.recordClinicalUpdate}
-                  </h4>
+                  <h5 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white">
+                    {nt.communication.recordClinicalUpdate || 'Record Patient Clinical Update'}
+                  </h5>
                   <p className="text-[11px] text-neutral-500 dark:text-slate-400">
                     Record routine clinical observations and bedside status notes
                   </p>
                 </div>
               </div>
-
-              <form onSubmit={handleSendPatientUpdate} className="space-y-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1">
-                    Select Patient *
-                  </label>
-                  <select
-                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
-                    value={selectedPatient}
-                    onChange={e => setSelectedPatient(e.target.value)}
-                    disabled={loadingPatients}
-                  >
-                    {patients.map(p => (
-                      <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
-                        {p.name} (Patient #{p.dbId}) — {p.room}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1">
-                      Severity *
-                    </label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
-                      value={severity}
-                      onChange={e => setSeverity(e.target.value as any)}
-                    >
-                      <option value="NORMAL" className="dark:bg-slate-800">Normal / Routine</option>
-                      <option value="WARNING" className="dark:bg-slate-800">Warning / Elevated</option>
-                      <option value="CRITICAL" className="dark:bg-slate-800">Critical / Urgent</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1">
-                      Update Type *
-                    </label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
-                      value={updateType}
-                      onChange={e => setUpdateType(e.target.value)}
-                    >
-                      <option value="Status Update" className="dark:bg-slate-800">Status Update</option>
-                      <option value="Clinical Observation" className="dark:bg-slate-800">Clinical Observation</option>
-                      <option value="Doctor Communication" className="dark:bg-slate-800">Doctor Communication</option>
-                      <option value="Medication Observation" className="dark:bg-slate-800">Medication Note</option>
-                      <option value="Post-Op Check" className="dark:bg-slate-800">Post-Op Check</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1">
-                    Clinical Update Message *
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder={nt.communication.updatePlaceholder || 'e.g., patient reported mild dizziness post-dose...'}
-                    value={updateText}
-                    onChange={e => setUpdateText(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 p-2.5 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none placeholder-neutral-400 dark:placeholder-slate-500"
-                  />
-                </div>
-
-                <Button
-                  type="submit"
-                  className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2.5 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  disabled={isSendingUpdate || !updateText.trim()}
-                >
-                  {isSendingUpdate ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />}
-                  <span>{nt.communication.btnSendUpdate}</span>
-                </Button>
-              </form>
+              <Button
+                onClick={() => setShowClinicalUpdateModal(true)}
+                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs py-2 px-4 rounded-xl shadow-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <PlusCircle size={14} />
+                <span>Open Update Form</span>
+              </Button>
             </div>
           </div>
 
@@ -987,6 +949,132 @@ export function NurseCommunicationPage() {
             </div>
           </div>
         </div>
+
+        {/* Record Patient Clinical Update Modal Dialog */}
+        {showClinicalUpdateModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            {/* Backdrop */}
+            <div
+              className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => setShowClinicalUpdateModal(false)}
+            />
+
+            {/* Modal Dialog Content */}
+            <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              {/* Modal Header */}
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 border border-cyan-200 dark:border-cyan-800 flex items-center justify-center text-cyan-700 dark:text-cyan-300 shadow-2xs">
+                    <PlusCircle size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white">
+                      {nt.communication.recordClinicalUpdate || 'Record Patient Clinical Update'}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400">
+                      Record routine clinical observations and bedside status notes
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowClinicalUpdateModal(false)}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Modal Form */}
+              <form onSubmit={handleSendPatientUpdate} className="p-4 sm:p-5 space-y-3.5">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                    Select Patient *
+                  </label>
+                  <select
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
+                    value={selectedPatient}
+                    onChange={e => setSelectedPatient(e.target.value)}
+                    disabled={loadingPatients}
+                  >
+                    {patients.map(p => (
+                      <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
+                        {p.name} (Patient #{p.dbId}) — {p.room}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                      Severity *
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
+                      value={severity}
+                      onChange={e => setSeverity(e.target.value as any)}
+                    >
+                      <option value="NORMAL" className="dark:bg-slate-800">Normal / Routine</option>
+                      <option value="WARNING" className="dark:bg-slate-800">Warning / Elevated</option>
+                      <option value="CRITICAL" className="dark:bg-slate-800">Critical / Urgent</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                      Update Type *
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
+                      value={updateType}
+                      onChange={e => setUpdateType(e.target.value)}
+                    >
+                      <option value="Status Update" className="dark:bg-slate-800">Status Update</option>
+                      <option value="Clinical Observation" className="dark:bg-slate-800">Clinical Observation</option>
+                      <option value="Doctor Communication" className="dark:bg-slate-800">Doctor Communication</option>
+                      <option value="Medication Observation" className="dark:bg-slate-800">Medication Note</option>
+                      <option value="Post-Op Check" className="dark:bg-slate-800">Post-Op Check</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                    Clinical Update Message *
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Patient status update for doctor..."
+                    value={updateText}
+                    onChange={e => setUpdateText(e.target.value)}
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none placeholder-neutral-400 dark:placeholder-slate-500"
+                  />
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowClinicalUpdateModal(false)}
+                    className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="h-9 flex-1 sm:flex-initial px-4 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSendingUpdate || !updateText.trim()}
+                  >
+                    {isSendingUpdate ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />}
+                    <span>Post Patient Update</span>
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </ResponsiveLayout>
     </AppThemeProvider>
   );

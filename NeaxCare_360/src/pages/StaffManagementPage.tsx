@@ -150,11 +150,11 @@ function stripCountryCode(phone: string | null | undefined): string {
 }
 
 export function StaffManagementPage() {
-  const pageBg = 'bg-emerald-50';
+  const pageBg = 'bg-emerald-50 dark:bg-neutral-950';
   const pageTitle = 'Staff Management';
   const pageSubtitle = 'Admin Portal • Manage nurses, admin, lab and support staff';
 
-  const { currentUser } = useApp();
+  const { currentUser, theme } = useApp();
   const isAdmin = currentUser?.role === 'admin';
 
   // State Management
@@ -204,6 +204,7 @@ export function StaffManagementPage() {
     departmentId: '',
     roleName: 'Nurse' as typeof STAFF_ROLES[number],
     status: 1 as number,
+    licenseNumber: '',
   });
 
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -379,6 +380,7 @@ export function StaffManagementPage() {
       departmentId: depts[0] ? String(depts[0].department_id) : '',
       roleName: 'Nurse',
       status: 1,
+      licenseNumber: '',
     });
     setFormErrors({});
     setShowStaffModal(true);
@@ -400,6 +402,7 @@ export function StaffManagementPage() {
       departmentId: String(staff.department_id),
       roleName: staff.role_name as any,
       status: staff.status,
+      licenseNumber: (staff as any).license_number || '',
     });
     setFormErrors({});
     setShowStaffModal(true);
@@ -414,6 +417,9 @@ export function StaffManagementPage() {
     if (!staffForm.fullName.trim()) errors.fullName = 'Full name is required.';
     if (!staffForm.staffCode.trim()) errors.staffCode = 'Staff code is required.';
     if (!staffForm.departmentId) errors.departmentId = 'Department is required.';
+    if (staffForm.roleName === 'Nurse' && !staffForm.licenseNumber.trim()) {
+      errors.licenseNumber = 'License number is required for nurses.';
+    }
 
     if (staffModalMode === 'add') {
       const pw = staffForm.password.trim();
@@ -453,6 +459,7 @@ export function StaffManagementPage() {
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
           status: staffForm.status,
+          ...(staffForm.roleName === 'Nurse' ? { license_number: staffForm.licenseNumber.trim() } : {}),
         };
         const res = await createStaffApi(payload);
         showToast(res?.message || 'Staff created successfully', 'success');
@@ -465,6 +472,7 @@ export function StaffManagementPage() {
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
           status: staffForm.status,
+          ...(staffForm.roleName === 'Nurse' ? { license_number: staffForm.licenseNumber.trim() } : {}),
         };
         const res = await updateStaffApi(editingStaffId, payload);
         showToast(res?.message || 'Staff updated successfully', 'success');
@@ -528,28 +536,28 @@ export function StaffManagementPage() {
   };
 
   return (
-    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-neutral-800 p-4 md:p-6`} fullWidth padding="none">
+    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-neutral-800 dark:text-neutral-200 p-4 md:p-6`} fullWidth padding="none">
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
         <div>
           <div className="flex items-center gap-2.5">
             <PageHeader title={pageTitle} />
             {!isAdmin && (
-              <Badge variant="secondary" className="flex items-center gap-1 bg-neutral-200 text-neutral-600 border-none px-2 py-0.5">
+              <Badge variant="secondary" className="flex items-center gap-1 bg-neutral-200 text-neutral-600 dark:text-neutral-400 border-none px-2 py-0.5">
                 <Shield size={12} /> Viewer Mode
               </Badge>
             )}
           </div>
-          <p className="text-neutral-500 text-sm mt-0.5">{pageSubtitle}</p>
+          <p className="text-neutral-500 dark:text-neutral-400 text-sm mt-0.5">{pageSubtitle}</p>
         </div>
 
         {/* View Mode & Actions */}
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           {activeTab === 'staff' && (
-            <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200 shadow-sm">
+            <div className="flex bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
               <button
                 onClick={() => setViewMode('table')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-neutral-400 hover:text-neutral-700'
+                className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white dark:bg-neutral-900 text-emerald-600 dark:text-emerald-400 shadow-xs' : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
                   }`}
                 title="Table View"
               >
@@ -557,7 +565,7 @@ export function StaffManagementPage() {
               </button>
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-neutral-400 hover:text-neutral-700'
+                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white dark:bg-neutral-900 text-emerald-600 dark:text-emerald-400 shadow-xs' : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
                   }`}
                 title="Grid View"
               >
@@ -573,7 +581,7 @@ export function StaffManagementPage() {
             loading={loading}
           />
 
-          <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200 shadow-sm">
+          <div className="flex bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
             {[
               { id: 'staff', label: 'Staff Directory', icon: UserCheck },
               { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
@@ -586,8 +594,8 @@ export function StaffManagementPage() {
                   type="button"
                   onClick={() => setActiveTab(tab.id as typeof activeTab)}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                    ? 'bg-white text-emerald-600 shadow-sm border border-neutral-200/50'
-                    : 'text-neutral-500 hover:text-neutral-800 hover:bg-white/60'
+                    ? 'bg-white dark:bg-neutral-900 text-emerald-600 dark:text-emerald-400 shadow-sm border border-neutral-200/50'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-white/60'
                     }`}
                 >
                   <Icon size={14} />
@@ -618,8 +626,8 @@ export function StaffManagementPage() {
             icon={UserCheck}
             color="blue"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'All'
-              ? 'ring-1 ring-blue-500/20 bg-blue-50/30'
-              : 'hover:border-blue-300'
+              ? 'ring-1 ring-blue-500/20 bg-blue-50/30 dark:bg-blue-900/30'
+              : 'hover:border-blue-300 dark:hover:border-blue-700'
               }`}
             onClick={() => setStatusFilter('All')}
             role="button"
@@ -638,8 +646,8 @@ export function StaffManagementPage() {
             icon={CheckCircle2}
             color="emerald"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'Active'
-              ? 'ring-1 ring-emerald-500/20 bg-emerald-50/30'
-              : 'hover:border-emerald-300'
+              ? 'ring-1 ring-emerald-500/20 bg-emerald-50/30 dark:bg-emerald-900/30'
+              : 'hover:border-emerald-300 dark:hover:border-emerald-700'
               }`}
             onClick={() => setStatusFilter('Active')}
             role="button"
@@ -658,8 +666,8 @@ export function StaffManagementPage() {
             icon={ShieldAlert}
             color="rose"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'Inactive'
-              ? 'ring-1 ring-rose-500/20 bg-rose-50/30'
-              : 'hover:border-rose-300'
+              ? 'ring-1 ring-rose-500/20 bg-rose-50/30 dark:bg-rose-900/30'
+              : 'hover:border-rose-300 dark:hover:border-rose-700'
               }`}
             onClick={() => setStatusFilter('Inactive')}
             role="button"
@@ -678,8 +686,8 @@ export function StaffManagementPage() {
             icon={Heart}
             color="sky"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Nurse'
-              ? 'ring-1 ring-sky-500/20 bg-sky-50/30'
-              : 'hover:border-sky-300'
+              ? 'ring-1 ring-sky-500/20 bg-sky-50/30 dark:bg-sky-900/30'
+              : 'hover:border-sky-300 dark:hover:border-sky-700'
               }`}
             onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
             role="button"
@@ -698,8 +706,8 @@ export function StaffManagementPage() {
             icon={UsersRound}
             color="violet"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Receptionist'
-              ? 'ring-1 ring-violet-500/20 bg-violet-50/30'
-              : 'hover:border-violet-300'
+              ? 'ring-1 ring-violet-500/20 bg-violet-50/30 dark:bg-violet-900/30'
+              : 'hover:border-violet-300 dark:hover:border-violet-700'
               }`}
             onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
             role="button"
@@ -718,8 +726,8 @@ export function StaffManagementPage() {
             icon={Calculator}
             color="amber"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Accountant'
-              ? 'ring-1 ring-amber-500/20 bg-amber-50/30'
-              : 'hover:border-amber-300'
+              ? 'ring-1 ring-amber-500/20 bg-amber-50/30 dark:bg-amber-900/30'
+              : 'hover:border-amber-300 dark:hover:border-amber-700'
               }`}
             onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
             role="button"
@@ -738,8 +746,8 @@ export function StaffManagementPage() {
             icon={Pill}
             color="teal"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Pharmacist'
-              ? 'ring-1 ring-teal-500/20 bg-teal-50/30'
-              : 'hover:border-teal-300'
+              ? 'ring-1 ring-teal-500/20 bg-teal-50/30 dark:bg-teal-900/30'
+              : 'hover:border-teal-300 dark:hover:border-teal-700'
               }`}
             onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
             role="button"
@@ -758,8 +766,8 @@ export function StaffManagementPage() {
             icon={FlaskConical}
             color="indigo"
             className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Lab Technician'
-              ? 'ring-1 ring-indigo-500/20 bg-indigo-50/30'
-              : 'hover:border-indigo-300'
+              ? 'ring-1 ring-indigo-500/20 bg-indigo-50/30 dark:bg-indigo-900/30'
+              : 'hover:border-indigo-300 dark:hover:border-indigo-700'
               }`}
             onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
             role="button"
@@ -773,12 +781,12 @@ export function StaffManagementPage() {
           />
         </div>
         {/* Filters Bar */}
-        <div className="bg-white border border-neutral-200 p-2.5 rounded-xl shadow-xs flex flex-wrap items-center gap-2 md:gap-3">
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2.5 rounded-xl shadow-xs flex flex-wrap items-center gap-2 md:gap-3">
           {/* Search */}
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" />
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
             <Input
-              className="pl-9 h-9 text-xs bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-emerald-500 rounded-lg"
+              className="pl-9 h-9 text-xs bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus-visible:ring-emerald-500 rounded-lg"
               placeholder="Search by ID, name, email or code..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -787,7 +795,7 @@ export function StaffManagementPage() {
 
           {/* Filters */}
           <select
-            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500"
+            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
           >
@@ -800,7 +808,7 @@ export function StaffManagementPage() {
           </select>
 
           <select
-            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500"
+            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
           >
@@ -813,7 +821,7 @@ export function StaffManagementPage() {
           </select>
 
           <select
-            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500"
+            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -830,7 +838,7 @@ export function StaffManagementPage() {
                 setDeptFilter('All');
                 setStatusFilter('All');
               }}
-              className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1 h-9 px-2"
+              className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-400 font-semibold flex items-center gap-1 h-9 px-2"
             >
               Clear Filters <X size={12} />
             </button>
@@ -840,12 +848,12 @@ export function StaffManagementPage() {
         {/* Main Staff content */}
         {loading ? (
           viewMode === 'table' ? (
-            <div className="bg-white border border-neutral-200 rounded-2xl p-4"><TableSkeleton /></div>
+            <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4"><TableSkeleton /></div>
           ) : (
             <GridSkeleton />
           )
         ) : error ? (
-          <div className="text-center py-16 bg-white border border-neutral-200 rounded-2xl text-rose-500">
+          <div className="text-center py-16 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl text-rose-500">
             <ShieldAlert size={36} className="mx-auto mb-2" />
             <p className="font-semibold">{error}</p>
             <Button onClick={fetchStaff} className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700 text-xs">
@@ -853,17 +861,17 @@ export function StaffManagementPage() {
             </Button>
           </div>
         ) : filteredStaffList.length === 0 ? (
-          <div className="text-center py-16 bg-white border border-dashed border-neutral-200 rounded-2xl text-neutral-400">
+          <div className="text-center py-16 bg-white dark:bg-neutral-900 border border-dashed border-neutral-200 dark:border-neutral-800 rounded-2xl text-neutral-400 dark:text-neutral-500">
             <Search size={36} className="mx-auto text-neutral-300 mb-2" />
             <p className="italic">No staff members match the filters or search query.</p>
           </div>
         ) : viewMode === 'table' ? (
           /* TABLE VIEW */
-          <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden shadow-xs">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                 <thead>
-                  <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
+                  <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
                     <th className="px-4 py-3">Sr. No.</th>
                     <th className="px-4 py-3">Staff Code</th>
                     <th className="px-4 py-3">Name & Email</th>
@@ -874,7 +882,7 @@ export function StaffManagementPage() {
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700">
+                <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700 dark:text-neutral-300">
                   {filteredStaffList.map((staff, idx) => {
                     const dept = departments.find((d) => d.department_id === staff.department_id);
                     const srNo = (pagination.page - 1) * pagination.size + idx + 1;
@@ -884,23 +892,23 @@ export function StaffManagementPage() {
                         onClick={() => handleSelectStaff(staff)}
                         className="hover:bg-neutral-50/50 transition-colors cursor-pointer group"
                       >
-                        <td className="px-4 py-3 font-medium text-neutral-500">{srNo}</td>
-                        <td className="px-4 py-3 font-medium text-neutral-700">{staff.staff_code}</td>
+                        <td className="px-4 py-3 font-medium text-neutral-500 dark:text-neutral-400">{srNo}</td>
+                        <td className="px-4 py-3 font-medium text-neutral-700 dark:text-neutral-300">{staff.staff_code}</td>
                         <td className="px-4 py-3">
                           <div>
-                            <div className="font-semibold text-neutral-900 group-hover:text-emerald-600 transition-colors">
+                            <div className="font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-emerald-600 dark:text-emerald-400 transition-colors">
                               <ExpandableText text={staff.full_name} maxLength={22} />
                             </div>
-                            <div className="text-xs text-neutral-500 mt-0.5"><ExpandableText text={staff.email} maxLength={25} /></div>
+                            <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5"><ExpandableText text={staff.email} maxLength={25} /></div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 font-medium text-neutral-700">
+                        <td className="px-4 py-3 font-medium text-neutral-700 dark:text-neutral-300">
                           {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-neutral-800"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
+                          <div className="font-medium text-neutral-800 dark:text-neutral-200"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
                         </td>
-                        <td className="px-4 py-3 text-neutral-600 font-medium">{stripCountryCode(staff.phone) || '—'}</td>
+                        <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400 font-medium">{stripCountryCode(staff.phone) || '—'}</td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
@@ -911,7 +919,7 @@ export function StaffManagementPage() {
                             title={isAdmin ? 'Click to toggle status' : undefined}
                           >
                             <div
-                              className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${staff.status === 1 ? 'transform translate-x-6' : 'transform translate-x-0'
+                              className={`w-4 h-4 bg-white dark:bg-neutral-900 rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${staff.status === 1 ? 'transform translate-x-6' : 'transform translate-x-0'
                                 }`}
                             />
                           </button>
@@ -927,14 +935,14 @@ export function StaffManagementPage() {
                               <>
                                 <button
                                   onClick={(e) => openEditStaffModal(staff, e)}
-                                  className="p-1.5 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-50 rounded-lg transition"
+                                  className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
                                   title="Edit Details"
                                 >
                                   <Edit2 size={13} />
                                 </button>
                                 <button
                                   onClick={(e) => requestStaffDelete(staff, e)}
-                                  className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-neutral-50 rounded-lg transition"
+                                  className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
                                   title="Delete Profile"
                                 >
                                   <Trash2 size={13} />
@@ -959,18 +967,18 @@ export function StaffManagementPage() {
                 <div
                   key={staff.id}
                   onClick={() => handleSelectStaff(staff)}
-                  className="bg-white border border-neutral-200 rounded-2xl p-5 hover:border-emerald-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
+                  className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 hover:border-emerald-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
                 >
                   <div className="flex justify-between items-start">
                     <div className="flex gap-3">
-                      <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm shrink-0 border border-emerald-100">
+                      <div className="h-12 w-12 rounded-xl bg-emerald-50 dark:bg-neutral-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0 border border-emerald-100">
                         {getInitials(staff.full_name)}
                       </div>
                       <div>
-                        <h4 className="font-bold text-neutral-900 group-hover:text-emerald-600 transition-colors">
+                        <h4 className="font-bold text-neutral-900 dark:text-neutral-100 group-hover:text-emerald-600 dark:text-emerald-400 transition-colors">
                           {staff.full_name}
                         </h4>
-                        <p className="text-[11px] text-neutral-400 mt-0.5">
+                        <p className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-0.5">
                           {staff.staff_code} • {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
                         </p>
                       </div>
@@ -980,44 +988,44 @@ export function StaffManagementPage() {
                       onClick={(e) => handleToggleStatus(staff, e)}
                       disabled={!isAdmin}
                       className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${staff.status === 1
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                        : 'bg-neutral-100 border-neutral-200 text-neutral-400'
+                        ? 'bg-emerald-50 dark:bg-neutral-950 border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500'
                         }`}
                     >
                       {staff.status === 1 ? 'Active' : 'Inactive'}
                     </button>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-neutral-100 space-y-1.5 text-xs text-neutral-600">
+                  <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800 space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                     <p className="flex items-center gap-2">
-                      <Building size={12} className="text-neutral-400 shrink-0" />
-                      <span className="font-medium text-neutral-800">{dept?.department_name || 'Unassigned'}</span>
+                      <Building size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                      <span className="font-medium text-neutral-800 dark:text-neutral-200">{dept?.department_name || 'Unassigned'}</span>
                     </p>
                     <p className="flex items-center gap-2">
-                      <Phone size={12} className="text-neutral-400 shrink-0" />
+                      <Phone size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
                       <span>{stripCountryCode(staff.phone) || '—'}</span>
                     </p>
                     <p className="flex items-center gap-2">
-                      <Mail size={12} className="text-neutral-400 shrink-0" />
+                      <Mail size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
                       <span className="truncate">{staff.email}</span>
                     </p>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-neutral-100 flex justify-between items-center text-xs">
-                    <span className="text-[10px] text-neutral-400">Created: {new Date(staff.created_at).toLocaleDateString()}</span>
+                  <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800 flex justify-between items-center text-xs">
+                    <span className="text-[10px] text-neutral-400 dark:text-neutral-500">Created: {new Date(staff.created_at).toLocaleDateString()}</span>
                     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                       {isAdmin && (
                         <>
                           <button
                             onClick={(e) => openEditStaffModal(staff, e)}
-                            className="p-1.5 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-50 rounded-lg transition"
+                            className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
                             title="Edit Details"
                           >
                             <Edit2 size={13} />
                           </button>
                           <button
                             onClick={(e) => requestStaffDelete(staff, e)}
-                            className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-neutral-50 rounded-lg transition"
+                            className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
                             title="Delete Profile"
                           >
                             <Trash2 size={13} />
@@ -1065,7 +1073,7 @@ export function StaffManagementPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => openEditStaffModal(selectedStaff)}
-                    className="border-neutral-200 hover:bg-neutral-50 text-neutral-700"
+                    className="border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
                   >
                     <Edit2 size={12} className="mr-1" /> Edit
                   </Button>
@@ -1073,7 +1081,7 @@ export function StaffManagementPage() {
                     size="sm"
                     variant="destructive"
                     onClick={() => requestStaffDelete(selectedStaff)}
-                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
+                    className="bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800"
                   >
                     <Trash2 size={12} className="mr-1" /> Remove
                   </Button>
@@ -1087,13 +1095,13 @@ export function StaffManagementPage() {
             {selectedStaff && (
               <DetailViewBody showClose={false}>
                 {/* Bio Details */}
-                <div className="flex items-center gap-4 bg-neutral-50 p-4 rounded-2xl border border-neutral-100">
-                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-lg border border-neutral-200 shadow-xs">
+                <div className="flex items-center gap-4 bg-neutral-50 dark:bg-neutral-800 p-4 rounded-2xl border border-neutral-100 dark:border-neutral-800">
+                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-lg border border-neutral-200 dark:border-neutral-800 shadow-xs">
                     {getInitials(selectedStaff.full_name)}
                   </div>
                   <div>
-                    <h2 className="text-lg font-bold text-neutral-900 leading-tight">{selectedStaff.full_name}</h2>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100 leading-tight">{selectedStaff.full_name}</h2>
+                    <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
                       {selectedStaff.staff_code} • {ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}
                     </p>
                     <div className="mt-2 flex gap-1.5">
@@ -1137,9 +1145,9 @@ export function StaffManagementPage() {
               {/* ID and Role Row */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Role Assign</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Role Assign</label>
                   <select
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500"
                     value={staffForm.roleName}
                     onChange={(e) => {
                       const r = e.target.value as any;
@@ -1154,36 +1162,36 @@ export function StaffManagementPage() {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Staff Code <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Staff Code <span className="text-rose-500">*</span></label>
                   <Input
-                    className={`bg-neutral-50 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200'} font-mono`}
+                    className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'} font-mono`}
                     value={staffForm.staffCode}
                     onChange={(e) => setStaffForm((prev) => ({ ...prev, staffCode: e.target.value }))}
                     disabled={staffModalMode === 'edit'}
                     required
                   />
-                  {formErrors.staffCode && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.staffCode}</p>}
+                  {formErrors.staffCode && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.staffCode}</p>}
                 </div>
               </div>
 
               {/* Name */}
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500">Full Name <span className="text-rose-500">*</span></label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Full Name <span className="text-rose-500">*</span></label>
                 <Input
                   placeholder="e.g. Clara Oswald"
                   value={staffForm.fullName}
                   maxLength={40}
                   onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value.slice(0, 41) }))}
-                  className={`bg-neutral-50 ${formErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200'}`}
+                  className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                   required
                 />
-                {formErrors.fullName && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.fullName}</p>}
+                {formErrors.fullName && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.fullName}</p>}
               </div>
 
               {/* Phone & Email */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Phone (10 digits) <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Phone (10 digits) <span className="text-rose-500">*</span></label>
                   <Input
                     type="tel"
                     inputMode="numeric"
@@ -1212,12 +1220,12 @@ export function StaffManagementPage() {
                         return next;
                       });
                     }}
-                    className={`bg-neutral-50 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                   />
-                  {formErrors.phone && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.phone}</p>}
+                  {formErrors.phone && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.phone}</p>}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Email Address <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Email Address <span className="text-rose-500">*</span></label>
                   <Input
                     type="email"
                     name="nexacare-staff-email"
@@ -1243,16 +1251,16 @@ export function StaffManagementPage() {
                         return next;
                       });
                     }}
-                    className={`bg-neutral-50 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                   />
-                  {formErrors.email && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.email}</p>}
+                  {formErrors.email && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.email}</p>}
                 </div>
               </div>
 
               {/* Password (only show in 'add' mode) */}
               {staffModalMode === 'add' && (
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Password <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Password <span className="text-rose-500">*</span></label>
                   <Input
                     type="password"
                     name="nexacare-staff-password"
@@ -1269,19 +1277,19 @@ export function StaffManagementPage() {
                         });
                       }
                     }}
-                    className={`bg-neutral-50 ${formErrors.password ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.password ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required
                   />
-                  {formErrors.password && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.password}</p>}
+                  {formErrors.password && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.password}</p>}
                 </div>
               )}
 
               {/* Department */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Department Assign <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Department Assign <span className="text-rose-500">*</span></label>
                   <select
-                    className={`w-full rounded-xl bg-neutral-50 border px-3 py-2 text-neutral-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     value={staffForm.departmentId}
                     onChange={(e) => {
                       setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }));
@@ -1302,13 +1310,13 @@ export function StaffManagementPage() {
                     ))}
                   </select>
                   {formErrors.departmentId && (
-                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.departmentId}</p>
+                    <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.departmentId}</p>
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Status</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Status</label>
                   <select
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500"
                     value={staffForm.status}
                     onChange={(e) => setStaffForm((prev) => ({ ...prev, status: Number(e.target.value) }))}
                   >
@@ -1318,9 +1326,31 @@ export function StaffManagementPage() {
                 </div>
               </div>
 
+              {staffForm.roleName === 'Nurse' && (
+                <div className="space-y-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">License Number <span className="text-rose-500">*</span></label>
+                  <Input
+                    placeholder="Enter license number"
+                    value={staffForm.licenseNumber}
+                    onChange={(e) => {
+                      setStaffForm((prev) => ({ ...prev, licenseNumber: e.target.value }));
+                      if (formErrors.licenseNumber) {
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.licenseNumber;
+                          return next;
+                        });
+                      }
+                    }}
+                    className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.licenseNumber ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
+                  />
+                  {formErrors.licenseNumber && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.licenseNumber}</p>}
+                </div>
+              )}
+
               {/* Submit footer */}
               <div className="flex justify-end gap-2 pt-4">
-                <Button type="button" variant="outline" onClick={() => setShowStaffModal(false)} className="border-neutral-200 text-neutral-700">
+                <Button type="button" variant="outline" onClick={() => setShowStaffModal(false)} className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300">
                   Cancel
                 </Button>
                 <Button type="submit" disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5">
@@ -1352,7 +1382,7 @@ function TableSkeleton() {
   return (
     <div className="space-y-4 animate-pulse">
       {[...Array(5)].map((_, i) => (
-        <div key={i} className="flex gap-4 p-4 border-b border-neutral-100 items-center">
+        <div key={i} className="flex gap-4 p-4 border-b border-neutral-100 dark:border-neutral-800 items-center">
           <div className="h-4 bg-neutral-200 rounded w-16" />
           <div className="h-4 bg-neutral-200 rounded w-48" />
           <div className="h-4 bg-neutral-200 rounded w-24" />
@@ -1369,7 +1399,7 @@ function GridSkeleton() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
       {[...Array(6)].map((_, i) => (
-        <div key={i} className="bg-white border border-neutral-200 rounded-2xl p-5 space-y-4">
+        <div key={i} className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
           <div className="flex gap-3 items-center">
             <div className="h-12 w-12 rounded-xl bg-neutral-200 shrink-0" />
             <div className="space-y-2 flex-1">
@@ -1377,7 +1407,7 @@ function GridSkeleton() {
               <div className="h-3 bg-neutral-200 rounded w-1/2" />
             </div>
           </div>
-          <div className="h-px bg-neutral-100" />
+          <div className="h-px bg-neutral-100 dark:bg-neutral-800" />
           <div className="space-y-2">
             <div className="h-3 bg-neutral-200 rounded w-5/6" />
             <div className="h-3 bg-neutral-200 rounded w-2/3" />

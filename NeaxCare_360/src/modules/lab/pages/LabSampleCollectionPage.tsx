@@ -18,6 +18,7 @@ import { hasApiAccessToken, listLabSamplesApi, listLabOrdersApi, getLabSampleByI
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -518,10 +519,10 @@ Status      : ${sample.status}
   return (
     <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
-          <p className="text-neutral-400 text-sm mt-0.5">View collected specimen records, labels, and clinical lab tracking details.</p>
-        </div>
+        <PageTitleBlock
+          title="Sample Collection & Tracking"
+          subtitle="View collected specimen records, labels, and clinical lab tracking details."
+        />
         <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSamples(); }} />
       </div>
 

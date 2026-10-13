@@ -55,6 +55,7 @@ export function PharmacyDashboardPage() {
   } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
   const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
+  const [expiryApiTotal, setExpiryApiTotal] = useState<number | null>(null);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [lowStockApiTotal, setLowStockApiTotal] = useState<number>(0);
@@ -80,11 +81,11 @@ export function PharmacyDashboardPage() {
         getPharmacyDashboardSummaryApi(params),
         getInventoryDashboardStatsApi(params),
         getInventoryOverviewApi(params),
-        getExpiryAlertsApi({ days: 30 }),
+        getExpiryAlertsApi(),
         getLowStockAlertsApi({ page: 1, size: 500 }),
         listInventoryItemsApi({ page: 1, size: 1000 }),
         fetchLowStockAlerts(),
-        fetchExpiryAlerts(30),
+        fetchExpiryAlerts(),
         loadAllData(),
       ]);
 
@@ -138,12 +139,33 @@ export function PharmacyDashboardPage() {
         setDashboardSummary(mergedSummary);
       }
 
-      if (expiryRes.status === 'fulfilled') {
-        const expiryData = expiryRes.value?.data ?? expiryRes.value;
-        if (Array.isArray(expiryData)) {
-          setExpiryApiList(expiryData);
-        } else if (expiryData && Array.isArray(expiryData.items)) {
-          setExpiryApiList(expiryData.items);
+      if (expiryRes && expiryRes.status === 'fulfilled') {
+        const rawExpiry = expiryRes.value;
+        const expiryData = rawExpiry?.data ?? rawExpiry;
+        const items = Array.isArray(expiryData)
+          ? expiryData
+          : (Array.isArray(expiryData?.items)
+            ? expiryData.items
+            : (Array.isArray(expiryData?.data)
+              ? expiryData.data
+              : (Array.isArray(expiryData?.expiring_items)
+                ? expiryData.expiring_items
+                : (Array.isArray(expiryData?.expired_items)
+                  ? expiryData.expired_items
+                  : (Array.isArray(expiryData?.alerts) ? expiryData.alerts : [])))));
+        setExpiryApiList(items);
+
+        const totalCount = Number(
+          rawExpiry?.total ??
+          rawExpiry?.total_count ??
+          rawExpiry?.count ??
+          expiryData?.total ??
+          expiryData?.total_count ??
+          expiryData?.count ??
+          items.length
+        );
+        if (!isNaN(totalCount) && totalCount >= 0) {
+          setExpiryApiTotal(totalCount);
         }
       }
 
@@ -388,9 +410,9 @@ export function PharmacyDashboardPage() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const sourceAlerts = (Array.isArray(expiryAlerts) && expiryAlerts.length > 0)
-      ? expiryAlerts
-      : (Array.isArray(expiryApiList) && expiryApiList.length > 0 ? expiryApiList : []);
+    const sourceAlerts = (Array.isArray(expiryApiList) && expiryApiList.length > 0)
+      ? expiryApiList
+      : (Array.isArray(expiryAlerts) && expiryAlerts.length > 0 ? expiryAlerts : []);
 
     if (sourceAlerts.length > 0) {
       return sourceAlerts.map((it: any) => {
@@ -639,18 +661,58 @@ export function PharmacyDashboardPage() {
     return typeof contextLowStockCount === 'number' ? contextLowStockCount : 0;
   }, [contextLowStockCount, dashboardSummary, lowStockAlerts, activeLowStockAlerts, lowStockApiTotal, medicines]);
 
+  const expiredCount = useMemo(() => {
+    // 1. Direct API total from Swagger GET /api/v1/pharmacy/expiry-alerts
+    if (typeof expiryApiTotal === 'number' && expiryApiTotal >= 0) {
+      return expiryApiTotal;
+    }
+
+    // 2. Direct API items length from /pharmacy/expiry-alerts
+    if (expiryApiList.length > 0) {
+      return expiryApiList.length;
+    }
+
+    // 3. Expiry count from PharmacyContext (fetched from backend API)
+    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+      return contextExpiryCount;
+    }
+
+    // 4. From backend dashboard summary API
+    const apiExpired = dashboardSummary?.expired_alerts ??
+      dashboardSummary?.expired_medicines_alerts ??
+      dashboardSummary?.expired_count ??
+      dashboardSummary?.expired_medicines ??
+      dashboardSummary?.expiredMedicines;
+
+    if (apiExpired != null && !isNaN(Number(apiExpired))) {
+      return Number(apiExpired);
+    }
+
+    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+      return expiryAlerts.length;
+    }
+
+    if (expiredList.length > 0) {
+      return expiredList.length;
+    }
+
+    return 0;
+  }, [expiryApiTotal, expiryApiList, contextExpiryCount, dashboardSummary, expiryAlerts, expiredList]);
+
   const statusMix = useMemo(() => {
     const apiMix = dashboardSummary?.inventory_status_mix;
 
     const inStockCount = medicines.filter((m) => m.status === 'In Stock' || (!m.status && m.quantity > (m.reorderLevel || 10))).length;
-    const expiringSoonCount = medicines.filter((m) => m.status === 'Expiring Soon').length;
     const outOfStockCount = medicines.filter((m) => m.status === 'Out of Stock' || m.quantity === 0).length;
+    const effectiveExpiring = typeof expiredCount === 'number' && expiredCount >= 0
+      ? expiredCount
+      : (apiMix?.expiring_soon != null ? Number(apiMix.expiring_soon) : medicines.filter((m) => m.status === 'Expiring Soon').length);
 
     if (apiMix && typeof apiMix === 'object') {
       return {
         in_stock: Number(apiMix.in_stock ?? inStockCount),
         low_stock: lowStockCount,
-        expiring_soon: Number(apiMix.expiring_soon ?? expiringSoonCount),
+        expiring_soon: typeof expiredCount === 'number' && expiredCount >= 0 ? expiredCount : Number(apiMix.expiring_soon ?? 0),
         out_of_stock: Number(apiMix.out_of_stock ?? outOfStockCount),
       };
     }
@@ -658,10 +720,10 @@ export function PharmacyDashboardPage() {
     return {
       in_stock: inStockCount,
       low_stock: lowStockCount,
-      expiring_soon: expiringSoonCount,
+      expiring_soon: effectiveExpiring,
       out_of_stock: outOfStockCount,
     };
-  }, [dashboardSummary, medicines, lowStockCount]);
+  }, [dashboardSummary, medicines, lowStockCount, expiredCount]);
 
   const healthProgress = useMemo(() => {
     const apiProg = dashboardSummary?.inventory_health_progress;
@@ -739,31 +801,6 @@ export function PharmacyDashboardPage() {
 
     return 0;
   }, [dashboardSummary, totalMedicinesCount, medicines, inventoryItems]);
-
-  const expiredCount = useMemo(() => {
-    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
-      return contextExpiryCount;
-    }
-    const apiExpired = dashboardSummary?.expired_alerts ??
-      dashboardSummary?.expired_medicines_alerts ??
-      dashboardSummary?.expired_count ??
-      dashboardSummary?.expired_medicines ??
-      dashboardSummary?.expiredMedicines;
-
-    if (apiExpired != null && !isNaN(Number(apiExpired))) {
-      return Number(apiExpired);
-    }
-
-    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-      return expiryAlerts.length;
-    }
-
-    if (expiredList.length > 0) {
-      return expiredList.length;
-    }
-
-    return 0;
-  }, [contextExpiryCount, dashboardSummary, expiryAlerts, expiredList]);
 
   const displayedSalesTitle = timeFilter === 'today'
     ? 'Today Revenue'
@@ -913,7 +950,7 @@ export function PharmacyDashboardPage() {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
         <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} color="blue" className="h-full" />
-        <StatCard title="Expired Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} color="rose" className="h-full" />
+        <StatCard title="Expiry Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} color="rose" className="h-full" />
         <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} color="emerald" className="h-full" />
         <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} color="teal" className="h-full" />
         <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} color="amber" className="h-full" />

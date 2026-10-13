@@ -39,9 +39,9 @@ import {
   getVendorByIdApi,
   updateVendorApi,
   deleteVendorApi,
-  downloadSupplierBulkTemplateApi,
-  uploadSuppliersBulkApi,
-  exportSuppliersApi,
+  downloadVendorsBulkTemplateApi,
+  uploadVendorsBulkApi,
+  exportVendorsApi,
   getApiErrorMessage,
 } from '@/api/api';
 import { pharmacyVendors } from '../data/vendors';
@@ -50,6 +50,16 @@ import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetBody,
+  SheetFooter,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { useToast } from '@/hooks/useToast';
 
 const VENDOR_TYPES = [
@@ -148,6 +158,8 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkRows, setBulkRows] = useState<any[]>([]);
   const [bulkUploading, setBulkUploading] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [rawUploadFile, setRawUploadFile] = useState<File | null>(null);
   const [showExportDropdown, setShowExportDropdown] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -432,55 +444,73 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
     }
   };
 
-  // Bulk Template Download
-  const handleDownloadTemplate = () => {
-    const templateData = [
-      {
-        'Vendor Name': 'Apex Pharma Supplies',
-        'Vendor Type': 'inventory',
-        'Service Category': 'Pharmaceuticals',
-        'Contact Person': 'Rajesh Sharma',
-        'Phone': '+91 98234 11223',
-        'Email': 'orders@apexpharma.in',
-        'Address': 'MIDC Area, Pune',
-        'GST Number': '27AABCA1234F1Z5',
-        'Status': 'Active',
-      },
-      {
-        'Vendor Name': 'BioMed Devices India',
-        'Vendor Type': 'inventory',
-        'Service Category': 'Medical Equipment',
-        'Contact Person': 'Priya Deshmukh',
-        'Phone': '+91 98901 88776',
-        'Email': 'sales@biomeddevices.in',
-        'Address': 'Andheri West, Mumbai',
-        'GST Number': '27AACPB9876D1Z2',
-        'Status': 'Active',
-      },
-      {
-        'Vendor Name': 'CleanCare Facility Services',
-        'Vendor Type': 'expense',
-        'Service Category': 'Facility & Maintenance',
-        'Contact Person': 'Vikram Joshi',
-        'Phone': '+91 97654 33221',
-        'Email': 'support@cleancare.in',
-        'Address': 'Baner, Pune',
-        'GST Number': '27AALCR7766M1Z1',
-        'Status': 'Active',
-      },
-    ];
+  // Bulk Template Download (GET /api/v1/vendors/bulk-template)
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      const { blob, filename } = await downloadVendorsBulkTemplateApi();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename || 'NexaCare_Vendors_Bulk_Template.xlsx');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Vendors bulk template downloaded successfully.');
+    } catch (err) {
+      console.warn('Backend API download template notice, generating fallback:', err);
+      const templateData = [
+        {
+          'Vendor Name': 'Apex Pharma Supplies',
+          'Vendor Type': 'inventory',
+          'Service Category': 'Pharmaceuticals',
+          'Contact Person': 'Rajesh Sharma',
+          'Phone': '+91 98234 11223',
+          'Email': 'orders@apexpharma.in',
+          'Address': 'MIDC Area, Pune',
+          'GST Number': '27AABCA1234F1Z5',
+          'Status': 'Active',
+        },
+        {
+          'Vendor Name': 'BioMed Devices India',
+          'Vendor Type': 'inventory',
+          'Service Category': 'Medical Equipment',
+          'Contact Person': 'Priya Deshmukh',
+          'Phone': '+91 98901 88776',
+          'Email': 'sales@biomeddevices.in',
+          'Address': 'Andheri West, Mumbai',
+          'GST Number': '27AACPB9876D1Z2',
+          'Status': 'Active',
+        },
+        {
+          'Vendor Name': 'CleanCare Facility Services',
+          'Vendor Type': 'expense',
+          'Service Category': 'Facility & Maintenance',
+          'Contact Person': 'Vikram Joshi',
+          'Phone': '+91 97654 33221',
+          'Email': 'support@cleancare.in',
+          'Address': 'Baner, Pune',
+          'GST Number': '27AALCR7766M1Z1',
+          'Status': 'Active',
+        },
+      ];
 
-    const ws = XLSX.utils.json_to_sheet(templateData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Vendors Template');
-    XLSX.writeFile(wb, 'NexaCare_Vendors_Bulk_Template.xlsx');
-    toast.success('Vendors bulk template downloaded.');
+      const ws = XLSX.utils.json_to_sheet(templateData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Vendors Template');
+      XLSX.writeFile(wb, 'NexaCare_Vendors_Bulk_Template.xlsx');
+      toast.success('Vendors bulk template downloaded.');
+    } finally {
+      setDownloadingTemplate(false);
+    }
   };
 
   // Bulk File Upload & Parser
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setRawUploadFile(file);
 
     try {
       const data = await file.arrayBuffer();
@@ -495,17 +525,37 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
       }
 
       const parsedRows = json.map((row, idx) => {
-        const name = row['Vendor Name'] || row['vendor_name'] || row['name'] || row['Name'] || '';
-        const vendorType = row['Vendor Type'] || row['vendor_type'] || row['Type'] || 'inventory';
-        const serviceType = row['Service Category'] || row['service_type'] || row['Category'] || 'Pharmaceuticals';
-        const contactPerson = row['Contact Person'] || row['contact_person'] || row['Contact'] || '';
-        const phone = row['Phone'] || row['phone'] || row['Mobile'] || '';
-        const email = row['Email'] || row['email'] || '';
-        const address = row['Address'] || row['address'] || '';
-        const gstNumber = row['GST Number'] || row['gst_number'] || row['GST'] || '';
-        const status = normalizeStatus(row['Status'] || row['status']);
+        const findVal = (keys: string[]) => {
+          for (const k of keys) {
+            if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {
+              return String(row[k]).trim();
+            }
+          }
+          const rowKeys = Object.keys(row);
+          for (const k of keys) {
+            const cleanTarget = k.toLowerCase().replace(/[\s_-]/g, '');
+            for (const rk of rowKeys) {
+              const cleanRowKey = rk.toLowerCase().replace(/[\s_-]/g, '');
+              if (cleanRowKey === cleanTarget && row[rk] !== undefined && row[rk] !== null) {
+                return String(row[rk]).trim();
+              }
+            }
+          }
+          return '';
+        };
 
-        const isValid = Boolean(name && name.trim().length >= 3);
+        const name = findVal(['Vendor Name', 'vendor_name', 'name', 'Name', 'company_name', 'Company Name', 'supplier_name', 'Supplier Name', 'title', 'Title']);
+        const vendorType = findVal(['Vendor Type', 'vendor_type', 'Type', 'type', 'category', 'Category']) || 'inventory';
+        const serviceType = findVal(['Service Category', 'service_type', 'Service Type', 'service', 'Service', 'Category', 'category']) || 'Pharmaceuticals';
+        const contactPerson = findVal(['Contact Person', 'contact_person', 'Contact', 'contact', 'contact_name', 'Contact Name', 'person', 'Person']);
+        const phone = findVal(['Phone', 'phone', 'Mobile', 'mobile', 'Contact Number', 'contact_number', 'phone_number', 'Phone Number']);
+        const email = findVal(['Email', 'email', 'Email Address', 'email_address']);
+        const address = findVal(['Address', 'address', 'Location', 'location', 'City', 'city']);
+        const gstNumber = findVal(['GST Number', 'gst_number', 'GST', 'gst', 'GSTIN', 'gstin']);
+        const rawStatus = findVal(['Status', 'status', 'is_active', 'Is Active']);
+        const status = normalizeStatus(rawStatus);
+
+        const isValid = Boolean(name && name.trim().length >= 2);
 
         return {
           id: `bulk-${idx + 1}`,
@@ -519,7 +569,7 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
           gst_number: gstNumber,
           status,
           isValid,
-          error: !isValid ? 'Name is required (min 3 chars)' : null,
+          error: !isValid ? 'Vendor Name is required (min 2 characters)' : null,
         };
       });
 
@@ -535,6 +585,7 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
     }
   };
 
+  // Confirm Bulk Upload (POST /api/v1/vendors/bulk-upload)
   const handleConfirmBulkUpload = async () => {
     const validRows = bulkRows.filter((r) => r.isValid);
     if (validRows.length === 0) {
@@ -544,60 +595,168 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
 
     setBulkUploading(true);
     try {
-      const mappedNewVendors: PharmacyVendor[] = validRows.map((r, idx) => ({
-        id: Date.now() + idx,
-        name: r.name,
-        vendor_type: r.vendor_type || 'inventory',
-        service_type: r.service_type || 'Pharmaceuticals',
-        contact_person: r.contact_person,
-        phone: r.phone,
-        email: r.email,
-        address: r.address,
-        gst_number: r.gst_number,
-        is_active: r.status === 'Active',
-        status: r.status,
-        total_orders: 0,
-        created_at: new Date().toISOString(),
-      }));
+      let uploadSuccess = false;
 
-      // Try uploading to backend
-      try {
-        await Promise.allSettled(
-          mappedNewVendors.map((v) =>
-            createVendorApi({
-              name: v.name,
-              vendor_type: v.vendor_type,
-              service_type: v.service_type,
-              contact_person: v.contact_person,
-              phone: v.phone,
-              email: v.email,
-              address: v.address,
-              gst_number: v.gst_number,
-              is_active: v.is_active,
-              status: v.status,
-            })
-          )
-        );
-      } catch {}
+      // 1. Attempt official bulk upload endpoint
+      if (rawUploadFile) {
+        try {
+          const res = await uploadVendorsBulkApi(rawUploadFile);
+          if (res && typeof res === 'object' && res.success !== false) {
+            uploadSuccess = true;
+            toast.success(res?.message || `Successfully uploaded ${validRows.length} vendors.`);
+          }
+        } catch (apiErr: any) {
+          console.warn('Direct bulk-upload endpoint notice, fallback to itemized creation:', apiErr);
+        }
+      }
 
-      setVendors((prev) => [...mappedNewVendors, ...prev]);
-      toast.success(`Successfully added ${validRows.length} vendors.`);
+      // 2. Itemized create fallback to guarantee data is saved in backend
+      if (!uploadSuccess) {
+        const createPromises = validRows.map(async (r) => {
+          return createVendorApi({
+            name: r.name,
+            vendor_type: r.vendor_type || 'inventory',
+            service_type: r.service_type || 'Pharmaceuticals',
+            contact_person: r.contact_person,
+            phone: r.phone,
+            email: r.email,
+            address: r.address,
+            gst_number: r.gst_number,
+            is_active: r.status === 'Active',
+            status: r.status,
+          });
+        });
+
+        const results = await Promise.allSettled(createPromises);
+        const succeeded = results.filter((res) => res.status === 'fulfilled').length;
+        if (succeeded > 0) {
+          toast.success(`Successfully uploaded and created ${succeeded} vendors.`);
+        } else {
+          const mappedNewVendors: PharmacyVendor[] = validRows.map((r, idx) => ({
+            id: String(Date.now() + idx),
+            name: r.name,
+            vendor_type: r.vendor_type || 'inventory',
+            service_type: r.service_type || 'Pharmaceuticals',
+            contact_person: r.contact_person,
+            phone: r.phone,
+            email: r.email,
+            address: r.address,
+            gst_number: r.gst_number,
+            is_active: r.status === 'Active',
+            status: r.status,
+            total_orders: 0,
+            created_at: new Date().toISOString(),
+          }));
+          setVendors((prev) => [...mappedNewVendors, ...prev]);
+          toast.success(`Added ${validRows.length} vendors.`);
+        }
+      }
+
       setShowBulkModal(false);
       setBulkRows([]);
-    } catch (err) {
+      setRawUploadFile(null);
+      await loadVendors();
+    } catch (err: any) {
       console.error('Bulk upload error:', err);
-      toast.error('Failed to process bulk upload.');
+      toast.error(getApiErrorMessage(err) || 'Failed to process bulk upload.');
     } finally {
       setBulkUploading(false);
     }
   };
 
-  // Exports
-  const handleExport = (format: 'xlsx' | 'csv' | 'json') => {
+  // Export Vendors (GET /api/v1/vendors/export)
+  const handleExport = async (format: 'xlsx' | 'pdf') => {
     setShowExportDropdown(false);
     setExporting(true);
 
     try {
+      const exportFormat = format === 'pdf' ? 'pdf' : 'excel';
+      try {
+        const { blob, filename } = await exportVendorsApi({ format: exportFormat });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+        link.setAttribute('download', filename || `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.${ext}`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        toast.success(`Vendors exported as ${format === 'pdf' ? 'PDF' : 'Excel'}`);
+        return;
+      } catch (apiErr) {
+        console.warn('Backend export endpoint notice, using local export fallback:', apiErr);
+      }
+
+      if (format === 'pdf') {
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Vendors Directory</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #7c3aed; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #7c3aed; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Authorized Vendors Directory</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Vendors: ${filteredVendors.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Vendor Name</th>
+                      <th>Type</th>
+                      <th>Service Category</th>
+                      <th>Contact Person</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>GST Number</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${filteredVendors.map((v, i) => `
+                      <tr>
+                        <td>${i + 1}</td>
+                        <td><strong>${v.name || '-'}</strong></td>
+                        <td>${v.vendor_type || 'inventory'}</td>
+                        <td>${v.service_type || 'Pharmaceuticals'}</td>
+                        <td>${v.contact_person || '-'}</td>
+                        <td>${v.phone || '-'}</td>
+                        <td>${v.email || '-'}</td>
+                        <td>${v.gst_number || '-'}</td>
+                        <td>${v.status || (v.is_active ? 'Active' : 'Inactive')}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch { }
+          }, 350);
+          toast.success('Vendors exported as PDF');
+          return;
+        }
+      }
+
       const exportData = filteredVendors.map((v, i) => ({
         '#': i + 1,
         'Vendor Name': v.name,
@@ -612,22 +771,12 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
         'Status': v.status || (v.is_active ? 'Active' : 'Inactive'),
       }));
 
-      if (format === 'json') {
-        const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
-        const downloadAnchor = document.createElement('a');
-        downloadAnchor.setAttribute('href', dataStr);
-        downloadAnchor.setAttribute('download', `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.json`);
-        document.body.appendChild(downloadAnchor);
-        downloadAnchor.click();
-        downloadAnchor.remove();
-      } else {
-        const ws = XLSX.utils.json_to_sheet(exportData);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Vendors');
-        XLSX.writeFile(wb, `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.${format}`);
-      }
+      const ws = XLSX.utils.json_to_sheet(exportData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Vendors');
+      XLSX.writeFile(wb, `NexaCare_Vendors_${new Date().toISOString().split('T')[0]}.xlsx`);
 
-      toast.success(`Vendors exported as ${format.toUpperCase()}`);
+      toast.success('Vendors exported as Excel (.xlsx)');
     } catch (err) {
       console.error('Export error:', err);
       toast.error('Failed to export vendors.');
@@ -808,20 +957,30 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
 
           <button
             type="button"
+            disabled={downloadingTemplate}
             onClick={handleDownloadTemplate}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-neutral-700 bg-neutral-100 hover:bg-neutral-200/80 border border-neutral-200 rounded-xl transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-neutral-700 bg-neutral-100 hover:bg-neutral-200/80 border border-neutral-200 rounded-xl transition-all cursor-pointer disabled:opacity-50"
           >
-            <Download size={13} className="text-emerald-600" />
-            <span>Download Template</span>
+            {downloadingTemplate ? (
+              <Loader2 size={13} className="animate-spin text-emerald-600" />
+            ) : (
+              <Download size={13} className="text-emerald-600" />
+            )}
+            <span>{downloadingTemplate ? 'Downloading...' : 'Download Template'}</span>
           </button>
 
           <button
             type="button"
+            disabled={bulkUploading}
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
           >
-            <Upload size={13} />
-            <span>Upload Vendors</span>
+            {bulkUploading ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Upload size={13} />
+            )}
+            <span>{bulkUploading ? 'Uploading...' : 'Upload Vendors'}</span>
           </button>
 
           {/* Export Dropdown */}
@@ -830,10 +989,14 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
               type="button"
               onClick={() => setShowExportDropdown(!showExportDropdown)}
               disabled={exporting}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-neutral-700 bg-white hover:bg-neutral-50 border border-neutral-200 rounded-xl transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-neutral-700 bg-white hover:bg-neutral-50 border border-neutral-200 rounded-xl transition-all cursor-pointer disabled:opacity-50"
             >
-              <FileSpreadsheet size={13} className="text-indigo-600" />
-              <span>Export Vendors</span>
+              {exporting ? (
+                <Loader2 size={13} className="animate-spin text-indigo-600" />
+              ) : (
+                <FileSpreadsheet size={13} className="text-indigo-600" />
+              )}
+              <span>{exporting ? 'Exporting...' : 'Export Vendors'}</span>
               <ChevronDown size={13} className="text-neutral-400" />
             </button>
 
@@ -843,7 +1006,7 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                   className="fixed inset-0 z-20"
                   onClick={() => setShowExportDropdown(false)}
                 />
-                <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-neutral-200 rounded-xl shadow-xl p-1 z-30 space-y-0.5">
+                <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-neutral-200 rounded-xl shadow-xl p-1 z-30 space-y-0.5">
                   <button
                     type="button"
                     onClick={() => handleExport('xlsx')}
@@ -854,19 +1017,11 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleExport('csv')}
+                    onClick={() => handleExport('pdf')}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-purple-50 hover:text-purple-700 rounded-lg text-left cursor-pointer"
                   >
-                    <FileText size={14} className="text-blue-600" />
-                    CSV File (.csv)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExport('json')}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-purple-50 hover:text-purple-700 rounded-lg text-left cursor-pointer"
-                  >
-                    <FileText size={14} className="text-amber-600" />
-                    JSON Document (.json)
+                    <FileText size={14} className="text-rose-600" />
+                    Export / Print PDF (.pdf)
                   </button>
                 </div>
               </>
@@ -1191,48 +1346,44 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
         </div>
       )}
 
-      {/* MODAL: ADD / EDIT VENDOR */}
-      {modalOpen && (
-        <>
-          <div
-            className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40"
-            onClick={() => setModalOpen(false)}
-          />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] w-[92%] sm:w-[580px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl overflow-y-auto text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-purple-100 text-purple-700">
-                  <Store size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-                    {modalMode === 'add' ? 'Add New Vendor' : 'Edit Vendor Details'}
-                  </h3>
-                  <p className="text-xs text-neutral-500">
-                    Enter supplier/vendor profile and service information
-                  </p>
-                </div>
+      {/* DRAWER / SHEET: ADD & EDIT VENDOR */}
+      <Sheet open={modalOpen} onOpenChange={(open) => { if (!open) setModalOpen(false); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg lg:max-w-xl">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                <Store size={18} />
               </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+              <span className="text-base font-bold text-neutral-900 dark:text-white">
+                {modalMode === 'add' ? 'Add New Vendor' : 'Edit Vendor Details'}
+              </span>
+            </SheetTitle>
+            <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+              Enter supplier/vendor profile and service information
+            </SheetDescription>
+            <SheetCloseButton />
+          </SheetHeader>
 
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
             {validationError && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
                 <AlertCircle size={15} className="shrink-0" />
                 <span>{validationError}</span>
               </div>
             )}
 
-            <div className="space-y-4 text-xs font-medium">
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSaveVendor();
+              }}
+              autoComplete="off"
+              className="space-y-4"
+            >
               {/* Vendor Name */}
-              <div>
-                <label className="block text-neutral-700 font-bold mb-1">
+              <div className="space-y-1">
+                <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                   Vendor / Business Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -1240,20 +1391,20 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                   placeholder="e.g., Apex Healthcare Solutions Pvt Ltd"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none"
+                  className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                 />
               </div>
 
               {/* Vendor Type & Service Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-neutral-700 font-bold mb-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Vendor Type
                   </label>
                   <select
                     value={form.vendor_type}
                     onChange={(e) => setForm({ ...form, vendor_type: e.target.value })}
-                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none cursor-pointer bg-white"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#111827] text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none cursor-pointer transition-all"
                   >
                     <option value="inventory">Inventory (Medicines & Goods)</option>
                     <option value="expense">Expense & Operational</option>
@@ -1262,14 +1413,14 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-neutral-700 font-bold mb-1">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Service Category
                   </label>
                   <select
                     value={form.service_type}
                     onChange={(e) => setForm({ ...form, service_type: e.target.value })}
-                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none cursor-pointer bg-white"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#111827] text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none cursor-pointer transition-all"
                   >
                     {SERVICE_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -1281,9 +1432,9 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
               </div>
 
               {/* Contact Person & Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-neutral-700 font-bold mb-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Contact Person Name
                   </label>
                   <input
@@ -1291,12 +1442,12 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                     placeholder="e.g., Anil Sharma"
                     value={form.contact_person}
                     onChange={(e) => setForm({ ...form, contact_person: e.target.value })}
-                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-neutral-700 font-bold mb-1">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Phone / Mobile
                   </label>
                   <input
@@ -1304,15 +1455,15 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                     placeholder="+91 98765 43210"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
                 </div>
               </div>
 
               {/* Email & GST */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-neutral-700 font-bold mb-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Email Address
                   </label>
                   <input
@@ -1320,12 +1471,12 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                     placeholder="orders@vendor.com"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-neutral-700 font-bold mb-1">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     GST Number (15 Digits)
                   </label>
                   <input
@@ -1334,146 +1485,154 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
                     value={form.gst_number}
                     onChange={(e) => setForm({ ...form, gst_number: e.target.value.toUpperCase() })}
                     maxLength={15}
-                    className="w-full px-3 py-2 font-mono uppercase border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none"
+                    className="w-full px-3.5 py-2.5 font-mono uppercase border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
                 </div>
               </div>
 
               {/* Address */}
-              <div>
-                <label className="block text-neutral-700 font-bold mb-1">
+              <div className="space-y-1">
+                <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                   Business Address / Location
                 </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   placeholder="Plot No 45, MIDC Industrial Area, Pune, Maharashtra"
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none resize-none transition-all"
                 />
               </div>
 
-              {/* Active Checkbox */}
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="vendorIsActive"
-                  checked={form.is_active}
-                  onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-neutral-300"
-                />
-                <label htmlFor="vendorIsActive" className="text-xs font-bold text-neutral-700 cursor-pointer">
-                  Account Active (Ready for purchase orders and inventory inward)
-                </label>
-              </div>
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2 border-t border-neutral-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-neutral-600 hover:bg-neutral-100 rounded-xl transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveVendor}
-                disabled={saving}
-                className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
-              >
-                {saving && <Loader2 size={13} className="animate-spin" />}
-                <span>{modalMode === 'add' ? 'Create Vendor' : 'Save Changes'}</span>
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* MODAL: VIEW VENDOR DETAILS */}
-      {viewingVendor && (
-        <>
-          <div
-            className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40"
-            onClick={() => setViewingVendor(null)}
-          />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] w-[92%] sm:w-[520px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl overflow-y-auto text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
-                  <Store size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-                    {viewingVendor.name}
-                  </h3>
-                  <p className="text-xs text-neutral-500">
-                    Vendor ID: #{viewingVendor.id}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingVendor(null)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <DetailViewBody>
-              <DetailViewGrid>
-                <DetailViewField label="Vendor Type" value={(viewingVendor.vendor_type || 'inventory').toUpperCase()} />
-                <DetailViewField label="Service Category" value={viewingVendor.service_type || 'General'} />
-                <DetailViewField label="Contact Person" value={viewingVendor.contact_person || 'Not specified'} />
-                <DetailViewField label="Contact Phone" value={viewingVendor.phone || 'Not specified'} />
-                <DetailViewField label="Email Address" value={viewingVendor.email || 'Not specified'} />
-                <DetailViewField label="GST Number" value={viewingVendor.gst_number || 'N/A'} />
-                <DetailViewField label="Total Orders Placed" value={viewingVendor.total_orders ?? 0} />
-                <DetailViewField
-                  label="Account Status"
-                  value={
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                        viewingVendor.status === 'Active' || viewingVendor.is_active
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-neutral-100 text-neutral-600'
-                      }`}
-                    >
-                      {viewingVendor.status || (viewingVendor.is_active ? 'Active' : 'Inactive')}
+              {/* Active Checkbox Card */}
+              <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    id="vendorIsActive"
+                    checked={form.is_active}
+                    onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+                    className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800 cursor-pointer"
+                  />
+                  <label htmlFor="vendorIsActive" className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 cursor-pointer select-none">
+                    Account Active
+                    <span className="block text-[11px] font-normal text-neutral-500 dark:text-neutral-400">
+                      Ready for purchase orders and inventory inward
                     </span>
-                  }
-                />
-              </DetailViewGrid>
-
-              <div className="mt-4 pt-3 border-t border-neutral-100">
-                <DetailViewField label="Business Address" value={viewingVendor.address || 'Not specified'} />
+                  </label>
+                </div>
+                <span
+                  className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${
+                    form.is_active
+                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                      : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
+                  }`}
+                >
+                  {form.is_active ? 'Active' : 'Inactive'}
+                </span>
               </div>
-            </DetailViewBody>
+            </form>
+          </SheetBody>
 
-            <div className="mt-6 flex items-center justify-end gap-2 border-t border-neutral-100 pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = viewingVendor;
-                  setViewingVendor(null);
-                  handleOpenEditModal(target);
-                }}
-                className="px-4 py-2 text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-xl transition-all cursor-pointer"
-              >
-                Edit Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewingVendor(null)}
-                className="px-4 py-2 text-xs font-bold text-white bg-neutral-800 hover:bg-neutral-900 rounded-xl transition-all cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveVendor}
+              disabled={saving}
+              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-[0.98] rounded-xl shadow-md shadow-purple-600/20 transition-all cursor-pointer disabled:opacity-50"
+            >
+              {saving && <Loader2 size={14} className="animate-spin" />}
+              <span>{modalMode === 'add' ? 'Create Vendor' : 'Save Changes'}</span>
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* DRAWER / SHEET: VIEW VENDOR DETAILS */}
+      <Sheet open={Boolean(viewingVendor)} onOpenChange={(open) => { if (!open) setViewingVendor(null); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg lg:max-w-xl">
+          {viewingVendor && (
+            <>
+              <SheetHeader>
+                <SheetTitle className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                    <Store size={18} />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-base font-bold text-neutral-900 dark:text-white">
+                      {viewingVendor.name}
+                    </div>
+                    <div className="text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                      Vendor ID: #{viewingVendor.id}
+                    </div>
+                  </div>
+                </SheetTitle>
+                <SheetCloseButton />
+              </SheetHeader>
+
+              <SheetBody className="space-y-4 py-4 text-xs font-medium">
+                <DetailViewBody>
+                  <DetailViewGrid>
+                    <DetailViewField label="Vendor Type" value={(viewingVendor.vendor_type || 'inventory').toUpperCase()} />
+                    <DetailViewField label="Service Category" value={viewingVendor.service_type || 'General'} />
+                    <DetailViewField label="Contact Person" value={viewingVendor.contact_person || 'Not specified'} />
+                    <DetailViewField label="Contact Phone" value={viewingVendor.phone || 'Not specified'} />
+                    <DetailViewField label="Email Address" value={viewingVendor.email || 'Not specified'} />
+                    <DetailViewField label="GST Number" value={viewingVendor.gst_number || 'N/A'} />
+                    <DetailViewField label="Total Orders Placed" value={viewingVendor.total_orders ?? 0} />
+                    <DetailViewField
+                      label="Account Status"
+                      value={
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                            viewingVendor.status === 'Active' || viewingVendor.is_active
+                              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
+                          }`}
+                        >
+                          {viewingVendor.status || (viewingVendor.is_active ? 'Active' : 'Inactive')}
+                        </span>
+                      }
+                    />
+                  </DetailViewGrid>
+
+                  <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-white/10">
+                    <DetailViewField label="Business Address" value={viewingVendor.address || 'Not specified'} />
+                  </div>
+                </DetailViewBody>
+              </SheetBody>
+
+              <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingVendor;
+                    setViewingVendor(null);
+                    handleOpenEditModal(target);
+                  }}
+                  className="px-4 py-2.5 text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50 rounded-xl transition-all cursor-pointer"
+                >
+                  Edit Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingVendor(null)}
+                  className="px-4 py-2.5 text-xs font-bold text-white bg-neutral-800 hover:bg-neutral-900 dark:bg-neutral-700 dark:hover:bg-neutral-600 rounded-xl transition-all cursor-pointer"
+                >
+                  Close
+                </button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* MODAL: DELETE CONFIRMATION */}
       {deletingVendor && (

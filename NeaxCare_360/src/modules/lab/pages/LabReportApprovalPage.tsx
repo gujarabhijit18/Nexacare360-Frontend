@@ -10,11 +10,12 @@ import {
   hasApiAccessToken, listLabReportsApi, getLabReportByIdApi, 
   approveLabReportApi, rejectLabReportApi, verifyLabReportTechnicianApi, 
   verifyLabReportDoctorApi, deleteLabReportApi, downloadLabReportFileApi, 
-  LabReport, getLabDashboardApi
+  LabReport, getLabDashboardApi, LabDashboardData
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageTitleBlock } from '@/components/ui/typography';
 import { useApiQuery, TableLoadingSkeleton, EmptyDataState, QueryErrorState } from '@/shared/performance';
 import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/Pagination';
@@ -89,7 +90,7 @@ export function LabReportApprovalPage() {
     enabled: hasApiAccessToken()
   });
   
-  const dashboardData = (dashboardResponse as { data?: Record<string, unknown> })?.data || dashboardResponse || {};
+  const dashboardData = (dashboardResponse?.data || dashboardResponse || {}) as Partial<LabDashboardData> & Record<string, any>;
 
   // Handle Tab Change
   const handleTabChange = (tab: TabFilter) => {
@@ -251,10 +252,10 @@ export function LabReportApprovalPage() {
     <ResponsiveLayout className="space-y-6 text-slate-800 bg-[#f4f7fa] min-h-screen" fullWidth padding="none" noOverflow>
       {/* Header */}
       <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Lab Reports</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Manage, verify and approve laboratory reports.</p>
-        </div>
+        <PageTitleBlock
+          title="Lab Reports"
+          subtitle="Manage, verify and approve laboratory reports."
+        />
         <div className="flex gap-2">
           <Button onClick={handleRefresh} disabled={isFetching} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-sm">
             <RefreshCcw size={16} className={`mr-2 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
@@ -345,6 +346,7 @@ export function LabReportApprovalPage() {
               <table className="w-full min-w-[720px] table-auto text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-white">
+                    <th className="px-6 py-4">Sr. No</th>
                     <th className="px-6 py-4">Report #</th>
                     <th className="px-6 py-4">Patient Name</th>
                     <th className="px-6 py-4">Test Name</th>
@@ -356,6 +358,7 @@ export function LabReportApprovalPage() {
                 <tbody>
                   {filteredReports.map((row: LabReport, i: number) => (
                     <tr key={row.id || i} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors bg-white">
+                      <td className="px-6 py-4 text-slate-600 font-medium">{(page - 1) * limit + i + 1}</td>
                       <td className="px-6 py-4 text-slate-600 font-medium">{row.report_number || row.id}</td>
                       <td className="px-6 py-4 text-slate-600 font-bold">{row.patient_name || 'Not available'}</td>
                       <td className="px-6 py-4 text-slate-600">{row.test_name || 'Not available'}</td>

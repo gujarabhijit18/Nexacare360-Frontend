@@ -187,7 +187,7 @@ export function AppRoutes() {
         <Route path="pharmacy-medicines" element={<PharmacyMedicinesPage />} />
         <Route path="medicines" element={<PharmacyMedicinesPage />} />
         <Route path="pharmacy-inventory" element={<PharmacyInventoryPage />} />
-        <Route path="inventory" element={<PharmacyInventoryPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
         <Route path="pharmacy-prescriptions" element={<PharmacyPrescriptionsPage />} />
         <Route path="prescriptions" element={<PharmacyPrescriptionsPage />} />
         <Route path="pharmacy-dispense" element={<PharmacyDispensePage />} />
@@ -197,7 +197,7 @@ export function AppRoutes() {
         <Route path="pharmacy-suppliers" element={<Navigate to="../pharmacy-inventory?tab=suppliers" replace />} />
         <Route path="suppliers" element={<Navigate to="../pharmacy-inventory?tab=suppliers" replace />} />
         <Route path="pharmacy-vendors" element={<Navigate to="../pharmacy-inventory?tab=vendors" replace />} />
-        <Route path="vendors" element={<Navigate to="../pharmacy-inventory?tab=vendors" replace />} /> 
+        <Route path="vendors" element={<Navigate to="../pharmacy-inventory?tab=vendors" replace />} />
 
         <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
         <Route path="purchases" element={<PharmacyPurchasesPage />} />

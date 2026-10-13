@@ -13,6 +13,7 @@ import type {
   LowStockAlertItem,
   ExpiryAlertItem,
   SalesReportData,
+  PurchasesSummary,
 } from '../types';
 import {
   pharmacyInvoices as initialInvoices,
@@ -76,6 +77,7 @@ interface PharmacyContextType {
   invoices: Invoice[];
   prescriptions: Prescription[];
   purchases: PurchaseOrder[];
+  purchasesSummary: PurchasesSummary | null;
   suppliers: Supplier[];
   stockMovements: InventoryMovement[];
   inventoryOverview: InventoryOverview | null;
@@ -276,6 +278,9 @@ async function fetchAllPaginatedItems(
     }
 
     const getItemKey = (item: any, fallbackIdx: number): string => {
+      if (item.purchase_number != null && String(item.purchase_number).trim() !== '') return `purchase_no_${item.purchase_number}`;
+      if (item.purchaseNumber != null && String(item.purchaseNumber).trim() !== '') return `purchase_no_${item.purchaseNumber}`;
+      if (item.purchase_id != null && String(item.purchase_id).trim() !== '') return `purchase_id_${item.purchase_id}`;
       if (item.prescription_number != null && String(item.prescription_number).trim() !== '') return `pres_no_${item.prescription_number}`;
       if (item.prescriptionNumber != null && String(item.prescriptionNumber).trim() !== '') return `pres_no_${item.prescriptionNumber}`;
       if (item.prescription_no != null && String(item.prescription_no).trim() !== '') return `pres_no_${item.prescription_no}`;
@@ -543,23 +548,26 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
   const supplierObj = suppliersList.find(
     s => s && (String(s.id) === String(item.supplier_id) || String(s.id).replace(/\D/g, '') === String(item.supplier_id))
   );
-  const supplierName = supplierObj?.name ?? item.supplier_name ?? item.supplierName ?? `Supplier #${item.supplier_id}`;
+  const supplierName = supplierObj?.name ?? item.supplier_name ?? item.supplierName ?? item.supplier ?? `Supplier #${item.supplier_id || 1}`;
   const statusMap: Record<string, PurchaseOrder['deliveryStatus']> = {
     received: 'Delivered',
     delivered: 'Delivered',
+    completed: 'Delivered',
     pending: 'Pending',
     transit: 'In Transit',
+    'in transit': 'In Transit',
     ordered: 'Ordered',
     canceled: 'Canceled',
     cancelled: 'Cancelled',
   };
 
-  const rawStatus = String(item.status || '').toLowerCase().trim();
+  const rawStatus = String(item.status || item.delivery_status || item.deliveryStatus || '').toLowerCase().trim();
   const isReceived =
     (item.received_at != null && item.received_at !== '') ||
     (item.received_by != null && item.received_by !== '') ||
     rawStatus === 'received' ||
-    rawStatus === 'delivered';
+    rawStatus === 'delivered' ||
+    rawStatus === 'completed';
 
   const deliveryStatusVal: PurchaseOrder['deliveryStatus'] = isReceived
     ? 'Delivered'
@@ -568,12 +576,12 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
   const medListStr = Array.isArray(item.items) && item.items.length > 0
     ? item.items.map((it: any) => {
       if (!it) return '';
-      const med = medicinesList.find(m => String(m.id) === String(it.medicine_id));
+      const med = medicinesList.find(m => String(m.id) === String(it.medicine_id) || String((m as any).dbId) === String(it.medicine_id));
       return `${med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`} (${it.quantity ?? 1})`;
     })
       .filter(Boolean)
       .join(', ')
-    : (item.medicines || item.medicine_name || 'No items');
+    : (item.medicines || item.medicine_name || item.medicine || 'No items');
 
   const expiryDatesStr = Array.isArray(item.items)
     ? item.items.map((it: any) => {
@@ -581,6 +589,12 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
       return d ? String(d).split('T')[0] : '';
     }).filter(Boolean).join(', ')
     : (item.expiry_date || item.expiryDate || '');
+
+  const itemsTotal = Array.isArray(item.items) && item.items.length > 0
+    ? item.items.reduce((sum: number, it: any) => sum + Number(it.line_total ?? it.total ?? (Number(it.quantity || 0) * Number(it.unit_price || it.price || 0))), 0)
+    : 0;
+
+  const totalAmountVal = Number(item.total_amount ?? item.totalAmount ?? item.total ?? item.amount ?? (itemsTotal > 0 ? itemsTotal : 0));
 
   const idVal = item.purchase_number ?? item.purchaseNumber ?? (item.id ? (String(item.id).startsWith('PUR-') || String(item.id).startsWith('PO-') ? item.id : `PUR-${item.id}`) : `PO-${Date.now()}`);
 
@@ -590,13 +604,14 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
     purchaseNumber: String(idVal),
     supplier: supplierName,
     medicineCount: Array.isArray(item.items) ? item.items.length : 1,
-    totalAmount: Number(item.total_amount ?? item.totalAmount ?? 0),
+    totalAmount: totalAmountVal,
     orderDate: String(item.ordered_at ?? item.created_at ?? item.orderDate ?? new Date().toISOString()).split('T')[0],
     deliveryStatus: deliveryStatusVal,
     medicines: String(medListStr),
     expiryDate: String(expiryDatesStr || '2027-12-31'),
     status: rawStatus || (isReceived ? 'received' : 'pending'),
     notes: item.notes ?? '',
+    data: item,
   };
 }
 
@@ -1254,7 +1269,8 @@ export function buildUnifiedLowStockAlerts(
 export function buildUnifiedExpiryAlerts(
   medicinesList: Medicine[] = [],
   apiAlertsList: any[] = [],
-  daysThreshold = 30
+  daysThreshold = 30,
+  isApiMode = false
 ): ExpiryAlertItem[] {
   const uniqueMap = new Map<string, ExpiryAlertItem>();
   const today = new Date();
@@ -1321,13 +1337,14 @@ export function buildUnifiedExpiryAlerts(
     }
   };
 
-  // 1. Process API alerts first for highest accuracy from backend
+  // 1. Process API alerts first for highest accuracy from backend GET /api/v1/pharmacy/expiry-alerts
   if (Array.isArray(apiAlertsList) && apiAlertsList.length > 0) {
     apiAlertsList.forEach(addAlert);
   }
 
-  // 2. Include all backend medicines matching expiry criteria
-  if (Array.isArray(medicinesList)) {
+  // 2. Only synthesize client-side expiry alerts from medicinesList in offline/mock mode
+  // When connected to backend API, the backend /pharmacy/expiry-alerts endpoint is the true authority
+  if (!isApiMode && (!apiAlertsList || apiAlertsList.length === 0) && Array.isArray(medicinesList)) {
     medicinesList.forEach((m) => {
       const expStr = m.expiryDate;
       const isExpSt = m.status === 'Expired' || m.status === 'Expiring Soon';
@@ -1366,6 +1383,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [invoices, setInvoices] = useState<Invoice[]>(() => applyInvoiceOverrides(isApi ? [] : initialInvoices));
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => applyPurchaseOverrides(isApi ? [] : initialPurchases));
+  const [purchasesSummary, setPurchasesSummary] = useState<PurchasesSummary | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => applySupplierOverrides(isApi ? [] : initialSuppliers));
   const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(() => isApi ? [] : initialMovements);
   const [patients, setPatients] = useState<any[]>([]);
@@ -1459,9 +1477,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchExpiryAlerts = async (days = 30, overrideMeds?: Medicine[]): Promise<ExpiryAlertItem[]> => {
     let apiItems: any[] = [];
     let apiTotal: number | null = null;
+    let apiFetched = false;
     if (hasApiAccessToken()) {
       try {
-        const res = await getExpiryAlertsApi({ days, threshold_days: days, size: 500, limit: 500 });
+        clearApiCache('/pharmacy/expiry-alerts');
+        const res = await getExpiryAlertsApi({ days: Number(days) || 30 });
         const raw: any = (res as any)?.data ?? res;
         apiItems = Array.isArray(raw)
           ? raw
@@ -1469,25 +1489,30 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? raw.items
             : (Array.isArray(raw?.data)
               ? raw.data
-              : (Array.isArray(raw?.expiring_items)
-                ? raw.expiring_items
-                : (Array.isArray(raw?.expired_items) ? raw.expired_items : []))));
+              : (Array.isArray(raw?.alerts)
+                ? raw.alerts
+                : (Array.isArray(raw?.expiring_items)
+                  ? raw.expiring_items
+                  : (Array.isArray(raw?.expired_items) ? raw.expired_items : [])))));
 
         const parsedTotal = Number(
-          raw?.total ?? raw?.total_count ?? raw?.count ?? (res as any)?.total ?? (res as any)?.total_count ?? apiItems.length
+          raw?.total ?? raw?.total_count ?? raw?.totalCount ?? raw?.count ?? (res as any)?.total ?? (res as any)?.total_count ?? (res as any)?.count ?? apiItems.length
         );
         if (!isNaN(parsedTotal) && parsedTotal >= 0) {
           apiTotal = parsedTotal;
         }
+        apiFetched = true;
       } catch (err) {
         console.error('Failed to load expiry alerts from API', err);
       }
     }
 
     const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicines;
-    const unified = buildUnifiedExpiryAlerts(medsToUse, apiItems, days);
+    const unified = buildUnifiedExpiryAlerts(medsToUse, apiItems, days, apiFetched);
     setExpiryAlerts(unified);
-    const finalCount = unified.length;
+    const finalCount = apiTotal != null && apiTotal >= 0
+      ? apiTotal
+      : (apiItems.length > 0 ? apiItems.length : unified.length);
     setExpiryCount(finalCount);
     return unified;
   };
@@ -1764,8 +1789,21 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           }
           clearApiCache("/pharmacy/purchases");
-          const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 1000 }), 15000);
-          let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
+          clearApiCache("/inventory/purchases");
+
+          try {
+            const firstRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 50 }), 15000);
+            const firstData = (firstRes as any)?.data ?? firstRes;
+            const summaryObj = firstData?.summary ?? (firstRes as any)?.summary;
+            if (summaryObj && typeof summaryObj === 'object') {
+              setPurchasesSummary(summaryObj);
+            }
+          } catch (sumErr) {
+            console.warn('PharmacyContext: Failed to parse purchases summary:', sumErr);
+          }
+
+          const rawItems = await fetchAllPaginatedItems(listPurchasesApi);
+          let mappedPurchases = rawItems.map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
           mappedPurchases = applyPurchaseOverrides(mappedPurchases);
           setPurchases(mappedPurchases);
         } catch (err) {
@@ -3316,6 +3354,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         invoices,
         prescriptions,
         purchases,
+        purchasesSummary,
         suppliers,
         stockMovements,
         inventoryOverview,

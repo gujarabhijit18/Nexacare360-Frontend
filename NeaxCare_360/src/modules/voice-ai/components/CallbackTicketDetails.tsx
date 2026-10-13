@@ -55,14 +55,14 @@ export function CallbackTicketDetails({
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="right"
-        className="bg-white text-neutral-900 border-neutral-200"
+        className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 border-neutral-200 dark:border-neutral-800"
       >
         {ticket && (
           <>
             <SheetHeader>
               <div>
                 <SheetTitle>Ticket #{ticket.id}</SheetTitle>
-                <SheetDescription className="text-neutral-500 mt-1">
+                <SheetDescription className="text-neutral-500 dark:text-neutral-400 mt-1">
                   Follow-up required for hospital Voice AI caller.
                 </SheetDescription>
               </div>
@@ -70,40 +70,40 @@ export function CallbackTicketDetails({
             </SheetHeader>
 
             <SheetBody className="space-y-4">
-              <div className="rounded-xl border border-neutral-200 p-4 space-y-3">
+              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
                 <div>
-                  <p className="text-xs text-neutral-500">Patient</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Patient</p>
                   <p className="font-semibold">{ticket.patientName}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-neutral-500">Patient ID</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Patient ID</p>
                   <p className="font-semibold">{ticket.patientId}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-neutral-500">Phone</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Phone</p>
                   <p className="font-semibold">{ticket.phone}</p>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-neutral-200 p-4 space-y-3">
+              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
                 <div>
-                  <p className="text-xs text-neutral-500">Reason</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Reason</p>
                   <p className="text-sm leading-relaxed mt-1">{ticket.reason}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-neutral-500">Language</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Language</p>
                   <p className="font-semibold">{ticket.language}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-neutral-500">Created</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Created</p>
                   <p className="font-semibold">{formatDateTime(ticket.createdAt)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-neutral-500">Assigned To</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Assigned To</p>
                   <p className="font-semibold">{ticket.assignedTo}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-neutral-500 mb-1">Status</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Status</p>
                   <Badge className={cn(statusClass[ticket.status])}>{ticket.status}</Badge>
                 </div>
               </div>
@@ -114,7 +114,7 @@ export function CallbackTicketDetails({
                   variant="outline"
                   disabled={ticket.status === 'In Progress'}
                   onClick={() => onStatusChange(ticket.id, 'In Progress')}
-                  className="border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
+                  className="border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800"
                 >
                   Mark In Progress
                 </Button>

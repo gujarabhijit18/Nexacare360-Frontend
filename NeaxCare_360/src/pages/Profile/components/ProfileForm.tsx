@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UserProfile } from '../../../types/profile';
-import { User, Mail, Phone, Calendar, MapPin, Camera } from 'lucide-react';
+import { User, Mail, Phone, Calendar, MapPin, Camera, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { 
   useApiQuery, 
@@ -18,9 +18,10 @@ interface ProfileFormProps {
   onCancel: () => void;
   isSaving: boolean;
   onImagePreview: (url: string | null) => void;
+  onDeleteImage: () => void;
 }
 
-export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onCancel, isSaving, onImagePreview }) => {
+export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onCancel, isSaving, onImagePreview, onDeleteImage }) => {
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [email, setEmail] = useState(profile.email || '');
   const [phone, setPhone] = useState(profile.phone || '');
@@ -87,17 +88,30 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
       <div className="flex justify-between items-center">
         <h4 className="font-bold text-sm uppercase tracking-wider text-white">Edit Profile</h4>
         
-        <div className="relative overflow-hidden group inline-block">
-            <input 
-                type="file" 
-                accept="image/jpeg,image/png,image/webp" 
-                onChange={handleImageChange}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                id="profile-image-upload"
-            />
-            <label htmlFor="profile-image-upload" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-xs font-bold transition-all border border-indigo-500/20 cursor-pointer">
-                <Camera size={14} /> Change Photo
-            </label>
+        <div className="flex items-center gap-2">
+          {profile.profile_image && (
+            <button
+              type="button"
+              onClick={onDeleteImage}
+              disabled={isSaving}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold transition-all border border-rose-500/20 cursor-pointer disabled:opacity-50"
+            >
+              <Trash2 size={14} /> Remove Photo
+            </button>
+          )}
+          <div className="relative overflow-hidden group inline-block">
+              <input 
+                  type="file" 
+                  accept="image/jpeg,image/png,image/webp" 
+                  onChange={handleImageChange}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
+                  id="profile-image-upload"
+                  disabled={isSaving}
+              />
+              <label htmlFor="profile-image-upload" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-xs font-bold transition-all border border-indigo-500/20 cursor-pointer">
+                  <Camera size={14} /> Change Photo
+              </label>
+          </div>
         </div>
       </div>
 

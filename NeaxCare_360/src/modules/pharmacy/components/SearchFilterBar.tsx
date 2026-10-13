@@ -82,23 +82,23 @@ export function SearchFilterBar({
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={placeholder}
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
           />
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
           {filterList.map((f, idx) => (
             <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
-              <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">{f.label}</span>
+              <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">{f.label}</span>
               <select
                 value={f.value}
                 onChange={(e) => f.onChange(e.target.value)}
-                className={`bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
+                className={`bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
               >
                 {(f.options || ['All']).map((opt) => {
                   const val = typeof opt === 'string' ? opt : opt.value;
                   const lbl = typeof opt === 'string' ? opt : opt.label;
                   return (
-                    <option key={val} value={val} className="bg-white text-neutral-800 font-medium">
+                    <option key={val} value={val} className="bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-100 font-medium">
                       {lbl}
                     </option>
                   );
@@ -110,7 +110,7 @@ export function SearchFilterBar({
             <button
               type="button"
               onClick={onClearFilters}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs px-3.5 py-2 shadow-xs transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 font-bold text-xs px-3.5 py-2 shadow-xs transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap shrink-0"
               title="Reset search and filters to default"
             >
               <RotateCcw size={14} className="stroke-[2.5]" />

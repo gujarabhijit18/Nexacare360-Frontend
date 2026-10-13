@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getCurrentUser, updateProfile } from '../../api/profileApi';
+import { getCurrentUser, updateProfile, deleteProfileImage } from '../../api/profileApi';
 import { UserProfile } from '../../types/profile';
 import { ProfileHeader } from './components/ProfileHeader';
 import { ProfileInformation } from './components/ProfileInformation';
@@ -106,6 +106,22 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  const handleDeleteImage = async () => {
+    try {
+      setIsSaving(true);
+      setError(null);
+      const res = await deleteProfileImage();
+      toast.success(res?.message || 'Profile image removed successfully.');
+      await fetchProfile();
+      setPreviewImage(null);
+    } catch (err) {
+      console.error('Failed to delete profile image', err);
+      toast.error('Failed to remove profile image.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
@@ -173,6 +189,7 @@ export const ProfilePage: React.FC = () => {
           }} 
           isSaving={isSaving}
           onImagePreview={setPreviewImage}
+          onDeleteImage={handleDeleteImage}
         />
       ) : (
         <ProfileInformation profile={profile} />

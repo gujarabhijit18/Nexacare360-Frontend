@@ -34,24 +34,24 @@ export function AppointmentKPICards({ appointments }: AppointmentKPICardsProps) 
         value: formatNumberIN(appointments.total),
         subtitle: 'Bookings in selected period',
         Icon: CalendarClock,
-        iconClassName: 'text-indigo-600',
-        iconContainerClassName: 'bg-indigo-50',
+        iconClassName: 'text-indigo-600 dark:text-indigo-400',
+        iconContainerClassName: 'bg-indigo-50 dark:bg-indigo-900/30',
       },
       {
         title: 'Completed',
         value: formatNumberIN(appointments.completed),
         subtitle: `${completionRate}% completion rate`,
         Icon: CalendarCheck2,
-        iconClassName: 'text-emerald-600',
-        iconContainerClassName: 'bg-emerald-50',
+        iconClassName: 'text-emerald-600 dark:text-emerald-400',
+        iconContainerClassName: 'bg-emerald-50 dark:bg-emerald-900/30',
       },
       {
         title: 'Cancelled',
         value: formatNumberIN(appointments.cancelled),
         subtitle: 'Cancelled by patient or clinic',
         Icon: CalendarX2,
-        iconClassName: 'text-rose-600',
-        iconContainerClassName: 'bg-rose-50',
+        iconClassName: 'text-rose-600 dark:text-rose-400',
+        iconContainerClassName: 'bg-rose-50 dark:bg-rose-900/30',
         showAlertDot: appointments.cancelled > 0,
       },
       {
@@ -59,8 +59,8 @@ export function AppointmentKPICards({ appointments }: AppointmentKPICardsProps) 
         value: formatNumberIN(appointments.no_show),
         subtitle: 'Patients who missed appointments',
         Icon: UserX,
-        iconClassName: 'text-amber-600',
-        iconContainerClassName: 'bg-amber-50',
+        iconClassName: 'text-amber-600 dark:text-amber-400',
+        iconContainerClassName: 'bg-amber-50 dark:bg-amber-900/30',
         showAlertDot: appointments.no_show > 0,
       },
     ],
@@ -70,7 +70,7 @@ export function AppointmentKPICards({ appointments }: AppointmentKPICardsProps) 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300 dark:text-neutral-600">
           Appointment Summary
         </h3>
         {pendingCount > 0 && (
