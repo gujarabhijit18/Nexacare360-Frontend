@@ -1044,8 +1044,8 @@ export function PharmacyDashboardPage() {
               <Activity size={20} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-neutral-900">Inventory Status Mix & Health Progress</h3>
-              <p className="text-xs text-neutral-500">Live distribution breakdown & health status from backend summary API</p>
+              <h3 className="text-base font-bold text-neutral-900">Inventory Status Mix</h3>
+              <p className="text-xs text-neutral-500">Live distribution breakdown from backend summary API</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -1124,121 +1124,6 @@ export function PharmacyDashboardPage() {
               </span>
             </div>
             <p className="text-[11px] text-rose-700 font-medium">Requires immediate restock</p>
-          </div>
-        </div>
-
-        {/* Overall Health Stacked Progress Bar */}
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between text-xs font-bold text-neutral-700">
-            <span>Inventory Health Mix Ratio</span>
-            <span className="font-mono text-neutral-500">100% Total Catalog Distribution</span>
-          </div>
-
-          {/* Segmented Progress Bar */}
-          <div className="h-3.5 w-full bg-neutral-100 rounded-full overflow-hidden flex shadow-inner border border-neutral-200/60">
-            <div
-              className="bg-emerald-500 h-full transition-all duration-500"
-              style={{ width: `${Math.max(healthProgress.in_stock, 0)}%` }}
-              title={`In Stock: ${healthProgress.in_stock}%`}
-            />
-            <div
-              className="bg-amber-400 h-full transition-all duration-500"
-              style={{ width: `${Math.max(healthProgress.low_stock, 0)}%` }}
-              title={`Low Stock: ${healthProgress.low_stock}%`}
-            />
-            <div
-              className="bg-orange-400 h-full transition-all duration-500"
-              style={{ width: `${Math.max(healthProgress.expiring_soon, 0)}%` }}
-              title={`Expiring Soon: ${healthProgress.expiring_soon}%`}
-            />
-            <div
-              className="bg-rose-500 h-full transition-all duration-500"
-              style={{ width: `${Math.max(healthProgress.out_of_stock, 0)}%` }}
-              title={`Out of Stock: ${healthProgress.out_of_stock}%`}
-            />
-          </div>
-        </div>
-
-        {/* Detailed Progress Bars for Each Category */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-          {/* In Stock Progress */}
-          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                In Stock Health
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.in_stock} Items</span>
-                <span className="font-bold text-emerald-700 font-mono">{healthProgress.in_stock}%</span>
-              </div>
-            </div>
-            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
-              <div
-                className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(Math.max(healthProgress.in_stock, 0), 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Low Stock Progress */}
-          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
-                Low Stock Health
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.low_stock} Items</span>
-                <span className="font-bold text-amber-700 font-mono">{healthProgress.low_stock}%</span>
-              </div>
-            </div>
-            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
-              <div
-                className="bg-amber-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(Math.max(healthProgress.low_stock, 0), 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Expiring Soon Progress */}
-          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-orange-400"></span>
-                Expiring Soon Health
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.expiring_soon} Items</span>
-                <span className="font-bold text-orange-700 font-mono">{healthProgress.expiring_soon}%</span>
-              </div>
-            </div>
-            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
-              <div
-                className="bg-orange-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(Math.max(healthProgress.expiring_soon, 0), 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Out of Stock Progress */}
-          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-                Out of Stock Health
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.out_of_stock} Items</span>
-                <span className="font-bold text-rose-700 font-mono">{healthProgress.out_of_stock}%</span>
-              </div>
-            </div>
-            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
-              <div
-                className="bg-rose-500 h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(Math.max(healthProgress.out_of_stock, 0), 100)}%` }}
-              />
-            </div>
           </div>
         </div>
       </div>

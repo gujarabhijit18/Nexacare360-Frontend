@@ -1271,7 +1271,7 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thOptionRecord,
-                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[190px]',
+                  className: 'text-right whitespace-nowrap min-w-[190px]',
                   render: p => {
                     const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
                     return (
@@ -1280,19 +1280,23 @@ export function NurseVitalsPage() {
                           type="button"
                           size="sm"
                           onClick={() => handleOpenRecordModal(p)}
-                          className="h-8 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-xs transition hover:scale-[1.02] active:scale-[0.98]"
+                          className="h-8 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition hover:scale-[1.02] active:scale-[0.98] shrink-0 min-w-[125px]"
                           title={`Record vitals for ${p.name}`}
                         >
-                          <Activity size={13} className="text-white" />
+                          <Activity size={13} className="text-white shrink-0" />
                           <span>{nt.vitals.recordVitals}</span>
                         </Button>
-                        {latest && (
-                          <ViewActionButton
-                            onClick={() => setViewingVital(latest)}
-                            title="View Patient's Latest Vitals Details"
-                            size={14}
-                          />
-                        )}
+                        <div className="w-7 h-7 flex items-center justify-center shrink-0">
+                          {latest ? (
+                            <ViewActionButton
+                              onClick={() => setViewingVital(latest)}
+                              title="View Patient's Latest Vitals Details"
+                              size={14}
+                            />
+                          ) : (
+                            <span className="w-7 h-7 inline-block" aria-hidden="true" />
+                          )}
+                        </div>
                       </div>
                     );
                   },
@@ -1489,7 +1493,7 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thActions,
-                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[210px]',
+                  className: 'text-right whitespace-nowrap min-w-[210px]',
                   render: r => (
                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                       {/* VIEW OPTION */}

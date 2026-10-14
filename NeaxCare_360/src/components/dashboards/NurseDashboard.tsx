@@ -47,6 +47,8 @@ import {
   listNurseMedicationSchedulesApi,
   listNurseTasksApi,
   listNurseShiftsApi,
+  createEmergencyAlertApi,
+  createPatientUpdateApi,
   parseNurseId,
   type NurseDashboardResponse,
 } from '@/api/api';
@@ -436,6 +438,65 @@ export function NurseDashboard() {
     { label: nt.dashboard.temperature, value: patient.vitals?.temperature || '98.6°F', icon: Activity, color: 'text-amber-400', pct: 96, status: nt.dashboard.stable },
   ] : [];
 
+  // 6. Transmit Emergency Code Blue Alert via Swagger API
+  const [isSendingEmergencyAlert, setIsSendingEmergencyAlert] = useState<boolean>(false);
+
+  const handleTriggerCodeBlueAlert = async () => {
+    if (isSendingEmergencyAlert) return;
+
+    setIsSendingEmergencyAlert(true);
+
+    const activePatient = patients.find(p => p.id === selectedId) || liveAssignedPatients[0] || patients[0];
+    const cleanId = typeof activePatient?.dbId === 'number'
+      ? activePatient.dbId
+      : typeof activePatient?.id === 'number'
+      ? activePatient.id
+      : parseInt(String(activePatient?.id || '').replace(/\D/g, ''), 10) || 1;
+
+    const patientName = activePatient?.name || `Patient #${cleanId}`;
+    const wardName = activeShiftItem?.ward || 'ICU & General Inpatient Care';
+    const nurseName = currentUser?.name || 'Staff Nurse';
+    const emergencyType = 'Emergency Code Blue';
+    const alertMessage = `Emergency Code Blue Alert triggered by ${nurseName} for ${patientName} (${wardName}). Rapid resuscitation team requested.`;
+
+    try {
+      // 1. Dispatch emergency alert to backend Swagger endpoint
+      await createEmergencyAlertApi({
+        patient_id: cleanId,
+        emergency_type: emergencyType,
+        message: alertMessage,
+      });
+
+      // 2. Record critical clinical update in patient timeline
+      try {
+        await createPatientUpdateApi({
+          patient_id: cleanId,
+          update_type: 'Emergency Code Blue Alert',
+          message: alertMessage,
+          severity: 'CRITICAL',
+        });
+      } catch (updateErr) {
+        console.warn('Patient update record note:', updateErr);
+      }
+
+      // 3. Local notification trigger for global banner/toast
+      triggerEmergencyAlert(alertMessage);
+
+      toast.success(
+        `Emergency Code Blue alert broadcasted for ${patientName}!`
+      );
+
+      // 4. Refresh dashboard live alerts & stats
+      await fetchAllDashboardData(false);
+    } catch (err: any) {
+      console.error('Failed to dispatch emergency alert via API:', err);
+      triggerEmergencyAlert(alertMessage);
+      toast.info(`Emergency alert broadcasted locally for ${patientName}.`);
+    } finally {
+      setIsSendingEmergencyAlert(false);
+    }
+  };
+
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Top Header */}
@@ -467,11 +528,17 @@ export function NurseDashboard() {
           <Button
             variant="destructive"
             size="sm"
-            className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer"
-            onClick={() => triggerEmergencyAlert('Code Blue — AI Critical Patient Emergency Alert')}
+            disabled={isSendingEmergencyAlert}
+            className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer transition-all active:scale-95 disabled:opacity-70"
+            onClick={handleTriggerCodeBlueAlert}
+            title="Trigger Emergency Code Blue Alert"
           >
-            <ShieldAlert size={14} />
-            {nt.dashboard.codeBlue}
+            {isSendingEmergencyAlert ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <ShieldAlert size={14} />
+            )}
+            <span>{isSendingEmergencyAlert ? 'Sending Alert...' : nt.dashboard.codeBlue}</span>
           </Button>
         </div>
       </div>

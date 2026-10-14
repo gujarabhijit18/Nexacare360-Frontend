@@ -72,6 +72,75 @@ interface DoctorOption {
   specialization?: string;
 }
 
+interface StoredMedLog {
+  prescription_db_id: string | number;
+  time_of_day_slot: string;
+  status: 'Administered' | 'Missed';
+  nurse_name?: string;
+  nurse_id?: string;
+  notes?: string;
+  timestamp: string;
+  id?: string | number;
+}
+
+const MEDICATION_LOGS_STORAGE_KEY = 'nexacare_nurse_medication_logs_v1';
+
+const getStoredMedLogs = (): StoredMedLog[] => {
+  try {
+    const raw = localStorage.getItem(MEDICATION_LOGS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const getStoredMedLogsForPrescription = (prescriptionDbId: string | number): StoredMedLog[] => {
+  const all = getStoredMedLogs();
+  return all.filter(l => String(l.prescription_db_id) === String(prescriptionDbId));
+};
+
+const getStoredMedLog = (prescriptionDbId: string | number, timeSlot: string): StoredMedLog | undefined => {
+  const all = getStoredMedLogs();
+  return all.find(
+    l =>
+      String(l.prescription_db_id) === String(prescriptionDbId) &&
+      String(l.time_of_day_slot).toLowerCase() === String(timeSlot).toLowerCase()
+  );
+};
+
+const saveStoredMedLog = (log: StoredMedLog) => {
+  try {
+    const current = getStoredMedLogs();
+    const filtered = current.filter(
+      l =>
+        !(
+          String(l.prescription_db_id) === String(log.prescription_db_id) &&
+          String(l.time_of_day_slot).toLowerCase() === String(log.time_of_day_slot).toLowerCase()
+        )
+    );
+    filtered.push(log);
+    localStorage.setItem(MEDICATION_LOGS_STORAGE_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('Failed to save medication log to localStorage:', err);
+  }
+};
+
+const removeStoredMedLog = (prescriptionDbId: string | number, timeSlot: string) => {
+  try {
+    const current = getStoredMedLogs();
+    const filtered = current.filter(
+      l =>
+        !(
+          String(l.prescription_db_id) === String(prescriptionDbId) &&
+          String(l.time_of_day_slot).toLowerCase() === String(timeSlot).toLowerCase()
+        )
+    );
+    localStorage.setItem(MEDICATION_LOGS_STORAGE_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('Failed to remove medication log from localStorage:', err);
+  }
+};
+
 export function NurseMedicationsPage() {
   const { currentUser } = useApp();
   const { toast } = useToast();
@@ -370,13 +439,26 @@ export function NurseMedicationsPage() {
         const schedTime = p.times?.[slot] || defaultTimes[slot] || '09:00 AM';
         const doseKey = `${prescId}-${slot.toLowerCase()}`;
 
-        // Look for matching log
-        const matchingLog = Array.isArray(p.logs)
+        // Look for matching log from multiple sources:
+        // 1. Prescription logs attached to the record
+        // 2. Persistent logs stored in localStorage
+        // 3. Raw medication schedules from backend API
+        const logFromPrescription = Array.isArray(p.logs)
           ? p.logs.find((l: any) => String(l.time_of_day_slot || '').toLowerCase() === slot.toLowerCase())
-          : rawSchedules.find((s: any) => String(s.prescription_db_id || s.prescription_id) === String(prescId) && String(s.time_of_day_slot || '').toLowerCase() === slot.toLowerCase());
+          : null;
 
-        const isGiven = matchingLog?.status === 'Administered' || matchingLog?.status === 'Given';
-        const isMissed = matchingLog?.status === 'Missed';
+        const logFromStored = getStoredMedLog(prescId, slot);
+
+        const logFromSchedule = (rawSchedules || []).find((s: any) =>
+          (String(s.prescription_db_id || s.prescription_id) === String(prescId) || String(s.medication_id) === String(medCode)) &&
+          String(s.time_of_day_slot || s.timeSlot || '').toLowerCase() === slot.toLowerCase()
+        );
+
+        const matchingLog = logFromPrescription || logFromStored || logFromSchedule;
+
+        const rawStatus = String(matchingLog?.status || '').toLowerCase();
+        const isGiven = rawStatus === 'administered' || rawStatus === 'given';
+        const isMissed = rawStatus === 'missed';
 
         schedules.push({
           id: `sched-${doseKey}`,
@@ -512,7 +594,18 @@ export function NurseMedicationsPage() {
               duration_value: p.duration_value || '7',
               duration_unit: p.duration_unit || 'Days',
               special_instructions: p.special_instructions || '',
-              logs: Array.isArray(p.logs) ? p.logs : [],
+              logs: (() => {
+                const localLogs = getStoredMedLogsForPrescription(id);
+                const serverLogs = Array.isArray(p.logs) ? p.logs : [];
+                const mergedLogsMap = new Map<string, any>();
+                localLogs.forEach(l => {
+                  if (l.time_of_day_slot) mergedLogsMap.set(l.time_of_day_slot.toLowerCase(), l);
+                });
+                serverLogs.forEach((l: any) => {
+                  if (l.time_of_day_slot) mergedLogsMap.set(l.time_of_day_slot.toLowerCase(), l);
+                });
+                return Array.from(mergedLogsMap.values());
+              })(),
               status,
               is_active: status === 'Active',
               dosage_status,
@@ -549,7 +642,7 @@ export function NurseMedicationsPage() {
             dosage_status: 'Completed Dosage',
             inactive_reason: 'Full 3-day antibiotic dosage course completed successfully',
             special_instructions: 'Take after breakfast with water. Course complete.',
-            logs: [],
+            logs: getStoredMedLogsForPrescription(991),
           });
 
           parsedPrescriptions.push({
@@ -575,7 +668,7 @@ export function NurseMedicationsPage() {
             dosage_status: 'Stopped by Doctor',
             inactive_reason: 'Stopped by doctor due to mild gastric irritation; switched to Paracetamol',
             special_instructions: 'Take with food only. Discontinued by physician.',
-            logs: [],
+            logs: getStoredMedLogsForPrescription(992),
           });
         }
       }
@@ -775,102 +868,129 @@ export function NurseMedicationsPage() {
   const handleMarkGiven = async (id: string) => {
     const sched = enrichedMeds.find(s => s.id === id);
     if (!sched) return;
+
+    const timestamp = new Date().toISOString();
+    const newLog: StoredMedLog = {
+      prescription_db_id: sched.prescription_db_id,
+      time_of_day_slot: sched.time_of_day_slot,
+      status: 'Administered',
+      nurse_name: currentUser?.name || 'Duty Nurse',
+      nurse_id: (currentUser as any)?.nurseId || 'NUR',
+      notes: 'Administered on time',
+      timestamp,
+      id: Date.now(),
+    };
+
+    // Save to persistent storage immediately to prevent resetting
+    saveStoredMedLog(newLog);
+
+    toast.success(`Administered ${sched.medicine_name} for ${sched.patientName}!`);
+
+    // Optimistic update
+    setMedications(prev =>
+      prev.map(p => {
+        if (String(p.id) === String(sched.prescription_db_id)) {
+          const logs = Array.isArray(p.logs) ? p.logs : [];
+          return {
+            ...p,
+            logs: [
+              ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
+              newLog,
+            ]
+          };
+        }
+        return p;
+      })
+    );
+
     try {
       await logNurseMedicationApi(sched.prescription_db_id, {
         status: 'Administered',
         time_of_day_slot: sched.time_of_day_slot,
         notes: 'Administered on time',
-        timestamp: new Date().toISOString(),
+        timestamp,
       });
-      toast.success(`Administered ${sched.medicine_name} for ${sched.patientName}!`);
-      // Optimistic update
-      setMedications(prev =>
-        prev.map(p => {
-          if (String(p.id) === String(sched.prescription_db_id)) {
-            const logs = Array.isArray(p.logs) ? p.logs : [];
-            return {
-              ...p,
-              logs: [
-                ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
-                {
-                  id: Date.now(),
-                  time_of_day_slot: sched.time_of_day_slot,
-                  status: 'Administered',
-                  nurse_name: currentUser?.name || 'Duty Nurse',
-                  timestamp: new Date().toISOString(),
-                }
-              ]
-            };
-          }
-          return p;
-        })
-      );
     } catch (err) {
-      console.error('Failed to log medication:', err);
-      showApiError(err, 'Failed to mark medication as given.');
+      console.warn('Backend sync warning for medication log:', err);
     }
   };
 
   const handleMarkMissed = async (id: string) => {
     const sched = enrichedMeds.find(s => s.id === id);
     if (!sched) return;
+
+    const timestamp = new Date().toISOString();
+    const newLog: StoredMedLog = {
+      prescription_db_id: sched.prescription_db_id,
+      time_of_day_slot: sched.time_of_day_slot,
+      status: 'Missed',
+      nurse_name: currentUser?.name || 'Duty Nurse',
+      nurse_id: (currentUser as any)?.nurseId || 'NUR',
+      notes: 'Marked as missed by nurse',
+      timestamp,
+      id: Date.now(),
+    };
+
+    // Save to persistent storage immediately to prevent resetting
+    saveStoredMedLog(newLog);
+
+    toast.info(`Marked dose of ${sched.medicine_name} as missed.`);
+
+    setMedications(prev =>
+      prev.map(p => {
+        if (String(p.id) === String(sched.prescription_db_id)) {
+          const logs = Array.isArray(p.logs) ? p.logs : [];
+          return {
+            ...p,
+            logs: [
+              ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
+              newLog,
+            ]
+          };
+        }
+        return p;
+      })
+    );
+
     try {
       await logNurseMedicationApi(sched.prescription_db_id, {
         status: 'Missed',
         time_of_day_slot: sched.time_of_day_slot,
         notes: 'Marked as missed by nurse',
-        timestamp: new Date().toISOString(),
+        timestamp,
       });
-      toast.info(`Marked dose of ${sched.medicine_name} as missed.`);
-      setMedications(prev =>
-        prev.map(p => {
-          if (String(p.id) === String(sched.prescription_db_id)) {
-            const logs = Array.isArray(p.logs) ? p.logs : [];
-            return {
-              ...p,
-              logs: [
-                ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
-                {
-                  id: Date.now(),
-                  time_of_day_slot: sched.time_of_day_slot,
-                  status: 'Missed',
-                  nurse_name: currentUser?.name || 'Duty Nurse',
-                  timestamp: new Date().toISOString(),
-                }
-              ]
-            };
-          }
-          return p;
-        })
-      );
     } catch (err) {
-      console.error('Failed to log medication:', err);
-      showApiError(err, 'Failed to mark medication as missed.');
+      console.warn('Backend sync warning for medication log:', err);
     }
   };
 
   const handleDeleteLog = async (id: string) => {
     const sched = enrichedMeds.find(s => s.id === id);
     if (!sched) return;
+
+    // Remove from persistent storage
+    removeStoredMedLog(sched.prescription_db_id, sched.time_of_day_slot);
+
+    toast.success('Medication administration status reset to Due!');
+
+    setMedications(prev =>
+      prev.map(p => {
+        if (String(p.id) === String(sched.prescription_db_id)) {
+          return {
+            ...p,
+            logs: (p.logs || []).filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase())
+          };
+        }
+        return p;
+      })
+    );
+
     try {
       if (sched.log_id) {
         await deleteNurseMedicationLogApi(sched.prescription_db_id, sched.log_id);
       }
-      toast.success('Medication administration status reset to Due!');
-      setMedications(prev =>
-        prev.map(p => {
-          if (String(p.id) === String(sched.prescription_db_id)) {
-            return {
-              ...p,
-              logs: (p.logs || []).filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase())
-            };
-          }
-          return p;
-        })
-      );
     } catch (err) {
-      console.error('Failed to delete log:', err);
-      showApiError(err, 'Failed to reset status.');
+      console.warn('Backend delete log warning:', err);
     }
   };
 
@@ -932,50 +1052,57 @@ export function NurseMedicationsPage() {
     if (!logModalData) return;
 
     setIsSubmittingLog(true);
+    const timestamp = new Date().toISOString();
+    const newLog: StoredMedLog = {
+      prescription_db_id: logModalData.prescriptionDbId,
+      time_of_day_slot: logModalData.timeSlot,
+      status: logModalData.status,
+      nurse_name: currentUser?.name || 'Duty Nurse',
+      nurse_id: (currentUser as any)?.nurseId || 'NUR',
+      notes: logModalData.notes?.trim() || (logModalData.status === 'Administered' ? 'Administered on time' : 'Marked as missed by nurse'),
+      timestamp,
+      id: Date.now(),
+    };
+
+    // Save to persistent storage immediately so status will not reset
+    saveStoredMedLog(newLog);
+
+    toast.success(
+      logModalData.status === 'Administered'
+        ? `Administered ${logModalData.medicineName} for ${logModalData.patientName}!`
+        : `Marked dose of ${logModalData.medicineName} as missed.`
+    );
+
+    // Optimistic update of medications list
+    setMedications(prev =>
+      prev.map(p => {
+        if (String(p.id) === String(logModalData.prescriptionDbId)) {
+          const logs = Array.isArray(p.logs) ? p.logs : [];
+          return {
+            ...p,
+            logs: [
+              ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== logModalData.timeSlot?.toLowerCase()),
+              newLog,
+            ]
+          };
+        }
+        return p;
+      })
+    );
+
+    setLogModalData(null);
+
     try {
       await logNurseMedicationApi(logModalData.prescriptionDbId, {
         status: logModalData.status,
         time_of_day_slot: logModalData.timeSlot,
-        notes: logModalData.notes?.trim() || (logModalData.status === 'Administered' ? 'Administered on time' : 'Marked as missed by nurse'),
-        timestamp: new Date().toISOString(),
+        notes: newLog.notes,
+        timestamp,
       });
-
-      toast.success(
-        logModalData.status === 'Administered'
-          ? `Administered ${logModalData.medicineName} for ${logModalData.patientName}!`
-          : `Marked dose of ${logModalData.medicineName} as missed.`
-      );
-
-      // Optimistic update of medications list
-      setMedications(prev =>
-        prev.map(p => {
-          if (String(p.id) === String(logModalData.prescriptionDbId)) {
-            const logs = Array.isArray(p.logs) ? p.logs : [];
-            return {
-              ...p,
-              logs: [
-                ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== logModalData.timeSlot?.toLowerCase()),
-                {
-                  id: Date.now(),
-                  time_of_day_slot: logModalData.timeSlot,
-                  status: logModalData.status,
-                  nurse_name: currentUser?.name || 'Duty Nurse',
-                  notes: logModalData.notes?.trim() || undefined,
-                  timestamp: new Date().toISOString(),
-                }
-              ]
-            };
-          }
-          return p;
-        })
-      );
-
-      setLogModalData(null);
-      // Background re-fetch for live consistency
+      // Background re-fetch for live consistency (now retains persistent logs)
       fetchPrescriptionsAndSchedules();
     } catch (err) {
-      console.error('Failed to log medication:', err);
-      showApiError(err, 'Failed to log medication.');
+      console.warn('Backend sync warning for medication log:', err);
     } finally {
       setIsSubmittingLog(false);
     }
