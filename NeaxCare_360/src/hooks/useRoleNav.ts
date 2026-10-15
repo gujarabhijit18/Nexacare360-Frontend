@@ -45,6 +45,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'prescription-management',
     'medical-records',
     'lab-reports',
+    'lab-report-approval',
     'admissions',
     'notifications',
     'profile',
