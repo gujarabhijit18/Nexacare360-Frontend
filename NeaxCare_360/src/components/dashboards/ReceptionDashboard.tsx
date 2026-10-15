@@ -781,8 +781,8 @@ export function ReceptionDashboard() {
       const apiFilterKey = dateFilterPreset === 'last_1_month'
         ? 'last_30_days'
         : dateFilterPreset === 'last_3_months'
-        ? 'last_90_days'
-        : dateFilterPreset;
+          ? 'last_90_days'
+          : dateFilterPreset;
 
       const filterParams: Record<string, any> = {
         date_filter: apiFilterKey,
@@ -1445,11 +1445,10 @@ export function ReceptionDashboard() {
               <button
                 type="button"
                 onClick={handleToday}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  isTodaySelected
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${isTodaySelected
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
-                }`}
+                  }`}
               >
                 {t('receptionDashboard.dateFilter.presets.today')}
               </button>
@@ -1912,33 +1911,30 @@ export function ReceptionDashboard() {
                   <button
                     type="button"
                     onClick={() => setDocFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      docFilter === 'all'
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all'
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                      }`}
                   >
                     {t('common.all')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDocFilter('available')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      docFilter === 'available'
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available'
                         ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                      }`}
                   >
                     {t('receptionDashboard.doctorSchedule.available')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDocFilter('on_leave')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      docFilter === 'on_leave'
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave'
                         ? 'bg-rose-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                      }`}
                   >
                     {t('receptionDashboard.doctorSchedule.unavailable')}
                   </button>
@@ -2100,11 +2096,10 @@ export function ReceptionDashboard() {
                               <RefreshCw size={12} className={isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""} />
                             </button>
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
-                                isAvailable
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${isAvailable
                                   ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 shadow-2xs'
                                   : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 shadow-2xs'
-                              }`}
+                                }`}
                             >
                               {isAvailable ? (
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -2142,11 +2137,10 @@ export function ReceptionDashboard() {
                               <select
                                 onFocus={() => fetchSingleDoctorSchedule(doc.id)}
                                 onClick={() => fetchSingleDoctorSchedule(doc.id)}
-                                className={`w-full font-mono text-[10.5px] py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 transition-all cursor-pointer ${
-                                  selectedDaySlots.length > 0
+                                className={`w-full font-mono text-[10.5px] py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 transition-all cursor-pointer ${selectedDaySlots.length > 0
                                     ? 'bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-300 font-bold border-emerald-300 dark:border-emerald-500/30 focus:ring-emerald-500/20'
                                     : 'bg-neutral-50 dark:bg-white/5 text-slate-600 dark:text-neutral-300 font-medium border-neutral-200 dark:border-white/10 focus:ring-indigo-500/20'
-                                }`}
+                                  }`}
                                 defaultValue={docShifts[0]}
                                 key={`${strDocId}-${activeDayShort}`}
                               >
@@ -2200,13 +2194,12 @@ export function ReceptionDashboard() {
                                       [strDocId]: day,
                                     }));
                                   }}
-                                  className={`text-center py-1 rounded-lg text-[9px] font-bold transition-all cursor-pointer select-none active:scale-95 ${
-                                    isCurrentSelectedDay
+                                  className={`text-center py-1 rounded-lg text-[9px] font-bold transition-all cursor-pointer select-none active:scale-95 ${isCurrentSelectedDay
                                       ? 'bg-indigo-600 text-white shadow-xs ring-2 ring-indigo-500/40 font-extrabold scale-105 z-10'
                                       : isWorking
                                         ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-300/80 dark:border-emerald-500/30'
                                         : 'bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 text-neutral-400 dark:text-neutral-500 border border-neutral-200/40 dark:border-white/5'
-                                  }`}
+                                    }`}
                                   title={
                                     isCurrentSelectedDay
                                       ? `Viewing ${day} Schedule`
@@ -2259,11 +2252,10 @@ export function ReceptionDashboard() {
                           <button
                             type="button"
                             onClick={() => setDocPage(p)}
-                            className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${
-                              docPage === p
+                            className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${docPage === p
                                 ? 'bg-indigo-600 text-white shadow-xs'
                                 : 'bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 text-slate-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10'
-                            }`}
+                              }`}
                           >
                             {p}
                           </button>

@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import type { Medicine } from '../types';
 import { getApiErrorMessage } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { AppTheme } from '@/theme/AppTheme';
+import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -219,12 +221,12 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
 
   return (
     <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <SheetContent className="bg-white border-neutral-200">
-        <SheetHeader className="border-neutral-100 pb-3">
-          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-neutral-900">
+      <SheetContent className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-neutral-100" style={{ fontFamily: AppTheme.typography.fontFamily.primary }}>
+        <SheetHeader className="border-neutral-100 dark:border-white/10 pb-3">
+          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
             {initialValue ? 'Edit Medicine' : 'Add Medicine'}
           </SheetTitle>
-          <SheetCloseButton className="text-neutral-400 hover:bg-neutral-100" />
+          <SheetCloseButton className="text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 dark:text-neutral-400 dark:hover:text-white" />
         </SheetHeader>
         <SheetBody>
           <form
