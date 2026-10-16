@@ -180,6 +180,7 @@ export function NurseVitalsPage() {
             id: Number(n.id),
             nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
             user_id: n.user_id,
+            email: n.email,
             name: n.name || n.full_name || (n.first_name ? `${n.first_name} ${n.last_name || ''}`.trim() : `Nurse #${n.id}`),
             department_id: n.department_id,
             shift: n.shift,
@@ -196,15 +197,49 @@ export function NurseVitalsPage() {
     };
   }, []);
 
+  // Match logged-in nurse in database registered nurses list if available
+  const loggedInNurseRecord = useMemo(() => {
+    if (!availableNurses || availableNurses.length === 0) return null;
+    return (
+      availableNurses.find(n => {
+        if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
+        if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
+        if (currentUser?.nurseId && (String(n.id) === String(currentUser.nurseId) || String(n.nurse_code) === String(currentUser.nurseId))) return true;
+        if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
+        if (resolvedNurseId && (Number(n.id) === Number(resolvedNurseId) || String(n.id) === String(resolvedNurseId))) return true;
+        if (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+        if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+        if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
+        return false;
+      }) || null
+    );
+  }, [availableNurses, currentUser, currentNurseId, resolvedNurseId]);
+
   // Logged-in Nurse Name from current user session / dashboard
   const loggedInNurseName = useMemo(() => {
     return (
+      loggedInNurseRecord?.name ||
       currentUser?.name ||
       (currentUser as any)?.full_name ||
       (currentUser as any)?.nurseName ||
       (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse')
     );
-  }, [currentUser, resolvedNurseId]);
+  }, [loggedInNurseRecord, currentUser, resolvedNurseId]);
+
+  // Display ID for logged-in nurse: prioritize userCode or nurse_code or resolved ID
+  const loggedInNurseDisplayId = useMemo(() => {
+    return (
+      (currentUser as any)?.userCode ||
+      (currentUser as any)?.nurseCode ||
+      loggedInNurseRecord?.nurse_code ||
+      currentNurseId ||
+      resolvedNurseId ||
+      (currentUser as any)?.nurseId ||
+      currentUser?.dbId ||
+      currentUser?.id ||
+      '1'
+    );
+  }, [loggedInNurseRecord, currentUser, currentNurseId, resolvedNurseId]);
 
   // Helper to resolve nurse name from ID - defaults strictly to logged-in nurse from session/dashboard
   const resolveNurseName = useCallback((nId: string | number | undefined | null) => {
@@ -216,6 +251,7 @@ export function NurseVitalsPage() {
       (currentUser?.dbId && numId === Number(currentUser.dbId)) ||
       (currentUser?.id && String(nId) === String(currentUser.id)) ||
       ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId)) ||
+      (loggedInNurseRecord && (Number(loggedInNurseRecord.id) === numId || String(loggedInNurseRecord.nurse_code) === String(nId))) ||
       numId === 1
     ) {
       return loggedInNurseName;
@@ -229,23 +265,18 @@ export function NurseVitalsPage() {
     }
 
     return loggedInNurseName;
-  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser]);
+  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser, loggedInNurseRecord]);
 
-  // Sync resolved nurseId with form, defaulting to available registered nurse from DB
+  // Keep form.nurseId synchronized strictly with the logged-in nurse
   useEffect(() => {
-    if (availableNurses.length > 0) {
-      const match = availableNurses.find(n => Number(n.id) === Number(resolvedNurseId));
-      const validNurseId = match ? match.id : availableNurses[0].id;
-      setForm(f => {
-        if (!f.nurseId || f.nurseId === '1' || !availableNurses.some(n => String(n.id) === f.nurseId)) {
-          return { ...f, nurseId: String(validNurseId) };
-        }
-        return f;
-      });
-    } else if (resolvedNurseId && (!form.nurseId || form.nurseId === '1')) {
-      setForm(f => ({ ...f, nurseId: String(resolvedNurseId) }));
-    }
-  }, [availableNurses, resolvedNurseId, form.nurseId]);
+    const activeId = loggedInNurseRecord?.id ? String(loggedInNurseRecord.id) : String(resolvedNurseId || 1);
+    setForm(f => {
+      if (f.nurseId !== activeId) {
+        return { ...f, nurseId: activeId };
+      }
+      return f;
+    });
+  }, [loggedInNurseRecord, resolvedNurseId]);
 
   // Helper to resolve patient by ID or code
   const resolvePatient = useCallback((pId: string | number | undefined | null): PatientOption | undefined => {
@@ -561,13 +592,11 @@ export function NurseVitalsPage() {
       setSelectedPatientId(target.id);
     }
 
-    const defaultNurseId =
-      (availableNurses.length > 0 && availableNurses.find(n => Number(n.id) === Number(resolvedNurseId))?.id) ||
-      (availableNurses.length > 0 ? availableNurses[0].id : resolvedNurseId);
+    const defaultNurseId = loggedInNurseRecord?.id ? String(loggedInNurseRecord.id) : String(resolvedNurseId || 1);
 
     setForm(f => ({
       ...f,
-      nurseId: String(defaultNurseId),
+      nurseId: defaultNurseId,
       temperature: '0',
       bloodPressure: '0/0',
       heartRate: '0',
@@ -582,10 +611,10 @@ export function NurseVitalsPage() {
   const handleSaveVitals = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    let activeNurseId = parseNurseId(form.nurseId || resolvedNurseId);
-    if (availableNurses.length > 0 && !availableNurses.some(n => Number(n.id) === activeNurseId)) {
-      activeNurseId = availableNurses[0].id;
-    }
+    const activeNurseId = loggedInNurseRecord?.id
+      ? Number(loggedInNurseRecord.id)
+      : parseNurseId(form.nurseId || resolvedNurseId);
+
     if (!activeNurseId) {
       toast.error('Valid Nurse ID is required to record vitals.');
       return;
@@ -1690,32 +1719,21 @@ export function NurseVitalsPage() {
                 </select>
               </div>
 
-              {/* Recording Nurse Selector */}
+              {/* Recording Nurse Section - Automatically defaults to logged-in nurse, no dropdown */}
               <div>
                 <label className="text-[11px] font-semibold text-neutral-700 block mb-1">
                   <span>Recording Nurse <span className="text-rose-500">*</span></span>
                 </label>
-                {availableNurses.length > 0 ? (
-                  <select
-                    className="w-full h-9 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    value={form.nurseId}
-                    onChange={e => setForm(f => ({ ...f, nurseId: e.target.value }))}
-                    required
-                  >
-                    {availableNurses.map(n => (
-                      <option key={n.id} value={String(n.id)}>
-                        {n.name} ({n.nurse_code || `ID: ${n.id}`})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    readOnly
-                    value={loggedInNurseName}
-                    className="w-full h-9 rounded-xl border border-neutral-200 bg-neutral-100 text-neutral-700 text-xs px-3 font-semibold cursor-not-allowed"
-                  />
-                )}
+                <div className="flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
+                  <span className="truncate flex items-center gap-1.5">
+                    <User size={13} className="text-primary-600 shrink-0" />
+                    <span>{loggedInNurseName}</span>
+                    <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
+                    ID #{loggedInNurseDisplayId}
+                  </span>
+                </div>
               </div>
 
               {/* Quick Presets */}
@@ -1863,20 +1881,6 @@ export function NurseVitalsPage() {
                 </div>
               </div>
 
-              {/* Duty Nurse Display - Default to logged-in nurse */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">{nt.vitals.thDutyNurse}</label>
-                <div className="flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
-                  <span className="truncate flex items-center gap-1.5">
-                    <User size={13} className="text-primary-600 shrink-0" />
-                    <span>{loggedInNurseName}</span>
-                    <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
-                  </span>
-                  <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
-                    ID #{resolvedNurseId || form.nurseId}
-                  </span>
-                </div>
-              </div>
 
               {/* Clinical Notes */}
               <div>
