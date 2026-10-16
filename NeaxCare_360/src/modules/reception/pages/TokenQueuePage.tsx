@@ -1335,14 +1335,7 @@ export function TokenQueuePage() {
             searchValue={search}
             onSearchChange={setSearch}
             placeholder={t('tokenQueuePage.searchPlaceholder')}
-            filterLabel={t('tokenQueuePage.filterStatus')}
-            filterValue={statusFilter}
-            filterOptions={STATUS_FILTERS}
-            onFilterChange={setStatusFilter}
-            secondaryFilterLabel={t('tokenQueuePage.filterDepartment')}
-            secondaryFilterValue={departmentFilter}
-            secondaryFilterOptions={departmentOptions}
-            onSecondaryFilterChange={handleDepartmentChange}
+            labelPlacement="inside"
             filters={[
               {
                 label: t('tokenQueuePage.filterStatus'),

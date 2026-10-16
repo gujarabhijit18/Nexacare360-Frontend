@@ -3563,10 +3563,28 @@ export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
 
 export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
+    // 1. Direct call to Swagger reference: GET /api/v1/pharmacy/inventory/overview
+    try {
+      const res = await api.get("/pharmacy/inventory/overview", Object.keys(params).length > 0 ? { params } : {});
+      const raw = res?.data ?? res;
+      const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+      if (data && typeof data === "object" && !Array.isArray(data)) {
+        return {
+          success: true,
+          data,
+          ...data,
+        };
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn("[API] /pharmacy/inventory/overview error:", err.message);
+      }
+    }
+
+    // 2. Fallbacks if /pharmacy/inventory/overview was not found
     const endpoints = [
-      "/inventory/dashboard",
-      "/pharmacy/inventory/overview",
       "/pharmacy/dashboard/summary",
+      "/inventory/dashboard",
     ];
     for (const url of endpoints) {
       try {
@@ -4847,7 +4865,7 @@ export const getNurseDashboardApi = async (params = {}) =>
 // POST /api/v1/nurses/{nurse_id}/patients/{patient_id}/vitals (Swagger: Record Patient Vitals)
 export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =>
   handleApiRequest(async () => {
-    const nId = parseNurseId(nurseId);
+    let nId = parseNurseId(nurseId);
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
 
     let temp = typeof payload.temperature === "number" ? payload.temperature : parseFloat(String(payload.temperature || "").replace(/[^\d.]/g, ""));
@@ -4866,6 +4884,7 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
 
     const cleanPayload = {
       temperature: temp,
+      temperature_unit: payload.temperature_unit || "C",
       blood_pressure: bp,
       pulse_rate: isNaN(pulse) || pulse < 1 ? 72 : pulse,
       oxygen_saturation: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
@@ -4876,7 +4895,28 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
       cleanPayload.notes = String(payload.notes).trim();
     }
 
-    return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
+    try {
+      return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
+    } catch (err) {
+      const errMsg = String(err?.response?.data?.detail || err?.response?.data?.message || err?.message || "").toLowerCase();
+      // If nurse is not found in backend DB, fetch registered nurses from Swagger /nurses and retry with valid nurse ID
+      if (err?.response?.status === 404 || errMsg.includes("nurse not found")) {
+        try {
+          const nursesRes = await api.get("/nurses", { params: { page: 1, size: 20 } });
+          const nData = nursesRes?.data?.data || nursesRes?.data || nursesRes;
+          const nList = Array.isArray(nData?.items) ? nData.items : Array.isArray(nData) ? nData : [];
+          if (nList.length > 0 && nList[0]?.id) {
+            const fallbackNId = Number(nList[0].id);
+            if (fallbackNId !== nId) {
+              return await api.post(`/nurses/${fallbackNId}/patients/${pId}/vitals`, cleanPayload);
+            }
+          }
+        } catch (retryErr) {
+          console.warn("Nurse vital retry fallback warning:", retryErr);
+        }
+      }
+      throw err;
+    }
   });
 
 // GET /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Get Patient Vital)

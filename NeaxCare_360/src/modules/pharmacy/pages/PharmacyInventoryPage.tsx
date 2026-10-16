@@ -69,6 +69,10 @@ import {
   getConsumptionReportsApi,
   getInventoryDashboardApi,
   getInventoryDashboardStatsApi,
+  getInventoryOverviewApi,
+  getPharmacyExpiryAlertsApi,
+  getPharmacyDashboardApi,
+  getPharmacyDashboardSummaryApi,
   downloadInventoryBulkTemplateApi,
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
@@ -102,6 +106,32 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
+
+/** Robust unwrapper for FastAPI/Swagger API response envelopes matching { success, data: { ... } } or nested structures */
+function unwrapInventoryMetricsPayload(res: unknown): Record<string, unknown> {
+  let layer: unknown = res;
+  if (layer && typeof layer === 'object' && 'data' in (layer as object)) {
+    layer = (layer as { data: unknown }).data;
+  }
+  for (let depth = 0; depth < 4; depth++) {
+    if (!layer || typeof layer !== 'object' || Array.isArray(layer)) break;
+    const record = layer as Record<string, unknown>;
+    const nested =
+      record.data ??
+      record.stock_summary ??
+      record.summary ??
+      record.stats ??
+      record.metrics;
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      layer = nested;
+    } else {
+      break;
+    }
+  }
+  return layer && typeof layer === 'object' && !Array.isArray(layer)
+    ? (layer as Record<string, unknown>)
+    : {};
+}
 
 
 export function PharmacyInventoryPage() {
@@ -290,20 +320,34 @@ export function PharmacyInventoryPage() {
   const [restockNotes, setRestockNotes] = useState<string>('');
   const [submittingRestock, setSubmittingRestock] = useState<boolean>(false);
 
-  // Direct backend API states for Reorder Alerts, Stock Summary, Consumption Reports, and Dashboard Stats
+  // Direct backend API states for Reorder Alerts, Stock Summary, Consumption Reports, Dashboard Stats, Inventory Overview, and Expiry Alerts
   const [apiReorderAlerts, setApiReorderAlerts] = useState<any[]>([]);
   const [apiStockSummary, setApiStockSummary] = useState<any | null>(null);
   const [apiConsumptionReport, setApiConsumptionReport] = useState<any[]>([]);
+  const [apiInventoryOverview, setApiInventoryOverview] = useState<InventoryOverview | null>(null);
+  const [apiExpiryAlertsState, setApiExpiryAlertsState] = useState<ExpiryAlertItem[]>([]);
   const [dashboardStats, setDashboardStats] = useState<{
     stock_alerts: number;
     active_warehouse_units: number;
     total_vendors: number;
     total_registered_items?: number;
+    total_items?: number;
+    total_quantity?: number;
+    low_stock_count?: number;
+    expired_count?: number;
+    total_value?: number;
+    total_suppliers?: number;
   }>({
     stock_alerts: 0,
     active_warehouse_units: 0,
     total_vendors: 0,
     total_registered_items: 0,
+    total_items: 0,
+    total_quantity: 0,
+    low_stock_count: 0,
+    expired_count: 0,
+    total_value: 0,
+    total_suppliers: 0,
   });
 
   const loadInventoryItems = async () => {
@@ -1788,33 +1832,75 @@ export function PharmacyInventoryPage() {
 
   const loadReorderAlerts = async () => {
     try {
-      const res: any = await getLowStockAlertsApi({ page: 1, size: 500 });
+      const [lowStockRes, reorderRes] = await Promise.allSettled([
+        getLowStockAlertsApi({ page: 1, size: 500 }),
+        getReorderAlertsApi({ page: 1, size: 500 }),
+      ]);
+
+      const items: any[] = [];
+      if (lowStockRes.status === 'fulfilled' && lowStockRes.value) {
+        const raw = lowStockRes.value?.data ?? lowStockRes.value;
+        const list = Array.isArray(raw)
+          ? raw
+          : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : []));
+        items.push(...list);
+      }
+      if (reorderRes.status === 'fulfilled' && reorderRes.value) {
+        const raw = reorderRes.value?.data ?? reorderRes.value;
+        const list = Array.isArray(raw)
+          ? raw
+          : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : []));
+        items.push(...list);
+      }
+      if (items.length > 0) {
+        setApiReorderAlerts(items);
+      }
+    } catch (err) {
+      console.warn('Failed to load pharmacy low stock alerts from API:', err);
+    }
+  };
+
+  const loadExpiryAlerts = async () => {
+    try {
+      const res: any = await getPharmacyExpiryAlertsApi({ days: 30 });
       const raw = res?.data ?? res;
       const items = Array.isArray(raw)
         ? raw
         : (Array.isArray(raw?.items)
           ? raw.items
           : (Array.isArray(raw?.data) ? raw.data : []));
-      setApiReorderAlerts(items);
+      if (items.length > 0) {
+        setApiExpiryAlertsState(items);
+      }
     } catch (err) {
-      console.warn('Failed to load pharmacy low stock alerts from API:', err);
+      console.warn('Failed to load pharmacy expiry alerts from API:', err);
     }
   };
 
   const loadStockSummary = async () => {
     try {
       const res: any = await getStockSummaryApi();
-      const raw = res?.data ?? res;
-      let data = raw?.data ?? raw?.stock_summary ?? raw?.summary ?? raw;
-      if (data && typeof data === 'object') {
-        if ('data' in data && data.data && typeof data.data === 'object') {
-          data = data.data;
-        }
-        console.log('[PharmacyInventory] stock-summary API loaded:', data);
-        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...data }));
+      const unwrapped = unwrapInventoryMetricsPayload(res);
+      if (unwrapped && Object.keys(unwrapped).length > 0) {
+        console.log('[PharmacyInventory] stock-summary API loaded:', unwrapped);
+        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...unwrapped }));
       }
     } catch (err) {
       console.warn('Failed to load stock summary from API:', err);
+    }
+  };
+
+  const loadInventoryOverview = async () => {
+    try {
+      const res: any = await getInventoryOverviewApi();
+      const unwrapped = unwrapInventoryMetricsPayload(res);
+      if (unwrapped && Object.keys(unwrapped).length > 0) {
+        console.log('[PharmacyInventory] pharmacy/inventory/overview API loaded:', unwrapped);
+        setApiInventoryOverview(unwrapped as unknown as InventoryOverview);
+        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...unwrapped }));
+      }
+    } catch (err) {
+      console.warn('Failed to load pharmacy inventory overview from API:', err);
     }
   };
 
@@ -1832,21 +1918,43 @@ export function PharmacyInventoryPage() {
   const loadDashboardStats = async () => {
     try {
       let res: any = await getInventoryDashboardApi();
-      let raw = res?.data ?? res;
-      if (!raw || typeof raw !== 'object' || (!raw.data && !raw.active_warehouse_units && !raw.total_items && !raw.stock_alerts)) {
+      let raw = unwrapInventoryMetricsPayload(res);
+      if (!raw || Object.keys(raw).length === 0 || (!raw.active_warehouse_units && !raw.total_items && !raw.stock_alerts)) {
         res = await getInventoryDashboardStatsApi();
-        raw = res?.data ?? res;
+        raw = unwrapInventoryMetricsPayload(res);
       }
-      if (raw && typeof raw === 'object') {
-        const statsData = (raw.data || raw) as Record<string, any>;
-        console.log('[PharmacyInventory] inventory/dashboard API loaded:', statsData);
-        setDashboardStats({
-          stock_alerts: statsData.stock_alerts != null ? Number(statsData.stock_alerts) : (statsData.low_stock_count != null ? Number(statsData.low_stock_count) : 0),
-          active_warehouse_units: statsData.active_warehouse_units != null ? Number(statsData.active_warehouse_units) : (statsData.total_warehouses != null ? Number(statsData.total_warehouses) : warehouses.length),
-          total_vendors: statsData.total_vendors != null ? Number(statsData.total_vendors) : vendors.length,
-          total_registered_items: statsData.total_items != null ? Number(statsData.total_items) : (statsData.total_registered_items != null ? Number(statsData.total_registered_items) : 0),
-        });
-        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...statsData }));
+      if (raw && Object.keys(raw).length > 0) {
+        console.log('[PharmacyInventory] inventory/dashboard API loaded:', raw);
+        setDashboardStats((prev) => ({
+          ...prev,
+          stock_alerts: raw.stock_alerts != null ? Number(raw.stock_alerts) : (raw.low_stock_count != null ? Number(raw.low_stock_count) : prev.stock_alerts),
+          active_warehouse_units: raw.active_warehouse_units != null ? Number(raw.active_warehouse_units) : (raw.total_warehouses != null ? Number(raw.total_warehouses) : prev.active_warehouse_units),
+          total_vendors: raw.total_vendors != null ? Number(raw.total_vendors) : prev.total_vendors,
+          total_registered_items: raw.total_items != null ? Number(raw.total_items) : (raw.total_registered_items != null ? Number(raw.total_registered_items) : prev.total_registered_items),
+          total_items: raw.total_items != null ? Number(raw.total_items) : prev.total_items,
+          total_quantity: raw.total_quantity != null ? Number(raw.total_quantity) : prev.total_quantity,
+          low_stock_count: raw.low_stock_count != null ? Number(raw.low_stock_count) : prev.low_stock_count,
+          expired_count: raw.expired_count != null ? Number(raw.expired_count) : prev.expired_count,
+          total_value: raw.total_value != null ? Number(raw.total_value) : prev.total_value,
+        }));
+        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...raw }));
+      }
+
+      // Also try fetching pharmacy dashboard summary to capture total_suppliers and catalog stats
+      try {
+        const pharmRes: any = await getPharmacyDashboardSummaryApi();
+        const pharmRaw = unwrapInventoryMetricsPayload(pharmRes);
+        if (pharmRaw && Object.keys(pharmRaw).length > 0) {
+          console.log('[PharmacyInventory] pharmacy/dashboard/summary API loaded:', pharmRaw);
+          setDashboardStats((prev) => ({
+            ...prev,
+            total_suppliers: pharmRaw.total_suppliers != null ? Number(pharmRaw.total_suppliers) : prev.total_suppliers,
+            total_registered_items: prev.total_registered_items || (pharmRaw.total_medicines != null ? Number(pharmRaw.total_medicines) : undefined),
+          }));
+          setApiStockSummary((prev: any) => ({ ...(prev || {}), ...pharmRaw }));
+        }
+      } catch {
+        // Ignored if optional pharmacy dashboard summary endpoint is not reachable
       }
     } catch (err) {
       console.warn('Failed to load inventory dashboard stats from API, using defaults:', err);
@@ -1865,8 +1973,11 @@ export function PharmacyInventoryPage() {
     loadInventoryItems();
     loadTransactions();
     loadReorderAlerts();
+    loadExpiryAlerts();
     loadStockSummary();
+    loadInventoryOverview();
     loadDashboardStats();
+    loadConsumptionReports(selectedPeriod);
   }, []);
 
   // Helper to filter invoices accurately by period
@@ -2099,6 +2210,14 @@ export function PharmacyInventoryPage() {
   }, [fetchSalesReportDirect, fetchSalesReport]);
 
   useEffect(() => {
+    if (activeTab === 'dashboard') {
+      loadInventoryOverview();
+      loadDashboardStats();
+      loadStockSummary();
+      loadReorderAlerts();
+      loadExpiryAlerts();
+      loadConsumptionReports(selectedPeriod);
+    }
     if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
       if (activeTab === 'low-stock') {
@@ -2124,6 +2243,12 @@ export function PharmacyInventoryPage() {
     clearApiCache();
     try {
       await Promise.allSettled([
+        loadInventoryOverview(),
+        loadDashboardStats(),
+        loadStockSummary(),
+        loadReorderAlerts(),
+        loadExpiryAlerts(),
+        loadConsumptionReports(selectedPeriod),
         fetchInventoryOverview(),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(30),
@@ -2134,10 +2259,6 @@ export function PharmacyInventoryPage() {
         loadDepartments(),
         loadInventoryItems(),
         loadTransactions(),
-        loadReorderAlerts(),
-        loadStockSummary(),
-        loadConsumptionReports(selectedPeriod),
-        loadDashboardStats(),
         typeof loadAllData === 'function' ? loadAllData() : Promise.resolve(),
       ]);
       toast.success('Inventory dashboard API refetched successfully');
@@ -2151,8 +2272,9 @@ export function PharmacyInventoryPage() {
 
   // Active expiry alerts dynamically computed from API response or live medicines state
   const activeExpiryAlerts: ExpiryAlertItem[] = useMemo(() => {
-    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-      return expiryAlerts.map((it: any) => {
+    const list = apiExpiryAlertsState.length > 0 ? apiExpiryAlertsState : (Array.isArray(expiryAlerts) ? expiryAlerts : []);
+    if (list.length > 0) {
+      return list.map((it: any) => {
         const medId = Number(it.item_id ?? it.medicine_id ?? it.id ?? 0);
         const rawSku = it.sku || it.barcode;
         const skuClean = (rawSku && rawSku !== '-' && rawSku !== '—') ? String(rawSku) : (medId ? `MED-${medId}` : '');
@@ -2206,12 +2328,13 @@ export function PharmacyInventoryPage() {
     }
 
     return [];
-  }, [expiryAlerts, medicines]);
+  }, [apiExpiryAlertsState, expiryAlerts, medicines]);
 
   // Computed KPI Metrics with smart synchronization and live derived fallbacks
   const computedMetrics = useMemo(() => {
     const rawSum = (apiStockSummary || {}) as Record<string, any>;
     const dash = (dashboardStats || {}) as Record<string, any>;
+    const overview = (apiInventoryOverview || inventoryOverview || {}) as Record<string, any>;
 
     const items = combinedInventoryItems.length > 0 ? combinedInventoryItems : inventoryItems;
 
@@ -2259,10 +2382,13 @@ export function PharmacyInventoryPage() {
       return acc + qty * cost;
     }, 0);
 
-    // Helper to extract numeric field from rawSum or dash
+    // Helper to extract numeric field from overview, rawSum, or dash matching Swagger schemas
     const getVal = (key: string, altKeys: string[] = []) => {
       const allKeys = [key, ...altKeys];
       for (const k of allKeys) {
+        if (overview[k] !== undefined && overview[k] !== null && !isNaN(Number(overview[k]))) {
+          return Number(overview[k]);
+        }
         if (rawSum[k] !== undefined && rawSum[k] !== null && !isNaN(Number(rawSum[k]))) {
           return Number(rawSum[k]);
         }
@@ -2273,10 +2399,10 @@ export function PharmacyInventoryPage() {
       return null;
     };
 
-    // 1. In Stock Count
-    const apiInStock = getVal('in_stock', ['in_stock_medicines']);
-    const apiTotalItems = getVal('total_items', ['total_registered_items']);
-    const apiLowStock = getVal('low_stock_count', ['low_stock', 'low_stock_alerts']);
+    // 1. In Stock Count (Swagger: in_stock_medicines from /pharmacy/inventory/overview)
+    const apiInStock = getVal('in_stock_medicines', ['in_stock', 'inStock', 'in_stock_count']);
+    const apiTotalItems = getVal('total_items', ['totalItems', 'total_registered_items', 'totalRegisteredItems', 'total_medicines', 'items_count']);
+    const apiLowStock = getVal('low_stock_medicines', ['low_stock_count', 'lowStockCount', 'low_stock', 'lowStock', 'low_stock_alerts', 'lowStockAlerts']);
     let inStock = 0;
     if (apiInStock !== null) {
       inStock = apiInStock;
@@ -2292,7 +2418,7 @@ export function PharmacyInventoryPage() {
       inStock = 0;
     }
 
-    // 2. Low Stock Count
+    // 2. Low Stock Count (Swagger: low_stock_medicines / low_stock_count)
     let lowStock = 0;
     if (apiLowStock !== null) {
       lowStock = apiLowStock;
@@ -2312,8 +2438,8 @@ export function PharmacyInventoryPage() {
       lowStock = 0;
     }
 
-    // 3. Out of Stock Count
-    const apiOutOfStock = getVal('out_of_stock_count', ['out_of_stock']);
+    // 3. Out of Stock Count (Swagger: out_of_stock_medicines / out_of_stock_count)
+    const apiOutOfStock = getVal('out_of_stock_medicines', ['out_of_stock_count', 'outOfStockCount', 'out_of_stock', 'outOfStock']);
     let outOfStock = 0;
     if (apiOutOfStock !== null) {
       outOfStock = apiOutOfStock;
@@ -2325,8 +2451,8 @@ export function PharmacyInventoryPage() {
       outOfStock = 0;
     }
 
-    // 4. Expiring Soon Count
-    const apiExpired = getVal('expired_count', ['expiring_soon', 'expired_items']);
+    // 4. Expiring Soon Count (Swagger: expiring_medicines / expired_count / expired_alerts)
+    const apiExpired = getVal('expiring_medicines', ['expired_count', 'expiredCount', 'expiring_soon', 'expiringSoon', 'expired_items', 'expiredItems', 'expired_alerts', 'expired_medicines_alerts']);
     let expiringSoon = 0;
     if (apiExpired !== null) {
       expiringSoon = apiExpired;
@@ -2338,8 +2464,8 @@ export function PharmacyInventoryPage() {
       expiringSoon = 0;
     }
 
-    // 5. Stock Alerts Count
-    const apiStockAlerts = getVal('stock_alerts', ['stockAlerts', 'alerts_count']);
+    // 5. Stock Alerts Count (Swagger: stock_alerts from /inventory/dashboard)
+    const apiStockAlerts = getVal('stock_alerts', ['stockAlerts', 'alerts_count', 'alertsCount']);
     let stockAlerts = 0;
     if (apiStockAlerts !== null) {
       stockAlerts = apiStockAlerts;
@@ -2349,8 +2475,8 @@ export function PharmacyInventoryPage() {
       stockAlerts = (lowStock + outOfStock + expiringSoon) || 0;
     }
 
-    // 6. Active Warehouse Units
-    const apiWarehouses = getVal('active_warehouse_units', ['activeWarehouseUnits', 'total_warehouses', 'warehouses_count', 'active_warehouses']);
+    // 6. Active Warehouse Units (Swagger: active_warehouse_units / total_warehouses)
+    const apiWarehouses = getVal('active_warehouse_units', ['activeWarehouseUnits', 'total_warehouses', 'totalWarehouses', 'warehouses_count', 'warehousesCount', 'active_warehouses', 'activeWarehouses']);
     let warehouseCount = 0;
     if (apiWarehouses !== null) {
       warehouseCount = apiWarehouses;
@@ -2360,9 +2486,18 @@ export function PharmacyInventoryPage() {
       warehouseCount = 0;
     }
 
-    // 7. Total Suppliers & Total Vendors
-    const apiVendors = getVal('total_vendors', ['totalVendors', 'vendors_count']);
-    const supplierCount = suppliers.length > 0 ? suppliers.length : 0;
+    // 7. Total Suppliers & Total Vendors (Swagger: total_suppliers / total_vendors)
+    const apiSuppliers = getVal('total_suppliers', ['totalSuppliers', 'suppliers_count', 'suppliersCount', 'supplierCount']);
+    const apiVendors = getVal('total_vendors', ['totalVendors', 'vendors_count', 'vendorsCount', 'vendorCount']);
+    let supplierCount = 0;
+    if (apiSuppliers !== null) {
+      supplierCount = apiSuppliers;
+    } else if (suppliers.length > 0) {
+      supplierCount = suppliers.length;
+    } else {
+      supplierCount = 0;
+    }
+
     let vendorCount = 0;
     if (apiVendors !== null) {
       vendorCount = apiVendors;
@@ -2372,8 +2507,8 @@ export function PharmacyInventoryPage() {
       vendorCount = 0;
     }
 
-    // 8. Total Stock Quantity
-    const apiQty = getVal('total_quantity', ['totalQuantity', 'total_stock_quantity']);
+    // 8. Total Stock Quantity (Swagger: total_quantity from /inventory/dashboard)
+    const apiQty = getVal('total_quantity', ['totalQuantity', 'total_stock_quantity', 'totalStockQuantity']);
     let totalQuantity = 0;
     if (apiQty !== null) {
       totalQuantity = apiQty;
@@ -2385,8 +2520,8 @@ export function PharmacyInventoryPage() {
       totalQuantity = 0;
     }
 
-    // 9. Total Inventory Value
-    const apiVal = getVal('total_value', ['totalValue', 'inventory_value']);
+    // 9. Total Inventory Value (Swagger: total_value from /inventory/dashboard)
+    const apiVal = getVal('total_value', ['totalValue', 'inventory_value', 'inventoryValue', 'total_inventory_value']);
     let totalValue = 0;
     if (apiVal !== null) {
       totalValue = apiVal;
@@ -2413,6 +2548,8 @@ export function PharmacyInventoryPage() {
   }, [
     apiStockSummary,
     dashboardStats,
+    apiInventoryOverview,
+    inventoryOverview,
     combinedInventoryItems,
     inventoryItems,
     medicines,
@@ -2499,25 +2636,27 @@ export function PharmacyInventoryPage() {
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
-    if (inventoryOverview?.most_selling_medicines && inventoryOverview.most_selling_medicines.length > 0) {
-      return inventoryOverview.most_selling_medicines;
+    const overview = apiInventoryOverview || inventoryOverview;
+    if (overview?.most_selling_medicines && overview.most_selling_medicines.length > 0) {
+      return overview.most_selling_medicines;
     }
     if (activeSalesReport.top_medicines && activeSalesReport.top_medicines.length > 0) {
       return activeSalesReport.top_medicines.map((m, idx) => ({
-        medicine_id: idx + 1,
+        medicine_id: Number(m.medicine_id || idx + 1),
         name: String(m.medicine_name || m.name || `Medicine #${idx + 1}`),
-        generic_name: 'Pharmaceutical Grade',
-        sku: `MED-${idx + 101}`,
+        generic_name: m.generic_name || 'Pharmaceutical Grade',
+        sku: m.sku || `MED-${idx + 101}`,
         total_sold_quantity: Number(m.quantity_sold ?? m.quantity ?? 0),
       }));
     }
     return [];
-  }, [inventoryOverview, activeSalesReport]);
+  }, [apiInventoryOverview, inventoryOverview, activeSalesReport]);
 
   // Dynamic Date-wise deductions grouped by date
   const dynamicDateWiseMedicines = useMemo(() => {
-    if (inventoryOverview?.date_wise_medicines && inventoryOverview.date_wise_medicines.length > 0) {
-      return inventoryOverview.date_wise_medicines;
+    const overview = apiInventoryOverview || inventoryOverview;
+    if (overview?.date_wise_medicines && overview.date_wise_medicines.length > 0) {
+      return overview.date_wise_medicines;
     }
     const dateMap = new Map<string, Array<{ name: string; quantity: number }>>();
 
@@ -2549,34 +2688,55 @@ export function PharmacyInventoryPage() {
       ];
     }
     return [];
-  }, [inventoryOverview, transactions, inventoryItems]);
+  }, [apiInventoryOverview, inventoryOverview, transactions, inventoryItems]);
 
   // Active overview data dynamically computed from live state & API responses
   const activeOverview: InventoryOverview = useMemo(() => {
+    const overview = apiInventoryOverview || inventoryOverview;
     return {
       in_stock_medicines: computedMetrics.inStock,
       low_stock_medicines: computedMetrics.lowStock,
       out_of_stock_medicines: computedMetrics.outOfStock,
       expiring_medicines: computedMetrics.expiringSoon,
-      daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
+      daily_stock_deductions: overview?.daily_stock_deductions || [],
       most_selling_medicines: dynamicMostSellingMedicines,
       date_wise_medicines: dynamicDateWiseMedicines,
     };
-  }, [computedMetrics, inventoryOverview, dynamicMostSellingMedicines, dynamicDateWiseMedicines]);
+  }, [computedMetrics, apiInventoryOverview, inventoryOverview, dynamicMostSellingMedicines, dynamicDateWiseMedicines]);
 
   // Formatted chart data for Daily Stock Deductions
   const formattedDeductionChartData = useMemo(() => {
-    if (!activeOverview.daily_stock_deductions || activeOverview.daily_stock_deductions.length === 0) {
-      return [{ label: 'No Data', sales: 0 }];
+    if (activeOverview.daily_stock_deductions && activeOverview.daily_stock_deductions.length > 0) {
+      const sorted = [...activeOverview.daily_stock_deductions].sort(
+        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+      );
+      return sorted.map((item) => ({
+        label: item.date,
+        sales: item.deduction_quantity,
+      }));
     }
-    const sorted = [...activeOverview.daily_stock_deductions].sort(
-      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-    );
-    return sorted.map((item) => ({
-      label: item.date,
-      sales: item.deduction_quantity,
-    }));
-  }, [activeOverview.daily_stock_deductions]);
+    if (Array.isArray(apiConsumptionReport) && apiConsumptionReport.length > 0) {
+      return apiConsumptionReport.map((c) => ({
+        label: c.date || c.period || c.month || 'Recent',
+        sales: Number(c.consumption || c.quantity || c.total_quantity || 0),
+      }));
+    }
+    if (transactions.length > 0) {
+      const dateMap = new Map<string, number>();
+      transactions.forEach((tx) => {
+        if (tx.transaction_type === 'OUTWARD' || tx.transaction_type === 'ADJUSTMENT') {
+          const d = String(tx.created_at || tx.date || new Date().toISOString()).split('T')[0];
+          dateMap.set(d, (dateMap.get(d) || 0) + Number(tx.quantity || 1));
+        }
+      });
+      if (dateMap.size > 0) {
+        return Array.from(dateMap.entries())
+          .sort((a, b) => new Date(a[0]).getTime() - new Date(b[0]).getTime())
+          .map(([date, sales]) => ({ label: date, sales }));
+      }
+    }
+    return [{ label: 'No Data', sales: 0 }];
+  }, [activeOverview.daily_stock_deductions, apiConsumptionReport, transactions]);
 
   // Pie chart data for status distribution
   const statusDistribution = useMemo(() => [
@@ -2857,9 +3017,18 @@ export function PharmacyInventoryPage() {
               </div>
               <div>
                 <h3 className="text-xs font-bold text-neutral-900">Inventory Dashboard Overview</h3>
-                <p className="text-[11px] text-neutral-500">Live synchronized with warehouse ledger & reorder alerts</p>
+                <p className="text-[11px] text-neutral-500">Live synchronized with warehouse ledger & reorder alerts (Swagger API)</p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={handleRefreshOverview}
+              disabled={isRefreshing}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={isRefreshing ? 'animate-spin text-indigo-600' : ''} />
+              <span>{isRefreshing ? 'Fetching Swagger APIs...' : 'Refresh Dashboard'}</span>
+            </button>
           </div>
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API with live calculated fallbacks) */}

@@ -1,4 +1,5 @@
-import { RotateCcw, Search } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { RotateCcw, Search, ChevronDown, Check, X } from 'lucide-react';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -37,7 +38,181 @@ interface SearchFilterBarProps {
   filters?: FilterConfig[];
   onClearFilters?: () => void;
   hasActiveFilters?: boolean;
+  labelPlacement?: 'outside' | 'inside';
   children?: React.ReactNode;
+}
+
+function InlineFilterDropdown({
+  label,
+  value,
+  options = ['All'],
+  onChange,
+  className,
+}: {
+  label: string;
+  value: string;
+  options: (string | FilterOption)[];
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Normalize options to { value: string; label: string }
+  const normalizedOptions: FilterOption[] = useMemo(() => {
+    return (options || ['All']).map((opt) => {
+      if (typeof opt === 'string') {
+        return { value: opt, label: opt };
+      }
+      return opt;
+    });
+  }, [options]);
+
+  // Click outside listener
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  // Focus search input on open
+  useEffect(() => {
+    if (isOpen && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+    if (!isOpen) {
+      setSearchQuery('');
+    }
+  }, [isOpen]);
+
+  // Find selected option
+  const selectedOpt = normalizedOptions.find((opt) => String(opt.value) === String(value));
+  const defaultOption = normalizedOptions[0] || { value: 'All', label: 'All' };
+  const isDefaultAll =
+    !value ||
+    String(value).toLowerCase() === 'all' ||
+    String(value).toLowerCase() === 'all departments' ||
+    String(value).toLowerCase() === 'all doctors' ||
+    (selectedOpt && (
+      selectedOpt.value.toLowerCase() === 'all' || 
+      selectedOpt.label.toLowerCase() === 'all' ||
+      selectedOpt.value.toLowerCase() === 'all departments' ||
+      selectedOpt.value.toLowerCase() === 'all doctors'
+    ));
+
+  // Filter options for search if many options
+  const filteredOptions = useMemo(() => {
+    if (!searchQuery.trim()) return normalizedOptions;
+    const q = searchQuery.toLowerCase().trim();
+    return normalizedOptions.filter(
+      (opt) => opt.label.toLowerCase().includes(q) || opt.value.toLowerCase().includes(q)
+    );
+  }, [normalizedOptions, searchQuery]);
+
+  return (
+    <div className="relative inline-block" ref={dropdownRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold shadow-xs transition-all cursor-pointer outline-none ${
+          !isDefaultAll
+            ? 'bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-500/40 text-sky-800 dark:text-sky-200 ring-1 ring-sky-400/20'
+            : 'bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:border-neutral-300 dark:hover:border-white/20'
+        } ${className || ''}`}
+        title={`${label}: ${selectedOpt?.label || value}`}
+      >
+        <span className="truncate max-w-[160px] text-left">
+          {isDefaultAll ? (
+            <span className="font-semibold text-neutral-800 dark:text-neutral-100">{label}</span>
+          ) : (
+            <>
+              <span className="font-medium text-neutral-500 dark:text-neutral-400 mr-1">{label}:</span>
+              <span className="font-bold text-sky-700 dark:text-sky-300">{selectedOpt?.label || value}</span>
+            </>
+          )}
+        </span>
+        <div className="flex items-center gap-1 shrink-0 text-neutral-400 dark:text-neutral-500">
+          {!isDefaultAll && (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange(defaultOption.value);
+              }}
+              className="p-0.5 rounded-full hover:bg-sky-200/50 dark:hover:bg-white/10 hover:text-sky-800 dark:hover:text-white transition-colors cursor-pointer"
+              title={`Clear ${label} filter`}
+            >
+              <X size={12} className="stroke-[2.5]" />
+            </span>
+          )}
+          <ChevronDown
+            size={14}
+            className={`transition-transform duration-200 ${
+              isOpen ? 'rotate-180 text-sky-600 dark:text-sky-400' : ''
+            }`}
+          />
+        </div>
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 top-full mt-1.5 z-50 min-w-[200px] max-w-[320px] rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-xl p-1.5 animate-in fade-in zoom-in-95 duration-100">
+          {normalizedOptions.length > 6 && (
+            <div className="px-1 pb-1.5 mb-1 border-b border-neutral-100 dark:border-white/10">
+              <div className="relative flex items-center">
+                <Search size={12} className="absolute left-2.5 text-neutral-400" />
+                <input
+                  ref={searchInputRef}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`Search ${label.toLowerCase()}...`}
+                  className="w-full pl-7 pr-2.5 py-1 text-xs rounded-lg bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="max-h-56 overflow-y-auto space-y-0.5">
+            {filteredOptions.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-neutral-400 text-center">No options found</div>
+            ) : (
+              filteredOptions.map((opt) => {
+                const isSelected = String(opt.value) === String(value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt.value);
+                      setIsOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 font-bold'
+                        : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/5 font-medium'
+                    }`}
+                  >
+                    <span className="truncate pr-2">{opt.label}</span>
+                    {isSelected && <Check size={13} className="shrink-0 text-sky-600 dark:text-sky-400 ml-1" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function SearchFilterBar({
@@ -55,6 +230,7 @@ export function SearchFilterBar({
   filters,
   onClearFilters,
   hasActiveFilters,
+  labelPlacement = 'outside',
   children,
 }: SearchFilterBarProps) {
   const filterList: FilterConfig[] = filters || [
@@ -86,26 +262,37 @@ export function SearchFilterBar({
           />
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          {filterList.map((f, idx) => (
-            <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
-              <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">{f.label}</span>
-              <select
-                value={f.value}
-                onChange={(e) => f.onChange(e.target.value)}
-                className={`bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
-              >
-                {(f.options || ['All']).map((opt) => {
-                  const val = typeof opt === 'string' ? opt : opt.value;
-                  const lbl = typeof opt === 'string' ? opt : opt.label;
-                  return (
-                    <option key={val} value={val} className="bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-100 font-medium">
-                      {lbl}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          ))}
+          {labelPlacement === 'inside'
+            ? filterList.map((f, idx) => (
+                <InlineFilterDropdown
+                  key={`${f.label}-${idx}`}
+                  label={f.label}
+                  value={f.value}
+                  options={f.options || ['All']}
+                  onChange={f.onChange}
+                  className={f.className}
+                />
+              ))
+            : filterList.map((f, idx) => (
+                <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
+                  <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">{f.label}</span>
+                  <select
+                    value={f.value}
+                    onChange={(e) => f.onChange(e.target.value)}
+                    className={`bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
+                  >
+                    {(f.options || ['All']).map((opt) => {
+                      const val = typeof opt === 'string' ? opt : opt.value;
+                      const lbl = typeof opt === 'string' ? opt : opt.label;
+                      return (
+                        <option key={val} value={val} className="bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-100 font-medium">
+                          {lbl}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              ))}
           {onClearFilters && (hasActiveFilters ?? true) && (
             <button
               type="button"
