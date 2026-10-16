@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search, ShieldCheck, XCircle, Download, FileText,
   FileSignature, Loader2, RefreshCcw, Trash2, FilePlus,
@@ -13,6 +13,7 @@ import {
   approveLabReportApi, rejectLabReportApi, verifyLabReportTechnicianApi,
   verifyLabReportDoctorApi, deleteLabReportApi, downloadLabReportFileApi,
   createLabReportApi, getLabDashboardApi, listLabOrdersApi, listLabResultsApi,
+  getLabOrderByIdApi,
   type LabReport, type LabDashboardData, type LabOrder,
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
@@ -24,10 +25,9 @@ import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import { useApp } from '@/context/AppContext';
+import { useLab } from '../context/LabContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-type TabFilter = 'pending' | 'decided';
 
 interface ReportsApiResponse {
   data?: { items?: LabReport[]; total?: number; page?: number; size?: number; pages?: number; };
@@ -129,23 +129,6 @@ function DetailField({ label, value }: { label: string; value?: string | number 
   );
 }
 
-const PRINT_STYLE = `
-@media print {
-  body > *:not(#lrm-print-area) { display: none !important; }
-  #lrm-print-area { display: block !important; }
-  .no-print { display: none !important; }
-}
-`;
-
-function ensurePrintStyles() {
-  if (!document.getElementById('lrm-print-styles')) {
-    const el = document.createElement('style');
-    el.id = 'lrm-print-styles';
-    el.textContent = PRINT_STYLE;
-    document.head.appendChild(el);
-  }
-}
-
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export function LabReportsManagementPage() {
@@ -163,7 +146,6 @@ export function LabReportsManagementPage() {
   const canReject = isLabRole;
   const canApprove = isLabRole || isDoctor;
 
-  const [activeTab, setActiveTab] = useState<TabFilter>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const limit = 20;
@@ -179,6 +161,8 @@ export function LabReportsManagementPage() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const { testOrders } = useLab();
+  const [fetchedOrders, setFetchedOrders] = useState<Map<number, any>>(new Map());
 
   const [technicianRemarks, setTechnicianRemarks] = useState('');
   const [doctorRemarks, setDoctorRemarks] = useState('');
@@ -188,11 +172,9 @@ export function LabReportsManagementPage() {
 
   // ── Queries ──────────────────────────────────────────────────────────────────
 
-  const statusParam = activeTab === 'pending' ? 'Pending Approval' : undefined;
-
   const { data: reportsRaw, isLoading: reportsLoading, isError: reportsError, refetch: refetchReports, isFetching: reportsFetching } = useApiQuery({
-    queryKey: ['lrm-reports', page, limit, activeTab],
-    queryFn: () => listLabReportsApi({ page, size: limit, ...(statusParam ? { status: statusParam } : {}) }),
+    queryKey: ['lrm-reports', page, limit],
+    queryFn: () => listLabReportsApi({ page, size: limit }),
     cachePolicy: 'no-cache',
     enabled: hasApiAccessToken(),
   });
@@ -205,10 +187,10 @@ export function LabReportsManagementPage() {
   });
 
   const { data: ordersRaw, isLoading: ordersLoading } = useApiQuery({
-    queryKey: ['lrm-orders-for-create'],
-    queryFn: () => listLabOrdersApi({ size: 100, sort_by: 'ordered_at', sort_order: 'desc' }),
+    queryKey: ['lrm-orders-list'],
+    queryFn: () => listLabOrdersApi({ page: 1, size: 500, sort_by: 'ordered_at', sort_order: 'desc' } as any),
     cachePolicy: 'dynamic',
-    enabled: showCreateModal && hasApiAccessToken(),
+    enabled: hasApiAccessToken(),
   });
 
   const { data: resultsRaw } = useApiQuery({
@@ -227,10 +209,67 @@ export function LabReportsManagementPage() {
   }, [dashboardRaw]);
 
   const availableOrders = useMemo<LabOrder[]>(() => {
-    const raw = ordersRaw as { data?: { items?: LabOrder[] } } | { items?: LabOrder[] } | undefined;
+    const raw = ordersRaw as any;
     if (!raw) return [];
-    return (raw as { data?: { items?: LabOrder[] } }).data?.items ?? (raw as { items?: LabOrder[] }).items ?? [];
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw.data)) return raw.data;
+    if (Array.isArray(raw.data?.items)) return raw.data.items;
+    if (Array.isArray(raw.items)) return raw.items;
+    return [];
   }, [ordersRaw]);
+
+  const orderMap = useMemo(() => {
+    const map = new Map<number, { order_number?: string; patient_name?: string; test_name?: string }>();
+
+    const extractPatient = (order: any): string => {
+      if (!order) return '';
+      return order.patientName || order.patient_name || (order.patient ? (`${order.patient.first_name || ''} ${order.patient.last_name || ''}`.trim() || order.patient.name) : '') || '';
+    };
+
+    const extractTest = (order: any): string => {
+      if (!order) return '';
+      return order.testType || order.test_name || order.lab_test?.test_name || order.test_type || '';
+    };
+
+    // 1. From LabContext testOrders
+    if (Array.isArray(testOrders)) {
+      for (const order of testOrders) {
+        const dbId = Number(order.dbId ?? (typeof order.id === 'string' && order.id.startsWith('ORD-') ? order.id.replace('ORD-', '') : order.id));
+        if (!isNaN(dbId) && dbId > 0) {
+          map.set(dbId, {
+            order_number: order.id ? (String(order.id).startsWith('ORD-') ? String(order.id) : `ORD-${order.id}`) : `ORD-${dbId}`,
+            patient_name: extractPatient(order),
+            test_name: extractTest(order),
+          });
+        }
+      }
+    }
+
+    // 2. From availableOrders query
+    for (const order of availableOrders) {
+      if (order?.id != null) {
+        const idNum = Number(order.id);
+        const existing = map.get(idNum) || {};
+        map.set(idNum, {
+          order_number: order.order_number || existing.order_number || `ORD-${order.id}`,
+          patient_name: extractPatient(order) || existing.patient_name,
+          test_name: extractTest(order) || existing.test_name,
+        });
+      }
+    }
+
+    // 3. From direct fetched orders
+    for (const [id, order] of fetchedOrders.entries()) {
+      const existing = map.get(id) || {};
+      map.set(id, {
+        order_number: order.order_number || existing.order_number || `ORD-${id}`,
+        patient_name: extractPatient(order) || existing.patient_name,
+        test_name: extractTest(order) || existing.test_name,
+      });
+    }
+
+    return map;
+  }, [availableOrders, testOrders, fetchedOrders]);
 
   const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
     return availableOrders.map(order => ({
@@ -250,34 +289,64 @@ export function LabReportsManagementPage() {
     return { reports: items, totalItems: total, totalPages: pages };
   }, [reportsRaw, limit]);
 
-  const filteredReports = useMemo(() => {
-    const tabFiltered = activeTab === 'decided'
-      ? reports.filter((r) => isDecided(r.status))
-      : reports.filter((r) => !isDecided(r.status));
-    if (!searchQuery.trim()) return tabFiltered;
-    const q = searchQuery.toLowerCase();
-    return tabFiltered.filter((r) =>
-      r.report_number?.toLowerCase().includes(q) ||
-      r.patient_name?.toLowerCase().includes(q) ||
-      r.test_name?.toLowerCase().includes(q) ||
-      String(r.id).includes(q)
-    );
-  }, [reports, searchQuery, activeTab]);
+  useEffect(() => {
+    if (!reports || reports.length === 0) return;
+    const ids = Array.from(new Set(
+      reports
+        .map(r => Number(r.test_order_id))
+        .filter(id => !isNaN(id) && id > 0 && !fetchedOrders.has(id))
+    ));
+    if (ids.length === 0) return;
 
-  const pendingCount = dashboardData.reports_pending_approval ?? 0;
-  const approvedCount = dashboardData.approved_reports ?? 0;
-  const criticalCount = dashboardData.critical_reports ?? 0;
-  const totalCount = pendingCount + approvedCount;
+    ids.forEach(async (id) => {
+      try {
+        const res = await getLabOrderByIdApi(id);
+        const data = (res as any)?.data ?? res;
+        if (data) {
+          setFetchedOrders(prev => new Map(prev).set(id, data));
+        }
+      } catch {
+        // ignore
+      }
+    });
+  }, [reports, fetchedOrders]);
+
+  const filteredReports = useMemo(() => {
+    if (!searchQuery.trim()) return reports;
+    const q = searchQuery.toLowerCase().trim();
+    return reports.filter((r) => {
+      const matchedOrder = r.test_order_id ? orderMap.get(Number(r.test_order_id)) : undefined;
+      const orderNum = (matchedOrder?.order_number || (r.test_order_id ? `ord-${r.test_order_id}` : '')).toLowerCase();
+      const patient = (r.patient_name || matchedOrder?.patient_name || '').toLowerCase();
+      const test = (r.test_name || matchedOrder?.test_name || '').toLowerCase();
+      const rptNum = (r.report_number || '').toLowerCase();
+      const status = (r.status || '').toLowerCase();
+      const summary = (r.summary || '').toLowerCase();
+      return (
+        rptNum.includes(q) ||
+        orderNum.includes(q) ||
+        patient.includes(q) ||
+        test.includes(q) ||
+        status.includes(q) ||
+        summary.includes(q) ||
+        String(r.id).includes(q) ||
+        String(r.test_order_id || '').includes(q)
+      );
+    });
+  }, [reports, searchQuery, orderMap]);
+
+  const pendingCount = dashboardData.reports_pending_approval ?? reports.filter((r) => !isDecided(r.status)).length;
+  const approvedCount = dashboardData.approved_reports || reports.filter((r) => r.status?.toLowerCase().includes('approved')).length;
+  const criticalCount = dashboardData.critical_reports || reports.filter((r) => r.status?.toLowerCase().includes('reject') || r.status?.toLowerCase().includes('critical')).length;
+  const totalCount = (dashboardData.total_reports && dashboardData.total_reports > 0)
+    ? dashboardData.total_reports
+    : (totalItems || reports.length);
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
 
   const handleRefresh = useCallback(async () => {
     await Promise.all([refetchReports(), refetchDashboard()]);
   }, [refetchReports, refetchDashboard]);
-
-  const handleTabChange = useCallback((tab: TabFilter) => {
-    setActiveTab(tab); setPage(1); setSearchQuery('');
-  }, []);
 
   const loadReportDetails = useCallback(async (report: LabReport) => {
     setSelectedReport(report);
@@ -362,13 +431,13 @@ export function LabReportsManagementPage() {
       link.click();
       link.parentNode?.removeChild(link);
       window.URL.revokeObjectURL(url);
-    } catch (err) { showApiError(err, 'Failed to download report.'); }
-  };
-
-  const handlePrint = (report: LabReport) => {
-    ensurePrintStyles();
-    setSelectedReport(report);
-    setTimeout(() => window.print(), 400);
+    } catch (err) {
+      if (report.report_path) {
+        window.open(report.report_path, '_blank');
+      } else {
+        showApiError(err, 'Failed to download report.');
+      }
+    }
   };
 
   const handleCreate = async () => {
@@ -477,75 +546,118 @@ export function LabReportsManagementPage() {
       {/* Table Card */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
 
-        {/* Tabs + Search */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 p-4">
-          <div className="flex bg-slate-600 p-1 rounded-lg shrink-0">
-            <button onClick={() => handleTabChange('pending')} aria-label="Pending Approval tab"
-              className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all ${activeTab === 'pending' ? 'bg-[#0096B4] text-white shadow-sm' : 'text-white hover:bg-slate-500'}`}>
-              Pending Approval
-              {pendingCount > 0 && <span className="ml-1.5 bg-white/20 text-white rounded-full px-1.5 py-0.5 text-[9px] font-bold">{pendingCount}</span>}
-            </button>
-            <button onClick={() => handleTabChange('decided')} aria-label="Decided tab"
-              className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all ${activeTab === 'decided' ? 'bg-[#0096B4] text-white shadow-sm' : 'text-white hover:bg-slate-500'}`}>
-              Decided
-            </button>
+        {/* Table Header & Search */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 p-4 bg-white">
+          <div className="flex items-center gap-2.5">
+            <h3 className="font-semibold text-slate-800 text-sm md:text-base">Laboratory Reports List</h3>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+              {totalItems || reports.length} {totalItems === 1 ? 'Report' : 'Reports'}
+            </span>
           </div>
-          <div className="relative w-full sm:w-56">
+          <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-            <Input className="pl-9 bg-white border-slate-200 text-slate-800 text-xs placeholder:text-slate-400 rounded-md shadow-sm h-9" placeholder="Search reports on this page…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search" />
+            <Input
+              className="pl-9 bg-white border-slate-200 text-slate-800 text-xs placeholder:text-slate-400 rounded-md shadow-sm h-9"
+              placeholder="Search reports on this page…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search"
+            />
           </div>
         </div>
 
         {/* Content */}
         <div className="min-h-[360px]">
           {reportsLoading ? (
-            <div className="p-5"><TableLoadingSkeleton rows={6} columns={6} /></div>
+            <div className="p-5"><TableLoadingSkeleton rows={6} columns={7} /></div>
           ) : filteredReports.length === 0 ? (
             <EmptyDataState
               icon={<ClipboardList className="h-8 w-8 text-slate-400" />}
               title={searchQuery ? 'No results found' : 'No lab reports found'}
-              description={searchQuery ? 'Try adjusting your search terms.' : `No reports in the "${activeTab === 'pending' ? 'Pending Approval' : 'Decided'}" category.`}
+              description={searchQuery ? 'Try adjusting your search terms.' : 'No laboratory reports have been generated yet.'}
             />
           ) : (
             <div className="overflow-x-auto min-w-0 bg-white">
-              <table className="w-full min-w-[720px] table-auto text-left border-collapse">
+              <table className="w-full min-w-[760px] table-auto text-left border-collapse">
                 <thead>
-                  <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
-                    {['Sr. No', 'Report #', 'Patient', 'Test Name', 'Generated At', 'Status', 'Actions'].map((h) => (
-                      <th key={h} className="px-4 py-3">{h}</th>
-                    ))}
+                  <tr className="bg-neutral-50 border-b border-neutral-200 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                    <th className="px-4 py-3 text-center w-16">Sr. No</th>
+                    <th className="px-4 py-3">Report</th>
+                    <th className="px-4 py-3">Test Order</th>
+                    <th className="px-4 py-3">Summary</th>
+                    <th className="px-4 py-3">Generated At</th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700">
-                  {filteredReports.map((row, i) => (
-                    <tr key={row.id ?? i} className="hover:bg-neutral-50/50 transition-colors cursor-pointer group bg-white">
-                      <td className="px-4 py-3 font-medium text-neutral-600 text-xs">{(page - 1) * limit + i + 1}</td>
-                      <td className="px-4 py-3 font-medium text-neutral-700 font-mono text-xs">{row.report_number || `#${row.id}`}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-neutral-900 group-hover:text-emerald-600 transition-colors">
-                          {row.patient_name || <span className="text-neutral-400 text-xs font-normal">Not available</span>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 max-w-[180px]">
-                        <span className="font-medium text-neutral-800 block truncate" title={row.test_name || undefined}>
-                          {row.test_name || <span className="text-neutral-400 text-xs font-normal">Not available</span>}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-neutral-600 font-medium whitespace-nowrap">
-                        {formatDateTime(row.generated_at)}
-                      </td>
-                      <td className="px-4 py-3"><StatusBadge status={row.status} /></td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex justify-end gap-1.5 items-center">
-                          <Button size="sm" onClick={() => loadReportDetails(row)} className="bg-[#0096B4] hover:bg-[#00829c] border-none text-white text-[10px] h-7 px-3 font-semibold rounded-md shadow-sm" aria-label={`View report ${row.report_number}`}>
-                            <ShieldCheck size={11} className="mr-1" />View
-                          </Button>
+                  {filteredReports.map((row, i) => {
+                    const matchedOrder = row.test_order_id ? orderMap.get(Number(row.test_order_id)) : undefined;
+                    const orderNumber = matchedOrder?.order_number || (row.test_order_id ? `ORD-${row.test_order_id}` : '—');
+                    const patientName = row.patient_name || matchedOrder?.patient_name || '';
+                    const testType = row.test_name || matchedOrder?.test_name || '';
 
-                          <button onClick={() => handleDownload(row)} className="p-1.5 text-neutral-400 hover:text-emerald-600 hover:bg-neutral-50 rounded-lg transition" title="Download" aria-label="Download report"><Download size={13} /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                    return (
+                      <tr key={row.id ?? i} className="hover:bg-neutral-50/60 transition-colors cursor-pointer group bg-white" onClick={() => loadReportDetails(row)}>
+                        <td className="px-4 py-3 text-center font-medium text-neutral-500 text-xs">
+                          {(page - 1) * limit + i + 1}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-neutral-800 font-mono text-xs whitespace-nowrap">
+                          {row.report_number || `#${row.id}`}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col gap-1 min-w-[200px]">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-md inline-block">
+                                {orderNumber}
+                              </span>
+                              {patientName && (
+                                <span className="font-semibold text-neutral-900 text-xs">
+                                  {patientName}
+                                </span>
+                              )}
+                            </div>
+                            {testType && (
+                              <span className="text-[11px] text-neutral-500 font-medium">
+                                {testType}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 max-w-[240px]">
+                          <span className="font-medium text-neutral-800 block truncate" title={row.summary || undefined}>
+                            {row.summary || <span className="text-neutral-400 text-xs font-normal">No summary</span>}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-neutral-600 font-medium whitespace-nowrap text-xs">
+                          {formatDateTime(row.generated_at || row.created_at)}
+                        </td>
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          <StatusBadge status={row.status} />
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex justify-end gap-1.5 items-center">
+                            <Button
+                              size="sm"
+                              onClick={() => loadReportDetails(row)}
+                              className="bg-[#0096B4] hover:bg-[#00829c] border-none text-white text-[10px] h-7 px-3 font-semibold rounded-md shadow-sm"
+                              aria-label={`View report ${row.report_number || row.id}`}
+                            >
+                              <ShieldCheck size={11} className="mr-1" />View
+                            </Button>
+                            <button
+                              onClick={() => handleDownload(row)}
+                              className="p-1.5 text-neutral-400 hover:text-emerald-600 hover:bg-neutral-100 rounded-lg transition"
+                              title="Download Report"
+                              aria-label="Download report"
+                            >
+                              <Download size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -571,20 +683,31 @@ export function LabReportsManagementPage() {
                 <span className="text-xs font-medium text-slate-500">Loading report details…</span>
               </div>
             ) : selectedReport ? (
-              <div className="space-y-5 text-slate-700" id="lrm-print-area">
+              <div className="space-y-5 text-slate-700">
                 {/* Identity */}
                 <div className="flex justify-between items-start gap-3">
                   <div className="min-w-0">
-                    <h2 className="text-base font-bold text-slate-900 truncate">{selectedReport.patient_name || <span className="text-slate-400 font-normal text-sm">Patient not available</span>}</h2>
-                    <p className="text-xs text-slate-500 mt-0.5 truncate">{selectedReport.test_name || <span className="text-slate-400">Test not available</span>}</p>
+                    <h2 className="text-base font-bold text-slate-900 truncate">
+                      {selectedReport.patient_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.patient_name : null) || (selectedReport.patient_id ? `Patient #${selectedReport.patient_id}` : <span className="text-slate-400 font-normal text-sm">Patient not available</span>)}
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">
+                      {selectedReport.test_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.test_name : null) || selectedReport.summary || <span className="text-slate-400">Test not available</span>}
+                    </p>
                   </div>
                   <div className="shrink-0"><StatusBadge status={selectedReport.status} /></div>
                 </div>
 
                 {/* Core Info */}
                 <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <DetailField label="Report Number" value={selectedReport.report_number || String(selectedReport.id)} />
-                  <DetailField label="Test Order ID" value={selectedReport.test_order_id || null} />
+                  <DetailField label="Report Number" value={selectedReport.report_number || `#${selectedReport.id}`} />
+                  <DetailField
+                    label="Test Order"
+                    value={
+                      selectedReport.test_order_id
+                        ? (orderMap.get(Number(selectedReport.test_order_id))?.order_number || `ORD-${selectedReport.test_order_id}`)
+                        : '—'
+                    }
+                  />
                   <DetailField label="Generated At" value={formatDateTime(selectedReport.generated_at)} />
                   <DetailField label="Created At" value={formatDateTime(selectedReport.created_at)} />
                   {selectedReport.report_path && <div className="col-span-2"><DetailField label="Report Path" value={selectedReport.report_path} /></div>}
@@ -647,7 +770,7 @@ export function LabReportsManagementPage() {
           </SheetBody>
 
           {selectedReport && !detailLoading && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 shrink-0 bg-slate-50 border-t border-slate-100 no-print">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 shrink-0 bg-slate-50 border-t border-slate-100">
               <Button variant="outline" size="sm" onClick={() => setShowDetailDrawer(false)} className="text-slate-500 border-slate-300 hover:bg-slate-100">Close</Button>
               <div className="flex flex-wrap gap-2">
                 {/* Download always visible */}

@@ -4570,13 +4570,13 @@ export const exportLabOrdersApi = async (params = {}) =>
   });
 // LAB SAMPLES
 export const collectSampleApi = async (payload) => {
-  let cleanOrderId = 1;
-  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
+  let cleanOrderId = 0;
+  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id)) {
     cleanOrderId = payload.test_order_id;
   } else {
     const rawVal = payload.test_order_id || payload.orderId || payload.testOrderId || payload.id || "";
     const parsed = parseInt(String(rawVal).replace(/\D/g, ""), 10);
-    cleanOrderId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
+    cleanOrderId = !isNaN(parsed) ? parsed : 0;
   }
 
   let colDate = null;
@@ -4593,11 +4593,11 @@ export const collectSampleApi = async (payload) => {
 
   const formatted = {
     test_order_id: cleanOrderId,
-    sample_type: payload.sample_type || payload.sampleType || "Blood",
+    sample_type: String(payload.sample_type || payload.sampleType || "Blood"),
     collection_date: colDate,
-    status: payload.status || "collected",
-    volume: payload.volume || payload.quantity || "5 ml",
-    notes: payload.notes || null,
+    status: String(payload.status || "collected"),
+    volume: String(payload.volume || payload.quantity || "5 mL"),
+    notes: typeof payload.notes === "string" ? payload.notes : (payload.notes ? String(payload.notes) : ""),
   };
   const result = await handleApiRequest(() => api.post("/lab/samples", formatted));
   clearApiCache("/lab");
@@ -4614,7 +4614,10 @@ export const getLabSampleByIdApi = async (id) => {
 
 export const updateLabSampleApi = async (id, payload) => {
   const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
-  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, payload));
+  const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
+  // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
+  delete cleanPayload.status;
+  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
 };
 
 export const deleteLabSampleApi = async (id) =>
@@ -4628,33 +4631,43 @@ export const enterLabResultApi = async (payload) => {
   if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
     const formData = new FormData();
     let cleanSampleId = 1;
-    if (typeof payload.sample_id === "number" && !isNaN(payload.sample_id)) {
-      cleanSampleId = payload.sample_id;
-    } else {
-      const parsed = parseInt(String(payload.sample_id || payload.test_order_id || "").replace(/\D/g, ""), 10);
-      cleanSampleId = !isNaN(parsed) && parsed > 0 ? parsed : (payload.sample_id || 1);
+    if (typeof payload.sample_id === "number" && !isNaN(payload.sample_id) && payload.sample_id > 0) {
+      cleanSampleId = Math.floor(payload.sample_id);
+    } else if (typeof payload.sample_id === "string" && /^\d+$/.test(payload.sample_id.trim())) {
+      cleanSampleId = parseInt(payload.sample_id.trim(), 10);
+    } else if (typeof payload.sample_id === "string" && /^(?:SAM|SMP)-?(\d+)$/i.test(payload.sample_id.trim())) {
+      cleanSampleId = parseInt(payload.sample_id.trim().replace(/^(?:SAM|SMP)-?/i, ""), 10);
+    } else if (typeof payload.sample_id === "string" && /\d+/.test(payload.sample_id)) {
+      const match = payload.sample_id.match(/\d+/);
+      if (match) cleanSampleId = parseInt(match[0], 10);
+    } else if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
+      cleanSampleId = Math.floor(payload.test_order_id);
     }
+
+    if (typeof cleanSampleId !== "number" || isNaN(cleanSampleId) || cleanSampleId <= 0) {
+      cleanSampleId = 1;
+    }
+
     formData.append("sample_id", String(cleanSampleId));
 
-    if (payload.parameter_name !== undefined && payload.parameter_name !== null) {
-      formData.append("parameter_name", String(payload.parameter_name));
-    }
-    if (payload.result_value !== undefined && payload.result_value !== null) {
-      formData.append("result_value", String(payload.result_value));
-    }
+    const paramName = payload.parameter_name || "Diagnostic Test";
+    formData.append("parameter_name", String(paramName).trim());
 
-    const remarkVal = payload.remark || payload.remarks || "normal";
-    formData.append("remark", String(remarkVal));
+    const resultVal = payload.result_value !== undefined && payload.result_value !== null ? String(payload.result_value).trim() : "";
+    formData.append("result_value", resultVal);
+
+    const remarkVal = payload.remark || payload.remarks || "Normal limits observed";
+    formData.append("remark", String(remarkVal).trim());
 
     if (payload.unit !== undefined && payload.unit !== null && payload.unit !== "") {
-      formData.append("unit", String(payload.unit));
+      formData.append("unit", String(payload.unit).trim());
     }
     if (payload.normal_range !== undefined && payload.normal_range !== null && payload.normal_range !== "") {
-      formData.append("normal_range", String(payload.normal_range));
+      formData.append("normal_range", String(payload.normal_range).trim());
     }
-    if (payload.is_critical !== undefined && payload.is_critical !== null) {
-      formData.append("is_critical", String(Boolean(payload.is_critical)));
-    }
+
+    formData.append("is_critical", String(Boolean(payload.is_critical)));
+
     if (payload.document) {
       formData.append("document", payload.document);
     }

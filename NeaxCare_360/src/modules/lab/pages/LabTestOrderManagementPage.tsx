@@ -131,10 +131,6 @@ export function LabTestOrderManagementPage() {
         const res = await listDoctorsApi({ page: 1, size: 1000 });
         if (res?.success && res?.data?.items) {
           setDoctorsList(res.data.items);
-          if (res.data.items.length > 0) {
-            const firstDoc = res.data.items[0];
-            setPrescriptionDoctorName(`Dr. ${firstDoc.first_name} ${firstDoc.last_name}`);
-          }
         }
       } catch (err) {
         console.error('Failed to fetch doctors:', err);
@@ -444,11 +440,7 @@ export function LabTestOrderManagementPage() {
 
       // Reset form
       setPrescriptionPatientName('');
-      if (doctorsList.length > 0) {
-        setPrescriptionDoctorName(`Dr. ${doctorsList[0].first_name} ${doctorsList[0].last_name}`);
-      } else {
-        setPrescriptionDoctorName('Dr. Alexander Ross');
-      }
+      setPrescriptionDoctorName('');
       setPrescriptionTestType(labTests.length > 0 ? labTests[0].test_name : 'Complete Blood Count (CBC)');
       setPrescriptionPriority('Normal');
       setPrescriptionNotes('');
@@ -718,7 +710,12 @@ export function LabTestOrderManagementPage() {
             Export
           </Button>
           <Button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setPrescriptionPatientName('');
+              setSelectedAppointmentId('');
+              setPrescriptionDoctorName('');
+              setShowCreateModal(true);
+            }}
             className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold"
           >
             <ClipboardList size={15} className="mr-2" />
@@ -1044,14 +1041,17 @@ export function LabTestOrderManagementPage() {
           </SheetHeader>
           <div className="flex-1 overflow-y-auto">
             <form onSubmit={handleCreateOrder} className="p-5 space-y-4 text-sm">
+              {/* 1. Patient Selection */}
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-neutral-600">Select Patient *</label>
                 <select
                   className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                   value={prescriptionPatientName}
                   onChange={(e) => {
-                    setPrescriptionPatientName(e.target.value);
+                    const newPatient = e.target.value;
+                    setPrescriptionPatientName(newPatient);
                     setSelectedAppointmentId('');
+                    setPrescriptionDoctorName('');
                   }}
                   required
                 >
@@ -1062,46 +1062,62 @@ export function LabTestOrderManagementPage() {
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-600">Select Appointment</label>
-                <select
-                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                  value={selectedAppointmentId}
-                  onChange={(e) => {
-                    const apptId = e.target.value;
-                    setSelectedAppointmentId(apptId);
-                    const appt = patientAppointments.find(a => String(a.id) === apptId);
-                    if (appt?.doctorName) {
-                      setPrescriptionDoctorName(appt.doctorName);
-                    }
-                  }}
-                  disabled={!prescriptionPatientName}
-                >
-                  <option className="bg-white" value="">
-                    {!prescriptionPatientName
-                      ? '-- Choose Patient First --'
-                      : patientAppointments.length === 0
+              {/* 2. Appointment Selection - Only shown when patient is selected */}
+              {prescriptionPatientName && (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-600">Select Appointment</label>
+                  <select
+                    className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                    value={selectedAppointmentId}
+                    onChange={(e) => {
+                      const apptId = e.target.value;
+                      setSelectedAppointmentId(apptId);
+                      if (apptId) {
+                        const appt = patientAppointments.find(a => String(a.id) === apptId);
+                        if (appt?.doctorName) {
+                          setPrescriptionDoctorName(appt.doctorName);
+                        } else {
+                          setPrescriptionDoctorName('');
+                        }
+                      } else {
+                        setPrescriptionDoctorName('');
+                      }
+                    }}
+                  >
+                    <option className="bg-white" value="">
+                      {patientAppointments.length === 0
                         ? '-- No Appointments Found --'
                         : '-- Select Appointment --'}
-                  </option>
-                  {patientAppointments.map(appt => (
-                    <option key={appt.id} className="bg-white" value={appt.id}>
-                      {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
                     </option>
-                  ))}
-                </select>
-              </div>
+                    {patientAppointments.map(appt => (
+                      <option key={appt.id} className="bg-white" value={appt.id}>
+                        {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-600">Doctor Name</label>
-                {selectedAppointmentId ? (
+              {/* 3. Doctor Name - Auto-fetched from selected appointment (not showing doctor list beforehand) */}
+              {prescriptionPatientName && selectedAppointmentId && (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-600">Doctor Name</label>
                   <Input
-                    className="w-full h-9 rounded-lg bg-neutral-50 border border-neutral-200 px-3 text-sm text-neutral-500 disabled:opacity-75 disabled:cursor-not-allowed"
-                    value={prescriptionDoctorName}
+                    className="w-full h-9 rounded-lg bg-neutral-50 border border-neutral-200 px-3 text-sm text-neutral-700 font-medium disabled:opacity-90 disabled:cursor-not-allowed shadow-sm"
+                    value={prescriptionDoctorName || 'No doctor assigned to this appointment'}
                     disabled
                     readOnly
                   />
-                ) : (
+                  <span className="text-[11px] text-neutral-400">
+                    Automatically fetched from selected appointment
+                  </span>
+                </div>
+              )}
+
+              {/* Fallback doctor selection only if patient has no appointments */}
+              {prescriptionPatientName && patientAppointments.length === 0 && (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-600">Doctor Name</label>
                   <select
                     className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-sm text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                     value={prescriptionDoctorName}
@@ -1117,8 +1133,8 @@ export function LabTestOrderManagementPage() {
                       );
                     })}
                   </select>
-                )}
-              </div>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-neutral-600">Diagnostic Test Type</label>
