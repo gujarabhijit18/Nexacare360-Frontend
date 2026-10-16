@@ -279,7 +279,7 @@ export function NurseVitalsPage() {
       const allRecords: VitalRecord[] = [];
       results.forEach((res, i) => {
         if (res.status === 'fulfilled') {
-          const rawData: any = (res.value as any)?.data?.data || (res.value as any)?.data ?? res.value;
+          const rawData: any = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
           const items: any[] = Array.isArray(rawData?.items)
             ? rawData.items
             : Array.isArray(rawData?.data?.items)
@@ -653,7 +653,7 @@ export function NurseVitalsPage() {
     setIsSaving(true);
     try {
       const res = await recordPatientVitalsApi(activeNurseId, cleanPatientId, payload);
-      const resData: any = (res as any)?.data?.data || (res as any)?.data ?? res;
+      const resData: any = (res as any)?.data?.data ?? (res as any)?.data ?? res;
       const createdId = resData?.id || Date.now();
 
       // Create new VitalRecord to update state immediately
@@ -680,7 +680,7 @@ export function NurseVitalsPage() {
       // Immediately refetch latest vitals from Swagger API
       try {
         const pVitalsRes = await listPatientVitalsApi(cleanPatientId, { page: 1, size: 50 });
-        const pRaw: any = (pVitalsRes as any)?.data?.data || (pVitalsRes as any)?.data ?? pVitalsRes;
+        const pRaw: any = (pVitalsRes as any)?.data?.data ?? (pVitalsRes as any)?.data ?? pVitalsRes;
         const pItems: any[] = Array.isArray(pRaw?.items)
           ? pRaw.items
           : Array.isArray(pRaw?.data?.items)
