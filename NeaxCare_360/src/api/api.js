@@ -4645,8 +4645,14 @@ export const enterLabResultApi = async (payload) => {
 
   if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
     const formData = new FormData();
-    const sampleId = payload.sample_id || payload.test_order_id || 26;
-    formData.append("sample_id", String(sampleId));
+    let cleanSampleId = 1;
+    if (typeof payload.sample_id === "number" && !isNaN(payload.sample_id)) {
+      cleanSampleId = payload.sample_id;
+    } else {
+      const parsed = parseInt(String(payload.sample_id || payload.test_order_id || "").replace(/\D/g, ""), 10);
+      cleanSampleId = !isNaN(parsed) && parsed > 0 ? parsed : (payload.sample_id || 1);
+    }
+    formData.append("sample_id", String(cleanSampleId));
 
     if (payload.parameter_name !== undefined && payload.parameter_name !== null) {
       formData.append("parameter_name", String(payload.parameter_name));
@@ -4686,8 +4692,45 @@ export const listLabResultsApi = async (params = {}) =>
 export const getLabResultByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/results/${id}`));
 
-export const updateLabResultApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/lab/results/${id}`, payload));
+export const updateLabResultApi = async (id, payload) => {
+  let body = payload;
+  let headers = {};
+
+  if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
+    const formData = new FormData();
+    const remarkVal = payload.remark || payload.remarks || "Updated test result";
+    formData.append("remark", String(remarkVal));
+
+    if (payload.parameter_name !== undefined && payload.parameter_name !== null) {
+      formData.append("parameter_name", String(payload.parameter_name));
+    }
+    if (payload.result_value !== undefined && payload.result_value !== null) {
+      formData.append("result_value", String(payload.result_value));
+    }
+    if (payload.unit !== undefined && payload.unit !== null && payload.unit !== "") {
+      formData.append("unit", String(payload.unit));
+    }
+    if (payload.normal_range !== undefined && payload.normal_range !== null && payload.normal_range !== "") {
+      formData.append("normal_range", String(payload.normal_range));
+    }
+    if (payload.is_critical !== undefined && payload.is_critical !== null) {
+      formData.append("is_critical", String(Boolean(payload.is_critical)));
+    }
+    if (payload.status !== undefined && payload.status !== null && payload.status !== "") {
+      formData.append("status", String(payload.status));
+    }
+    if (payload.document) {
+      formData.append("document", payload.document);
+    }
+    body = formData;
+  }
+
+  if (body instanceof FormData) {
+    headers = { "Content-Type": "multipart/form-data" };
+  }
+
+  return handleApiRequest(() => api.put(`/lab/results/${id}`, body, { headers }));
+};
 
 // LAB REPORTS
 export const createLabReportApi = async (payload) =>

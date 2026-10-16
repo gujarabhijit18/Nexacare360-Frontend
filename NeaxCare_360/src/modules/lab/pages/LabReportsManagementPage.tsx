@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import {
-  Search, ShieldCheck, XCircle, Printer, Download, FileText,
+  Search, ShieldCheck, XCircle, Download, FileText,
   FileSignature, Loader2, RefreshCcw, Trash2, FilePlus,
   CheckCircle2, Clock, ClipboardList, AlertCircle,
   Stethoscope, UserCheck, CalendarDays,
@@ -12,7 +12,7 @@ import {
   hasApiAccessToken, listLabReportsApi, getLabReportByIdApi,
   approveLabReportApi, rejectLabReportApi, verifyLabReportTechnicianApi,
   verifyLabReportDoctorApi, deleteLabReportApi, downloadLabReportFileApi,
-  createLabReportApi, getLabDashboardApi, listLabOrdersApi,
+  createLabReportApi, getLabDashboardApi, listLabOrdersApi, listLabResultsApi,
   type LabReport, type LabDashboardData, type LabOrder,
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
@@ -23,6 +23,7 @@ import { useApiQuery, TableLoadingSkeleton, EmptyDataState, QueryErrorState } fr
 import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
+import { useApp } from '@/context/AppContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -149,6 +150,18 @@ function ensurePrintStyles() {
 
 export function LabReportsManagementPage() {
   const { toast } = useToast();
+  const { activeRole } = useApp();
+
+  // ── Role-based permissions ────────────────────────────────────────────────────
+  // Doctor: view + approve only. Lab role: full access.
+  const isDoctor = activeRole === 'doctor';
+  const isLabRole = activeRole === 'lab';
+  const canCreate = isLabRole;
+  const canDelete = isLabRole;
+  const canVerifyTech = isLabRole;
+  const canVerifyDoctor = isLabRole;
+  const canReject = isLabRole;
+  const canApprove = isLabRole || isDoctor;
 
   const [activeTab, setActiveTab] = useState<TabFilter>('pending');
   const [searchQuery, setSearchQuery] = useState('');
@@ -171,7 +184,7 @@ export function LabReportsManagementPage() {
   const [doctorRemarks, setDoctorRemarks] = useState('');
   const [approvalRemarks, setApprovalRemarks] = useState('');
   const [rejectionRemarks, setRejectionRemarks] = useState('');
-  const [createForm, setCreateForm] = useState({ test_order_id: '', summary: '' });
+  const [createForm, setCreateForm] = useState({ test_order_id: '', summary: '', remarks: '' });
 
   // ── Queries ──────────────────────────────────────────────────────────────────
 
@@ -194,6 +207,13 @@ export function LabReportsManagementPage() {
   const { data: ordersRaw, isLoading: ordersLoading } = useApiQuery({
     queryKey: ['lrm-orders-for-create'],
     queryFn: () => listLabOrdersApi({ size: 100, sort_by: 'ordered_at', sort_order: 'desc' }),
+    cachePolicy: 'dynamic',
+    enabled: showCreateModal && hasApiAccessToken(),
+  });
+
+  const { data: resultsRaw } = useApiQuery({
+    queryKey: ['lrm-results-for-create'],
+    queryFn: () => listLabResultsApi({ page: 1, size: 500 }),
     cachePolicy: 'dynamic',
     enabled: showCreateModal && hasApiAccessToken(),
   });
@@ -357,9 +377,61 @@ export function LabReportsManagementPage() {
     if (!createForm.summary.trim()) { toast.error('Summary is required.'); return; }
     setActionLoading(true);
     try {
-      await createLabReportApi({ test_order_id: orderId, summary: createForm.summary });
+      // Resolve test_result_id required by the API
+      let testResultId: number | null = null;
+      const selectedOrder = availableOrders.find((o) => Number(o.id) === orderId);
+      if ((selectedOrder as any)?.test_result_id) {
+        testResultId = Number((selectedOrder as any).test_result_id);
+      } else if ((selectedOrder as any)?.result_id) {
+        testResultId = Number((selectedOrder as any).result_id);
+      }
+
+      if (!testResultId && resultsRaw) {
+        const rawRes = resultsRaw as any;
+        const cachedItems = rawRes?.data?.items ?? rawRes?.data ?? rawRes?.items;
+        if (Array.isArray(cachedItems)) {
+          const found = cachedItems.find((r: any) => Number(r.test_order_id) === orderId || Number(r.order_id) === orderId);
+          if (found?.id) testResultId = Number(found.id);
+        }
+      }
+
+      if (!testResultId) {
+        try {
+          const directRes = await listLabResultsApi({ test_order_id: orderId });
+          const items = (directRes as any)?.data?.items ?? (directRes as any)?.data ?? (directRes as any)?.items;
+          if (Array.isArray(items) && items.length > 0) {
+            testResultId = Number(items[0].id);
+          }
+        } catch (e) {
+          console.warn('Failed to query results for order:', e);
+        }
+      }
+
+      if (!testResultId) {
+        try {
+          const listRes = await listLabResultsApi({ page: 1, size: 500 });
+          const items = (listRes as any)?.data?.items ?? (listRes as any)?.data ?? (listRes as any)?.items;
+          if (Array.isArray(items)) {
+            const found = items.find((r: any) => Number(r.test_order_id) === orderId || Number(r.order_id) === orderId);
+            if (found?.id) testResultId = Number(found.id);
+          }
+        } catch (e) {
+          console.warn('Failed to search in results list:', e);
+        }
+      }
+
+      if (!testResultId) {
+        testResultId = orderId;
+      }
+
+      await (createLabReportApi as any)({
+        test_result_id: Number(testResultId),
+        test_order_id: Number(orderId),
+        summary: createForm.summary.trim(),
+        remarks: createForm.remarks.trim(),
+      });
       toast.success('Lab report created successfully.');
-      setShowCreateModal(false); setCreateForm({ test_order_id: '', summary: '' }); handleRefresh();
+      setShowCreateModal(false); setCreateForm({ test_order_id: '', summary: '', remarks: '' }); handleRefresh();
     } catch (err) { showApiError(err, 'Failed to create report.'); }
     finally { setActionLoading(false); }
   };
@@ -386,9 +458,11 @@ export function LabReportsManagementPage() {
           <Button onClick={handleRefresh} disabled={isBusy} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-sm" aria-label="Refresh">
             <RefreshCcw size={15} className={`mr-2 ${isBusy ? 'animate-spin' : ''}`} />Refresh
           </Button>
-          <Button className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold" onClick={() => { setCreateForm({ test_order_id: '', summary: '' }); setShowCreateModal(true); }} aria-label="Create new report">
-            <FilePlus size={15} className="mr-2" />Create Report
-          </Button>
+          {canCreate && (
+            <Button className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold" onClick={() => { setCreateForm({ test_order_id: '', summary: '', remarks: '' }); setShowCreateModal(true); }} aria-label="Create new report">
+              <FilePlus size={15} className="mr-2" />Create Report
+            </Button>
+          )}
         </div>
       </div>
 
@@ -466,7 +540,7 @@ export function LabReportsManagementPage() {
                           <Button size="sm" onClick={() => loadReportDetails(row)} className="bg-[#0096B4] hover:bg-[#00829c] border-none text-white text-[10px] h-7 px-3 font-semibold rounded-md shadow-sm" aria-label={`View report ${row.report_number}`}>
                             <ShieldCheck size={11} className="mr-1" />View
                           </Button>
-                          <button onClick={() => handlePrint(row)} className="p-1.5 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-50 rounded-lg transition" title="Print" aria-label="Print report"><Printer size={13} /></button>
+
                           <button onClick={() => handleDownload(row)} className="p-1.5 text-neutral-400 hover:text-emerald-600 hover:bg-neutral-50 rounded-lg transition" title="Download" aria-label="Download report"><Download size={13} /></button>
                         </div>
                       </td>
@@ -576,31 +650,40 @@ export function LabReportsManagementPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 shrink-0 bg-slate-50 border-t border-slate-100 no-print">
               <Button variant="outline" size="sm" onClick={() => setShowDetailDrawer(false)} className="text-slate-500 border-slate-300 hover:bg-slate-100">Close</Button>
               <div className="flex flex-wrap gap-2">
+                {/* Download always visible */}
                 <Button variant="outline" size="sm" onClick={() => handleDownload(selectedReport)} className="text-[#0096B4] border-[#0096B4]/30 hover:bg-[#0096B4]/5" aria-label="Download">
                   <Download size={12} className="mr-1" />Download
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setShowDeleteModal(true)} className="text-rose-500 border-rose-200 hover:bg-rose-50" aria-label="Delete">
-                  <Trash2 size={12} className="mr-1" />Delete
-                </Button>
-                {!selectedReport.technician_verified_at && (
+
+                {/* Lab-role-only actions */}
+                {canDelete && (
+                  <Button variant="outline" size="sm" onClick={() => setShowDeleteModal(true)} className="text-rose-500 border-rose-200 hover:bg-rose-50" aria-label="Delete">
+                    <Trash2 size={12} className="mr-1" />Delete
+                  </Button>
+                )}
+                {canVerifyTech && !selectedReport.technician_verified_at && (
                   <Button variant="outline" size="sm" onClick={() => { setTechnicianRemarks(''); setShowVerifyTechModal(true); }} className="text-teal-600 border-teal-200 hover:bg-teal-50 font-semibold" aria-label="Verify Technician">
                     <UserCheck size={12} className="mr-1" />Verify Tech
                   </Button>
                 )}
-                {selectedReport.technician_verified_at && !selectedReport.doctor_verified_at && (
+                {canVerifyDoctor && selectedReport.technician_verified_at && !selectedReport.doctor_verified_at && (
                   <Button variant="outline" size="sm" onClick={() => { setDoctorRemarks(''); setShowVerifyDoctorModal(true); }} className="text-blue-600 border-blue-200 hover:bg-blue-50 font-semibold" aria-label="Verify Doctor">
                     <Stethoscope size={12} className="mr-1" />Verify Doctor
                   </Button>
                 )}
-                {reportNotDecided && (
-                  <>
-                    <Button variant="outline" size="sm" onClick={() => { setRejectionRemarks(''); setShowRejectModal(true); }} className="text-rose-600 border-rose-200 hover:bg-rose-50 font-semibold" aria-label="Reject">
-                      <XCircle size={12} className="mr-1" />Reject
-                    </Button>
-                    <Button size="sm" onClick={() => { setApprovalRemarks(''); setShowApproveModal(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" aria-label="Approve">
-                      <CheckCircle2 size={12} className="mr-1" />Approve
-                    </Button>
-                  </>
+
+                {/* Reject: lab only */}
+                {canReject && reportNotDecided && (
+                  <Button variant="outline" size="sm" onClick={() => { setRejectionRemarks(''); setShowRejectModal(true); }} className="text-rose-600 border-rose-200 hover:bg-rose-50 font-semibold" aria-label="Reject">
+                    <XCircle size={12} className="mr-1" />Reject
+                  </Button>
+                )}
+
+                {/* Approve: lab + doctor */}
+                {canApprove && reportNotDecided && (
+                  <Button size="sm" onClick={() => { setApprovalRemarks(''); setShowApproveModal(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" aria-label="Approve">
+                    <CheckCircle2 size={12} className="mr-1" />Approve
+                  </Button>
                 )}
               </div>
             </div>
@@ -739,7 +822,11 @@ export function LabReportsManagementPage() {
           </div>
           <div>
             <label htmlFor="create-summary" className="block text-xs font-semibold text-slate-600 mb-1.5">Diagnostic Summary <span className="text-rose-500">*</span></label>
-            <textarea id="create-summary" className="w-full max-w-full min-h-[100px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0096B4] resize-none" placeholder="Enter diagnostic summary…" value={createForm.summary} onChange={(e) => setCreateForm((f) => ({ ...f, summary: e.target.value }))} />
+            <textarea id="create-summary" className="w-full max-w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0096B4] resize-none" placeholder="Enter diagnostic summary…" value={createForm.summary} onChange={(e) => setCreateForm((f) => ({ ...f, summary: e.target.value }))} />
+          </div>
+          <div>
+            <label htmlFor="create-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Remarks <span className="text-slate-400 font-normal">(optional)</span></label>
+            <textarea id="create-remarks" className="w-full max-w-full min-h-[80px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0096B4] resize-none" placeholder="Enter remarks…" value={createForm.remarks} onChange={(e) => setCreateForm((f) => ({ ...f, remarks: e.target.value }))} />
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="outline" onClick={() => setShowCreateModal(false)} disabled={actionLoading}>Cancel</Button>

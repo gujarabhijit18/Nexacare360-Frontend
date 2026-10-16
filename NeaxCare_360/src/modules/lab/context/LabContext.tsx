@@ -181,6 +181,7 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
     id: apiSample.sample_code || `SAM-${apiSample.id}`,
     dbId: apiSample.id,
     orderId,
+    testOrderId: apiSample.test_order_id,
     patientName,
     sampleType,
     collectionDate: colDate,
