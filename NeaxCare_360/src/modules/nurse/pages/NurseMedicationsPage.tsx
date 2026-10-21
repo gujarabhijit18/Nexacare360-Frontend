@@ -7,7 +7,6 @@ import {
   AlertCircle,
   Clock,
   Search,
-  Plus,
   FileText,
   ClipboardCheck,
   UserCheck,
@@ -37,7 +36,6 @@ import { showApiError } from '@/utils/showApiError';
 import {
   listPrescriptionsApi,
   listNursePrescriptionsApi,
-  createNursePrescriptionApi,
   deleteNursePrescriptionApi,
   logNurseMedicationApi,
   deleteNurseMedicationLogApi,
@@ -174,7 +172,6 @@ export function NurseMedicationsPage() {
   const pageSize = 20;
 
   // Modals
-  const [showAddMedModal, setShowAddMedModal] = useState(false);
   const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
   const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
 
@@ -192,23 +189,6 @@ export function NurseMedicationsPage() {
     notes: string;
   } | null>(null);
   const [isSubmittingLog, setIsSubmittingLog] = useState(false);
-
-  // Custom Prescription Form State
-  const [prescriptionForm, setPrescriptionForm] = useState({
-    patientId: '',
-    medicineName: '',
-    dosage: '',
-    frequency: 'Twice Daily',
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    doctorId: '',
-    doctorName: '',
-    mealTiming: 'after_food',
-    timeOfDay: ['Morning', 'Night'] as string[],
-    durationValue: '7',
-    durationUnit: 'Days',
-    specialInstructions: '',
-  });
 
   // Extract list helper to safely handle arrays or wrapped backend responses
   const unwrapList = useCallback((res: any): any[] => {
@@ -424,23 +404,6 @@ export function NurseMedicationsPage() {
     });
     return map;
   }, [backendMedicines]);
-
-  // Sync form defaults once live options load
-  useEffect(() => {
-    if (patientOptions.length > 0 && !prescriptionForm.patientId) {
-      setPrescriptionForm(f => ({ ...f, patientId: String(patientOptions[0].id) }));
-    }
-  }, [patientOptions, prescriptionForm.patientId]);
-
-  useEffect(() => {
-    if (doctorOptions.length > 0 && !prescriptionForm.doctorId) {
-      setPrescriptionForm(f => ({
-        ...f,
-        doctorId: String(doctorOptions[0].id),
-        doctorName: doctorOptions[0].name,
-      }));
-    }
-  }, [doctorOptions, prescriptionForm.doctorId]);
 
   // Helper to format frequency into easily understandable dosing times per day
   const formatFrequencyDetails = useCallback((freq: string) => {
@@ -1551,104 +1514,7 @@ export function NurseMedicationsPage() {
     return (inst.charAt(0).toUpperCase() + inst.slice(1)).replace(/\.\./g, '.');
   };
 
-  // Submit new prescription to backend
-  const handleAddMedSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prescriptionForm.medicineName.trim() || !prescriptionForm.dosage.trim()) {
-      toast.error('Please specify both medicine name and dosage.');
-      return;
-    }
 
-    const exactTimesMap: Record<string, string> = {};
-    const effectiveSlots = prescriptionForm.timeOfDay.length > 0 ? prescriptionForm.timeOfDay : ['Morning'];
-
-    const defaultSessionTimes: Record<string, string> = {
-      Morning: '08:00 AM',
-      Afternoon: '01:00 PM',
-      Evening: '05:00 PM',
-      Night: '08:00 PM',
-      Bedtime: '10:00 PM',
-      'As Needed': 'PRN',
-    };
-
-    effectiveSlots.forEach(t => {
-      exactTimesMap[t] = defaultSessionTimes[t] || '08:00 AM';
-    });
-
-    const parsedPatId = parseInt(String(prescriptionForm.patientId).replace(/\D/g, '') || '1', 10);
-    const parsedDocId = parseInt(String(prescriptionForm.doctorId).replace(/\D/g, '') || '1', 10);
-    const selectedPat = patientOptions.find(p => p.id === parsedPatId);
-
-    const payload = {
-      patient_id: parsedPatId,
-      doctor_id: parsedDocId,
-      doctor_name: prescriptionForm.doctorName || doctorOptions.find(d => d.id === parsedDocId)?.name || 'Physician',
-      medicine_name: prescriptionForm.medicineName.trim(),
-      dosage: prescriptionForm.dosage.trim(),
-      frequency: prescriptionForm.frequency,
-      start_date: prescriptionForm.startDate,
-      end_date: prescriptionForm.endDate,
-      meal_timing: prescriptionForm.mealTiming,
-      time_of_day: effectiveSlots,
-      times: exactTimesMap,
-      duration_value: prescriptionForm.durationValue || '7',
-      duration_unit: prescriptionForm.durationUnit || 'Days',
-      special_instructions: prescriptionForm.specialInstructions.trim() || null,
-    };
-
-    try {
-      const res = await createNursePrescriptionApi(payload);
-
-      toast.success(`Prescription for ${payload.medicine_name} created successfully!`);
-      setShowAddMedModal(false);
-
-      // Create rich object for state immediately
-      const newMedId = res?.data?.id || res?.id || Date.now();
-      const newPrescRecord = {
-        id: newMedId,
-        medication_id: `MED-${String(newMedId).slice(-4)}`,
-        patient_id: parsedPatId,
-        patient_name: selectedPat?.name || `Patient #${parsedPatId}`,
-        room: selectedPat?.room || 'Inpatient Ward',
-        doctor_id: parsedDocId,
-        doctor_name: payload.doctor_name,
-        medicine_name: payload.medicine_name,
-        dosage: payload.dosage,
-        frequency: payload.frequency,
-        start_date: payload.start_date,
-        end_date: payload.end_date,
-        meal_timing: payload.meal_timing,
-        time_of_day: effectiveSlots,
-        times: exactTimesMap,
-        duration_value: payload.duration_value,
-        duration_unit: payload.duration_unit,
-        special_instructions: payload.special_instructions,
-        logs: [],
-      };
-
-      setMedications(prev => [newPrescRecord, ...prev]);
-
-      // Reset form
-      setPrescriptionForm({
-        patientId: String(patientOptions[0]?.id || ''),
-        medicineName: '',
-        dosage: '',
-        frequency: 'Twice Daily',
-        startDate: new Date().toISOString().split('T')[0],
-        endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        doctorId: String(doctorOptions[0]?.id || ''),
-        doctorName: doctorOptions[0]?.name || '',
-        mealTiming: 'after_food',
-        timeOfDay: ['Morning', 'Night'],
-        durationValue: '7',
-        durationUnit: 'Days',
-        specialInstructions: '',
-      });
-    } catch (err) {
-      console.error('Failed to create prescription:', err);
-      showApiError(err, 'Failed to record prescription.');
-    }
-  };
 
   return (
     <AppThemeProvider>
@@ -1672,15 +1538,6 @@ export function NurseMedicationsPage() {
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             <RefreshButton onRefresh={fetchPrescriptionsAndSchedules} />
-
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowAddMedModal(true)}
-              className="border-cyan-500 dark:border-cyan-600 text-cyan-700 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/50 text-xs font-bold shadow-xs cursor-pointer"
-            >
-              <Plus size={14} className="mr-1.5 text-cyan-600 dark:text-cyan-400" /> {nt.medications.recordNewPrescription}
-            </Button>
           </div>
         </div>
 
@@ -2453,267 +2310,6 @@ export function NurseMedicationsPage() {
           </SheetContent>
         </Sheet>
 
-        {/* Record Prescription Modal */}
-        <Sheet open={showAddMedModal} onOpenChange={(val) => { if (!val) setShowAddMedModal(false); }}>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2 text-sm font-bold text-neutral-900 dark:text-white">
-                <Pill className="text-cyan-500" size={16} /> Record New Prescription
-              </SheetTitle>
-              <SheetCloseButton />
-            </SheetHeader>
-            <SheetBody>
-              <form onSubmit={handleAddMedSubmit} className="space-y-4">
-                {/* Patient & Doctor Select */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Select Inpatient *
-                    </label>
-                    <select
-                      required
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                      value={prescriptionForm.patientId}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, patientId: e.target.value })}
-                    >
-                      {patientOptions.length === 0 ? (
-                        <option value="">No inpatients found</option>
-                      ) : (
-                        patientOptions.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} — {p.room} ({p.patientCode})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Prescribing Doctor *
-                    </label>
-                    <select
-                      required
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                      value={prescriptionForm.doctorId}
-                      onChange={e => {
-                        const doc = doctorOptions.find(d => String(d.id) === e.target.value);
-                        setPrescriptionForm({
-                          ...prescriptionForm,
-                          doctorId: e.target.value,
-                          doctorName: doc?.name || prescriptionForm.doctorName,
-                        });
-                      }}
-                    >
-                      {doctorOptions.length === 0 ? (
-                        <option value="">No doctors found</option>
-                      ) : (
-                        doctorOptions.map(d => (
-                          <option key={d.id} value={d.id}>
-                            {d.name} {d.specialization ? `(${d.specialization})` : ''}
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Quick Select from Live Pharmacy Medicines Inventory */}
-                {backendMedicines.length > 0 && (
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-slate-400 mb-1">
-                      Quick Select From Hospital Pharmacy Inventory:
-                    </label>
-                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                      {backendMedicines.slice(0, 10).map((med: any) => {
-                        const mName = med.name || med.medicine_name || `Medicine #${med.id}`;
-                        const mDosage = med.dosage || med.strength || '1 tablet';
-                        return (
-                          <button
-                            key={med.id || mName}
-                            type="button"
-                            onClick={() => {
-                              setPrescriptionForm(f => ({
-                                ...f,
-                                medicineName: mName,
-                                dosage: mDosage,
-                              }));
-                            }}
-                            className="px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/60 hover:text-cyan-700 dark:hover:text-cyan-300 border border-neutral-200 dark:border-slate-700 text-[10px] font-medium text-neutral-600 dark:text-slate-300 transition-colors cursor-pointer"
-                          >
-                            + {mName}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Medicine Name & Dosage */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Medicine Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g., Paracetamol 500mg IV"
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={prescriptionForm.medicineName}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, medicineName: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Dosage / Strength *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g., 500 mg, 10 Units, 1 g"
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={prescriptionForm.dosage}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, dosage: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                {/* Frequency, Start Date, End Date */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Frequency *
-                    </label>
-                    <select
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                      value={prescriptionForm.frequency}
-                      onChange={e => {
-                        const freq = e.target.value;
-                        let slots = ['Morning'];
-                        if (freq.includes('Twice') || freq.includes('12')) slots = ['Morning', 'Night'];
-                        else if (freq.includes('Three') || freq.includes('8')) slots = ['Morning', 'Afternoon', 'Night'];
-                        else if (freq.includes('Four') || freq.includes('6')) slots = ['Morning', 'Afternoon', 'Evening', 'Night'];
-                        else if (freq.includes('As Needed')) slots = ['Morning'];
-                        setPrescriptionForm({
-                          ...prescriptionForm,
-                          frequency: freq,
-                          timeOfDay: slots,
-                        });
-                      }}
-                    >
-                      <option value="Once Daily">Once Daily (OD)</option>
-                      <option value="Twice Daily">Twice Daily (BD)</option>
-                      <option value="Three Times Daily">Three Times Daily (TDS)</option>
-                      <option value="Every 6 Hours">Every 6 Hours (Q6H)</option>
-                      <option value="Every 8 Hours">Every 8 Hours (Q8H)</option>
-                      <option value="Every 12 Hours">Every 12 Hours (Q12H)</option>
-                      <option value="Weekly">Weekly</option>
-                      <option value="As Needed (PRN)">As Needed (PRN)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Start Date *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={prescriptionForm.startDate}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, startDate: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      End Date *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={prescriptionForm.endDate}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, endDate: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                {/* Medicine Instructions (Meal Timing & Time of Day) */}
-                <div className="border-t border-neutral-100 dark:border-slate-800 pt-3">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-slate-400 mb-2">
-                    Administration Schedule & Meal Instructions
-                  </h4>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Meal Timing *
-                    </label>
-                    <select
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                      value={prescriptionForm.mealTiming}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, mealTiming: e.target.value })}
-                    >
-                      <option value="before_food">Before Food</option>
-                      <option value="after_food">After Food</option>
-                      <option value="with_food">With Food</option>
-                      <option value="empty_stomach">Empty Stomach</option>
-                      <option value="anytime">Anytime</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Duration and Special Instructions */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-neutral-100 dark:border-slate-800 pt-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Duration (Optional)
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder="e.g., 7"
-                        className="w-1/2 bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        value={prescriptionForm.durationValue}
-                        onChange={e => setPrescriptionForm({ ...prescriptionForm, durationValue: e.target.value })}
-                      />
-                      <select
-                        className="w-1/2 bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                        value={prescriptionForm.durationUnit}
-                        onChange={e => setPrescriptionForm({ ...prescriptionForm, durationUnit: e.target.value })}
-                      >
-                        <option value="Days">Days</option>
-                        <option value="Weeks">Weeks</option>
-                        <option value="Months">Months</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
-                      Special Instructions
-                    </label>
-                    <textarea
-                      placeholder="e.g., Monitor blood pressure and SpO2 after infusion."
-                      rows={2}
-                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={prescriptionForm.specialInstructions}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, specialInstructions: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-4 border-t border-neutral-100 dark:border-slate-800">
-                  <Button type="button" variant="outline" onClick={() => setShowAddMedModal(false)} className="text-xs font-semibold cursor-pointer">
-                    Cancel
-                  </Button>
-                  <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs cursor-pointer shadow-sm">
-                    Save Prescription
-                  </Button>
-                </div>
-              </form>
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
 
         {/* Prescription Details Drawer / Modal */}
         <Sheet open={!!selectedMedDetail} onOpenChange={(val) => { if (!val) setSelectedMedDetail(null); }}>

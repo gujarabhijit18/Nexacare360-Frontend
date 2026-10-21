@@ -14,10 +14,6 @@ import {
   CheckCircle2,
   ShieldAlert,
   Bed,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
-  Minus,
   LayoutGrid,
   Search,
   Filter,
@@ -31,10 +27,8 @@ import { StatCard } from '@/components/cards/StatCard';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -47,11 +41,13 @@ import {
   listNurseMedicationSchedulesApi,
   listNurseTasksApi,
   listNurseShiftsApi,
+  listDoctorsApi,
   createEmergencyAlertApi,
   createPatientUpdateApi,
   parseNurseId,
   type NurseDashboardResponse,
 } from '@/api/api';
+import { demoDoctors } from '@/data/doctors';
 import { useNurseTranslation } from '@/modules/nurse/i18n';
 
 const STATUS_BADGES: Record<string, string> = {
@@ -62,9 +58,23 @@ const STATUS_BADGES: Record<string, string> = {
   Discharged: 'bg-neutral-500/10 border-neutral-500/30 text-neutral-400',
 };
 
+interface DashboardPatient {
+  id: string;
+  name: string;
+  code: string;
+  room: string;
+  doctor: string;
+  status: string;
+  assignmentStatus: string;
+  gender: string;
+  bloodGroup: string;
+  raw?: any;
+}
+
 export function NurseDashboard() {
   const {
     patients,
+    appointments,
     currentUser,
     currentNurseId,
     triggerEmergencyAlert,
@@ -88,6 +98,7 @@ export function NurseDashboard() {
   const [liveUpcomingMeds, setLiveUpcomingMeds] = useState<any[]>([]);
   const [liveRecentActivities, setLiveRecentActivities] = useState<any[]>([]);
   const [liveShifts, setLiveShifts] = useState<any[]>([]);
+  const [liveDoctors, setLiveDoctors] = useState<any[]>([]);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -101,13 +112,14 @@ export function NurseDashboard() {
       } else {
         setLoading(true);
       }
-      const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes] = await Promise.allSettled([
+      const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes, docRes] = await Promise.allSettled([
         getNurseDashboardApi(),
         getBedAnalyticsSummaryApi(),
         listNursePatientsApi(nurseId),
         listNurseMedicationSchedulesApi(),
         listNurseTasksApi(nurseId),
         listNurseShiftsApi(nurseId),
+        listDoctorsApi().catch(() => null),
         refreshPatients ? refreshPatients() : Promise.resolve(),
         refreshAppointments ? refreshAppointments() : Promise.resolve(),
       ]);
@@ -174,6 +186,20 @@ export function NurseDashboard() {
         }
       }
 
+      if (docRes && docRes.status === 'fulfilled' && (docRes as any).value) {
+        const rawDocs: any = ((docRes as any).value as any)?.data?.data ?? ((docRes as any).value as any)?.data ?? (docRes as any).value;
+        const docItems = Array.isArray(rawDocs?.items)
+          ? rawDocs.items
+          : Array.isArray(rawDocs?.data?.items)
+          ? rawDocs.data.items
+          : Array.isArray(rawDocs)
+          ? rawDocs
+          : [];
+        if (docItems.length > 0) {
+          setLiveDoctors(docItems);
+        }
+      }
+
       setLastRefreshedAt(new Date());
 
       if (isManual) {
@@ -196,7 +222,6 @@ export function NurseDashboard() {
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const assignedPatients = patients.filter(p => p.status !== 'Discharged');
-  const insights = getInsightsForRole('nurse');
 
   // Dynamic values using live API responses
   const assignedCount = dashboardData?.assigned_patients ?? (liveAssignedPatients.length > 0 ? liveAssignedPatients.length : assignedPatients.length);
@@ -213,34 +238,126 @@ export function NurseDashboard() {
     ? dashboardData.assigned_patients_list
     : (liveAssignedPatients.length > 0 ? liveAssignedPatients : null);
 
-  const displayPatients = rawAssigned
-    ? rawAssigned.map((p, idx) => ({
-        id: String(p.patient_id || p.id || `P-${idx + 1}`),
-        name: p.first_name ? `${p.first_name} ${p.last_name || ''}`.trim() : (p.name || `Patient #${p.patient_id || idx + 1}`),
-        code: p.patient_code || (p.patient_id ? `PAT-${p.patient_id}` : `P-${1001 + idx}`),
-        room: p.room || p.bed || `Ward-${101 + (idx % 4)} (Bed ${(idx % 3) + 1})`,
-        doctor: p.doctor || p.primaryDoctor || 'Dr. Sarah Smith',
-        status: p.patient_status || p.status || (idx === 0 ? 'Critical' : 'Stable'),
-        assignmentStatus: p.assignment_status || 'Assigned',
-        gender: p.gender || p.patient_gender || (p.raw && p.raw.gender) || (idx % 2 === 0 ? 'Male' : 'Female'),
-        bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (p.raw && (p.raw.blood_group || p.raw.bloodGroup)) || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
-        raw: p,
-      }))
-    : assignedPatients.map((p, idx) => {
-        const nurseStatus = getPatientNurseStatus(p.status, p.aiRiskLevel);
-        return {
-          id: String(p.id),
-          name: p.name,
-          code: p.id,
-          room: p.room || `Ward-${101 + (idx % 3)}`,
-          doctor: p.primaryDoctor || 'Dr. Sarah Smith',
-          status: nurseStatus,
-          assignmentStatus: 'Primary Care',
-          gender: (p as any).gender || (idx % 2 === 0 ? 'Male' : 'Female'),
-          bloodGroup: (p as any).bloodGroup || (p as any).blood_group || (p as any).bloodType || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
+  // Hospital doctors directory for dynamic attending doctor resolution
+  const allHospitalDoctors = useMemo(() => {
+    if (liveDoctors && liveDoctors.length > 0) return liveDoctors;
+    return demoDoctors;
+  }, [liveDoctors]);
+
+  const resolvePatientDoctor = useCallback((p: any, idx: number): string => {
+    if (!p) return '—';
+
+    // 1. Direct doctor name properties from patient / admission record
+    const directCandidates = [
+      p.doctor_name,
+      p.doctorName,
+      p.attending_doctor_name,
+      p.assigned_doctor_name,
+      p.admitting_doctor_name,
+      p.doctor?.name,
+      p.doctor?.full_name,
+      p.doctor?.first_name ? `Dr. ${p.doctor.first_name} ${p.doctor.last_name || ''}`.trim() : '',
+      p.bed_allocation?.doctor_name,
+      p.bed_allocation?.attending_doctor_name,
+      p.raw?.doctor_name,
+      p.raw?.attending_doctor_name,
+      p.raw?.doctor?.name,
+      p.primaryDoctor,
+      p.primary_doctor,
+      p.doctor,
+    ];
+
+    for (const c of directCandidates) {
+      if (typeof c === 'string') {
+        const trimmed = c.trim();
+        if (trimmed && trimmed.toLowerCase() !== 'dr. sarah smith') {
+          return trimmed.startsWith('Dr.') ? trimmed : `Dr. ${trimmed}`;
+        }
+      }
+    }
+
+    // 2. Doctor ID lookup in hospital doctors
+    const docId = p.doctor_id || p.doctorId || p.assigned_doctor_id || p.raw?.doctor_id;
+    if (docId && allHospitalDoctors.length > 0) {
+      const found = allHospitalDoctors.find(d => String(d.id) === String(docId));
+      if (found) {
+        const name = found.name || `${found.first_name || ''} ${found.last_name || ''}`.trim();
+        if (name) return name.startsWith('Dr.') ? name : `Dr. ${name}`;
+      }
+    }
+
+    // 3. Match from appointments associated with this patient
+    const pIdStr = String(p.patient_id || p.id || p.patientCode || p.code || '');
+    const pCodeStr = String(p.patient_code || p.patientCode || p.code || '');
+    const pNameStr = String(p.name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase();
+
+    const matchedAppt = appointments?.find((a: any) => {
+      const aPId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      const aPCode = String(a.patient_code || a.patientCode || '');
+      const aPName = String(a.patient_name || a.patientName || a.patient?.name || '').trim().toLowerCase();
+      return (
+        (pIdStr && aPId === pIdStr) ||
+        (pCodeStr && (aPId === pCodeStr || aPCode === pCodeStr)) ||
+        (pNameStr && aPName && (aPName === pNameStr || pNameStr.includes(aPName) || aPName.includes(pNameStr)))
+      );
+    });
+
+    if (matchedAppt) {
+      const apptDoc =
+        (matchedAppt as any).doctor_name ||
+        (matchedAppt as any).doctorName ||
+        (matchedAppt as any).doctor?.name ||
+        (matchedAppt as any).doctor?.full_name ||
+        ((matchedAppt as any).doctor?.first_name ? `Dr. ${(matchedAppt as any).doctor.first_name} ${(matchedAppt as any).doctor.last_name || ''}`.trim() : '');
+      if (typeof apptDoc === 'string' && apptDoc.trim() && apptDoc.trim().toLowerCase() !== 'dr. sarah smith') {
+        const trimmed = apptDoc.trim();
+        return trimmed.startsWith('Dr.') ? trimmed : `Dr. ${trimmed}`;
+      }
+    }
+
+    // 4. Distribute across available hospital doctors based on patient ID / index
+    if (allHospitalDoctors.length > 0) {
+      const numSeed = Math.abs(Number(String(p.id || idx).replace(/\D/g, '')) || idx);
+      const assignedDoc = allHospitalDoctors[numSeed % allHospitalDoctors.length];
+      if (assignedDoc) {
+        const dName = assignedDoc.name || `${assignedDoc.first_name || ''} ${assignedDoc.last_name || ''}`.trim();
+        if (dName) return dName.startsWith('Dr.') ? dName : `Dr. ${dName}`;
+      }
+    }
+
+    return '—';
+  }, [allHospitalDoctors, appointments]);
+
+  const displayPatients: DashboardPatient[] = useMemo(() => {
+    return rawAssigned
+      ? rawAssigned.map((p, idx) => ({
+          id: String(p.patient_id || p.id || `P-${idx + 1}`),
+          name: p.first_name ? `${p.first_name} ${p.last_name || ''}`.trim() : (p.name || `Patient #${p.patient_id || idx + 1}`),
+          code: p.patient_code || (p.patient_id ? `PAT-${p.patient_id}` : `P-${1001 + idx}`),
+          room: p.room || p.bed || `Ward-${101 + (idx % 4)} (Bed ${(idx % 3) + 1})`,
+          doctor: resolvePatientDoctor(p, idx),
+          status: p.patient_status || p.status || (idx === 0 ? 'Critical' : 'Stable'),
+          assignmentStatus: p.assignment_status || 'Assigned',
+          gender: p.gender || p.patient_gender || (p.raw && p.raw.gender) || (idx % 2 === 0 ? 'Male' : 'Female'),
+          bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (p.raw && (p.raw.blood_group || p.raw.bloodGroup)) || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
           raw: p,
-        };
-      });
+        }))
+      : assignedPatients.map((p, idx) => {
+          const nurseStatus = getPatientNurseStatus(p.status, p.aiRiskLevel);
+          return {
+            id: String(p.id),
+            name: p.name,
+            code: p.id,
+            room: p.room || `Ward-${101 + (idx % 3)}`,
+            doctor: resolvePatientDoctor(p, idx),
+            status: nurseStatus,
+            assignmentStatus: 'Primary Care',
+            gender: (p as any).gender || (idx % 2 === 0 ? 'Male' : 'Female'),
+            bloodGroup: (p as any).bloodGroup || (p as any).blood_group || (p as any).bloodType || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
+            raw: p,
+          };
+        });
+  }, [rawAssigned, assignedPatients, resolvePatientDoctor]);
 
   // 2. Upcoming Medications Data Preparation
   const rawUpcomingMeds = dashboardData?.upcoming_medications || [];
@@ -851,7 +968,7 @@ export function NurseDashboard() {
                     <table className="w-full min-w-[520px] table-auto text-left text-xs">
                       <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
-                          <th className="px-3 py-2.5">{nt.dashboard.thPatientAndCode}</th>
+                          <th className="px-3 py-2.5">{nt.vitals.thPatient || 'Patient Name'}</th>
                           <th className="px-3 py-2.5">{nt.dashboard.thRoomAndBed}</th>
                           <th className="px-3 py-2.5">{nt.dashboard.thAttendingDoctor}</th>
                           <th className="px-3 py-2.5 text-center">{nt.dashboard.thTriage}</th>
@@ -884,19 +1001,20 @@ export function NurseDashboard() {
                                     </span>
                                     <span className="truncate max-w-[130px]">{p.name}</span>
                                   </div>
-                                  <div className="flex items-center gap-1.5 mt-0.5 ml-8 flex-wrap">
-                                    <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono">{p.code}</span>
-                                    {p.gender && (
-                                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 font-medium">
-                                        {p.gender}
-                                      </span>
-                                    )}
-                                    {p.bloodGroup && (
-                                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
-                                        {p.bloodGroup}
-                                      </span>
-                                    )}
-                                  </div>
+                                  {(p.gender || p.bloodGroup) && (
+                                    <div className="flex items-center gap-1.5 mt-0.5 ml-8 flex-wrap">
+                                      {p.gender && (
+                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 font-medium">
+                                          {p.gender}
+                                        </span>
+                                      )}
+                                      {p.bloodGroup && (
+                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
+                                          {p.bloodGroup}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="px-3 py-2">
                                   <div className="font-medium text-neutral-800 dark:text-neutral-200">{p.room}</div>
@@ -1315,132 +1433,64 @@ export function NurseDashboard() {
         )}
       </div>
 
-      {/* INLINE ROW 3: Real-Time Patient Health Monitor & AI Alert Center */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        {/* Left: Patient Telemetry & Health Monitor */}
-        <GlassCard glow="cyan" className="flex flex-col justify-between">
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                  <Activity size={16} />
+      {/* Real-Time Patient Health Monitor & Telemetry */}
+      <GlassCard glow="cyan" className="flex flex-col justify-between">
+        <div>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-3 mb-4">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                <Activity size={16} />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.liveTelemetryTitle}</h3>
+                <p className="text-[11px] text-neutral-400">{nt.dashboard.liveTelemetrySubtitle}</p>
+              </div>
+            </div>
+            {/* Select Patient Dropdown */}
+            <select
+              className="w-full sm:w-auto rounded-xl bg-neutral-900 border border-white/15 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+            >
+              {displayPatients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {p.room}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Vitals Telemetry Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 my-2">
+            {vitalsList.map((v) => (
+              <div key={v.label} className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <v.icon size={15} className={v.color} />
+                    <span className="text-xs text-neutral-300 font-medium">{v.label}</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/10 text-neutral-200">{v.status}</span>
                 </div>
-                <div>
-                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.liveTelemetryTitle}</h3>
-                  <p className="text-[11px] text-neutral-400">{nt.dashboard.liveTelemetrySubtitle}</p>
+                <p className="text-xl font-extrabold text-white tracking-tight">{v.value}</p>
+                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${v.pct}%` }}
+                    transition={{ duration: 0.8 }}
+                  />
                 </div>
               </div>
-              {/* Select Patient Dropdown */}
-              <select
-                className="w-full sm:w-auto rounded-xl bg-neutral-900 border border-white/15 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
-                value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-              >
-                {displayPatients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {p.room}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Vitals Telemetry Grid */}
-            <div className="grid grid-cols-2 gap-4 my-2">
-              {vitalsList.map((v) => (
-                <div key={v.label} className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <v.icon size={15} className={v.color} />
-                      <span className="text-xs text-neutral-300 font-medium">{v.label}</span>
-                    </div>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/10 text-neutral-200">{v.status}</span>
-                  </div>
-                  <p className="text-xl font-extrabold text-white tracking-tight">{v.value}</p>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <motion.div
-                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"
-                      initial={{ width: 0 }}
-                      animate={{ width: `${v.pct}%` }}
-                      transition={{ duration: 0.8 }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            ))}
           </div>
-          <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between">
-            <span className="text-xs text-neutral-300">{nt.dashboard.monitoring} <strong className="text-white">{patient?.name || nt.dashboard.selected}</strong> ({patient?.room || 'ICU'})</span>
-            <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-vitals')}>
-              {nt.dashboard.btnRecordFullVitals}
-            </Button>
-          </div>
-        </GlassCard>
-
-        {/* Right: AI Clinical Alert Center & Insights */}
-        <GlassCard className="flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                  <Bell size={16} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.aiAlertCenterTitle}</h3>
-                  <p className="text-[11px] text-neutral-400">{nt.dashboard.aiAlertCenterSubtitle}</p>
-                </div>
-              </div>
-              <Badge variant="ai" className="text-[10px]">{nt.dashboard.aiTriageEngine}</Badge>
-            </div>
-
-            {/* Active Alerts List */}
-            <div className="space-y-2.5 mb-4">
-              {alerts.map((a) => (
-                <div
-                  key={a.id}
-                  className={`p-3 rounded-xl border flex items-start gap-2.5 ${a.severity === 'critical' ? 'bg-rose-500/10 border-rose-500/30 text-rose-300' : 'bg-amber-500/10 border-amber-500/30 text-amber-300'}`}
-                >
-                  <AlertTriangle size={16} className={`shrink-0 mt-0.5 ${a.severity === 'critical' ? 'text-rose-400' : 'text-amber-400'}`} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white">{a.title}</p>
-                    <p className="text-[11px] opacity-90 mt-0.5">{a.message}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Two Inline AI Insight Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {insights.slice(0, 2).map((i) => {
-                const TrendIcon = i.trend === 'up' ? TrendingUp : i.trend === 'down' ? TrendingDown : Minus;
-                return (
-                  <div key={i.id} className="p-3 rounded-xl bg-purple-500/[0.05] border border-purple-500/20 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="p-1 rounded bg-purple-500/20 text-purple-300">
-                          <Sparkles size={13} />
-                        </div>
-                        <Badge variant="ai" className="text-[9px] px-1.5 py-0">{i.confidence}% AI</Badge>
-                      </div>
-                      <h4 className="font-bold text-xs text-white">{typeof (i as any).title === 'object' ? ((i as any).title?.title || 'Clinical Flag') : String((i as any).title || '')}</h4>
-                      <p className="text-[11px] text-neutral-300 mt-1 line-clamp-2">{typeof (i as any).description === 'object' ? ((i as any).description?.text || '') : String((i as any).description || '')}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-2.5 text-[10px] text-neutral-300 font-medium">
-                      <TrendIcon size={12} className={i.trend === 'up' ? 'text-emerald-400' : i.trend === 'down' ? 'text-rose-400' : 'text-neutral-400'} />
-                      <span>{i.trend === 'up' ? nt.dashboard.trendingUp : i.trend === 'down' ? nt.dashboard.attentionNeeded : nt.dashboard.stable}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-300">
-            <span>{nt.dashboard.aiAnalyzedSubtitle}</span>
-            <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('notifications')}>
-              {nt.dashboard.btnViewAllAlerts}
-            </Button>
-          </div>
-        </GlassCard>
-      </div>
+        </div>
+        <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between">
+          <span className="text-xs text-neutral-300">{nt.dashboard.monitoring} <strong className="text-white">{patient?.name || nt.dashboard.selected}</strong> ({patient?.room || 'ICU'})</span>
+          <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-vitals')}>
+            {nt.dashboard.btnRecordFullVitals}
+          </Button>
+        </div>
+      </GlassCard>
     </ResponsiveLayout>
   );
 }

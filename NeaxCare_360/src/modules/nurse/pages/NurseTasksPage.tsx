@@ -4,7 +4,6 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
-  Plus,
   RefreshCw,
   UserCheck,
   Building2,
@@ -16,6 +15,7 @@ import {
   FileText,
   Trash2,
   ChevronDown,
+  Info,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -33,7 +33,6 @@ import {
   parseNurseId,
   listNurseTasksApi,
   updateNurseTaskStatusApi,
-  createNurseTaskApi,
   deleteNurseTaskApi,
   listNursesApi,
   listNursePatientsApi,
@@ -110,22 +109,13 @@ export function NurseTasksPage() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
 
+  // Nurse's assigned patients state - GET /api/v1/nurses/{nurse_id}/patients
+  const [assignedPatients, setAssignedPatients] = useState<any[]>([]);
+
   // Search & Filter state
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
-
-  // New Task Modal state
-  const [showAddModal, setShowAddModal] = useState<boolean>(false);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [newTaskForm, setNewTaskForm] = useState({
-    patientId: '',
-    patientName: '',
-    type: 'Vitals Check' as TaskType,
-    dueDate: new Date().toISOString().split('T')[0],
-    priority: 'Medium' as 'Low' | 'Medium' | 'High',
-    notes: '',
-  });
 
   // Action pending state
   const [actionTaskId, setActionTaskId] = useState<string | null>(null);
@@ -201,6 +191,7 @@ export function NurseTasksPage() {
         if (nursePatRes.status === 'fulfilled') {
           const raw: any = (nursePatRes.value as any)?.data ?? nursePatRes.value;
           const items: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+          setAssignedPatients(items);
           items.forEach(p => {
             const id = String(p.id || p.dbId);
             if (id) patMap.set(id, p);
@@ -436,53 +427,6 @@ export function NurseTasksPage() {
     }
   };
 
-  // Handle New Task creation via POST /api/v1/nurses/{nurse_id}/tasks
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskForm.patientName.trim()) {
-      toast.error('Please select or enter a patient');
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    const patientIdNum = Number(
-      newTaskForm.patientId ||
-      backendPatients.find(p => {
-        const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name;
-        return name === newTaskForm.patientName;
-      })?.id ||
-      1
-    );
-
-    try {
-      await createNurseTaskApi(activeNurseId, {
-        title: newTaskForm.type,
-        description: newTaskForm.notes.trim() || null,
-        patient_id: patientIdNum,
-        due_date: newTaskForm.dueDate,
-        priority: newTaskForm.priority,
-      });
-
-      toast.success('Daily task created on server successfully!');
-      setShowAddModal(false);
-      setNewTaskForm({
-        patientId: '',
-        patientName: '',
-        type: 'Vitals Check',
-        dueDate: new Date().toISOString().split('T')[0],
-        priority: 'Medium',
-        notes: '',
-      });
-      await fetchTasks(false);
-    } catch (err: any) {
-      console.warn('Create task API error:', err?.message || err);
-      toast.error(err?.response?.data?.message || err?.message || 'Failed to create task on server');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   // Metrics: use server counts if live, otherwise compute from loaded tasks
   const total = serverCounts?.total ?? tasks.length;
   const pending = serverCounts?.pending ?? tasks.filter(t => t.status === 'Pending').length;
@@ -522,17 +466,9 @@ export function NurseTasksPage() {
       {/* Header with Live Status & Controls */}
       <PageHeader
         title={nt.tasks.pageTitle}
-        subtitle={`${nt.tasks.pageSubtitle} • ${loggedInNurseName} (${activeNurseInfo?.nurse_code || `ID: ${activeNurseId}`})`}
+        subtitle={`Assigned Duties & Patient Schedules • ${loggedInNurseName} (${activeNurseInfo?.nurse_code || `ID: ${activeNurseId}`})`}
         action={
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => setShowAddModal(true)}
-              className="bg-primary-600 hover:bg-primary-700 text-white flex items-center gap-1.5 shadow-md shadow-primary-500/20"
-            >
-              <Plus size={16} />
-              <span className="hidden sm:inline">{nt.tasks.addTask}</span>
-            </Button>
             <RefreshButton
               onRefresh={() => fetchTasks(true)}
               loading={refreshing}
@@ -562,7 +498,7 @@ export function NurseTasksPage() {
               </span>
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-              {activeNurseInfo?.shift ? `Shift: ${activeNurseInfo.shift} • Active Duty Schedule` : 'Active Duty Schedule'}
+              Assigned Tasks Only • Created & Assigned by Doctors and Administrators
             </p>
           </div>
         </div>
@@ -766,14 +702,14 @@ export function NurseTasksPage() {
           <div className="inline-flex items-center justify-center p-4 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 mb-4">
             <ClipboardList size={32} />
           </div>
-          <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-1">No Daily Tasks Found</h3>
+          <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-1">No Assigned Tasks Found</h3>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">
             {search || filter !== 'All' || typeFilter !== 'All'
-              ? 'No tasks match your active filter criteria. Try resetting search filters.'
-              : 'There are currently no daily tasks scheduled. Click "Add Daily Task" to create one.'}
+              ? 'No assigned tasks match your active filter criteria. Try resetting search filters.'
+              : 'There are currently no tasks assigned to you. Daily nursing tasks are created and assigned by doctors and administrators.'}
           </p>
-          <div className="flex items-center justify-center gap-2">
-            {(search || filter !== 'All' || typeFilter !== 'All') && (
+          {(search || filter !== 'All' || typeFilter !== 'All') && (
+            <div className="flex items-center justify-center gap-2">
               <Button
                 size="sm"
                 variant="secondary"
@@ -785,16 +721,8 @@ export function NurseTasksPage() {
               >
                 Clear Filters
               </Button>
-            )}
-            <Button
-              size="sm"
-              onClick={() => setShowAddModal(true)}
-              className="bg-primary-600 hover:bg-primary-700 text-white font-medium"
-            >
-              <Plus size={14} className="mr-1" />
-              Add Task
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         <DataTable
@@ -937,174 +865,6 @@ export function NurseTasksPage() {
             },
           ]}
         />
-      )}
-
-      {/* Add Task Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-primary-50 text-primary-600 border border-primary-200">
-                  <ClipboardList size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-neutral-900">Create Daily Task</h3>
-                  <p className="text-xs text-neutral-500">
-                    Assign a new nursing duty or medication schedule
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-neutral-400 hover:text-neutral-700 p-1 rounded-lg hover:bg-neutral-100 transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateTask} className="space-y-4 pt-4">
-              {/* Patient Selection / Name */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Patient <span className="text-rose-500">*</span>
-                </label>
-                {backendPatients && backendPatients.length > 0 ? (
-                  <select
-                    className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    value={newTaskForm.patientId}
-                    onChange={e => {
-                      const selected = backendPatients.find(p => String(p.id || p.dbId) === e.target.value);
-                      const patName = selected ? `${selected.first_name || ''} ${selected.last_name || ''}`.trim() || selected.name : '';
-                      setNewTaskForm(f => ({
-                        ...f,
-                        patientId: e.target.value,
-                        patientName: patName,
-                      }));
-                    }}
-                    required
-                  >
-                    <option value="">Select a patient from backend...</option>
-                    {backendPatients.map(p => {
-                      const id = p.id || p.dbId;
-                      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
-                      const code = p.patient_code || `P-${id}`;
-                      return (
-                        <option key={id} value={String(id)}>
-                          {name} ({code})
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : (
-                  <Input
-                    className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                    placeholder="Enter patient name..."
-                    value={newTaskForm.patientName}
-                    onChange={e =>
-                      setNewTaskForm(f => ({
-                        ...f,
-                        patientName: e.target.value,
-                        patientId: f.patientId || '1',
-                      }))
-                    }
-                    required
-                  />
-                )}
-              </div>
-
-              {/* Due Date & Priority (Swagger fields) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Due Date <span className="text-rose-500">*</span>
-                  </label>
-                  <Input
-                    type="date"
-                    className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                    value={newTaskForm.dueDate}
-                    onChange={e => setNewTaskForm(f => ({ ...f, dueDate: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Priority
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    value={newTaskForm.priority}
-                    onChange={e =>
-                      setNewTaskForm(f => ({
-                        ...f,
-                        priority: e.target.value as 'Low' | 'Medium' | 'High',
-                      }))
-                    }
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Task Type / Title */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Task Title / Type <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  value={newTaskForm.type}
-                  onChange={e => setNewTaskForm(f => ({ ...f, type: e.target.value as TaskType }))}
-                >
-                  {TASK_TYPES.map(t => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-
-              {/* Description / Notes */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Description / Clinical Notes
-                </label>
-                <Input
-                  className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                  placeholder="Enter clinical notes or instructions..."
-                  value={newTaskForm.notes}
-                  onChange={e => setNewTaskForm(f => ({ ...f, notes: e.target.value }))}
-                />
-              </div>
-
-              {/* Actions */}
-              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowAddModal(false)}
-                  className="text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isSubmitting}
-                  className="bg-primary-600 hover:bg-primary-700 text-white font-semibold flex items-center gap-1.5"
-                >
-                  {isSubmitting && <RefreshCw size={14} className="animate-spin" />}
-                  Save Task
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
     </ResponsiveLayout>
   );
