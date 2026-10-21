@@ -25,11 +25,46 @@ import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 
+const LOCAL_STORAGE_TESTS_KEY = 'nexacare_lab_tests';
+
+export const SAMPLE_SPECIMEN_OPTIONS = [
+  'Whole Blood',
+  'Serum',
+  'Plasma',
+  'Capillary Blood',
+  'Venous Blood',
+  'Arterial Blood',
+  'Blood',
+  'Urine',
+  'Stool',
+  'Sputum',
+  'Saliva',
+  'Swab',
+  'Tissue',
+  'Cerebrospinal Fluid (CSF)',
+  'Other',
+];
+
+const normalizeSampleType = (val?: string): string => {
+  if (!val) return 'Whole Blood';
+  const clean = val.trim().toLowerCase();
+  const matched = SAMPLE_SPECIMEN_OPTIONS.find((opt) => opt.toLowerCase() === clean);
+  if (matched) return matched;
+  return val.replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
 export function LabPatientTestManagementPage() {
   const { toast } = useToast();
 
-  // Test data and loading states
-  const [labTests, setLabTests] = useState<LabTest[]>([]);
+  // Test data and loading states - initialize from localStorage for instant retention on reload
+  const [labTests, setLabTests] = useState<LabTest[]>(() => {
+    try {
+      const saved = localStorage.getItem(LOCAL_STORAGE_TESTS_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [departmentsList, setDepartmentsList] = useState<any[]>([]);
   const [isLoadingTests, setIsLoadingTests] = useState(false);
 
@@ -51,13 +86,12 @@ export function LabPatientTestManagementPage() {
   const [newTestCode, setNewTestCode] = useState('');
   const [newTestName, setNewTestName] = useState('');
   const [newTestCategory, setNewTestCategory] = useState('Biochemistry');
-  const [newSampleType, setNewSampleType] = useState('Blood');
+  const [newSampleType, setNewSampleType] = useState('Whole Blood');
   const [newTestPrice, setNewTestPrice] = useState('');
   const [newTurnaroundHours, setNewTurnaroundHours] = useState('24');
   const [newNormalRange, setNewNormalRange] = useState('');
   const [newTestDescription, setNewTestDescription] = useState('');
   const [newTestStatus, setNewTestStatus] = useState<'Active' | 'Inactive'>('Active');
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('1');
 
   // View Lab Test Drawer State
   const [isViewTestModalOpen, setIsViewTestModalOpen] = useState(false);
@@ -66,21 +100,66 @@ export function LabPatientTestManagementPage() {
 
   // Fetch tests and departments from API
   const loadLabTests = useCallback(async () => {
-    if (!hasApiAccessToken()) return;
     setIsLoadingTests(true);
     try {
-      const [testsRes, deptsRes] = await Promise.all([
-        listLabTestsApi({ page: 1, size: 500 }),
-        listDepartmentsApi({ page: 1, size: 100 }).catch(() => null),
-      ]);
+      let apiItems: LabTest[] = [];
+      let depts: any[] = [];
 
-      if (testsRes?.success && testsRes?.data) {
-        const items = testsRes.data.items || (Array.isArray(testsRes.data) ? testsRes.data : []);
-        setLabTests(items);
+      if (hasApiAccessToken()) {
+        try {
+          const [testsRes, deptsRes] = await Promise.all([
+            // Request newest tests first so newly created tests are on the first page
+            listLabTestsApi({ page: 1, size: 100, sort_by: 'id', sort_order: 'desc' }),
+            listDepartmentsApi({ page: 1, size: 100 }).catch(() => null),
+          ]);
+
+          // Safely extract test items across various response wrapper structures
+          const rawTests = testsRes?.data?.items || testsRes?.items || (Array.isArray(testsRes?.data) ? testsRes.data : Array.isArray(testsRes) ? testsRes : []);
+          apiItems = Array.isArray(rawTests) ? rawTests : [];
+
+          if (deptsRes?.success && deptsRes?.data) {
+            depts = Array.isArray(deptsRes.data) ? deptsRes.data : deptsRes.data.items || [];
+          } else if (Array.isArray(deptsRes?.items)) {
+            depts = deptsRes.items;
+          } else if (Array.isArray(deptsRes)) {
+            depts = deptsRes;
+          }
+        } catch (apiErr) {
+          console.warn('API error loading lab tests, falling back to local storage:', apiErr);
+        }
       }
 
-      if (deptsRes?.success && deptsRes?.data) {
-        const depts = Array.isArray(deptsRes.data) ? deptsRes.data : deptsRes.data.items || [];
+      // Retrieve locally saved tests
+      let localTests: LabTest[] = [];
+      try {
+        const saved = localStorage.getItem(LOCAL_STORAGE_TESTS_KEY);
+        localTests = saved ? JSON.parse(saved) : [];
+      } catch {
+        localTests = [];
+      }
+
+      // Merge local tests and API items (favor local updates/new tests, prevent duplicates)
+      const mergedMap = new Map<string, LabTest>();
+      // First insert local tests so newly created ones are at the front
+      localTests.forEach((t) => {
+        const key = String(t.id || t.test_code || t.test_name);
+        if (key) mergedMap.set(key, t);
+      });
+      // Then insert API items if not already present, or update them
+      apiItems.forEach((t) => {
+        const key = String(t.id || t.test_code || t.test_name);
+        if (key && !mergedMap.has(key)) {
+          mergedMap.set(key, t);
+        }
+      });
+
+      const finalTests = Array.from(mergedMap.values());
+      setLabTests(finalTests);
+      if (finalTests.length > 0) {
+        localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(finalTests));
+      }
+
+      if (depts.length > 0) {
         setDepartmentsList(depts);
       }
     } catch (err) {
@@ -100,18 +179,13 @@ export function LabPatientTestManagementPage() {
     setNewTestCode('');
     setNewTestName('');
     setNewTestCategory('Biochemistry');
-    setNewSampleType('Blood');
+    setNewSampleType('Whole Blood');
     setNewTestPrice('');
     setNewTurnaroundHours('24');
     setNewNormalRange('');
     setNewTestDescription('');
     setNewTestStatus('Active');
-    if (departmentsList.length > 0) {
-      setSelectedDepartmentId(String(departmentsList[0].id || departmentsList[0].department_id || '1'));
-    } else {
-      setSelectedDepartmentId('1');
-    }
-  }, [departmentsList]);
+  }, []);
 
   // Open Create Drawer
   const openCreateDrawer = () => {
@@ -125,13 +199,12 @@ export function LabPatientTestManagementPage() {
     setNewTestCode(test.test_code || '');
     setNewTestName(test.test_name || '');
     setNewTestCategory(test.category || 'Biochemistry');
-    setNewSampleType(test.sample_type ? test.sample_type.charAt(0).toUpperCase() + test.sample_type.slice(1) : 'Blood');
+    setNewSampleType(normalizeSampleType(test.sample_type));
     setNewTestPrice(test.price !== undefined ? String(test.price) : '');
     setNewTurnaroundHours(test.turnaround_hours !== undefined ? String(test.turnaround_hours) : '24');
     setNewNormalRange(test.normal_range || '');
     setNewTestDescription(test.description || '');
     setNewTestStatus(test.is_active !== false ? 'Active' : 'Inactive');
-    setSelectedDepartmentId(String(test.department_id || 1));
     setIsCreateTestModalOpen(true);
   };
 
@@ -173,7 +246,11 @@ export function LabPatientTestManagementPage() {
       const res = await deleteLabTestApi(testToDelete);
       if (res?.success) {
         toast.success('Lab Test deleted successfully.');
-        setLabTests(prev => prev.filter(t => String(t.id) !== String(testToDelete)));
+        setLabTests(prev => {
+          const updated = prev.filter(t => String(t.id) !== String(testToDelete));
+          localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
+          return updated;
+        });
       } else {
         toast.error(res?.message || 'Failed to delete lab test.');
       }
@@ -208,7 +285,6 @@ export function LabPatientTestManagementPage() {
         sample_type: newSampleType.trim().toLowerCase(),
         turnaround_hours: Number(newTurnaroundHours) || 24,
         normal_range: newNormalRange.trim() || 'Normal',
-        department_id: selectedDepartmentId ? Number(selectedDepartmentId) : 1,
         is_active: newTestStatus === 'Active',
       };
 
@@ -220,11 +296,12 @@ export function LabPatientTestManagementPage() {
         const res = await updateLabTestApi(editingTestId, payload);
         if (res?.success) {
           toast.success('Lab Test updated successfully!');
-          if (res.data) {
-            setLabTests(prev => prev.map(t => String(t.id) === editingTestId ? (res.data as LabTest) : t));
-          } else {
-            setLabTests(prev => prev.map(t => String(t.id) === editingTestId ? { ...t, ...payload } : t));
-          }
+          const updatedItem = res.data ? (res.data as LabTest) : { ...payload, id: editingTestId };
+          setLabTests(prev => {
+            const updated = prev.map(t => String(t.id) === editingTestId ? { ...t, ...updatedItem } : t);
+            localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
+            return updated;
+          });
           setIsCreateTestModalOpen(false);
           resetTestForm();
         } else {
@@ -233,8 +310,13 @@ export function LabPatientTestManagementPage() {
       } else {
         const res = await createLabTestApi(payload);
         if (res?.success && res?.data) {
-          toast.success(res.message || `Lab Test "${res.data.test_name}" created successfully!`);
-          setLabTests(prev => [(res.data as LabTest), ...prev]);
+          const newTest = res.data as LabTest;
+          toast.success(res.message || `Lab Test "${newTest.test_name}" created successfully!`);
+          setLabTests(prev => {
+            const updated = [newTest, ...prev.filter(t => String(t.id) !== String(newTest.id))];
+            localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
+            return updated;
+          });
           setIsCreateTestModalOpen(false);
           resetTestForm();
         } else {
@@ -476,7 +558,7 @@ export function LabPatientTestManagementPage() {
                 </div>
               </div>
 
-              {/* Category & Department */}
+              {/* Category & Status */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-neutral-700 block">
@@ -501,56 +583,6 @@ export function LabPatientTestManagementPage() {
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-neutral-700 block">
-                    Department
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                    value={selectedDepartmentId}
-                    onChange={(e) => setSelectedDepartmentId(e.target.value)}
-                  >
-                    {departmentsList.length > 0 ? (
-                      departmentsList.map((dept) => (
-                        <option key={dept.id || dept.department_id} value={String(dept.id || dept.department_id)}>
-                          {dept.name || dept.department_name}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="1">Laboratory / Pathology</option>
-                        <option value="2">Radiology & Imaging</option>
-                        <option value="3">General Medicine</option>
-                      </>
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              {/* Specimen Sample & Status */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Sample Specimen <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                    value={newSampleType}
-                    onChange={(e) => setNewSampleType(e.target.value)}
-                  >
-                    <option value="Blood">Blood</option>
-                    <option value="Serum">Serum</option>
-                    <option value="Plasma">Plasma</option>
-                    <option value="Urine">Urine</option>
-                    <option value="Stool">Stool</option>
-                    <option value="Sputum">Sputum</option>
-                    <option value="Saliva">Saliva</option>
-                    <option value="Swab">Swab</option>
-                    <option value="Tissue">Tissue</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
                     Catalog Status
                   </label>
                   <select
@@ -562,6 +594,41 @@ export function LabPatientTestManagementPage() {
                     <option value="Inactive">Inactive (Disabled)</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Specimen Sample */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-700 block">
+                  Sample Specimen <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={newSampleType}
+                  onChange={(e) => setNewSampleType(e.target.value)}
+                >
+                  <optgroup label="Blood Specimens">
+                    <option value="Whole Blood">Whole Blood</option>
+                    <option value="Serum">Serum</option>
+                    <option value="Plasma">Plasma</option>
+                    <option value="Capillary Blood">Capillary Blood</option>
+                    <option value="Venous Blood">Venous Blood</option>
+                    <option value="Arterial Blood">Arterial Blood</option>
+                    <option value="Blood">Blood (General)</option>
+                  </optgroup>
+                  <optgroup label="Other Laboratory Specimens">
+                    <option value="Urine">Urine</option>
+                    <option value="Stool">Stool</option>
+                    <option value="Sputum">Sputum</option>
+                    <option value="Saliva">Saliva</option>
+                    <option value="Swab">Swab</option>
+                    <option value="Tissue">Tissue / Biopsy</option>
+                    <option value="Cerebrospinal Fluid (CSF)">Cerebrospinal Fluid (CSF)</option>
+                    <option value="Other">Other</option>
+                  </optgroup>
+                  {!SAMPLE_SPECIMEN_OPTIONS.includes(newSampleType) && (
+                    <option value={newSampleType}>{newSampleType}</option>
+                  )}
+                </select>
               </div>
 
               {/* Price & Turnaround Time */}
@@ -704,27 +771,6 @@ export function LabPatientTestManagementPage() {
             )}
           </div>
 
-          <div className="p-4 border-t border-neutral-100 bg-neutral-50/70 flex justify-end gap-2 shrink-0">
-            {viewedTest && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setIsViewTestModalOpen(false);
-                  openEditDrawer(viewedTest);
-                }}
-                className="border-neutral-200 text-blue-600 hover:bg-blue-50 bg-white text-xs h-9 font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit size={13} /> Edit Test
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => setIsViewTestModalOpen(false)}
-              className="border-neutral-200 text-neutral-700 hover:bg-neutral-100 bg-white text-xs h-9 font-semibold rounded-lg cursor-pointer"
-            >
-              Close
-            </Button>
-          </div>
         </SheetContent>
       </Sheet>
 

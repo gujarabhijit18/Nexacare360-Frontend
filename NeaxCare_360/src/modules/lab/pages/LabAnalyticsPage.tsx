@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/useToast';
-import api, { hasApiAccessToken } from '@/api/api';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
+import api, { hasApiAccessToken, listLabOrdersApi, type LabOrder } from '@/api/api';
 import {
   ResponsiveContainer,
   BarChart,
@@ -166,85 +167,39 @@ const formatCategoryName = (name: string): string => {
   return name;
 };
 
-// Baseline authentic analytics data provided by backend
-const DEFAULT_ANALYTICS_DATA: LabAnalyticsSummaryResponse = {
-  total_approved_reports: 2,
-  approved_reports_growth_percentage: 12,
-  approved_reports_subtext: '+12.0% increase from last week',
-  avg_turnaround_hours: 1.5,
-  turnaround_target_benchmark_hours: 3,
-  turnaround_subtext: 'Target benchmark: < 3.0 Hours',
+// Zero-state schema for analytics when waiting for API or on empty response
+const EMPTY_ANALYTICS_DATA: LabAnalyticsSummaryResponse = {
+  total_approved_reports: 0,
+  approved_reports_growth_percentage: 0,
+  approved_reports_subtext: '',
+  avg_turnaround_hours: 0,
+  turnaround_target_benchmark_hours: 3.0,
+  turnaround_subtext: '',
   abnormal_detect_rate: 0,
-  abnormal_detect_subtext: 'Includes critical STAT values',
-  completion_rate: 14.3,
-  completion_rate_subtext: 'Specimen to verified report ratio',
-  volume_by_category: [
-    { category: 'Hematology', count: 4, percentage: 57.1 },
-    { category: 'Other / General Diagnostics', count: 1, percentage: 14.3 },
-    { category: 'Biochemistry', count: 1, percentage: 14.3 },
-    { category: 'Urinalysis', count: 1, percentage: 14.3 },
-  ],
-  turnaround_time_trend: [
-    { label: 'Mon', avg_hours: 2.4 },
-    { label: 'Tue', avg_hours: 1.5 },
-    { label: 'Wed', avg_hours: 2.4 },
-    { label: 'Thu', avg_hours: 2.4 },
-    { label: 'Fri', avg_hours: 2.4 },
-    { label: 'Sat', avg_hours: 2.4 },
-    { label: 'Sun', avg_hours: 2.4 },
-  ],
-  category_performance_metrics: [
-    {
-      category: 'Hematology',
-      total_tests: 4,
-      approved_reports: 2,
-      avg_turnaround_hours: 2.2,
-      completion_rate: 50,
-      abnormal_rate: 15,
-    },
-    {
-      category: 'Biochemistry',
-      total_tests: 1,
-      approved_reports: 0,
-      avg_turnaround_hours: 2.2,
-      completion_rate: 0,
-      abnormal_rate: 15,
-    },
-  ],
+  abnormal_detect_subtext: '',
+  completion_rate: 0,
+  completion_rate_subtext: '',
+  volume_by_category: [],
+  turnaround_time_trend: [],
+  category_performance_metrics: [],
   daily_report_summary: {
     total_reports: 0,
     approved_reports: 0,
     pending_reports: 0,
   },
   monthly_report_summary: {
-    total_reports: 2,
-    approved_reports: 2,
+    total_reports: 0,
+    approved_reports: 0,
     pending_reports: 0,
   },
   revenue_report: {
-    total_revenue: 58283,
-    period_revenue: 4533,
+    total_revenue: 0,
+    period_revenue: 0,
     currency: 'USD',
   },
   performance_tracking: {
-    overall_efficiency: 14.3,
-    metrics: [
-      {
-        staff_name: 'Sayali Sutar',
-        samples_collected: 3,
-        avg_turnaround_hours: 2.1,
-      },
-      {
-        staff_name: 'Tina Desayi',
-        samples_collected: 1,
-        avg_turnaround_hours: 2.1,
-      },
-      {
-        staff_name: 'Jayshree sawala',
-        samples_collected: 1,
-        avg_turnaround_hours: 2.1,
-      },
-    ],
+    overall_efficiency: 0,
+    metrics: [],
   },
 };
 
@@ -301,7 +256,8 @@ export function LabAnalyticsPage() {
       // 1. Primary endpoint: /lab/dashboard/analytics (officially documented in backend OpenAPI schema)
       try {
         const res = await api.get('/lab/dashboard/analytics', { params });
-        const data = res.data?.data ?? res.data;
+        const raw = res.data ?? res;
+        const data = (raw && typeof raw === 'object' && 'data' in raw && raw.data) ? raw.data : raw;
         if (data && typeof data === 'object' && Object.keys(data).length > 0) {
           return data as LabAnalyticsSummaryResponse;
         }
@@ -309,17 +265,18 @@ export function LabAnalyticsPage() {
         // Fallback to /lab/analytics alias if primary fails
         try {
           const aliasRes = await api.get('/lab/analytics', { params });
-          const aliasData = aliasRes.data?.data ?? aliasRes.data;
+          const rawAlias = aliasRes.data ?? aliasRes;
+          const aliasData = (rawAlias && typeof rawAlias === 'object' && 'data' in rawAlias && rawAlias.data) ? rawAlias.data : rawAlias;
           if (aliasData && typeof aliasData === 'object' && Object.keys(aliasData).length > 0) {
             return aliasData as LabAnalyticsSummaryResponse;
           }
         } catch {
-          // Graceful fallback to DEFAULT_ANALYTICS_DATA to prevent TanStack Query infinite error refetch loops
-          return DEFAULT_ANALYTICS_DATA;
+          // Fallback to empty structure to prevent TanStack Query infinite error refetch loops
+          return EMPTY_ANALYTICS_DATA;
         }
       }
 
-      return DEFAULT_ANALYTICS_DATA;
+      return EMPTY_ANALYTICS_DATA;
     },
     cachePolicy: 'dynamic',
     retry: false,
@@ -358,7 +315,69 @@ export function LabAnalyticsPage() {
     return [];
   }, [rawCriticalAlerts]);
 
-  const isRefreshing = analyticsFetching || alertsFetching;
+  // ── 3. Fetch Lab Orders for OCR Dropdown Association ─────────────────────────
+  const {
+    data: rawOrdersData,
+    refetch: refetchOrders,
+    isLoading: ordersLoading,
+    isFetching: ordersFetching,
+  } = useApiQuery({
+    queryKey: ['lab-orders-for-ocr-dropdown'],
+    queryFn: async () => {
+      try {
+        const res = await listLabOrdersApi({ page: 1, size: 200, sort_by: 'ordered_at', sort_order: 'desc' });
+        return res;
+      } catch (err) {
+        console.warn('Failed to fetch lab orders for OCR dropdown:', err);
+        return null;
+      }
+    },
+    cachePolicy: 'dynamic',
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: hasApiAccessToken(),
+  });
+
+  const availableOrders = useMemo<LabOrder[]>(() => {
+    if (!rawOrdersData) return [];
+    const raw = rawOrdersData as any;
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw?.data)) return raw.data;
+    if (Array.isArray(raw?.data?.items)) return raw.data.items;
+    if (Array.isArray(raw?.items)) return raw.items;
+    return [];
+  }, [rawOrdersData]);
+
+  const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
+    return availableOrders.map((order) => {
+      const orderNum = order.order_number || `#${order.id}`;
+      const patient = order.patient_name || (order.patient_id ? `Patient #${order.patient_id}` : 'Patient');
+      const testName =
+        order.test_name ||
+        (order as any).lab_test?.name ||
+        (order as any).lab_test?.test_name ||
+        (order.lab_test_id ? `Test #${order.lab_test_id}` : 'Diagnostic Test');
+      const doctor = order.doctor_name ? `Dr. ${order.doctor_name}` : '';
+      const status = order.status ? order.status.replace(/_/g, ' ').toUpperCase() : '';
+      const orderDate = order.ordered_at || (order as any).created_at;
+      const formattedDate = orderDate ? new Date(orderDate).toLocaleDateString() : '';
+
+      return {
+        value: String(order.id),
+        label: `${orderNum} — ${patient}`,
+        subLabel: testName,
+        badge: status || undefined,
+        details: [doctor, formattedDate].filter(Boolean).join(' • ') || undefined,
+      };
+    });
+  }, [availableOrders]);
+
+  const selectedOrder = useMemo(() => {
+    if (!ocrOrderId) return null;
+    return availableOrders.find((o) => String(o.id) === String(ocrOrderId)) || null;
+  }, [availableOrders, ocrOrderId]);
+
+  const isRefreshing = analyticsFetching || alertsFetching || ordersFetching;
 
   // Unified refresh handler
   const handleRefreshAll = useCallback(async () => {
@@ -366,12 +385,13 @@ export function LabAnalyticsPage() {
       await Promise.all([
         refetchAnalytics(),
         refetchCriticalAlerts(),
+        refetchOrders(),
       ]);
-      toast.success('Analytics Synchronized: Laboratory performance metrics and alerts updated.');
+      toast.success('Analytics Synchronized: Laboratory performance metrics, alerts, and orders updated.');
     } catch {
       toast.error('Refresh Error: Failed to refresh analytics data.');
     }
-  }, [refetchAnalytics, refetchCriticalAlerts, toast]);
+  }, [refetchAnalytics, refetchCriticalAlerts, refetchOrders, toast]);
 
   const handleTimeFilterSelect = (filter: '7_days' | '30_days' | 'month' | 'custom') => {
     setTimeFilter(filter);
@@ -389,36 +409,40 @@ export function LabAnalyticsPage() {
   // ── Real Data Resolution (Merge live API data seamlessly with full schema) ─
 
   const analytics = useMemo<LabAnalyticsSummaryResponse>(() => {
-    if (rawAnalyticsData && typeof rawAnalyticsData === 'object' && Object.keys(rawAnalyticsData).length > 0) {
+    const raw = (rawAnalyticsData as any)?.data && typeof (rawAnalyticsData as any).data === 'object'
+      ? (rawAnalyticsData as any).data
+      : rawAnalyticsData;
+
+    if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) {
       return {
-        ...DEFAULT_ANALYTICS_DATA,
-        ...rawAnalyticsData,
-        volume_by_category: rawAnalyticsData.volume_by_category && rawAnalyticsData.volume_by_category.length > 0
-          ? rawAnalyticsData.volume_by_category.map((item) => ({
-              ...item,
-              category: formatCategoryName(item.category),
-            }))
-          : DEFAULT_ANALYTICS_DATA.volume_by_category,
-        turnaround_time_trend: rawAnalyticsData.turnaround_time_trend && rawAnalyticsData.turnaround_time_trend.length > 0
-          ? rawAnalyticsData.turnaround_time_trend
-          : DEFAULT_ANALYTICS_DATA.turnaround_time_trend,
-        category_performance_metrics: rawAnalyticsData.category_performance_metrics && rawAnalyticsData.category_performance_metrics.length > 0
-          ? rawAnalyticsData.category_performance_metrics.map((item) => ({
-              ...item,
-              category: formatCategoryName(item.category),
-            }))
-          : DEFAULT_ANALYTICS_DATA.category_performance_metrics,
-        daily_report_summary: rawAnalyticsData.daily_report_summary || DEFAULT_ANALYTICS_DATA.daily_report_summary,
-        monthly_report_summary: rawAnalyticsData.monthly_report_summary || DEFAULT_ANALYTICS_DATA.monthly_report_summary,
-        revenue_report: rawAnalyticsData.revenue_report || DEFAULT_ANALYTICS_DATA.revenue_report,
-        performance_tracking: rawAnalyticsData.performance_tracking || DEFAULT_ANALYTICS_DATA.performance_tracking,
+        ...EMPTY_ANALYTICS_DATA,
+        ...raw,
+        volume_by_category: Array.isArray(raw.volume_by_category)
+          ? raw.volume_by_category.map((item: any) => ({
+            ...item,
+            category: formatCategoryName(item.category),
+          }))
+          : [],
+        turnaround_time_trend: Array.isArray(raw.turnaround_time_trend)
+          ? raw.turnaround_time_trend
+          : [],
+        category_performance_metrics: Array.isArray(raw.category_performance_metrics)
+          ? raw.category_performance_metrics.map((item: any) => ({
+            ...item,
+            category: formatCategoryName(item.category),
+          }))
+          : [],
+        daily_report_summary: raw.daily_report_summary || EMPTY_ANALYTICS_DATA.daily_report_summary,
+        monthly_report_summary: raw.monthly_report_summary || EMPTY_ANALYTICS_DATA.monthly_report_summary,
+        revenue_report: raw.revenue_report || EMPTY_ANALYTICS_DATA.revenue_report,
+        performance_tracking: raw.performance_tracking || EMPTY_ANALYTICS_DATA.performance_tracking,
       };
     }
-    return DEFAULT_ANALYTICS_DATA;
+    return EMPTY_ANALYTICS_DATA;
   }, [rawAnalyticsData]);
 
   // KPI Metrics
-  const totalApproved = analytics.total_approved_reports;
+  const totalApproved = analytics.total_approved_reports ?? 0;
   const growthPercentage = analytics.approved_reports_growth_percentage ?? 0;
   const approvedSubtext = analytics.approved_reports_subtext || `${totalApproved} verified diagnostic reports`;
 
@@ -459,6 +483,16 @@ export function LabAnalyticsPage() {
       benchmark: turnaroundBenchmark,
     }));
   }, [analytics, turnaroundBenchmark]);
+
+  const bestTatItem = useMemo(() => {
+    if (tatTrendData.length === 0) return null;
+    return tatTrendData.reduce((prev, curr) => (curr.hours < prev.hours ? curr : prev), tatTrendData[0]);
+  }, [tatTrendData]);
+
+  const allWithinBenchmark = useMemo(() => {
+    if (tatTrendData.length === 0) return true;
+    return tatTrendData.every((item) => item.hours <= turnaroundBenchmark);
+  }, [tatTrendData, turnaroundBenchmark]);
 
   // Table Data: Category Performance Metrics
   const categoryMetrics = useMemo(() => {
@@ -524,8 +558,8 @@ export function LabAnalyticsPage() {
   const handleProcessOcr = async (e: React.FormEvent) => {
     e.preventDefault();
     const orderIdNum = parseInt(ocrOrderId, 10);
-    if (isNaN(orderIdNum) || orderIdNum <= 0) {
-      toast.error('Invalid Order ID: Please enter a valid numeric Test Order ID.');
+    if (!ocrOrderId || isNaN(orderIdNum) || orderIdNum <= 0) {
+      toast.error('Invalid Order ID: Please select a test order from the dropdown or enter a valid numeric ID.');
       return;
     }
     if (!ocrFile) {
@@ -637,44 +671,40 @@ export function LabAnalyticsPage() {
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('7_days')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                timeFilter === '7_days'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === '7_days'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-white hover:bg-slate-500'
-              }`}
+                }`}
             >
               7 Days
             </button>
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('30_days')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                timeFilter === '30_days'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === '30_days'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-white hover:bg-slate-500'
-              }`}
+                }`}
             >
               30 Days
             </button>
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('month')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                timeFilter === 'month'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === 'month'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-white hover:bg-slate-500'
-              }`}
+                }`}
             >
               Month to Date
             </button>
             <button
               type="button"
               onClick={() => handleTimeFilterSelect('custom')}
-              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                timeFilter === 'custom'
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${timeFilter === 'custom'
                   ? 'bg-[#0096B4] text-white shadow-sm'
                   : 'text-white hover:bg-slate-500'
-              }`}
+                }`}
             >
               Custom
             </button>
@@ -737,11 +767,10 @@ export function LabAnalyticsPage() {
         <button
           type="button"
           onClick={() => setActiveTab('analytics')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'analytics'
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'analytics'
               ? 'bg-[#0096B4] text-white shadow-sm'
               : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-          }`}
+            }`}
         >
           <BarChart3 size={15} />
           Diagnostic Performance
@@ -750,11 +779,10 @@ export function LabAnalyticsPage() {
         <button
           type="button"
           onClick={() => setActiveTab('critical')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer relative ${
-            activeTab === 'critical'
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer relative ${activeTab === 'critical'
               ? 'bg-rose-500 text-white shadow-sm'
               : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-          }`}
+            }`}
         >
           <ShieldAlert size={15} />
           Critical Alerts
@@ -768,11 +796,10 @@ export function LabAnalyticsPage() {
         <button
           type="button"
           onClick={() => setActiveTab('ocr')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'ocr'
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'ocr'
               ? 'bg-[#0096B4] text-white shadow-sm'
               : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-          }`}
+            }`}
         >
           <ScanLine size={15} />
           AI Report OCR Scanner
@@ -796,12 +823,14 @@ export function LabAnalyticsPage() {
                 <CheckCircle2 size={20} className="text-emerald-500 shrink-0" />
               </div>
               <p className="text-[10px] text-slate-500 mt-2 truncate flex items-center gap-1">
-                {growthPercentage !== 0 && (
+                {growthPercentage !== 0 && !approvedSubtext.includes(`${growthPercentage}`) && (
                   <span className="text-emerald-600 font-bold">
                     +{growthPercentage}.0%
                   </span>
                 )}
-                <span>{approvedSubtext}</span>
+                <span className={approvedSubtext.startsWith('+') ? 'text-emerald-600 font-semibold' : ''}>
+                  {approvedSubtext}
+                </span>
               </p>
             </div>
 
@@ -857,7 +886,7 @@ export function LabAnalyticsPage() {
                     Lab Efficiency
                   </span>
                   <h3 className="text-2xl font-bold text-slate-900">
-                    {performanceTracking?.overall_efficiency ?? 14.3}%
+                    {performanceTracking?.overall_efficiency ?? 0}%
                   </h3>
                 </div>
                 <Award size={20} className="text-purple-500 shrink-0" />
@@ -873,13 +902,13 @@ export function LabAnalyticsPage() {
                     Period Revenue
                   </span>
                   <h3 className="text-2xl font-bold text-slate-900">
-                    ${Number(revenueReport?.period_revenue ?? 4533).toLocaleString()}
+                    ${Number(revenueReport?.period_revenue ?? 0).toLocaleString()}
                   </h3>
                 </div>
                 <DollarSign size={20} className="text-emerald-500 shrink-0" />
               </div>
               <p className="text-[10px] text-slate-500 mt-2 truncate">
-                Total: ${Number(revenueReport?.total_revenue ?? 58283).toLocaleString()} {revenueReport?.currency || 'USD'}
+                Total: ${Number(revenueReport?.total_revenue ?? 0).toLocaleString()} {revenueReport?.currency || 'USD'}
               </p>
             </div>
           </div>
@@ -902,53 +931,62 @@ export function LabAnalyticsPage() {
               </div>
 
               <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={categoryChartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      stroke="#64748b"
-                      fontSize={10}
-                      tickLine={false}
-                      interval={0}
-                      angle={-15}
-                      textAnchor="end"
-                    />
-                    <YAxis stroke="#64748b" fontSize={10} tickLine={false} allowDecimals={false} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#e2e8f0',
-                        borderRadius: '12px',
-                        fontSize: '11px',
-                        color: '#0f172a',
-                      }}
-                      formatter={(val, _name, item?: { payload?: { percentage?: number } }) => [
-                        `${val ?? 0} Tests (${item?.payload?.percentage ?? 0}%)`,
-                        'Volume',
-                      ]}
-                    />
-                    <Bar dataKey="count" radius={[6, 6, 0, 0]}>
-                      {categoryChartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                {categoryChartData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <BarChart data={categoryChartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis
+                        dataKey="name"
+                        stroke="#64748b"
+                        fontSize={10}
+                        tickLine={false}
+                        interval={0}
+                        angle={-15}
+                        textAnchor="end"
+                      />
+                      <YAxis stroke="#64748b" fontSize={10} tickLine={false} allowDecimals={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#ffffff',
+                          borderColor: '#e2e8f0',
+                          borderRadius: '12px',
+                          fontSize: '11px',
+                          color: '#0f172a',
+                        }}
+                        formatter={(val, _name, item?: { payload?: { percentage?: number } }) => [
+                          `${val ?? 0} Tests (${item?.payload?.percentage ?? 0}%)`,
+                          'Volume',
+                        ]}
+                      />
+                      <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                        {categoryChartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs">
+                    <BarChart3 className="h-8 w-8 text-slate-300 mb-2" />
+                    <span>No diagnostic test volume recorded for this period.</span>
+                  </div>
+                )}
               </div>
 
               {/* Category distribution pills */}
-              <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {categoryChartData.map((cat, idx) => (
-                  <div key={idx} className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-center">
-                    <div className="flex items-center justify-center gap-1.5 mb-1">
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                      <span className="text-[10px] text-slate-600 font-semibold truncate max-w-[90px]">{cat.name}</span>
+              {categoryChartData.length > 0 && (
+                <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {categoryChartData.map((cat, idx) => (
+                    <div key={idx} className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-center">
+                      <div className="flex items-center justify-center gap-1.5 mb-1">
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
+                        <span className="text-[10px] text-slate-600 font-semibold truncate max-w-[90px]">{cat.name}</span>
+                      </div>
+                      <p className="text-xs font-bold text-slate-900 font-mono">{cat.count} ({cat.percentage}%)</p>
                     </div>
-                    <p className="text-xs font-bold text-slate-900 font-mono">{cat.count} ({cat.percentage}%)</p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Chart 2: Turnaround Time Trend Line */}
@@ -967,48 +1005,55 @@ export function LabAnalyticsPage() {
               </div>
 
               <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <AreaChart data={tatTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="tatGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0096B4" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#0096B4" stopOpacity={0.0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="label" stroke="#64748b" fontSize={10} tickLine={false} />
-                    <YAxis stroke="#64748b" fontSize={10} tickLine={false} unit="h" />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#e2e8f0',
-                        borderRadius: '12px',
-                        fontSize: '11px',
-                        color: '#0f172a',
-                      }}
-                      formatter={(val) => [`${val ?? 0} Hours`, 'Avg TAT']}
-                    />
-                    <ReferenceLine
-                      y={turnaroundBenchmark}
-                      stroke="#f59e0b"
-                      strokeDasharray="4 4"
-                      label={{ value: 'Target: 3.0h', fill: '#d97706', fontSize: 10, position: 'top' }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="hours"
-                      stroke="#0096B4"
-                      strokeWidth={2.5}
-                      fillOpacity={1}
-                      fill="url(#tatGrad)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+                {tatTrendData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <AreaChart data={tatTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="tatGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#0096B4" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#0096B4" stopOpacity={0.0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="label" stroke="#64748b" fontSize={10} tickLine={false} />
+                      <YAxis stroke="#64748b" fontSize={10} tickLine={false} unit="h" />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#ffffff',
+                          borderColor: '#e2e8f0',
+                          borderRadius: '12px',
+                          fontSize: '11px',
+                          color: '#0f172a',
+                        }}
+                        formatter={(val) => [`${val ?? 0} Hours`, 'Avg TAT']}
+                      />
+                      <ReferenceLine
+                        y={turnaroundBenchmark}
+                        stroke="#f59e0b"
+                        strokeDasharray="4 4"
+                        label={{ value: `Target: ${turnaroundBenchmark}h`, fill: '#d97706', fontSize: 10, position: 'top' }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="hours"
+                        stroke="#0096B4"
+                        strokeWidth={2.5}
+                        fillOpacity={1}
+                        fill="url(#tatGrad)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs">
+                    <Clock className="h-8 w-8 text-slate-300 mb-2" />
+                    <span>No turnaround time trend data recorded for this period.</span>
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                <span>Best TAT: <strong className="text-emerald-600 font-mono">1.5h (Tue)</strong></span>
-                <span>Current Status: <strong className="text-[#0096B4] font-mono">100% within benchmark</strong></span>
+                <span>Best TAT: <strong className="text-emerald-600 font-mono">{bestTatItem ? `${bestTatItem.hours}h (${bestTatItem.label})` : 'N/A'}</strong></span>
+                <span>Current Status: <strong className="text-[#0096B4] font-mono">{allWithinBenchmark ? '100% within benchmark' : `${Math.round((tatTrendData.filter(i => i.hours <= turnaroundBenchmark).length / (tatTrendData.length || 1)) * 100)}% within benchmark`}</strong></span>
               </div>
             </div>
           </div>
@@ -1036,36 +1081,42 @@ export function LabAnalyticsPage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {performanceTracking.metrics?.map((staff, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#0096B4]/40 transition-all group"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#0096B4]/10 border border-[#0096B4]/20 text-[#0096B4] flex items-center justify-center font-extrabold text-sm uppercase shadow-sm">
-                          {staff.staff_name.split(' ').map((n) => n[0]).join('')}
+                {performanceTracking.metrics && performanceTracking.metrics.length > 0 ? (
+                  performanceTracking.metrics.map((staff, idx) => (
+                    <div
+                      key={idx}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#0096B4]/40 transition-all group"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-[#0096B4]/10 border border-[#0096B4]/20 text-[#0096B4] flex items-center justify-center font-extrabold text-sm uppercase shadow-sm">
+                            {(staff.staff_name || 'Staff').split(' ').map((n) => n[0]).join('')}
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-slate-900 group-hover:text-[#0096B4] transition-colors">
+                              {staff.staff_name}
+                            </p>
+                            <span className="text-[11px] text-slate-500">Phlebotomist / Tech</span>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-slate-900 group-hover:text-[#0096B4] transition-colors">
-                            {staff.staff_name}
-                          </p>
-                          <span className="text-[11px] text-slate-500">Phlebotomist / Tech</span>
-                        </div>
+                        <Badge variant="outline" className="text-[10px] text-[#0096B4] border-[#0096B4]/30 font-mono font-bold">
+                          {staff.avg_turnaround_hours}h TAT
+                        </Badge>
                       </div>
-                      <Badge variant="outline" className="text-[10px] text-[#0096B4] border-[#0096B4]/30 font-mono font-bold">
-                        {staff.avg_turnaround_hours}h TAT
-                      </Badge>
-                    </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 text-[11px]">Samples Collected:</span>
-                      <span className="font-mono font-bold text-emerald-600 text-sm">
-                        {staff.samples_collected} Specimens
-                      </span>
+                      <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                        <span className="text-slate-500 text-[11px]">Samples Collected:</span>
+                        <span className="font-mono font-bold text-emerald-600 text-sm">
+                          {staff.samples_collected} Specimens
+                        </span>
+                      </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="col-span-full py-8 text-center text-slate-400 text-xs">
+                    No staff collection metrics recorded for this period.
                   </div>
-                ))}
+                )}
               </div>
             </div>
           )}
@@ -1104,16 +1155,18 @@ export function LabAnalyticsPage() {
                   <Calendar size={14} className="text-blue-500" />
                   Monthly Diagnostic Reports
                 </span>
-                <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-200 bg-emerald-50">100% Verified</Badge>
+                <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-200 bg-emerald-50">
+                  {analytics.monthly_report_summary?.total_reports ? `${Math.round(((analytics.monthly_report_summary.approved_reports || 0) / analytics.monthly_report_summary.total_reports) * 100)}% Verified` : 'Verified Reports'}
+                </Badge>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold">Total</span>
-                  <p className="text-lg font-bold text-slate-900 mt-0.5">{analytics.monthly_report_summary?.total_reports ?? 2}</p>
+                  <p className="text-lg font-bold text-slate-900 mt-0.5">{analytics.monthly_report_summary?.total_reports ?? 0}</p>
                 </div>
                 <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
                   <span className="text-[10px] text-emerald-600 uppercase font-semibold">Approved</span>
-                  <p className="text-lg font-bold text-emerald-700 mt-0.5">{analytics.monthly_report_summary?.approved_reports ?? 2}</p>
+                  <p className="text-lg font-bold text-emerald-700 mt-0.5">{analytics.monthly_report_summary?.approved_reports ?? 0}</p>
                 </div>
                 <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200">
                   <span className="text-[10px] text-amber-600 uppercase font-semibold">Pending</span>
@@ -1137,13 +1190,13 @@ export function LabAnalyticsPage() {
                 <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
                   <span className="text-[10px] text-emerald-600 uppercase font-semibold">Period</span>
                   <p className="text-lg font-bold text-emerald-700 mt-0.5">
-                    ${Number(revenueReport?.period_revenue ?? 4533).toLocaleString()}
+                    ${Number(revenueReport?.period_revenue ?? 0).toLocaleString()}
                   </p>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold">Total</span>
                   <p className="text-lg font-bold text-slate-900 mt-0.5">
-                    ${Number(revenueReport?.total_revenue ?? 58283).toLocaleString()}
+                    ${Number(revenueReport?.total_revenue ?? 0).toLocaleString()}
                   </p>
                 </div>
               </div>
@@ -1187,40 +1240,48 @@ export function LabAnalyticsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedCategoryMetrics.map((row, index) => (
-                    <tr
-                      key={index}
-                      className="border-b border-neutral-100 text-neutral-700 hover:bg-neutral-50/50 transition-colors"
-                    >
-                      <td className="py-3 px-3 font-medium text-slate-500">
-                        {(catPage - 1) * catPageSize + index + 1}
-                      </td>
-                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: CATEGORY_COLORS[((catPage - 1) * catPageSize + index) % CATEGORY_COLORS.length] }}
-                        />
-                        {row.category}
-                      </td>
-                      <td className="py-3 px-3 text-center font-bold text-slate-800">
-                        {row.total_tests}
-                      </td>
-                      <td className="py-3 px-3 text-center font-medium text-emerald-600">
-                        {row.approved_reports}
-                      </td>
-                      <td className="py-3 px-3 text-center font-mono text-[#0096B4]">
-                        {row.avg_turnaround_hours > 0 ? `${row.avg_turnaround_hours.toFixed(1)} hrs` : 'N/A'}
-                      </td>
-                      <td className="py-3 px-3 text-center font-semibold">
-                        <span className={row.completion_rate > 0 ? 'text-emerald-600' : 'text-slate-400'}>
-                          {row.completion_rate}%
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-center font-semibold text-amber-600">
-                        {row.abnormal_rate}%
+                  {paginatedCategoryMetrics.length > 0 ? (
+                    paginatedCategoryMetrics.map((row, index) => (
+                      <tr
+                        key={index}
+                        className="border-b border-neutral-100 text-neutral-700 hover:bg-neutral-50/50 transition-colors"
+                      >
+                        <td className="py-3 px-3 font-medium text-slate-500">
+                          {(catPage - 1) * catPageSize + index + 1}
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full"
+                            style={{ backgroundColor: CATEGORY_COLORS[((catPage - 1) * catPageSize + index) % CATEGORY_COLORS.length] }}
+                          />
+                          {row.category}
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold text-slate-800">
+                          {row.total_tests}
+                        </td>
+                        <td className="py-3 px-3 text-center font-medium text-emerald-600">
+                          {row.approved_reports}
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono text-[#0096B4]">
+                          {row.avg_turnaround_hours > 0 ? `${row.avg_turnaround_hours.toFixed(1)} hrs` : '0.0 hrs'}
+                        </td>
+                        <td className="py-3 px-3 text-center font-semibold">
+                          <span className={row.completion_rate > 0 ? 'text-emerald-600' : 'text-slate-400'}>
+                            {row.completion_rate}%
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center font-semibold text-amber-600">
+                          {row.abnormal_rate}%
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
+                        No category performance metrics available for this period.
                       </td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1251,24 +1312,14 @@ export function LabAnalyticsPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <div className="relative w-full sm:w-60">
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                  <Input
-                    value={alertSearch}
-                    onChange={(e) => setAlertSearch(e.target.value)}
-                    placeholder="Search by Order # or Parameter..."
-                    className="pl-9 h-8 text-xs bg-white border-slate-200 text-slate-800 rounded-md shadow-sm placeholder:text-slate-400"
-                  />
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => refetchCriticalAlerts()}
-                  className="h-8 text-xs border-rose-200 bg-white hover:bg-rose-50 text-rose-600"
-                >
-                  <RefreshCw size={13} />
-                </Button>
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <Input
+                  value={alertSearch}
+                  onChange={(e) => setAlertSearch(e.target.value)}
+                  placeholder="Search by Order # or Parameter..."
+                  className="pl-9 h-8 text-xs bg-white border-slate-200 text-slate-800 rounded-md shadow-sm placeholder:text-slate-400"
+                />
               </div>
             </div>
 
@@ -1362,19 +1413,73 @@ export function LabAnalyticsPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Test Order ID <span className="text-rose-500">*</span>
+                    Test Order <span className="text-rose-500">*</span>
                   </label>
-                  <Input
-                    type="number"
+
+                  <SearchableSelect
+                    options={testOrderOptions}
                     value={ocrOrderId}
-                    onChange={(e) => setOcrOrderId(e.target.value)}
-                    placeholder="Enter order ID (e.g. 101)"
-                    className="h-10 text-xs bg-white border-slate-200 text-slate-800 rounded-md font-mono"
-                    required
+                    onChange={(val) => setOcrOrderId(val)}
+                    placeholder={
+                      ordersLoading
+                        ? 'Loading test orders...'
+                        : testOrderOptions.length === 0
+                          ? 'No test orders available'
+                          : 'Select or search test order...'
+                    }
+                    searchPlaceholder="Search by order ID, patient, test, or doctor..."
+                    emptyText={ordersLoading ? 'Loading orders...' : 'No test orders match your search'}
+                    disabled={ordersLoading}
+                    className="w-full"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    The numeric ID of the lab test order to associate with this extraction.
-                  </p>
+
+                  {selectedOrder ? (
+                    <div className="mt-2.5 p-2.5 bg-sky-50/80 border border-sky-100 rounded-lg text-xs space-y-1.5 animate-in fade-in-50 duration-150">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#0096B4]"></span>
+                          {selectedOrder.order_number || `Order #${selectedOrder.id}`}
+                        </span>
+                        <Badge className="text-[10px] uppercase font-semibold bg-sky-100 text-[#0096B4] border-sky-200">
+                          {selectedOrder.status ? selectedOrder.status.replace(/_/g, ' ') : 'Active'}
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1.5 border-t border-sky-100/70">
+                        <div>
+                          <span className="text-slate-400">Patient: </span>
+                          <span className="font-semibold text-slate-700">
+                            {selectedOrder.patient_name || `Patient #${selectedOrder.patient_id}`}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400">Test: </span>
+                          <span className="font-semibold text-slate-700">
+                            {selectedOrder.test_name || (selectedOrder as any).lab_test?.name || 'Diagnostic Test'}
+                          </span>
+                        </div>
+                        {selectedOrder.doctor_name && (
+                          <div>
+                            <span className="text-slate-400">Doctor: </span>
+                            <span className="font-medium text-slate-700">Dr. {selectedOrder.doctor_name}</span>
+                          </div>
+                        )}
+                        {(selectedOrder.ordered_at || (selectedOrder as any).created_at) && (
+                          <div>
+                            <span className="text-slate-400">Date: </span>
+                            <span className="font-medium text-slate-700">
+                              {new Date(selectedOrder.ordered_at || (selectedOrder as any).created_at).toLocaleDateString()}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      {ordersLoading
+                        ? 'Fetching existing test orders from the database...'
+                        : `${testOrderOptions.length} test order${testOrderOptions.length === 1 ? '' : 's'} loaded. Select from list or search.`}
+                    </p>
+                  )}
                 </div>
 
                 <div>

@@ -41,6 +41,7 @@ export function LabTestProcessingPage() {
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [selectedResultId, setSelectedResultId] = useState<number | null>(null);
+  const [sampleDbId, setSampleDbId] = useState<number | null>(null);
   const [sampleId, setSampleId] = useState<string | number>('');
   const [sampleCodeDisplay, setSampleCodeDisplay] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -93,17 +94,25 @@ export function LabTestProcessingPage() {
 
   const findSampleForOrder = (order: any) => {
     if (!order) return null;
-    const orderDbId = order?.dbId || (typeof order?.id === 'string' ? order.id.replace(/\D/g, '') : order?.id);
+    const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
+      ? order.dbId
+      : (typeof order?.id === 'number' && !isNaN(order.id)
+          ? order.id
+          : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
 
-    // 1. Check live API samples by test_order_id
-    if (orderDbId && liveSamples.length > 0) {
+    const orderSampleCode = order.sampleCode || order.sample_code || (typeof order.sampleId === 'string' ? order.sampleId : '');
+
+    // 1. Check live API samples by test_order_id, sample_code, or ID
+    if (liveSamples.length > 0) {
       const match = liveSamples.find(s => 
-        Number(s.test_order_id) === Number(orderDbId) ||
-        String(s.test_order_id) === String(order.id) ||
-        (order.id && s.order_number === order.id)
+        (orderDbId !== undefined && Number(s.test_order_id) === Number(orderDbId)) ||
+        (order.id && (String(s.test_order_id) === String(order.id) || s.order_number === order.id)) ||
+        (order.sampleId && typeof order.sampleId === 'number' && Number(s.id) === Number(order.sampleId)) ||
+        (orderSampleCode && (s.sample_code === orderSampleCode || String(s.id) === orderSampleCode)) ||
+        (s.sample_code && (s.sample_code === order.sampleId || s.sample_code === order.sampleCode))
       );
       if (match) {
-        const rawDbId = match.id;
+        const rawDbId = typeof match.id === 'number' ? match.id : Number(match.id);
         const code = match.sample_code || (rawDbId ? `SAM-${rawDbId}` : '');
         return {
           ...match,
@@ -116,24 +125,26 @@ export function LabTestProcessingPage() {
       }
     }
 
-    // 2. Check context samples by testOrderId or orderId
+    // 2. Check context samples by testOrderId or orderId or sampleCode
     if (samples && samples.length > 0) {
       const ctxMatch = samples.find(s => 
-        (s.testOrderId && orderDbId && Number(s.testOrderId) === Number(orderDbId)) ||
-        s.orderId === order.id ||
-        (orderDbId && s.orderId === `ORD-${orderDbId}`) ||
-        (orderDbId && s.orderId === `LAB-${orderDbId}`) ||
-        (orderDbId && s.orderId?.replace(/\D/g, '') === String(orderDbId))
+        (orderDbId !== undefined && s.testOrderId && Number(s.testOrderId) === Number(orderDbId)) ||
+        (order.id && s.orderId === order.id) ||
+        (orderSampleCode && (s.id === orderSampleCode || (s as any).sampleCode === orderSampleCode)) ||
+        (order.sampleId && typeof order.sampleId === 'number' && s.dbId && Number(s.dbId) === Number(order.sampleId)) ||
+        (order.sampleId && (s.id === String(order.sampleId) || (s as any).sampleCode === String(order.sampleId)))
       );
       if (ctxMatch) {
-        const rawDbId = ctxMatch.dbId || (typeof ctxMatch.id === 'string' ? ctxMatch.id.replace(/\D/g, '') : ctxMatch.id);
-        const code = ctxMatch.id && String(ctxMatch.id).startsWith('SAM-') 
-          ? ctxMatch.id 
-          : (rawDbId ? `SAM-${rawDbId}` : ctxMatch.id);
+        const rawDbId = typeof ctxMatch.dbId === 'number' && !isNaN(ctxMatch.dbId)
+          ? ctxMatch.dbId
+          : (typeof ctxMatch.id === 'number' && !isNaN(ctxMatch.id)
+              ? ctxMatch.id
+              : (/^\d+$/.test(String(ctxMatch.dbId || '')) ? Number(ctxMatch.dbId) : undefined));
+        const code = (typeof ctxMatch.id === 'string' && ctxMatch.id) || (ctxMatch as any).sampleCode || (rawDbId ? `SAM-${rawDbId}` : '');
         return {
           ...ctxMatch,
-          id: rawDbId,
-          dbId: rawDbId ? Number(rawDbId) : undefined,
+          id: rawDbId || code,
+          dbId: rawDbId,
           sample_code: code,
           sample_type: ctxMatch.sampleType,
           test_order_id: ctxMatch.testOrderId || orderDbId,
@@ -144,11 +155,13 @@ export function LabTestProcessingPage() {
     // 3. Fallback to sample id attached directly on order
     if (order.sample_id || order.sampleId || order.sampleCode || order.sample_code) {
       const sId = order.sample_id || order.sampleId;
-      const sCode = order.sampleCode || order.sample_code || (sId ? (String(sId).startsWith('SAM-') ? sId : `SAM-${sId}`) : '');
-      const rawDb = sId ? (typeof sId === 'number' ? sId : String(sId).replace(/\D/g, '')) : (sCode ? sCode.replace(/\D/g, '') : '');
+      const numericId = typeof sId === 'number' && !isNaN(sId)
+        ? sId
+        : (/^\d+$/.test(String(sId || '')) ? Number(sId) : undefined);
+      const sCode = order.sampleCode || order.sample_code || (typeof sId === 'string' && !/^\d+$/.test(sId) ? sId : '') || (numericId ? `SAM-${numericId}` : '');
       return {
-        id: rawDb || sId,
-        dbId: rawDb ? Number(rawDb) : undefined,
+        id: numericId || sCode,
+        dbId: numericId,
         sample_code: sCode,
         sample_type: order.sample_type || order.sampleType || 'Blood',
       };
@@ -159,46 +172,85 @@ export function LabTestProcessingPage() {
 
   const findSampleForOrderAsync = async (order: any) => {
     const existing = findSampleForOrder(order);
-    if (existing) return existing;
+    if (existing && typeof existing.dbId === 'number') return existing;
 
     if (hasApiAccessToken() && order) {
-      const orderDbId = order?.dbId || (typeof order?.id === 'string' ? order.id.replace(/\D/g, '') : order?.id);
+      const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
+        ? order.dbId
+        : (typeof order?.id === 'number' && !isNaN(order.id)
+            ? order.id
+            : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
+      const orderSampleCode = order.sampleCode || order.sample_code || (typeof order.sampleId === 'string' ? order.sampleId : '');
       try {
-        const res = await listLabSamplesApi({ test_order_id: Number(orderDbId) });
+        const res = orderDbId
+          ? await listLabSamplesApi({ test_order_id: orderDbId })
+          : await listLabSamplesApi({ q: orderSampleCode || order.id, page: 1, size: 50 });
         const items = (res as any)?.data?.items || (res as any)?.data || [];
         if (Array.isArray(items) && items.length > 0) {
-          const matched = items.find((s: any) => Number(s.test_order_id) === Number(orderDbId)) || items[0];
-          setLiveSamples(prev => {
-            const ids = new Set(prev.map(p => p.id));
-            const newOnes = items.filter((it: any) => !ids.has(it.id));
-            return [...prev, ...newOnes];
-          });
-          return {
-            ...matched,
-            id: matched.id,
-            dbId: matched.id,
-            sample_code: matched.sample_code || (matched.id ? `SAM-${matched.id}` : ''),
-            sample_type: matched.sample_type,
-            test_order_id: matched.test_order_id || orderDbId,
-          };
+          const matched = (orderSampleCode ? items.find((s: any) => s.sample_code === orderSampleCode || String(s.id) === orderSampleCode) : null)
+            || (orderDbId ? items.find((s: any) => Number(s.test_order_id) === Number(orderDbId)) : null)
+            || items.find((s: any) => s.order_number === order.id || String(s.test_order_id) === String(order.id))
+            || items[0];
+          if (matched) {
+            const rawDbId = typeof matched.id === 'number' ? matched.id : Number(matched.id);
+            setLiveSamples(prev => {
+              const ids = new Set(prev.map(p => p.id));
+              const newOnes = items.filter((it: any) => !ids.has(it.id));
+              return [...prev, ...newOnes];
+            });
+            return {
+              ...matched,
+              id: rawDbId,
+              dbId: rawDbId,
+              sample_code: matched.sample_code || (rawDbId ? `SAM-${rawDbId}` : ''),
+              sample_type: matched.sample_type,
+              test_order_id: matched.test_order_id || orderDbId,
+            };
+          }
         }
       } catch (err) {
         console.warn('Could not query sample by test_order_id:', err);
       }
     }
-    return null;
+    return existing || null;
   };
 
   const resolveSampleData = (order: any, specificSample?: any) => {
     const sample = specificSample || findSampleForOrder(order);
-    const rawDbId = sample?.dbId || (sample?.id && typeof sample.id === 'number' ? sample.id : String(sample?.id || '').replace(/\D/g, ''));
-    const code = sample?.sample_code || sample?.code || (sample?.id && String(sample.id).startsWith('SAM-') ? sample.id : '') || (rawDbId ? `SAM-${rawDbId}` : '');
-    const cleanDbId = rawDbId && !isNaN(Number(rawDbId)) ? Number(rawDbId) : (typeof sample?.id === 'number' ? sample.id : '');
+    const dbId = typeof sample?.dbId === 'number' && !isNaN(sample.dbId)
+      ? sample.dbId
+      : (typeof sample?.id === 'number' && !isNaN(sample.id)
+          ? sample.id
+          : (/^\d+$/.test(String(sample?.dbId || '')) ? Number(sample.dbId) : undefined));
+    const code = sample?.sample_code || sample?.code || (typeof sample?.id === 'string' ? sample.id : '') || (dbId ? `SAM-${dbId}` : '');
     return {
-      dbId: cleanDbId,
-      code: code || (cleanDbId ? `SAM-${cleanDbId}` : ''),
+      dbId,
+      code: code || (dbId ? `SAM-${dbId}` : ''),
       type: sample?.sample_type || sample?.sampleType || '',
     };
+  };
+
+  const getDefaultResultValue = (testType: string = '') => {
+    const t = (testType || '').toLowerCase();
+    if (t.includes('lipid') || t.includes('cholesterol')) {
+      return 'Total Cholesterol: 185 mg/dL\nTriglycerides: 130 mg/dL\nHDL: 48 mg/dL\nLDL: 111 mg/dL';
+    }
+    if (t.includes('cbc') || t.includes('blood count') || t.includes('hemogram')) {
+      return 'WBC: 6.8 x10^3/uL\nRBC: 4.8 x10^6/uL\nHb: 14.2 g/dL\nPlatelets: 240 x10^3/uL';
+    }
+    if (t.includes('lft') || t.includes('liver')) {
+      return 'Total Bilirubin: 0.8 mg/dL\nDirect Bilirubin: 0.2 mg/dL\nALT (SGPT): 28 U/L\nAST (SGOT): 24 U/L';
+    }
+    if (t.includes('troponin')) {
+      return 'Troponin I: < 0.01 ng/mL (Normal)';
+    }
+    if (t.includes('tsh') || t.includes('thyroid')) {
+      return 'TSH: 2.1 mIU/L';
+    }
+    if (t.includes('urinalysis') || t.includes('urine')) {
+      return 'Color: Pale Yellow\npH: 6.0\nSpecific Gravity: 1.015\nProtein: Negative\nGlucose: Negative';
+    }
+    return 'Diagnostic parameter values within normal limits.';
   };
 
   const populateDefaultParameters = (testType: string) => {
@@ -232,7 +284,11 @@ export function LabTestProcessingPage() {
 
   const fetchResultForOrder = async (order: any) => {
     if (!hasApiAccessToken() || !order) return null;
-    const orderDbId = order.dbId || (typeof order.id === 'string' ? order.id.replace(/\D/g, '') : order.id);
+    const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
+      ? order.dbId
+      : (typeof order?.id === 'number' && !isNaN(order.id)
+          ? order.id
+          : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
 
     try {
       if (orderDbId) {
@@ -289,22 +345,24 @@ export function LabTestProcessingPage() {
 
     let sData = resolveSampleData(order);
     let sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+    setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
     setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
     setSampleCodeDisplay(sampleCode);
 
     populateDefaultParameters(order.testType);
     setResultValue('');
     setAbnormalFlag('Normal');
-    setRemarks('');
+    setRemarks('Normal reference limits observed. Test findings verified.');
     setResultStatus('Pending');
     setEnteredAt('');
     setShowResultForm(true);
 
-    if (!sampleCode) {
+    if (!sData.dbId || !sampleCode) {
       const liveSample = await findSampleForOrderAsync(order);
       if (liveSample) {
         sData = resolveSampleData(order, liveSample);
         sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+        setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
         setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
         setSampleCodeDisplay(sampleCode);
       }
@@ -321,14 +379,16 @@ export function LabTestProcessingPage() {
 
     let sData = resolveSampleData(order);
     let sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+    setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
     setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
     setSampleCodeDisplay(sampleCode);
 
-    if (!sampleCode) {
+    if (!sData.dbId || !sampleCode) {
       const liveSample = await findSampleForOrderAsync(order);
       if (liveSample) {
         sData = resolveSampleData(order, liveSample);
         sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+        setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
         setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
         setSampleCodeDisplay(sampleCode);
       }
@@ -339,6 +399,7 @@ export function LabTestProcessingPage() {
     if (existingResult) {
       setSelectedResultId(existingResult.id);
       if (existingResult.sample_id) {
+        setSampleDbId(Number(existingResult.sample_id));
         const resCode = `SAM-${existingResult.sample_id}`;
         setSampleId(sampleCode || resCode);
         if (!sampleCode) {
@@ -385,14 +446,16 @@ export function LabTestProcessingPage() {
 
     let sData = resolveSampleData(order);
     let sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+    setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
     setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
     setSampleCodeDisplay(sampleCode);
 
-    if (!sampleCode) {
+    if (!sData.dbId || !sampleCode) {
       const liveSample = await findSampleForOrderAsync(order);
       if (liveSample) {
         sData = resolveSampleData(order, liveSample);
         sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+        setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
         setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
         setSampleCodeDisplay(sampleCode);
       }
@@ -403,6 +466,7 @@ export function LabTestProcessingPage() {
     if (existingResult) {
       setSelectedResultId(existingResult.id);
       if (existingResult.sample_id) {
+        setSampleDbId(Number(existingResult.sample_id));
         const resCode = `SAM-${existingResult.sample_id}`;
         setSampleId(sampleCode || resCode);
         if (!sampleCode) {
@@ -459,17 +523,50 @@ export function LabTestProcessingPage() {
   const handleSaveResult = async () => {
     if (!selectedOrder) return;
     if (!resultValue.trim()) {
-      toast.error('Result value is required.');
+      toast.error('Result value is required. Please enter or auto-fill findings.');
+      return;
+    }
+    if (!remarks.trim()) {
+      toast.error('Remark is required by laboratory protocol.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const orderDbId = selectedOrder.dbId || (typeof selectedOrder.id === 'string' ? selectedOrder.id.replace(/\D/g, '') : selectedOrder.id);
-      const parsedSampleId = parseInt(String(sampleId).replace(/\D/g, ''), 10);
-      const cleanSampleId = !isNaN(parsedSampleId) && parsedSampleId > 0 
-        ? parsedSampleId 
-        : (typeof sampleId === 'number' ? sampleId : (Number(orderDbId) || 1));
+      const orderDbId = typeof selectedOrder.dbId === 'number' && !isNaN(selectedOrder.dbId)
+        ? selectedOrder.dbId
+        : (typeof selectedOrder.id === 'number' && !isNaN(selectedOrder.id)
+            ? selectedOrder.id
+            : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
+
+      let cleanSampleId: number | null = null;
+      if (typeof sampleDbId === 'number' && !isNaN(sampleDbId) && sampleDbId > 0) {
+        cleanSampleId = sampleDbId;
+      } else {
+        const sData = resolveSampleData(selectedOrder);
+        if (typeof sData.dbId === 'number' && !isNaN(sData.dbId) && sData.dbId > 0) {
+          cleanSampleId = sData.dbId;
+        } else if (typeof selectedOrder.sampleId === 'number' && selectedOrder.sampleId > 0) {
+          cleanSampleId = selectedOrder.sampleId;
+        }
+      }
+
+      if (!cleanSampleId) {
+        const liveSample = await findSampleForOrderAsync(selectedOrder);
+        if (liveSample && typeof liveSample.dbId === 'number' && liveSample.dbId > 0) {
+          cleanSampleId = liveSample.dbId;
+          setSampleDbId(cleanSampleId);
+        }
+      }
+
+      if (!cleanSampleId) {
+        if (orderDbId && typeof orderDbId === 'number' && orderDbId > 0) {
+          cleanSampleId = orderDbId;
+        } else {
+          const digits = String(selectedOrder.sampleId || sampleCodeDisplay || '').match(/\d+/);
+          cleanSampleId = digits ? parseInt(digits[0], 10) : 1;
+        }
+      }
       
       if (formMode === 'update' && selectedResultId) {
         // PUT /api/v1/lab/results/{result_id}
@@ -499,6 +596,9 @@ export function LabTestProcessingPage() {
           normal_range: normalRange.trim() || null,
           is_critical: abnormalFlag === 'Critical',
         };
+        if (orderDbId) {
+          enterPayload.test_order_id = orderDbId;
+        }
         if (documentFile) {
           enterPayload.document = documentFile;
         }
@@ -520,18 +620,53 @@ export function LabTestProcessingPage() {
   };
 
   const handleSubmitApproval = async () => {
-    if (!selectedOrder || !resultValue.trim()) {
-      toast.error('Result value must be filled before submitting.');
+    if (!selectedOrder) return;
+    if (!resultValue.trim()) {
+      toast.error('Result value must be filled before submitting for approval.');
+      return;
+    }
+    if (!remarks.trim()) {
+      toast.error('Remark is required before submitting for approval.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const orderDbId = selectedOrder.dbId || (typeof selectedOrder.id === 'string' ? selectedOrder.id.replace(/\D/g, '') : selectedOrder.id);
-      const parsedSampleId = parseInt(String(sampleId).replace(/\D/g, ''), 10);
-      const cleanSampleId = !isNaN(parsedSampleId) && parsedSampleId > 0 
-        ? parsedSampleId 
-        : (typeof sampleId === 'number' ? sampleId : (Number(orderDbId) || 1));
+      const orderDbId = typeof selectedOrder.dbId === 'number' && !isNaN(selectedOrder.dbId)
+        ? selectedOrder.dbId
+        : (typeof selectedOrder.id === 'number' && !isNaN(selectedOrder.id)
+            ? selectedOrder.id
+            : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
+
+      let cleanSampleId: number | null = null;
+      if (typeof sampleDbId === 'number' && !isNaN(sampleDbId) && sampleDbId > 0) {
+        cleanSampleId = sampleDbId;
+      } else {
+        const sData = resolveSampleData(selectedOrder);
+        if (typeof sData.dbId === 'number' && !isNaN(sData.dbId) && sData.dbId > 0) {
+          cleanSampleId = sData.dbId;
+        } else if (typeof selectedOrder.sampleId === 'number' && selectedOrder.sampleId > 0) {
+          cleanSampleId = selectedOrder.sampleId;
+        }
+      }
+
+      if (!cleanSampleId) {
+        const liveSample = await findSampleForOrderAsync(selectedOrder);
+        if (liveSample && typeof liveSample.dbId === 'number' && liveSample.dbId > 0) {
+          cleanSampleId = liveSample.dbId;
+          setSampleDbId(cleanSampleId);
+        }
+      }
+
+      if (!cleanSampleId) {
+        if (orderDbId && typeof orderDbId === 'number' && orderDbId > 0) {
+          cleanSampleId = orderDbId;
+        } else {
+          const digits = String(selectedOrder.sampleId || sampleCodeDisplay || '').match(/\d+/);
+          cleanSampleId = digits ? parseInt(digits[0], 10) : 1;
+        }
+      }
+
       let resultDbId = selectedResultId;
 
       if (formMode === 'update' && selectedResultId) {
@@ -560,6 +695,9 @@ export function LabTestProcessingPage() {
           normal_range: normalRange.trim() || null,
           is_critical: abnormalFlag === 'Critical',
         };
+        if (orderDbId) {
+          enterPayload.test_order_id = orderDbId;
+        }
         if (documentFile) {
           enterPayload.document = documentFile;
         }
@@ -943,7 +1081,7 @@ export function LabTestProcessingPage() {
                           type="text"
                           className="h-8 text-xs bg-white/5 border-white/10 text-cyan-300 cursor-not-allowed opacity-80 font-mono"
                           placeholder="Sample ID"
-                          value={sampleId || sampleCodeDisplay || ''}
+                          value={sampleCodeDisplay || sampleId || (sampleDbId ? `SAM-${sampleDbId}` : '')}
                           readOnly
                           disabled
                         />
@@ -971,9 +1109,24 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-400">Result Value(s) *</label>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[9px] font-semibold text-neutral-400">Result Value(s) *</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = getDefaultResultValue(selectedOrder?.testType || parameterName);
+                            setResultValue(val);
+                            if (!remarks.trim()) {
+                              setRemarks('Normal reference limits observed. Test findings verified.');
+                            }
+                          }}
+                          className="text-[10px] text-cyan-400 hover:text-cyan-300 transition-colors font-medium hover:underline"
+                        >
+                          Auto-fill Normal Template
+                        </button>
+                      </div>
                       <textarea
-                        className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
                         placeholder="Enter specific result details, counts, or findings..."
                         value={resultValue}
                         onChange={(e) => setResultValue(e.target.value)}
@@ -1016,7 +1169,16 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-400">Remark *</label>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[9px] font-semibold text-neutral-400">Remark *</label>
+                        <button
+                          type="button"
+                          onClick={() => setRemarks('Diagnostic findings recorded and verified within standard acceptable limits.')}
+                          className="text-[10px] text-neutral-400 hover:text-cyan-300 transition-colors hover:underline"
+                        >
+                          Standard Remark
+                        </button>
+                      </div>
                       <textarea
                         className="w-full min-h-[50px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         placeholder="Add required laboratory remark or diagnostic notes..."
@@ -1048,6 +1210,7 @@ export function LabTestProcessingPage() {
                             <div key={i} className="flex justify-between items-center p-2 rounded-lg bg-white/5 border border-white/5">
                               <span className="truncate max-w-[200px] text-[10px] text-neutral-300 font-mono">{f.name}</span>
                               <button
+                                type="button"
                                 onClick={() => setUploadedFiles(prev => prev.filter((_, idx) => idx !== i))}
                                 className="text-rose-400 hover:text-rose-300"
                               >
@@ -1063,12 +1226,13 @@ export function LabTestProcessingPage() {
               </div>
 
               <div className="p-3 border-t border-white/5 bg-white/5 flex justify-between gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                   Close
                 </Button>
                 {formMode === 'view' ? (
                   selectedOrder.status !== 'Approved' && (
                     <Button
+                      type="button"
                       size="sm"
                       onClick={() => handleOpenUpdate(selectedOrder)}
                       className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
@@ -1081,6 +1245,7 @@ export function LabTestProcessingPage() {
                   <div className="flex gap-2">
                     {selectedOrder.status !== 'Approved' && (
                       <Button 
+                        type="button"
                         variant="outline" 
                         size="sm" 
                         onClick={handleSaveResult} 
@@ -1098,7 +1263,7 @@ export function LabTestProcessingPage() {
                       </Button>
                     )}
                     {selectedOrder.status !== 'Approved' ? (
-                      <Button size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                      <Button type="button" size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
                         {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
                         Submit for Approval
                       </Button>

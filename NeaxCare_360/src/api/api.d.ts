@@ -2219,6 +2219,7 @@ export interface LabDashboardData {
   tests_in_progress: number;
   completed_tests: number;
   samples_collected: number;
+  total_reports?: number;
   reports_pending_approval: number;
   approved_reports: number;
   critical_reports: number;
