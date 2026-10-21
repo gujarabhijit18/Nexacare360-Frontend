@@ -4680,6 +4680,7 @@ export const listLabReportsApi = async (params = {}) => {
   if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
   if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
   if (params.status && params.status !== "all" && params.status !== "All") cleanParams.status = params.status;
+  if (params.doctor_id !== undefined && params.doctor_id !== null) cleanParams.doctor_id = params.doctor_id;
   return handleApiRequest(() => api.get("/lab/reports", { params: cleanParams }));
 };
 

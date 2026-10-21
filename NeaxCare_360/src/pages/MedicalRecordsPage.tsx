@@ -42,13 +42,13 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -770,12 +770,12 @@ export function MedicalRecordsPage() {
 
 
   return (
-    <ResponsiveLayout className="space-y-6 text-neutral-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-800 dark:text-white" fullWidth padding="none" noOverflow>
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-white/10 pb-4">
         <div>
           <PageHeader title={t('medicalRecords.pageTitle')} />
-          <p className="text-neutral-500 text-sm mt-0.5">
+          <p className="text-neutral-500 dark:text-neutral-400 text-sm mt-0.5">
             {t('medicalRecords.pageSubtitle')}
           </p>
         </div>
@@ -789,11 +789,11 @@ export function MedicalRecordsPage() {
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
+      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
           <Input
-            className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
+            className="pl-10 bg-neutral-50 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
             placeholder={t('medicalRecords.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -808,19 +808,19 @@ export function MedicalRecordsPage() {
       </div>
 
       <div className="flex items-center justify-between">
-        <p className="text-xs text-neutral-500 font-medium">
-          {t('medicalRecords.showingText')} <span className="font-bold text-neutral-800">{filteredRecords.length}</span> {t('medicalRecords.ofText')}{' '}
-          <span className="font-bold text-neutral-800">{pagination.total}</span> {t('medicalRecords.recordsText')}
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+          {t('medicalRecords.showingText')} <span className="font-bold text-neutral-800 dark:text-white">{filteredRecords.length}</span> {t('medicalRecords.ofText')}{' '}
+          <span className="font-bold text-neutral-800 dark:text-white">{pagination.total}</span> {t('medicalRecords.recordsText')}
         </p>
-        <p className="text-xs text-neutral-400 font-mono">
+        <p className="text-xs text-neutral-400 dark:text-neutral-500 font-mono">
           {t('medicalRecords.pageText')} {pagination.page} / {pagination.pages}
         </p>
       </div>
 
       {/* List/Table */}
-      <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
         {loadingRecords && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
+          <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-[#0b0f19]/70 backdrop-blur-xs z-10">
             <Loader2 className="animate-spin text-cyan-600" size={32} />
           </div>
         )}
@@ -833,7 +833,7 @@ export function MedicalRecordsPage() {
               key: 'treatmentNotes',
               label: t('medicalRecords.table.treatmentNotes'),
               render: (row: MedicalRecord) => (
-                <span className="truncate max-w-[200px] block text-neutral-300" title={row.treatmentNotes}>
+                <span className="truncate max-w-[200px] block text-neutral-600 dark:text-neutral-300" title={row.treatmentNotes}>
                   {row.treatmentNotes}
                 </span>
               )
@@ -885,8 +885,8 @@ export function MedicalRecordsPage() {
           hidePagination
         />
         {filteredRecords.length === 0 && !loadingRecords && (
-          <div className="p-8 text-center text-neutral-500">
-            <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
+          <div className="p-8 text-center text-neutral-500 dark:text-neutral-400">
+            <ClipboardList className="mx-auto mb-2 text-neutral-300 dark:text-neutral-600" size={32} />
             <p className="text-sm font-semibold">{t('medicalRecords.noRecordsFound')}</p>
             <p className="text-xs mt-1">{t('medicalRecords.noRecordsDescription')}</p>
           </div>
@@ -899,7 +899,7 @@ export function MedicalRecordsPage() {
             pageSize={pagination.size}
             onPageChange={(newPage) => setPagination((p) => ({ ...p, page: newPage }))}
             onPageSizeChange={(newSize) => setPagination((p) => ({ ...p, page: 1, size: newSize }))}
-            className="border-t border-neutral-100"
+            className="border-t border-neutral-100 dark:border-white/5"
           />
         )}
       </div>
@@ -922,7 +922,7 @@ export function MedicalRecordsPage() {
               {modalMode === 'add' ? (
                 <>
                   <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                       Patient Name <span className="text-rose-600">*</span>
                     </label>
                     <SearchableSelect
@@ -948,7 +948,7 @@ export function MedicalRecordsPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Appointment <span className="text-rose-600">*</span>
                       </label>
                       <select
@@ -979,7 +979,7 @@ export function MedicalRecordsPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Doctor <span className="text-rose-600">*</span>
                       </label>
                       <Input
@@ -991,7 +991,7 @@ export function MedicalRecordsPage() {
                           }
                           return currentUser?.name ? `Dr. ${currentUser.name}` : '';
                         })()}
-                        className="bg-neutral-100 border-neutral-200 text-neutral-600 cursor-not-allowed font-medium"
+                        className="bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-400 cursor-not-allowed font-medium"
                         disabled
                         readOnly
                       />
@@ -1003,20 +1003,20 @@ export function MedicalRecordsPage() {
                 </>
               ) : (
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Patient Name
                   </label>
                   <Input
                     value={patientName}
                     disabled
-                    className="bg-neutral-100 border-neutral-200 text-neutral-500 cursor-not-allowed font-medium"
+                    className="bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-500 dark:text-neutral-400 cursor-not-allowed font-medium"
                   />
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Report Title
                   </label>
                   <Input
@@ -1028,13 +1028,13 @@ export function MedicalRecordsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Report Type
                   </label>
                   <select
                     value={reportType}
                     onChange={(e) => setReportType(e.target.value)}
-                    className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                    className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
                   >
                     <option value="">Select Type</option>
                     <option value="X-ray">X-ray</option>
@@ -1054,7 +1054,7 @@ export function MedicalRecordsPage() {
                       <Input
                         value={customReportType}
                         onChange={(e) => setCustomReportType(e.target.value)}
-                        className={`bg-neutral-50 ${formErrors.reportType ? 'border-rose-400' : 'border-neutral-200'}`}
+                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.reportType ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                         placeholder="Enter report type name"
                       />
                       {formErrors.reportType && (
@@ -1067,13 +1067,13 @@ export function MedicalRecordsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Diagnosis {modalMode === 'add' && <span className="text-rose-600">*</span>}
                   </label>
                   <Input
                     value={diagnosis}
                     onChange={(e) => setDiagnosis(e.target.value)}
-                    className={`bg-neutral-50 ${formErrors.diagnosis ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.diagnosis ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     placeholder="e.g. Essential Hypertension"
                     required={modalMode === 'add'}
                   />
@@ -1083,7 +1083,7 @@ export function MedicalRecordsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Symptoms
                   </label>
                   <Input
@@ -1096,7 +1096,7 @@ export function MedicalRecordsPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Reports / Documents Reference
                 </label>
                 <div className="flex flex-col gap-2">
@@ -1164,7 +1164,7 @@ export function MedicalRecordsPage() {
 
 
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Treatment Notes
                 </label>
                 <textarea
@@ -1242,7 +1242,7 @@ export function MedicalRecordsPage() {
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Diagnosis</span>
-                  <p className="text-sm font-semibold text-neutral-900">{selectedRecord.diagnosis}</p>
+                  <p className="text-sm font-semibold text-neutral-900 dark:text-white">{selectedRecord.diagnosis}</p>
                 </div>
 
                 <div className="space-y-1">
@@ -1252,12 +1252,12 @@ export function MedicalRecordsPage() {
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Reports / Documents Reference</span>
-                  <p className="text-neutral-800 font-medium">{selectedRecord.reportsRef || 'No associated documents reference.'}</p>
+                  <p className="text-neutral-800 dark:text-neutral-200 font-medium">{selectedRecord.reportsRef || 'No associated documents reference.'}</p>
                 </div>
 
-                <div className="space-y-1 border-t border-neutral-100 pt-3">
+                <div className="space-y-1 border-t border-neutral-100 dark:border-white/5 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Treatment Notes</span>
-                  <p className="text-xs leading-relaxed text-neutral-700 whitespace-pre-line bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                  <p className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5">
                     {selectedRecord.treatmentNotes}
                   </p>
                 </div>

@@ -2082,6 +2082,7 @@ export declare const listLabReportsApi: (params?: {
   page?: number;
   size?: number;
   status?: string;
+  doctor_id?: number | string;
 }) => Promise<ApiResponse<{
   items: LabReport[];
   total: number;

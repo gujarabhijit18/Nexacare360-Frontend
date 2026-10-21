@@ -48,13 +48,13 @@ import { showApiError } from '@/utils/showApiError';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -140,6 +140,87 @@ interface EditMedicineItem {
   instructions: string;
 }
 
+const extractMedicineItems = (res: any): any[] => {
+  const d = res?.data ?? res;
+  if (Array.isArray(d)) return d;
+  if (Array.isArray(d?.items)) return d.items;
+  if (Array.isArray(d?.data?.items)) return d.data.items;
+  if (Array.isArray(d?.data)) return d.data;
+  if (Array.isArray(d?.medicines)) return d.medicines;
+  return [];
+};
+
+async function fetchAllMedicines(): Promise<any[]> {
+  try {
+    const firstRes: any = await listMedicinesApi({ page: 1, size: 50, sort_by: 'name', sort_order: 'asc' });
+    const rawData = firstRes?.data ?? firstRes;
+    const firstPageItems = extractMedicineItems(firstRes);
+
+    const totalPages = Number(
+      rawData?.pages ??
+      rawData?.total_pages ??
+      rawData?.totalPages ??
+      firstRes?.pages ??
+      firstRes?.total_pages ??
+      1
+    );
+    const totalCount = Number(
+      rawData?.total ??
+      rawData?.total_items ??
+      rawData?.total_count ??
+      firstRes?.total ??
+      firstPageItems.length
+    );
+
+    if (totalPages <= 1 && totalCount <= firstPageItems.length) {
+      return firstPageItems;
+    }
+
+    const pagesToFetch = totalPages > 1
+      ? totalPages
+      : (firstPageItems.length > 0 && totalCount > firstPageItems.length
+        ? Math.ceil(totalCount / firstPageItems.length)
+        : 1);
+
+    if (pagesToFetch <= 1) {
+      return firstPageItems;
+    }
+
+    const pagePromises: Promise<any[]>[] = [];
+    for (let p = 2; p <= Math.min(pagesToFetch, 30); p++) {
+      pagePromises.push(
+        listMedicinesApi({ page: p, size: 50, sort_by: 'name', sort_order: 'asc' })
+          .then((res: any) => extractMedicineItems(res))
+          .catch((err: any) => {
+            console.warn(`Failed to fetch medicines page ${p}:`, err);
+            return [];
+          })
+      );
+    }
+
+    const restPages = await Promise.all(pagePromises);
+    const allItems = [...firstPageItems];
+    const seenIds = new Set(firstPageItems.map((m: any) => String(m.id ?? m.medicine_id ?? m.name ?? '')));
+
+    for (const chunk of restPages) {
+      if (Array.isArray(chunk)) {
+        for (const item of chunk) {
+          const key = String(item.id ?? item.medicine_id ?? item.name ?? '');
+          if (!key || !seenIds.has(key)) {
+            if (key) seenIds.add(key);
+            allItems.push(item);
+          }
+        }
+      }
+    }
+
+    return allItems;
+  } catch (err) {
+    console.error('Failed in fetchAllMedicines:', err);
+    return [];
+  }
+}
+
 export function PrescriptionManagementPage() {
   const { t } = useTranslation();
   const { theme, currentUser } = useApp();
@@ -157,12 +238,8 @@ export function PrescriptionManagementPage() {
   const [submitting, setSubmitting] = useState(false);
 
   // Pagination state
-  const [pagination, setPagination] = useState({
-    page: 1,
-    size: 10,
-    total: 0,
-    pages: 1,
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   // New form fields for API payload
   const [selectedPatientId, setSelectedPatientId] = useState('');
@@ -194,32 +271,51 @@ export function PrescriptionManagementPage() {
   const [notes, setNotes] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
 
+  const normalizeDocName = useCallback((name?: string) => {
+    return (name || '')
+      .toLowerCase()
+      .replace(/^dr\.\s*/i, '')
+      .replace(/\s+/g, ' ')
+      .replace(/([a-z])\1+/g, '$1')
+      .trim();
+  }, []);
+
   const loggedInDoctorId = useMemo(() => {
     if (!currentUser || currentUser.role !== 'doctor') return null;
     const curEmail = (currentUser.email || '').toLowerCase().trim();
     const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const curNameNorm = normalizeDocName(currentUser.name);
 
-    const match = doctorsList.find(
-      (d) => {
-        const dEmail = (d.email || '').toLowerCase().trim();
-        if (curEmail && dEmail && curEmail === dEmail) return true;
+    const match = doctorsList.find((d: any) => {
+      const dEmail = (d.email || '').toLowerCase().trim();
+      if (curEmail && dEmail && curEmail === dEmail) return true;
 
-        const dFullName = `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().replace(/^dr\.\s*/i, '').trim();
-        if (curNameClean && dFullName && (dFullName === curNameClean || dFullName.includes(curNameClean) || curNameClean.includes(dFullName))) return true;
+      const dUserId = String(d.user_id || d.userId || '');
+      if (currentUser.id && dUserId && dUserId === String(currentUser.id)) return true;
+      if (currentUser.dbId && dUserId && dUserId === String(currentUser.dbId)) return true;
 
-        const dNameClean = (d.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
-        if (curNameClean && dNameClean && (dNameClean === curNameClean || dNameClean.includes(curNameClean) || curNameClean.includes(dNameClean))) return true;
+      const dFullName = `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().replace(/^dr\.\s*/i, '').trim();
+      if (curNameClean && dFullName && (dFullName === curNameClean || dFullName.includes(curNameClean) || curNameClean.includes(dFullName))) return true;
 
-        if (currentUser.id && String(d.id) === String(currentUser.id)) return true;
-        if ((currentUser as any).doctor_id && String(d.id) === String((currentUser as any).doctor_id)) return true;
+      const dFullNameNorm = normalizeDocName(`${d.first_name || ''} ${d.last_name || ''}`);
+      if (curNameNorm && dFullNameNorm && (dFullNameNorm === curNameNorm || dFullNameNorm.includes(curNameNorm) || curNameNorm.includes(dFullNameNorm))) return true;
 
-        return false;
-      }
-    );
+      const dNameClean = (d.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+      if (curNameClean && dNameClean && (dNameClean === curNameClean || dNameClean.includes(curNameClean) || curNameClean.includes(dNameClean))) return true;
+
+      const dNameNorm = normalizeDocName(d.name);
+      if (curNameNorm && dNameNorm && (dNameNorm === curNameNorm || dNameNorm.includes(curNameNorm) || curNameNorm.includes(dNameNorm))) return true;
+
+      if (currentUser.id && String(d.id) === String(currentUser.id)) return true;
+      if (currentUser.dbId && String(d.id) === String(currentUser.dbId)) return true;
+      if ((currentUser as any).doctor_id && String(d.id) === String((currentUser as any).doctor_id)) return true;
+
+      return false;
+    });
 
     if (match) return String(match.id);
     return (currentUser as any).doctor_id ? String((currentUser as any).doctor_id) : currentUser.id ? String(currentUser.id) : null;
-  }, [currentUser, doctorsList]);
+  }, [currentUser, doctorsList, normalizeDocName]);
 
   const isAppointmentForDoctor = useCallback((a: any) => {
     if (!currentUser || currentUser.role !== 'doctor') return true;
@@ -227,30 +323,50 @@ export function PrescriptionManagementPage() {
     const docId = String(a.doctor_id || a.doctorId || a.doctor?.id || a.doctor_info?.id || '');
     if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
     if (currentUser.id && docId === String(currentUser.id)) return true;
+    if (currentUser.dbId && docId === String(currentUser.dbId)) return true;
     if ((currentUser as any).doctor_id && docId === String((currentUser as any).doctor_id)) return true;
 
+    const docUserId = String(a.doctor?.user_id || a.doctor_info?.user_id || a.doctor_user_id || '');
+    if (currentUser.id && docUserId && docUserId === String(currentUser.id)) return true;
+    if (currentUser.dbId && docUserId && docUserId === String(currentUser.dbId)) return true;
+
     const curEmail = (currentUser.email || '').toLowerCase().trim();
-    if (curEmail && a.doctor?.email && String(a.doctor.email).toLowerCase().trim() === curEmail) return true;
+    if (curEmail && (a.doctor?.email || a.doctor_email) && String(a.doctor?.email || a.doctor_email).toLowerCase().trim() === curEmail) return true;
 
     const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const curNameNorm = normalizeDocName(currentUser.name);
+
     const apptDocName = String(a.doctor_name || a.doctorName || a.doctor?.name || a.doctor_info?.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
     if (curNameClean && apptDocName && (apptDocName.includes(curNameClean) || curNameClean.includes(apptDocName))) return true;
 
+    const apptDocNameNorm = normalizeDocName(apptDocName);
+    if (curNameNorm && apptDocNameNorm && (apptDocNameNorm === curNameNorm || apptDocNameNorm.includes(curNameNorm) || curNameNorm.includes(apptDocNameNorm))) return true;
+
     return false;
-  }, [currentUser, loggedInDoctorId]);
+  }, [currentUser, loggedInDoctorId, normalizeDocName]);
 
   const isPrescriptionForDoctor = useCallback((p: any, resolvedDocName?: string) => {
     if (!currentUser || currentUser.role !== 'doctor') return true;
 
+    // 1. Direct doctor ID match
     const docId = String(p.doctor_id ?? p.doctorId ?? p.doctor?.id ?? p.prescribed_by ?? '').trim();
     if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
     if (currentUser.id && docId === String(currentUser.id)) return true;
+    if (currentUser.dbId && docId === String(currentUser.dbId)) return true;
     if ((currentUser as any).doctor_id && docId === String((currentUser as any).doctor_id)) return true;
 
+    // 2. Doctor user ID match
+    const docUserId = String(p.doctor?.user_id || p.doctor_user_id || '');
+    if (currentUser.id && docUserId && docUserId === String(currentUser.id)) return true;
+    if (currentUser.dbId && docUserId && docUserId === String(currentUser.dbId)) return true;
+
+    // 3. Email match
     const curEmail = (currentUser.email || '').toLowerCase().trim();
     if (curEmail && p.doctor?.email && String(p.doctor.email).toLowerCase().trim() === curEmail) return true;
 
+    // 4. Doctor Name match (exact & phonetic/normalized)
     const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const curNameNorm = normalizeDocName(currentUser.name);
 
     const rawDocName = String(
       p.doctor_name ||
@@ -269,10 +385,33 @@ export function PrescriptionManagementPage() {
       if (rawDocName === curNameClean || rawDocName.includes(curNameClean) || curNameClean.includes(rawDocName)) {
         return true;
       }
+      const rawDocNameNorm = normalizeDocName(rawDocName);
+      if (curNameNorm && rawDocNameNorm && (rawDocNameNorm === curNameNorm || rawDocNameNorm.includes(curNameNorm) || curNameNorm.includes(rawDocNameNorm))) {
+        return true;
+      }
+    }
+
+    // 5. Linked Appointment match
+    const apptId = String(p.appointment_id ?? p.appointmentId ?? '').trim();
+    if (apptId) {
+      const linkedAppt = appointmentsList.find((a: any) => String(a.id) === apptId || String(a.appointment_id) === apptId);
+      if (linkedAppt && isAppointmentForDoctor(linkedAppt)) {
+        return true;
+      }
+    }
+
+    // 6. Patient appointments with this doctor match
+    const patId = String(p.patient_id ?? p.patientId ?? p.patient?.id ?? '').trim();
+    if (patId && appointmentsList.length > 0) {
+      const hasApptWithDoctor = appointmentsList.some((a: any) => {
+        const aPatId = String(a.patient_id || a.patientId || a.patient?.id || '').trim();
+        return aPatId === patId && isAppointmentForDoctor(a);
+      });
+      if (hasApptWithDoctor) return true;
     }
 
     return false;
-  }, [currentUser, loggedInDoctorId]);
+  }, [currentUser, loggedInDoctorId, normalizeDocName, appointmentsList, isAppointmentForDoctor]);
 
   const isAppointmentToday = useCallback((a: any): boolean => {
     if (!a) return false;
@@ -560,6 +699,18 @@ export function PrescriptionManagementPage() {
     );
   }, [medicinesList, addedMedicines]);
 
+  const medicineSelectOptions = useMemo(() => {
+    return availableMedicines.map((m: any) => {
+      const medName = m.name || m.medicine_name || `Medicine #${m.id}`;
+      const extraInfo = m.generic_name && m.generic_name !== medName ? m.generic_name : undefined;
+      return {
+        value: String(m.id),
+        label: extraInfo ? `${medName} (${extraInfo})` : medName,
+        subLabel: extraInfo,
+      };
+    });
+  }, [availableMedicines]);
+
   // Load selector options on mount / when loggedInDoctorId changes
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
@@ -575,7 +726,7 @@ export function PrescriptionManagementPage() {
         listPatientsApi(patientParams),
         listDoctorsApi({ page: 1, size: 1000 }),
         listAppointmentsApi(appointmentParams),
-        listMedicinesApi({ page: 1, size: 1000 })
+        fetchAllMedicines()
       ]);
 
       if (patientsRes.status === 'fulfilled') {
@@ -617,17 +768,8 @@ export function PrescriptionManagementPage() {
       setAppointmentsList(apptItems);
 
       if (medicinesRes.status === 'fulfilled') {
-        const raw: any = medicinesRes.value;
-        const payload = raw?.data ?? raw;
-        const items = Array.isArray(payload)
-          ? payload
-          : (Array.isArray(payload?.items)
-            ? payload.items
-            : (Array.isArray(payload?.data?.items)
-              ? payload.data.items
-              : (Array.isArray(payload?.data)
-                ? payload.data
-                : (Array.isArray(payload?.medicines) ? payload.medicines : []))));
+        const payload: any = medicinesRes.value;
+        const items = Array.isArray(payload) ? payload : extractMedicineItems(payload);
         setMedicinesList(items);
       }
     } catch (err) {
@@ -645,8 +787,8 @@ export function PrescriptionManagementPage() {
     setLoading(true);
     try {
       const params: any = {
-        page: pagination.page,
-        size: pagination.size,
+        page: 1,
+        size: 200,
       };
       if (filterStatus && filterStatus !== 'all') {
         params.status = filterStatus;
@@ -654,26 +796,53 @@ export function PrescriptionManagementPage() {
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
         params.doctor_id = Number(loggedInDoctorId);
       }
-      const res = await listPrescriptionsApi(params);
+      const res: any = await listPrescriptionsApi(params);
       const raw: any = res?.data ?? res;
-      const items = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.prescriptions || []);
+      let items = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.prescriptions || []);
+
+      // If backend uses server-side pagination with multiple pages, fetch remaining pages up to 10
+      const totalPages = Number(raw?.pages ?? raw?.total_pages ?? res?.pages ?? 1);
+      if (totalPages > 1 && totalPages <= 10) {
+        const pagePromises = [];
+        for (let p = 2; p <= totalPages; p++) {
+          pagePromises.push(
+            listPrescriptionsApi({ ...params, page: p, size: 200 })
+              .then((r: any) => {
+                const d = r?.data ?? r;
+                return Array.isArray(d) ? d : (d?.items || d?.data || d?.prescriptions || []);
+              })
+              .catch(() => [])
+          );
+        }
+        const rest = await Promise.all(pagePromises);
+        rest.forEach((chunk) => {
+          if (Array.isArray(chunk)) items = items.concat(chunk);
+        });
+      }
+
+      // If doctor role returned 0 items with doctor_id filter, fallback to hospital list and filter client-side
+      if (currentUser?.role === 'doctor' && items.length === 0 && params.doctor_id) {
+        try {
+          const fallbackParams = { ...params };
+          delete fallbackParams.doctor_id;
+          const fallbackRes: any = await listPrescriptionsApi(fallbackParams);
+          const fallbackRaw = fallbackRes?.data ?? fallbackRes;
+          const fallbackItems = Array.isArray(fallbackRaw) ? fallbackRaw : (fallbackRaw?.items || fallbackRaw?.data || fallbackRaw?.prescriptions || []);
+          if (fallbackItems.length > 0) {
+            items = fallbackItems;
+          }
+        } catch {
+          // ignore fallback error
+        }
+      }
+
       setRawPrescriptions(items);
-      const totalItemsCount = Array.isArray(raw) ? raw.length : (raw?.total ?? raw?.count ?? items.length);
-      const pageSize = raw?.size || pagination.size || 10;
-      const calculatedPages = raw?.pages || Math.ceil(totalItemsCount / pageSize) || 1;
-      setPagination((prev) => ({
-        ...prev,
-        page: raw?.page || prev.page,
-        size: pageSize,
-        total: totalItemsCount,
-        pages: calculatedPages,
-      }));
     } catch (err) {
       console.error('Failed to load prescriptions:', err);
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, filterStatus, currentUser, loggedInDoctorId]);
+  }, [filterStatus, currentUser, loggedInDoctorId]);
 
   useEffect(() => {
     fetchPrescriptions();
@@ -789,6 +958,37 @@ export function PrescriptionManagementPage() {
     });
   }, [rawPrescriptions, patientsMap, doctorsMap, medicinesMap, currentUser, isPrescriptionForDoctor]);
 
+  const isStatusPending = (st?: string) => {
+    const s = (st || '').toLowerCase().trim();
+    return (
+      s === 'pending' ||
+      s === 'draft' ||
+      s === 'in progress' ||
+      s === 'in_progress' ||
+      s === 'prescribed' ||
+      s === 'active' ||
+      s.includes('pending') ||
+      s.includes('draft') ||
+      s.includes('progress')
+    );
+  };
+
+  const isStatusCompleted = (st?: string) => {
+    const s = (st || '').toLowerCase().trim();
+    return (
+      s === 'completed' ||
+      s === 'dispensed' ||
+      s === 'sent to pharmacy' ||
+      s === 'sent_to_pharmacy' ||
+      s === 'sent' ||
+      s === 'approved' ||
+      s === 'done' ||
+      s.includes('complete') ||
+      s.includes('dispensed') ||
+      s.includes('sent')
+    );
+  };
+
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter(p => {
       // 1. Search Query filter
@@ -806,14 +1006,29 @@ export function PrescriptionManagementPage() {
       if (filterStatus && filterStatus !== 'all') {
         const pStatus = (p.status || '').toLowerCase().trim();
         const fStatus = filterStatus.toLowerCase().trim();
-        if (pStatus !== fStatus && !pStatus.includes(fStatus)) {
-          return false;
+        if (fStatus === 'pending') {
+          if (!isStatusPending(pStatus)) return false;
+        } else if (fStatus === 'completed') {
+          if (!isStatusCompleted(pStatus)) return false;
+        } else {
+          if (pStatus !== fStatus && !pStatus.includes(fStatus)) {
+            return false;
+          }
         }
       }
 
       return true;
     });
   }, [prescriptions, searchQuery, filterStatus]);
+
+  const totalFiltered = filteredPrescriptions.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedPrescriptions = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize;
+    return filteredPrescriptions.slice(start, start + pageSize);
+  }, [filteredPrescriptions, safeCurrentPage, pageSize]);
 
   const resetForm = () => {
     setPatientName('');
@@ -852,22 +1067,14 @@ export function PrescriptionManagementPage() {
     if (medicinesList.length > 0) {
       setSelectedMedicineId(String(medicinesList[0].id));
     } else {
-      listMedicinesApi({ page: 1, size: 1000 })
-        .then((res: any) => {
-          const raw = res?.data ?? res;
-          const items = Array.isArray(raw)
-            ? raw
-            : (Array.isArray(raw?.items)
-              ? raw.items
-              : (Array.isArray(raw?.data?.items)
-                ? raw.data.items
-                : (Array.isArray(raw?.data) ? raw.data : [])));
+      fetchAllMedicines()
+        .then((items: any[]) => {
           if (items.length > 0) {
             setMedicinesList(items);
             setSelectedMedicineId(String(items[0].id));
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     setShowModal(true);
@@ -1295,12 +1502,12 @@ export function PrescriptionManagementPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-neutral-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-800 dark:text-white" fullWidth padding="none" noOverflow>
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-white/10 pb-4">
         <div>
           <PageHeader title={t('prescriptionManagement.pageTitle')} />
-          <p className="text-neutral-500 text-sm mt-0.5">
+          <p className="text-neutral-500 dark:text-neutral-400 text-sm mt-0.5">
             {t('prescriptionManagement.pageSubtitle')}
           </p>
         </div>
@@ -1314,16 +1521,19 @@ export function PrescriptionManagementPage() {
       </div>
 
       {/* Toolbar & Filters */}
-      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs space-y-3">
+      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 p-4 rounded-2xl shadow-xs space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Search Bar */}
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
             <Input
-              className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 text-xs h-10"
+              className="pl-10 bg-neutral-50 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 text-xs h-10"
               placeholder={t('prescriptionManagement.searchPlaceholder')}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
@@ -1331,8 +1541,11 @@ export function PrescriptionManagementPage() {
           <div className="w-40 min-w-[130px]">
             <select
               value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+              onChange={(e) => {
+                setFilterStatus(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
             >
               <option value="all">{t('prescriptionManagement.allStatuses')}</option>
               <option value="Pending">{t('prescriptionManagement.status.pending')}</option>
@@ -1347,8 +1560,9 @@ export function PrescriptionManagementPage() {
               onClick={() => {
                 setFilterStatus('all');
                 setSearchQuery('');
+                setCurrentPage(1);
               }}
-              className="h-10 text-xs px-3 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
+              className="h-10 text-xs px-3 border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10"
               title="Reset Filters"
             >
               <X className="h-3.5 w-3.5 mr-1" /> {t('common.reset')}
@@ -1366,9 +1580,9 @@ export function PrescriptionManagementPage() {
       </div>
 
       {/* List/Table */}
-      <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
         {loading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
+          <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-[#0b0f19]/70 backdrop-blur-xs z-10">
             <Loader2 className="animate-spin text-cyan-600" size={32} />
           </div>
         )}
@@ -1380,7 +1594,7 @@ export function PrescriptionManagementPage() {
               key: 'patientName',
               label: t('prescriptionManagement.table.patientName'),
               render: (row: Prescription) => (
-                <div className="font-semibold text-neutral-900">
+                <div className="font-semibold text-neutral-900 dark:text-white">
                   <ExpandableText text={row.patientName} maxLength={28} />
                 </div>
               ),
@@ -1389,7 +1603,7 @@ export function PrescriptionManagementPage() {
               key: 'doctorName',
               label: t('prescriptionManagement.table.doctorName'),
               render: (row: Prescription) => (
-                <div className="text-neutral-700 text-xs font-medium">
+                <div className="text-neutral-700 dark:text-neutral-300 text-xs font-medium">
                   {row.doctorName || '—'}
                 </div>
               ),
@@ -1409,7 +1623,7 @@ export function PrescriptionManagementPage() {
                 return (
                   <div className="space-y-1.5 py-1">
                     {items.map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5 text-xs text-neutral-800 font-medium">
+                      <div key={idx} className="flex items-center gap-1.5 text-xs text-neutral-800 dark:text-neutral-200 font-medium">
                         <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 shrink-0" />
                         <span>{item.name}</span>
                       </div>
@@ -1433,7 +1647,7 @@ export function PrescriptionManagementPage() {
                 return (
                   <div className="space-y-1.5 py-1">
                     {items.map((item, idx) => (
-                      <div key={idx} className="text-xs text-neutral-600 font-mono">
+                      <div key={idx} className="text-xs text-neutral-600 dark:text-neutral-400 font-mono">
                         {item.dosage || '—'}
                       </div>
                     ))}
@@ -1456,7 +1670,7 @@ export function PrescriptionManagementPage() {
                 return (
                   <div className="space-y-1.5 py-1">
                     {items.map((item, idx) => (
-                      <div key={idx} className="text-xs text-neutral-600 font-mono">
+                      <div key={idx} className="text-xs text-neutral-600 dark:text-neutral-400 font-mono">
                         {item.duration || '—'}
                       </div>
                     ))}
@@ -1468,7 +1682,7 @@ export function PrescriptionManagementPage() {
               key: 'notes',
               label: t('common.notes'),
               render: (row: Prescription) => (
-                <span className="truncate max-w-[150px] block text-neutral-300" title={row.notes}>
+                <span className="truncate max-w-[150px] block text-neutral-600 dark:text-neutral-300" title={row.notes}>
                   {row.notes || '—'}
                 </span>
               )
@@ -1517,14 +1731,23 @@ export function PrescriptionManagementPage() {
               }
             }
           ]}
-          data={filteredPrescriptions}
+          data={paginatedPrescriptions}
         />
         {!loading && filteredPrescriptions.length === 0 && (
-          <div className="p-8 text-center text-neutral-500">
-            <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
+          <div className="p-8 text-center text-neutral-500 dark:text-neutral-400">
+            <ClipboardList className="mx-auto mb-2 text-neutral-300 dark:text-neutral-600" size={32} />
             <p className="text-sm font-semibold">{t('prescriptionManagement.noPrescriptionsFound')}</p>
             <p className="text-xs mt-1">{t('prescriptionManagement.noPrescriptionsDescription')}</p>
           </div>
+        )}
+        {totalFiltered > 0 && (
+          <Pagination
+            page={safeCurrentPage}
+            totalPages={totalPages}
+            totalItems={totalFiltered}
+            pageSize={pageSize}
+            onPageChange={(page) => setCurrentPage(page)}
+          />
         )}
       </div>
 
@@ -1544,7 +1767,7 @@ export function PrescriptionManagementPage() {
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Patient <span className="text-rose-600">*</span>
                       </label>
                       <SearchableSelect
@@ -1561,7 +1784,7 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Doctor <span className="text-rose-600">*</span>
                       </label>
                       <input
@@ -1573,7 +1796,7 @@ export function PrescriptionManagementPage() {
                           }
                           return currentUser?.name ? `Dr. ${currentUser.name}` : '';
                         })()}
-                        className="w-full h-10 rounded-xl bg-neutral-100 border border-neutral-200 px-3 text-xs text-neutral-600 cursor-not-allowed font-medium"
+                        className="w-full h-10 rounded-xl bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-600 dark:text-neutral-400 cursor-not-allowed font-medium"
                         disabled
                         readOnly
                       />
@@ -1584,13 +1807,13 @@ export function PrescriptionManagementPage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                       Appointment <span className="text-rose-600">*</span>
                     </label>
                     <select
                       value={selectedAppointmentId}
                       onChange={(e) => setSelectedAppointmentId(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                      className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
                       required
                     >
                       <option value="">Select Appointment</option>
@@ -1605,28 +1828,28 @@ export function PrescriptionManagementPage() {
                     )}
                   </div>
 
-                  <div className="border-t border-neutral-100 pt-3 mt-3">
-                    <h4 className="font-bold text-neutral-700 mb-2 flex items-center gap-1">
+                  <div className="border-t border-neutral-100 dark:border-white/5 pt-3 mt-3">
+                    <h4 className="font-bold text-neutral-700 dark:text-neutral-200 mb-2 flex items-center gap-1">
                       <Pill size={12} className="text-cyan-600" /> Medicine Details
                     </h4>
                   </div>
 
                   {addedMedicines.length > 0 && (
-                    <div className="bg-neutral-50 border border-neutral-200 p-3 rounded-xl mb-3 space-y-2">
-                      <span className="font-semibold text-neutral-700 block">Added Medicines ({addedMedicines.length})</span>
+                    <div className="bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-3 rounded-xl mb-3 space-y-2">
+                      <span className="font-semibold text-neutral-700 dark:text-neutral-300 block">Added Medicines ({addedMedicines.length})</span>
                       <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
                         {addedMedicines.map((med, index) => (
-                          <div key={index} className="flex justify-between items-center bg-white p-2.5 rounded-lg border border-neutral-150 shadow-2xs">
+                          <div key={index} className="flex justify-between items-center bg-white dark:bg-[#0b0f19] p-2.5 rounded-lg border border-neutral-150 dark:border-white/10 shadow-2xs">
                             <div>
-                              <p className="font-bold text-neutral-800">{med.medicine_name}</p>
-                              <p className="text-[10px] text-neutral-500">
-                                Dosage: <span className="font-medium text-neutral-700">{med.dosage}</span> |
-                                Freq: <span className="font-medium text-neutral-700">{med.frequency}</span> |
-                                Qty: <span className="font-medium text-neutral-700">{med.quantity}</span> |
-                                Days: <span className="font-medium text-neutral-700">{med.duration_days}</span>
+                              <p className="font-bold text-neutral-800 dark:text-white">{med.medicine_name}</p>
+                              <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                                Dosage: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.dosage}</span> |
+                                Freq: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.frequency}</span> |
+                                Qty: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.quantity}</span> |
+                                Days: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.duration_days}</span>
                               </p>
                               {med.instructions && (
-                                <p className="text-[10px] text-neutral-400 italic mt-0.5">
+                                <p className="text-[10px] text-neutral-400 dark:text-neutral-500 italic mt-0.5">
                                   Inst: {med.instructions}
                                 </p>
                               )}
@@ -1646,38 +1869,35 @@ export function PrescriptionManagementPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
-                      <select
+                      <SearchableSelect
+                        options={medicineSelectOptions}
                         value={selectedMedicineId}
-                        onChange={(e) => setSelectedMedicineId(e.target.value)}
-                        className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
-                      >
-                        <option value="">Select Medicine</option>
-                        {availableMedicines.map((m: any) => {
-                          const medName = m.name || m.medicine_name || `Medicine #${m.id}`;
-                          const extraInfo = m.generic_name && m.generic_name !== medName ? ` (${m.generic_name})` : '';
-                          return (
-                            <option key={m.id} value={m.id}>
-                              {medName}{extraInfo}
-                            </option>
-                          );
-                        })}
-                      </select>
+                        onChange={(val) => {
+                          setSelectedMedicineId(val);
+                          if (formErrors.selectedMedicineId) {
+                            setFormErrors((prev) => ({ ...prev, selectedMedicineId: '' }));
+                          }
+                        }}
+                        placeholder="Select Medicine"
+                        searchPlaceholder="Search medicine by name or generic name..."
+                        className="w-full text-xs"
+                      />
                       {formErrors.selectedMedicineId && (
                         <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
                       )}
                     </div>
 
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
                         value={dosage}
                         onChange={(e) => setDosage(e.target.value)}
-                        className={`bg-neutral-50 ${formErrors.dosage ? 'border-rose-400' : 'border-neutral-200'}`}
+                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.dosage ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                         placeholder="e.g. 500 mg"
                       />
                       {formErrors.dosage && (
@@ -1688,13 +1908,13 @@ export function PrescriptionManagementPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
                         value={frequency}
                         onChange={(e) => setFrequency(e.target.value)}
-                        className={`bg-neutral-50 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200'}`}
+                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                         placeholder="e.g. Twice a day"
                       />
                       {formErrors.frequency && (
@@ -1703,7 +1923,7 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
@@ -1716,7 +1936,7 @@ export function PrescriptionManagementPage() {
                           }
                         }}
                         onChange={(e) => setDurationDays(e.target.value.replace(/\D/g, ''))}
-                        className={`bg-neutral-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-neutral-200'}`}
+                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.durationDays ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                         placeholder="e.g. 5"
                       />
                       {formErrors.durationDays && (
@@ -1725,7 +1945,7 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-neutral-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
@@ -1738,7 +1958,7 @@ export function PrescriptionManagementPage() {
                           }
                         }}
                         onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))}
-                        className={`bg-neutral-50 ${formErrors.quantity ? 'border-rose-400' : 'border-neutral-200'}`}
+                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.quantity ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                         placeholder="e.g. 10"
                       />
                       {formErrors.quantity && (
@@ -1748,7 +1968,7 @@ export function PrescriptionManagementPage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                       Medicine Instructions
                     </label>
                     <Input
@@ -1773,12 +1993,12 @@ export function PrescriptionManagementPage() {
               ) : (
                 <>
                   <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                       Patient Name <span className="text-rose-600">*</span>
                     </label>
                     <Input
                       value={patientName}
-                      className="bg-neutral-100 border-neutral-200 text-neutral-700 font-semibold cursor-not-allowed"
+                      className="bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-300 font-semibold cursor-not-allowed"
                       placeholder="e.g. John Doe"
                       disabled
                       readOnly
@@ -1787,7 +2007,7 @@ export function PrescriptionManagementPage() {
 
                   <div className="border-t border-neutral-100 pt-3 mt-3">
                     <div className="flex justify-between items-center mb-2">
-                      <h4 className="font-bold text-neutral-800 flex items-center gap-1.5 text-xs">
+                      <h4 className="font-bold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5 text-xs">
                         <Pill size={14} className="text-cyan-600" />
                         Prescribed Medicines ({editMedicines.length})
                       </h4>
@@ -1806,11 +2026,11 @@ export function PrescriptionManagementPage() {
                     {editMedicines.map((med, idx) => (
                       <div
                         key={idx}
-                        className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3 relative hover:border-neutral-300 transition-colors"
+                        className="p-3.5 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 space-y-3 relative hover:border-neutral-300 dark:hover:border-white/20 transition-colors"
                       >
-                        <div className="flex justify-between items-center pb-2 border-b border-neutral-200/70">
-                          <span className="font-bold text-xs text-neutral-800 flex items-center gap-1.5">
-                            <span className="h-5 w-5 rounded-full bg-cyan-100 text-cyan-700 text-[10px] font-bold flex items-center justify-center">
+                        <div className="flex justify-between items-center pb-2 border-b border-neutral-200/70 dark:border-white/10">
+                          <span className="font-bold text-xs text-neutral-800 dark:text-white flex items-center gap-1.5">
+                            <span className="h-5 w-5 rounded-full bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold flex items-center justify-center">
                               {idx + 1}
                             </span>
                             Medicine #{idx + 1}
@@ -1829,7 +2049,7 @@ export function PrescriptionManagementPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Medicine Name <span className="text-rose-600">*</span>
                             </label>
                             <select
@@ -1840,7 +2060,7 @@ export function PrescriptionManagementPage() {
                                 handleEditMedicineChange(idx, 'medicine_id', selectedId);
                                 handleEditMedicineChange(idx, 'medicine_name', found?.name || found?.medicine_name || med.medicine_name);
                               }}
-                              className={`w-full h-9 rounded-xl bg-white border ${formErrors[`med_${idx}_name`] ? 'border-rose-400' : 'border-neutral-200'} px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium`}
+                              className={`w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border ${formErrors[`med_${idx}_name`] ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'} px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white font-medium`}
                             >
                               <option value="">Select Medicine</option>
                               {medicinesList.map((m: any) => {
@@ -1859,13 +2079,13 @@ export function PrescriptionManagementPage() {
                           </div>
 
                           <div>
-                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Dosage <span className="text-rose-600">*</span>
                             </label>
                             <Input
                               value={med.dosage}
                               onChange={(e) => handleEditMedicineChange(idx, 'dosage', e.target.value)}
-                              className={`bg-white h-9 text-xs ${formErrors[`med_${idx}_dosage`] ? 'border-rose-400' : 'border-neutral-200'}`}
+                              className={`bg-white dark:bg-[#0b0f19] text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs ${formErrors[`med_${idx}_dosage`] ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                               placeholder="e.g. 500 mg / 1 tablet"
                               required
                             />
@@ -1877,19 +2097,19 @@ export function PrescriptionManagementPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Frequency
                             </label>
                             <Input
                               value={med.frequency}
                               onChange={(e) => handleEditMedicineChange(idx, 'frequency', e.target.value)}
-                              className="bg-white border-neutral-200 h-9 text-xs"
+                              className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs"
                               placeholder="e.g. Twice a day"
                             />
                           </div>
 
                           <div>
-                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Duration (Days) <span className="text-rose-600">*</span>
                             </label>
                             <Input
@@ -1902,7 +2122,7 @@ export function PrescriptionManagementPage() {
                                 }
                               }}
                               onChange={(e) => handleEditMedicineChange(idx, 'duration_days', e.target.value.replace(/\D/g, ''))}
-                              className={`bg-white h-9 text-xs ${formErrors[`med_${idx}_duration`] ? 'border-rose-400' : 'border-neutral-200'}`}
+                              className={`bg-white dark:bg-[#0b0f19] text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs ${formErrors[`med_${idx}_duration`] ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                               placeholder="e.g. 5"
                               required
                             />
@@ -1912,7 +2132,7 @@ export function PrescriptionManagementPage() {
                           </div>
 
                           <div>
-                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Quantity
                             </label>
                             <Input
@@ -1925,20 +2145,20 @@ export function PrescriptionManagementPage() {
                                 }
                               }}
                               onChange={(e) => handleEditMedicineChange(idx, 'quantity', e.target.value.replace(/\D/g, ''))}
-                              className="bg-white border-neutral-200 h-9 text-xs"
+                              className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs"
                               placeholder="e.g. 10"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                             Frequency / Instructions
                           </label>
                           <Input
                             value={med.instructions}
                             onChange={(e) => handleEditMedicineChange(idx, 'instructions', e.target.value)}
-                            className="bg-white border-neutral-200 h-9 text-xs"
+                            className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs"
                             placeholder="e.g. Take after breakfast and dinner"
                           />
                         </div>
@@ -1949,13 +2169,13 @@ export function PrescriptionManagementPage() {
               )}
 
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   General Instructions / Notes
                 </label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
                   placeholder="e.g. Take medicines after food and drink plenty of water"
                 />
               </div>
@@ -1992,8 +2212,8 @@ export function PrescriptionManagementPage() {
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs"
           >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-neutral-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-neutral-100 pb-3">
+            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 shadow-2xl">
+              <div className="flex justify-between items-center mb-6 border-b border-neutral-100 dark:border-white/5 pb-3">
                 <h3 className="font-bold text-lg text-neutral-900 flex items-center gap-2 dark:text-white">
                   <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
                   Prescription Details
@@ -2036,7 +2256,7 @@ export function PrescriptionManagementPage() {
                   {selectedPrescription.instructions && (
                     <div className="space-y-1">
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Instructions / Notes</span>
-                      <p className="text-xs text-neutral-800 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 leading-relaxed whitespace-pre-line">
+                      <p className="text-xs text-neutral-800 dark:text-neutral-200 bg-neutral-50 dark:bg-white/5 p-2.5 rounded-lg border border-neutral-100 dark:border-white/5 leading-relaxed whitespace-pre-line">
                         {selectedPrescription.instructions}
                       </p>
                     </div>
@@ -2044,10 +2264,10 @@ export function PrescriptionManagementPage() {
 
                   <div className="space-y-2">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Medicines / Items</span>
-                    <div className="border border-neutral-150 rounded-xl overflow-hidden">
+                    <div className="border border-neutral-150 dark:border-white/10 rounded-xl overflow-hidden">
                       <table className="w-full min-w-[720px] table-auto text-left border-collapse text-[11px]">
                         <thead>
-                          <tr className="bg-neutral-50 border-b border-neutral-150 text-neutral-500 font-bold uppercase text-[9px] tracking-wider">
+                          <tr className="bg-neutral-50 dark:bg-white/5 border-b border-neutral-150 dark:border-white/10 text-neutral-500 dark:text-neutral-400 font-bold uppercase text-[9px] tracking-wider">
                             <th className="p-3">Medicine Name</th>
                             <th className="p-3">Dosage</th>
                             <th className="p-3">Frequency</th>
@@ -2055,17 +2275,17 @@ export function PrescriptionManagementPage() {
                             <th className="p-3 text-right">Qty</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-neutral-150">
+                        <tbody className="divide-y divide-neutral-150 dark:divide-white/10">
                           {selectedPrescription.items && selectedPrescription.items.length > 0 ? (
                             selectedPrescription.items.map((item: any, idx: number) => (
-                              <tr key={idx} className="hover:bg-neutral-50/50">
-                                <td className="p-3 font-semibold text-neutral-900">
+                              <tr key={idx} className="hover:bg-neutral-50/50 dark:hover:bg-white/[0.03]">
+                                <td className="p-3 font-semibold text-neutral-900 dark:text-white">
                                   <ExpandableText text={medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`} maxLength={28} />
                                 </td>
-                                <td className="p-3">{item.dosage}</td>
-                                <td className="p-3">{item.frequency}</td>
-                                <td className="p-3">{item.duration_days} Days</td>
-                                <td className="p-3 text-right font-semibold">{item.quantity}</td>
+                                <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.dosage}</td>
+                                <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.frequency}</td>
+                                <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.duration_days} Days</td>
+                                <td className="p-3 text-right font-semibold text-neutral-900 dark:text-white">{item.quantity}</td>
                               </tr>
                             ))
                           ) : (
