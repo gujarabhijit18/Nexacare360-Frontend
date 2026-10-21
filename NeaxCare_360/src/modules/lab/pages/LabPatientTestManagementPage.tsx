@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Search, Plus, Trash2, Edit, FlaskConical, Sparkles, Loader2
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import { PageTitleBlock } from '@/components/ui/typography';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { normalizeAppLanguage } from '@/i18n';
 
 const LOCAL_STORAGE_TESTS_KEY = 'nexacare_lab_tests';
 
@@ -54,7 +56,45 @@ const normalizeSampleType = (val?: string): string => {
 };
 
 export function LabPatientTestManagementPage() {
+  const { t, i18n } = useTranslation();
+  const currentLang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+  const dateLocale = currentLang === 'hi' ? 'hi-IN' : currentLang === 'mr' ? 'mr-IN' : 'en-IN';
   const { toast } = useToast();
+
+  const getCategoryLabel = useCallback((category?: string) => {
+    if (!category) return '';
+    const key = category.toLowerCase().trim();
+    return t(`labPatientTestManagementPage.categories.${key}`, category);
+  }, [t]);
+
+  const getSampleTypeLabel = useCallback((sampleType?: string) => {
+    if (!sampleType) return '';
+    const clean = sampleType.toLowerCase().trim();
+    const keyMap: Record<string, string> = {
+      'whole blood': 'wholeBlood',
+      'serum': 'serum',
+      'plasma': 'plasma',
+      'capillary blood': 'capillaryBlood',
+      'venous blood': 'venousBlood',
+      'arterial blood': 'arterialBlood',
+      'blood': 'blood',
+      'urine': 'urine',
+      'stool': 'stool',
+      'sputum': 'sputum',
+      'saliva': 'saliva',
+      'swab': 'swab',
+      'tissue': 'tissue',
+      'tissue / biopsy': 'tissue',
+      'cerebrospinal fluid (csf)': 'csf',
+      'csf': 'csf',
+      'other': 'other',
+    };
+    const key = keyMap[clean];
+    if (key) {
+      return t(`labPatientTestManagementPage.specimens.${key}`, sampleType);
+    }
+    return sampleType;
+  }, [t]);
 
   // Test data and loading states - initialize from localStorage for instant retention on reload
   const [labTests, setLabTests] = useState<LabTest[]>(() => {
@@ -222,7 +262,7 @@ export function LabPatientTestManagementPage() {
           setViewedTest(local);
           setIsViewTestModalOpen(true);
         } else {
-          toast.error(res?.message || 'Failed to fetch lab test details.');
+          toast.error(res?.message || t('labPatientTestManagementPage.toasts.fetchDetailsFailed', 'Failed to fetch lab test details.'));
         }
       }
     } catch (err: any) {
@@ -231,7 +271,7 @@ export function LabPatientTestManagementPage() {
         setViewedTest(local);
         setIsViewTestModalOpen(true);
       } else {
-        showApiError(err, 'Failed to fetch lab test details.');
+        showApiError(err, t('labPatientTestManagementPage.toasts.fetchDetailsFailed', 'Failed to fetch lab test details.'));
       }
     } finally {
       setViewingTestId(null);
@@ -245,17 +285,17 @@ export function LabPatientTestManagementPage() {
     try {
       const res = await deleteLabTestApi(testToDelete);
       if (res?.success) {
-        toast.success('Lab Test deleted successfully.');
+        toast.success(t('labPatientTestManagementPage.toasts.deleteSuccess', 'Lab Test deleted successfully.'));
         setLabTests(prev => {
           const updated = prev.filter(t => String(t.id) !== String(testToDelete));
           localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
           return updated;
         });
       } else {
-        toast.error(res?.message || 'Failed to delete lab test.');
+        toast.error(res?.message || t('labPatientTestManagementPage.toasts.deleteFailed', 'Failed to delete lab test.'));
       }
     } catch (err: any) {
-      showApiError(err, 'Failed to delete lab test.');
+      showApiError(err, t('labPatientTestManagementPage.toasts.deleteFailed', 'Failed to delete lab test.'));
     } finally {
       setIsDeletingTest(false);
       setTestToDelete(null);
@@ -266,12 +306,12 @@ export function LabPatientTestManagementPage() {
   const handleTestFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTestName.trim()) {
-      toast.error('Please enter a Test Name.');
+      toast.error(t('labPatientTestManagementPage.toasts.enterTestName', 'Please enter a Test Name.'));
       return;
     }
     const priceNum = parseFloat(newTestPrice);
     if (isNaN(priceNum) || priceNum < 0) {
-      toast.error('Please provide a valid price (0 or greater).');
+      toast.error(t('labPatientTestManagementPage.toasts.enterValidPrice', 'Please provide a valid price (0 or greater).'));
       return;
     }
 
@@ -295,7 +335,7 @@ export function LabPatientTestManagementPage() {
       if (editingTestId) {
         const res = await updateLabTestApi(editingTestId, payload);
         if (res?.success) {
-          toast.success('Lab Test updated successfully!');
+          toast.success(t('labPatientTestManagementPage.toasts.updateSuccess', 'Lab Test updated successfully!'));
           const updatedItem = res.data ? (res.data as LabTest) : { ...payload, id: editingTestId };
           setLabTests(prev => {
             const updated = prev.map(t => String(t.id) === editingTestId ? { ...t, ...updatedItem } : t);
@@ -305,13 +345,13 @@ export function LabPatientTestManagementPage() {
           setIsCreateTestModalOpen(false);
           resetTestForm();
         } else {
-          toast.error(res?.message || 'Failed to update lab test.');
+          toast.error(res?.message || t('labPatientTestManagementPage.toasts.updateFailed', 'Failed to update lab test.'));
         }
       } else {
         const res = await createLabTestApi(payload);
         if (res?.success && res?.data) {
           const newTest = res.data as LabTest;
-          toast.success(res.message || `Lab Test "${newTest.test_name}" created successfully!`);
+          toast.success(res.message || t('labPatientTestManagementPage.toasts.createSuccess', { name: newTest.test_name, defaultValue: `Lab Test "${newTest.test_name}" created successfully!` }));
           setLabTests(prev => {
             const updated = [newTest, ...prev.filter(t => String(t.id) !== String(newTest.id))];
             localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
@@ -320,11 +360,13 @@ export function LabPatientTestManagementPage() {
           setIsCreateTestModalOpen(false);
           resetTestForm();
         } else {
-          toast.error(res?.message || 'Failed to create lab test.');
+          toast.error(res?.message || t('labPatientTestManagementPage.toasts.createFailed', 'Failed to create lab test.'));
         }
       }
     } catch (err: any) {
-      showApiError(err, editingTestId ? 'Failed to update lab test.' : 'Failed to create lab test.');
+      showApiError(err, editingTestId
+        ? t('labPatientTestManagementPage.toasts.updateFailed', 'Failed to update lab test.')
+        : t('labPatientTestManagementPage.toasts.createFailed', 'Failed to create lab test.'));
     } finally {
       setIsCreatingTest(false);
     }
@@ -361,15 +403,15 @@ export function LabPatientTestManagementPage() {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <PageTitleBlock
-          title="Laboratory Test List"
-          subtitle="Add and manage diagnostic test definitions in the laboratory master catalog."
+          title={t('labPatientTestManagementPage.title', 'Laboratory Test List')}
+          subtitle={t('labPatientTestManagementPage.subtitle', 'Add and manage diagnostic test definitions in the laboratory master catalog.')}
         />
         <div className="flex items-center gap-3">
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-9 h-9 text-xs bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-              placeholder="Search test code, name, category..."
+              placeholder={t('labPatientTestManagementPage.searchPlaceholder', 'Search test code, name, category...')}
               value={masterTestSearchQuery}
               onChange={(e) => {
                 setMasterTestSearchQuery(e.target.value);
@@ -381,7 +423,7 @@ export function LabPatientTestManagementPage() {
             onClick={openCreateDrawer}
             className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-4 rounded-lg flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap cursor-pointer"
           >
-            <Plus size={15} /> Create Lab Test
+            <Plus size={15} /> {t('labPatientTestManagementPage.createLabTest', 'Create Lab Test')}
           </Button>
           <RefreshButton onRefresh={loadLabTests} loading={isLoadingTests} />
         </div>
@@ -393,15 +435,15 @@ export function LabPatientTestManagementPage() {
           <table className="w-full min-w-[720px] table-auto text-left border-collapse">
             <thead>
               <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-500 tracking-wider">
-                <th className="px-4 py-3">Sr. No</th>
-                <th className="px-4 py-3">Test Code</th>
-                <th className="px-4 py-3">Test Name</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Sample Type</th>
-                <th className="px-4 py-3">Price</th>
-                <th className="px-4 py-3">Turnaround</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.srNo', 'Sr. No')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.testCode', 'Test Code')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.testName', 'Test Name')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.category', 'Category')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.sampleType', 'Sample Type')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.price', 'Price')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.reportTime', 'Report Time')}</th>
+                <th className="px-4 py-3">{t('labPatientTestManagementPage.table.status', 'Status')}</th>
+                <th className="px-4 py-3 text-right">{t('labPatientTestManagementPage.table.actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700">
@@ -410,7 +452,7 @@ export function LabPatientTestManagementPage() {
                   <td colSpan={9} className="py-12 text-center text-neutral-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Loader2 className="animate-spin text-blue-600" size={24} />
-                      <span className="text-xs font-medium">Loading diagnostic tests...</span>
+                      <span className="text-xs font-medium">{t('labPatientTestManagementPage.loading', 'Loading diagnostic tests...')}</span>
                     </div>
                   </td>
                 </tr>
@@ -420,12 +462,14 @@ export function LabPatientTestManagementPage() {
                     <div className="flex flex-col items-center justify-center gap-2">
                       <FlaskConical size={32} className="text-neutral-300" />
                       <p className="text-sm font-medium text-neutral-600">
-                        {masterTestSearchQuery ? 'No matching tests found' : 'No diagnostic tests found'}
+                        {masterTestSearchQuery
+                          ? t('labPatientTestManagementPage.noMatchingTestsFound', 'No matching tests found')
+                          : t('labPatientTestManagementPage.noTestsFound', 'No diagnostic tests found')}
                       </p>
                       <p className="text-xs text-neutral-400">
                         {masterTestSearchQuery
-                          ? 'Try adjusting your search criteria.'
-                          : 'Click "Create Lab Test" above to add diagnostic tests to the catalog.'}
+                          ? t('labPatientTestManagementPage.emptySearchHint', 'Try adjusting your search criteria.')
+                          : t('labPatientTestManagementPage.emptyStateHint', 'Click "Create Lab Test" above to add diagnostic tests to the catalog.')}
                       </p>
                     </div>
                   </td>
@@ -444,48 +488,49 @@ export function LabPatientTestManagementPage() {
                     </td>
                     <td className="px-4 py-3">
                       <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 rounded-md text-[10px] font-medium">
-                        {test.category}
+                        {getCategoryLabel(test.category)}
                       </span>
                     </td>
                     <td className="px-4 py-3 capitalize text-neutral-600">
-                      {test.sample_type}
+                      {getSampleTypeLabel(test.sample_type)}
                     </td>
                     <td className="px-4 py-3 font-semibold text-emerald-600">
                       ₹{test.price}
                     </td>
                     <td className="px-4 py-3 text-neutral-600">
-                      {test.turnaround_hours || 24} hrs
+                      {test.turnaround_hours || 24} {t('labPatientTestManagementPage.hoursUnit', 'hrs')}
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold border ${
-                          test.is_active !== false
+                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold border ${test.is_active !== false
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-rose-50 text-rose-700 border-rose-200'
-                        }`}
+                          }`}
                       >
-                        {test.is_active !== false ? 'Active' : 'Inactive'}
+                        {test.is_active !== false
+                          ? t('labPatientTestManagementPage.active', 'Active')
+                          : t('labPatientTestManagementPage.inactive', 'Inactive')}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-1.5">
                         <ViewActionButton
                           onClick={() => handleViewTest(test.id)}
-                          title="View Lab Test"
+                          title={t('labPatientTestManagementPage.tooltips.viewTest', 'View Lab Test')}
                           size={14}
                           loading={viewingTestId === test.id}
                         />
                         <button
                           onClick={() => openEditDrawer(test)}
                           className="p-1.5 hover:bg-neutral-100 rounded-lg text-blue-600 transition-colors cursor-pointer"
-                          title="Edit Lab Test"
+                          title={t('labPatientTestManagementPage.tooltips.editTest', 'Edit Lab Test')}
                         >
                           <Edit size={14} />
                         </button>
                         <button
                           onClick={() => setTestToDelete(test.id)}
                           className="p-1.5 hover:bg-rose-50 rounded-lg text-rose-500 transition-colors cursor-pointer"
-                          title="Delete Lab Test"
+                          title={t('labPatientTestManagementPage.tooltips.deleteTest', 'Delete Lab Test')}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -509,22 +554,24 @@ export function LabPatientTestManagementPage() {
 
       {/* Create / Edit Lab Test Drawer */}
       <Sheet open={isCreateTestModalOpen} onOpenChange={setIsCreateTestModalOpen}>
-        <SheetContent className="bg-white border-l border-neutral-200 sm:max-w-md md:max-w-lg w-full p-0 flex flex-col shadow-2xl">
-          <SheetHeader className="p-5 border-b border-neutral-100 bg-neutral-50/70 text-left">
-            <SheetTitle className="flex items-center gap-2 text-sm text-neutral-900 font-bold">
-              <FlaskConical className="text-blue-600" size={16} />
-              {editingTestId ? 'Edit Lab Test Definition' : 'Create New Lab Test'}
+        <SheetContent className="bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 sm:max-w-md md:max-w-lg w-full p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-5 border-b border-neutral-100 dark:border-white/10 bg-neutral-50/70 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="flex items-center gap-2 text-sm text-neutral-900 dark:text-white font-bold">
+              <FlaskConical className="text-blue-600 dark:text-blue-400" size={16} />
+              {editingTestId
+                ? t('labPatientTestManagementPage.drawer.editTitle', 'Edit Lab Test Definition')
+                : t('labPatientTestManagementPage.drawer.createTitle', 'Create New Lab Test')}
             </SheetTitle>
-            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700" />
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-white" />
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto">
-            <div className="p-4 bg-blue-50/60 border-b border-blue-100/60 text-xs text-blue-700 flex items-center gap-2">
-              <Sparkles className="text-blue-600 shrink-0" size={15} />
+          <div className="flex-1 overflow-y-auto bg-white dark:bg-[#0b0f19]">
+            <div className="p-4 bg-blue-50/60 dark:bg-blue-950/30 border-b border-blue-100/60 dark:border-blue-900/40 text-xs text-blue-700 dark:text-blue-300 flex items-center gap-2">
+              <Sparkles className="text-blue-600 dark:text-blue-400 shrink-0" size={15} />
               <span>
                 {editingTestId
-                  ? 'Update diagnostic test parameters in the laboratory master catalog.'
-                  : 'Configure test parameters, turnaround times, and reference values.'}
+                  ? t('labPatientTestManagementPage.drawer.editSubtitle', 'Update diagnostic test parameters in the laboratory master catalog.')
+                  : t('labPatientTestManagementPage.drawer.createSubtitle', 'Configure test parameters, turnaround times, and reference values.')}
               </span>
             </div>
 
@@ -532,25 +579,27 @@ export function LabPatientTestManagementPage() {
               {/* Test Code & Test Name */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Test Code
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.testCode', 'Test Code')}
                   </label>
                   <Input
-                    className="h-9 text-xs bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-                    placeholder="e.g. CBC-101"
+                    className="h-9 text-xs bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                    placeholder={t('labPatientTestManagementPage.drawer.testCodePlaceholder', 'e.g. CBC-101')}
                     value={newTestCode}
                     onChange={(e) => setNewTestCode(e.target.value)}
                   />
-                  <span className="text-[10px] text-neutral-400">Auto-generated if empty</span>
+                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500">
+                    {t('labPatientTestManagementPage.drawer.testCodeHelper', 'Auto-generated if empty')}
+                  </span>
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Test Name <span className="text-rose-500">*</span>
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.testName', 'Test Name')} <span className="text-rose-500">*</span>
                   </label>
                   <Input
-                    className="h-9 text-xs bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-                    placeholder="e.g. Complete Blood Count (CBC)"
+                    className="h-9 text-xs bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                    placeholder={t('labPatientTestManagementPage.drawer.testNamePlaceholder', 'e.g. Complete Blood Count (CBC)')}
                     value={newTestName}
                     onChange={(e) => setNewTestName(e.target.value)}
                     required
@@ -561,72 +610,72 @@ export function LabPatientTestManagementPage() {
               {/* Category & Status */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Category <span className="text-rose-500">*</span>
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.category', 'Category')} <span className="text-rose-500">*</span>
                   </label>
                   <select
-                    className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                    className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                     value={newTestCategory}
                     onChange={(e) => setNewTestCategory(e.target.value)}
                   >
-                    <option value="Biochemistry">Biochemistry</option>
-                    <option value="Hematology">Hematology</option>
-                    <option value="Microbiology">Microbiology</option>
-                    <option value="Pathology">Pathology</option>
-                    <option value="Immunology">Immunology</option>
-                    <option value="Radiology">Radiology</option>
-                    <option value="Cardiology">Cardiology</option>
-                    <option value="Endocrinology">Endocrinology</option>
-                    <option value="Serology">Serology</option>
+                    <option value="Biochemistry">{t('labPatientTestManagementPage.categories.biochemistry', 'Biochemistry')}</option>
+                    <option value="Hematology">{t('labPatientTestManagementPage.categories.hematology', 'Hematology')}</option>
+                    <option value="Microbiology">{t('labPatientTestManagementPage.categories.microbiology', 'Microbiology')}</option>
+                    <option value="Pathology">{t('labPatientTestManagementPage.categories.pathology', 'Pathology')}</option>
+                    <option value="Immunology">{t('labPatientTestManagementPage.categories.immunology', 'Immunology')}</option>
+                    <option value="Radiology">{t('labPatientTestManagementPage.categories.radiology', 'Radiology')}</option>
+                    <option value="Cardiology">{t('labPatientTestManagementPage.categories.cardiology', 'Cardiology')}</option>
+                    <option value="Endocrinology">{t('labPatientTestManagementPage.categories.endocrinology', 'Endocrinology')}</option>
+                    <option value="Serology">{t('labPatientTestManagementPage.categories.serology', 'Serology')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Catalog Status
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.catalogStatus', 'Catalog Status')}
                   </label>
                   <select
-                    className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                    className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                     value={newTestStatus}
                     onChange={(e) => setNewTestStatus(e.target.value as any)}
                   >
-                    <option value="Active">Active (Available for Orders)</option>
-                    <option value="Inactive">Inactive (Disabled)</option>
+                    <option value="Active">{t('labPatientTestManagementPage.drawer.activeOption', 'Active (Available for Orders)')}</option>
+                    <option value="Inactive">{t('labPatientTestManagementPage.drawer.inactiveOption', 'Inactive (Disabled)')}</option>
                   </select>
                 </div>
               </div>
 
               {/* Specimen Sample */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700 block">
-                  Sample Specimen <span className="text-rose-500">*</span>
+                <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                  {t('labPatientTestManagementPage.drawer.sampleSpecimen', 'Sample Specimen')} <span className="text-rose-500">*</span>
                 </label>
                 <select
-                  className="w-full h-9 rounded-lg bg-white border border-neutral-200 px-3 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                   value={newSampleType}
                   onChange={(e) => setNewSampleType(e.target.value)}
                 >
-                  <optgroup label="Blood Specimens">
-                    <option value="Whole Blood">Whole Blood</option>
-                    <option value="Serum">Serum</option>
-                    <option value="Plasma">Plasma</option>
-                    <option value="Capillary Blood">Capillary Blood</option>
-                    <option value="Venous Blood">Venous Blood</option>
-                    <option value="Arterial Blood">Arterial Blood</option>
-                    <option value="Blood">Blood (General)</option>
+                  <optgroup label={t('labPatientTestManagementPage.drawer.bloodSpecimensGroup', 'Blood Specimens')} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                    <option value="Whole Blood">{t('labPatientTestManagementPage.specimens.wholeBlood', 'Whole Blood')}</option>
+                    <option value="Serum">{t('labPatientTestManagementPage.specimens.serum', 'Serum')}</option>
+                    <option value="Plasma">{t('labPatientTestManagementPage.specimens.plasma', 'Plasma')}</option>
+                    <option value="Capillary Blood">{t('labPatientTestManagementPage.specimens.capillaryBlood', 'Capillary Blood')}</option>
+                    <option value="Venous Blood">{t('labPatientTestManagementPage.specimens.venousBlood', 'Venous Blood')}</option>
+                    <option value="Arterial Blood">{t('labPatientTestManagementPage.specimens.arterialBlood', 'Arterial Blood')}</option>
+                    <option value="Blood">{t('labPatientTestManagementPage.specimens.blood', 'Blood (General)')}</option>
                   </optgroup>
-                  <optgroup label="Other Laboratory Specimens">
-                    <option value="Urine">Urine</option>
-                    <option value="Stool">Stool</option>
-                    <option value="Sputum">Sputum</option>
-                    <option value="Saliva">Saliva</option>
-                    <option value="Swab">Swab</option>
-                    <option value="Tissue">Tissue / Biopsy</option>
-                    <option value="Cerebrospinal Fluid (CSF)">Cerebrospinal Fluid (CSF)</option>
-                    <option value="Other">Other</option>
+                  <optgroup label={t('labPatientTestManagementPage.drawer.otherSpecimensGroup', 'Other Laboratory Specimens')} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
+                    <option value="Urine">{t('labPatientTestManagementPage.specimens.urine', 'Urine')}</option>
+                    <option value="Stool">{t('labPatientTestManagementPage.specimens.stool', 'Stool')}</option>
+                    <option value="Sputum">{t('labPatientTestManagementPage.specimens.sputum', 'Sputum')}</option>
+                    <option value="Saliva">{t('labPatientTestManagementPage.specimens.saliva', 'Saliva')}</option>
+                    <option value="Swab">{t('labPatientTestManagementPage.specimens.swab', 'Swab')}</option>
+                    <option value="Tissue">{t('labPatientTestManagementPage.specimens.tissue', 'Tissue / Biopsy')}</option>
+                    <option value="Cerebrospinal Fluid (CSF)">{t('labPatientTestManagementPage.specimens.csf', 'Cerebrospinal Fluid (CSF)')}</option>
+                    <option value="Other">{t('labPatientTestManagementPage.specimens.other', 'Other')}</option>
                   </optgroup>
                   {!SAMPLE_SPECIMEN_OPTIONS.includes(newSampleType) && (
-                    <option value={newSampleType}>{newSampleType}</option>
+                    <option value={newSampleType}>{getSampleTypeLabel(newSampleType)}</option>
                   )}
                 </select>
               </div>
@@ -634,17 +683,17 @@ export function LabPatientTestManagementPage() {
               {/* Price & Turnaround Time */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Price (₹) <span className="text-rose-500">*</span>
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.price', 'Price (₹)')} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-xs text-neutral-400 font-medium">₹</span>
+                    <span className="absolute left-3 top-2.5 text-xs text-neutral-400 dark:text-neutral-500 font-medium">₹</span>
                     <Input
                       type="number"
                       min="0"
                       step="0.01"
-                      className="pl-7 h-9 text-xs bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-                      placeholder="e.g. 450"
+                      className="pl-7 h-9 text-xs bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                      placeholder={t('labPatientTestManagementPage.drawer.pricePlaceholder', 'e.g. 450')}
                       value={newTestPrice}
                       onChange={(e) => setNewTestPrice(e.target.value)}
                       required
@@ -653,31 +702,33 @@ export function LabPatientTestManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-700 block">
-                    Turnaround Time
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.turnaroundTime', 'Turnaround Time')}
                   </label>
                   <div className="relative">
                     <Input
                       type="number"
                       min="1"
-                      className="pr-12 h-9 text-xs bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-                      placeholder="24"
+                      className="pr-12 h-9 text-xs bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                      placeholder={t('labPatientTestManagementPage.drawer.turnaroundPlaceholder', '24')}
                       value={newTurnaroundHours}
                       onChange={(e) => setNewTurnaroundHours(e.target.value)}
                     />
-                    <span className="absolute right-3 top-2.5 text-xs text-neutral-400 font-medium pointer-events-none">hrs</span>
+                    <span className="absolute right-3 top-2.5 text-xs text-neutral-400 dark:text-neutral-500 font-medium pointer-events-none">
+                      {t('labPatientTestManagementPage.hoursUnit', 'hrs')}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Normal Range Reference */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700 block">
-                  Normal Range Reference
+                <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                  {t('labPatientTestManagementPage.drawer.normalRange', 'Normal Range Reference')}
                 </label>
                 <Input
-                  className="h-9 text-xs bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
-                  placeholder="e.g. 4.5 - 11.0 × 10^3 / µL, or Negative"
+                  className="h-9 text-xs bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm"
+                  placeholder={t('labPatientTestManagementPage.drawer.normalRangePlaceholder', 'e.g. 4.5 - 11.0 × 10^3 / µL, or Negative')}
                   value={newNormalRange}
                   onChange={(e) => setNewNormalRange(e.target.value)}
                 />
@@ -685,12 +736,12 @@ export function LabPatientTestManagementPage() {
 
               {/* Description & Clinical Notes */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700 block">
-                  Description & Clinical Notes
+                <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                  {t('labPatientTestManagementPage.drawer.description', 'Description & Clinical Notes')}
                 </label>
                 <textarea
-                  className="w-full min-h-[75px] rounded-lg bg-white border border-neutral-200 p-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                  placeholder="Clinical guidelines, sample preparation, or test notes..."
+                  className="w-full min-h-[75px] rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 p-2.5 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  placeholder={t('labPatientTestManagementPage.drawer.descriptionPlaceholder', 'Clinical guidelines, sample preparation, or test notes...')}
                   value={newTestDescription}
                   onChange={(e) => setNewTestDescription(e.target.value)}
                 />
@@ -699,14 +750,14 @@ export function LabPatientTestManagementPage() {
           </div>
 
           {/* Drawer Footer */}
-          <div className="p-4 border-t border-neutral-100 bg-neutral-50/70 flex justify-end gap-2.5 shrink-0">
+          <div className="p-4 border-t border-neutral-100 dark:border-white/10 bg-neutral-50/70 dark:bg-slate-900/60 flex justify-end gap-2.5 shrink-0">
             <Button
               type="button"
               variant="outline"
               onClick={() => setIsCreateTestModalOpen(false)}
-              className="border-neutral-200 text-neutral-700 hover:bg-neutral-100 bg-white shadow-sm h-9 px-4 text-xs font-semibold rounded-lg cursor-pointer"
+              className="border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 shadow-sm h-9 px-4 text-xs font-semibold rounded-lg cursor-pointer"
             >
-              Cancel
+              {t('labPatientTestManagementPage.drawer.cancel', 'Cancel')}
             </Button>
             <Button
               form="lab-test-form"
@@ -717,12 +768,16 @@ export function LabPatientTestManagementPage() {
               {isCreatingTest ? (
                 <>
                   <Loader2 className="animate-spin" size={14} />
-                  {editingTestId ? 'Updating...' : 'Creating...'}
+                  {editingTestId
+                    ? t('labPatientTestManagementPage.drawer.updating', 'Updating...')
+                    : t('labPatientTestManagementPage.drawer.creating', 'Creating...')}
                 </>
               ) : (
                 <>
                   {editingTestId ? <Edit size={14} /> : <Plus size={14} />}
-                  {editingTestId ? 'Update Lab Test' : 'Create Lab Test'}
+                  {editingTestId
+                    ? t('labPatientTestManagementPage.drawer.updateButton', 'Update Lab Test')
+                    : t('labPatientTestManagementPage.drawer.createButton', 'Create Lab Test')}
                 </>
               )}
             </Button>
@@ -732,41 +787,76 @@ export function LabPatientTestManagementPage() {
 
       {/* View Lab Test Details Drawer */}
       <Sheet open={isViewTestModalOpen} onOpenChange={setIsViewTestModalOpen}>
-        <SheetContent className="bg-white border-l border-neutral-200 sm:max-w-md md:max-w-lg w-full p-0 flex flex-col shadow-2xl">
-          <SheetHeader className="p-5 border-b border-neutral-100 bg-neutral-50/70 text-left">
-            <SheetTitle className="flex items-center gap-2 text-sm text-neutral-900 font-bold">
-              <FlaskConical className="text-blue-600" size={16} />
-              Lab Test Details
+        <SheetContent className="bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 sm:max-w-md md:max-w-lg w-full p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-5 border-b border-neutral-100 dark:border-white/10 bg-neutral-50/70 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="flex items-center gap-2 text-sm text-neutral-900 dark:text-white font-bold">
+              <FlaskConical className="text-blue-600 dark:text-blue-400" size={16} />
+              {t('labPatientTestManagementPage.viewDrawer.title', 'Lab Test Details')}
             </SheetTitle>
-            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700" />
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-white" />
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto p-5 bg-white">
+          <div className="flex-1 overflow-y-auto p-5 bg-white dark:bg-[#0b0f19]">
             {viewedTest ? (
               <DetailViewBody showClose={false}>
-                <DetailViewGrid className="bg-neutral-50/80 border border-neutral-200">
-                  <DetailViewField label="Test Code" value={viewedTest.test_code || `LT-${viewedTest.id}`} variant="highlight" />
-                  <DetailViewField label="Test Name" value={viewedTest.test_name} />
-                  <DetailViewField label="Category" value={viewedTest.category} />
-                  <DetailViewField label="Sample Type" value={viewedTest.sample_type} className="capitalize" />
-                  <DetailViewField label="Price" value={`₹${viewedTest.price}`} />
-                  <DetailViewField label="Turnaround Hours" value={`${viewedTest.turnaround_hours || 24} hrs`} />
-                  <DetailViewField label="Normal Range" value={viewedTest.normal_range || 'N/A'} />
+                <DetailViewGrid className="bg-neutral-50/80 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10">
                   <DetailViewField
-                    label="Status"
-                    value={viewedTest.is_active !== false ? 'Active' : 'Inactive'}
+                    label={t('labPatientTestManagementPage.viewDrawer.testCode', 'Test Code')}
+                    value={viewedTest.test_code || `LT-${viewedTest.id}`}
+                    variant="highlight"
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.testName', 'Test Name')}
+                    value={viewedTest.test_name}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.category', 'Category')}
+                    value={getCategoryLabel(viewedTest.category)}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.sampleType', 'Sample Type')}
+                    value={getSampleTypeLabel(viewedTest.sample_type)}
+                    className="capitalize"
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.price', 'Price')}
+                    value={`₹${viewedTest.price}`}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.turnaroundHours', 'Turnaround Hours')}
+                    value={`${viewedTest.turnaround_hours || 24} ${t('labPatientTestManagementPage.hoursUnit', 'hrs')}`}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.normalRange', 'Normal Range')}
+                    value={viewedTest.normal_range || t('labPatientTestManagementPage.viewDrawer.na', 'N/A')}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.status', 'Status')}
+                    value={viewedTest.is_active !== false
+                      ? t('labPatientTestManagementPage.active', 'Active')
+                      : t('labPatientTestManagementPage.inactive', 'Inactive')}
                     variant="badge"
                     badgeActive={viewedTest.is_active !== false}
                   />
-                  <DetailViewField label="Description" value={viewedTest.description || 'No description provided.'} fullWidth />
-                  <DetailViewField label="Created At" value={viewedTest.created_at ? new Date(viewedTest.created_at).toLocaleString() : 'N/A'} />
-                  <DetailViewField label="Updated At" value={viewedTest.updated_at ? new Date(viewedTest.updated_at).toLocaleString() : 'N/A'} />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.description', 'Description')}
+                    value={viewedTest.description || t('labPatientTestManagementPage.viewDrawer.noDescription', 'No description provided.')}
+                    fullWidth
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.createdAt', 'Created At')}
+                    value={viewedTest.created_at ? new Date(viewedTest.created_at).toLocaleString(dateLocale) : t('labPatientTestManagementPage.viewDrawer.na', 'N/A')}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.updatedAt', 'Updated At')}
+                    value={viewedTest.updated_at ? new Date(viewedTest.updated_at).toLocaleString(dateLocale) : t('labPatientTestManagementPage.viewDrawer.na', 'N/A')}
+                  />
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <div className="flex flex-col items-center justify-center h-48 gap-2 text-neutral-400 text-xs">
-                <Loader2 className="animate-spin text-blue-600" size={24} />
-                <span>Loading test details...</span>
+              <div className="flex flex-col items-center justify-center h-48 gap-2 text-neutral-400 dark:text-neutral-500 text-xs">
+                <Loader2 className="animate-spin text-blue-600 dark:text-blue-400" size={24} />
+                <span>{t('labPatientTestManagementPage.viewDrawer.loading', 'Loading test details...')}</span>
               </div>
             )}
           </div>
@@ -777,8 +867,8 @@ export function LabPatientTestManagementPage() {
       {/* Delete Confirmation Modal */}
       <ConfirmDeleteDialog
         open={!!testToDelete}
-        title="Delete Lab Test"
-        description="Are you sure you want to delete this lab test? This action cannot be undone."
+        title={t('labPatientTestManagementPage.deleteDialog.title', 'Delete Lab Test')}
+        description={t('labPatientTestManagementPage.deleteDialog.description', 'Are you sure you want to delete this lab test? This action cannot be undone.')}
         onConfirm={handleDeleteTest}
         onCancel={() => setTestToDelete(null)}
         isDeleting={isDeletingTest}
