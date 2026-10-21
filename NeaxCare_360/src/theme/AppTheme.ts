@@ -76,7 +76,22 @@ export const AppTheme = {
       billing: '#F5F3FF',
       pharmacy: '#F0F9FF',
       laboratory: '#FFF1F2',
-    }
+    },
+    dark: {
+      background: {
+        app: '#030712',
+        page: '#0b0f19',
+        card: '#0b0f19',
+        hover: '#1e293b',
+        border: 'rgba(255, 255, 255, 0.08)',
+      },
+      text: {
+        heading: '#ffffff',
+        primary: '#f8fafc',
+        secondary: '#94a3b8',
+        muted: '#64748b',
+      },
+    },
   },
   shadows: {
     card: '0 2px 10px rgba(15,23,42,.06)',
@@ -174,3 +189,5 @@ export const AppTheme = {
     betweenButtons: '12px',
   }
 };
+
+export default AppTheme;

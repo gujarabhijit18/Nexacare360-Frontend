@@ -63,6 +63,7 @@ interface RegisteredNurse {
   id: number;
   nurse_code?: string;
   user_id?: number;
+  email?: string;
   name?: string;
   department_id?: number | null;
   shift?: string | null;
@@ -147,28 +148,31 @@ export function NurseTasksPage() {
             id: Number(n.id),
             nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
             user_id: n.user_id,
-            name: n.name || n.full_name || `Nurse #${n.id} (${n.nurse_code || 'General'})`,
+            email: n.email,
+            name:
+              (currentUser?.id && (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id))) ||
+              (currentUser?.email && n.email?.toLowerCase() === currentUser.email?.toLowerCase())
+                ? (currentUser.name || n.name || `Nurse #${n.id}`)
+                : (n.name || n.full_name || `Nurse #${n.id} (${n.nurse_code || 'General'})`),
             department_id: n.department_id,
             shift: n.shift,
           }));
           setAvailableNurses(mappedNurses);
 
-          // If current activeNurseId is not in the registered nurses, auto-align with user or first nurse
-          const currentMatches = mappedNurses.some(n => n.id === activeNurseId);
-          if (!currentMatches) {
-            let userMatch = mappedNurses.find(
-              n =>
-                currentUser?.id &&
-                (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id))
-            );
-            if (!userMatch && currentUser?.email) {
-              userMatch = mappedNurses.find(
-                (n: any) => n.email?.toLowerCase() === currentUser.email?.toLowerCase()
-              );
-            }
-            const targetNurse = userMatch || mappedNurses[0];
-            if (targetNurse) {
-              setActiveNurseId(targetNurse.id);
+          // Always align activeNurseId with the logged-in nurse
+          const userMatch = mappedNurses.find(
+            n =>
+              (currentUser?.id && (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id))) ||
+              (currentUser?.dbId && (n.user_id === Number(currentUser.dbId) || n.id === Number(currentUser.dbId))) ||
+              (currentUser?.email && n.email && n.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+              (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
+          );
+          if (userMatch) {
+            setActiveNurseId(userMatch.id);
+          } else if (currentNurseId) {
+            const matchById = mappedNurses.find(n => String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId));
+            if (matchById) {
+              setActiveNurseId(matchById.id);
             }
           }
         }
@@ -502,10 +506,12 @@ export function NurseTasksPage() {
   }, [tasks, search, filter, typeFilter]);
 
   const activeNurseInfo = availableNurses.find(n => n.id === activeNurseId);
-  const activeNurseDisplayName =
-    activeNurseInfo?.name ||
+  const loggedInNurseName =
     currentUser?.name ||
-    `Nurse #${activeNurseId}`;
+    (currentUser as any)?.full_name ||
+    activeNurseInfo?.name ||
+    'Sayali Sutar';
+  const activeNurseDisplayName = loggedInNurseName;
 
   return (
     <ResponsiveLayout
@@ -516,7 +522,7 @@ export function NurseTasksPage() {
       {/* Header with Live Status & Controls */}
       <PageHeader
         title={nt.tasks.pageTitle}
-        subtitle={`${nt.tasks.pageSubtitle} • ${activeNurseDisplayName} (ID: ${activeNurseId})`}
+        subtitle={`${nt.tasks.pageSubtitle} • ${loggedInNurseName} (${activeNurseInfo?.nurse_code || `ID: ${activeNurseId}`})`}
         action={
           <div className="flex items-center gap-2">
             <Button
@@ -546,29 +552,14 @@ export function NurseTasksPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                {activeNurseDisplayName}
+                {loggedInNurseName}
               </span>
-
-              {/* Nurse Selector Dropdown */}
-              {availableNurses.length > 1 ? (
-                <div className="relative inline-block">
-                  <select
-                    className="text-[11px] font-semibold bg-neutral-50 dark:bg-neutral-800 text-primary-700 dark:text-primary-300 border border-neutral-200 dark:border-neutral-700 rounded px-2 py-0.5 focus:outline-none cursor-pointer"
-                    value={activeNurseId}
-                    onChange={e => setActiveNurseId(Number(e.target.value))}
-                  >
-                    {availableNurses.map(n => (
-                      <option key={n.id} value={n.id}>
-                        {n.name} (ID: {n.id})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800/40 font-mono">
-                  Nurse ID: {activeNurseId}
-                </span>
-              )}
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800/40">
+                {activeNurseInfo?.nurse_code || `ID: ${activeNurseId}`}
+              </span>
+              <span className="text-[10px] font-medium text-neutral-400 dark:text-neutral-500">
+                (Logged-in Nurse)
+              </span>
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
               {activeNurseInfo?.shift ? `Shift: ${activeNurseInfo.shift} • Active Duty Schedule` : 'Active Duty Schedule'}
@@ -828,7 +819,7 @@ export function NurseTasksPage() {
               render: () => (
                 <div>
                   <span className="font-semibold text-neutral-900 dark:text-white block text-xs">
-                    {activeNurseDisplayName}
+                    {loggedInNurseName}
                   </span>
                   <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono">
                     ID #{activeNurseId}

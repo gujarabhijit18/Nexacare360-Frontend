@@ -1980,6 +1980,11 @@ export declare const collectSampleApi: (payload: {
 export declare const listLabSamplesApi: (params?: {
   page?: number;
   size?: number;
+  test_order_id?: number;
+  status?: string;
+  sample_type?: string;
+  q?: string;
+  [key: string]: any;
 }) => Promise<ApiResponse<{
   items: LabSample[];
   total: number;
@@ -2045,7 +2050,7 @@ export declare const getLabResultByIdApi: (
 
 export declare const updateLabResultApi: (
   id: number | string,
-  payload: Partial<LabResult>
+  payload: Partial<LabResult> | FormData | Record<string, any>
 ) => Promise<ApiResponse<LabResult>>;
 
 export interface LabReport {
@@ -2215,6 +2220,7 @@ export interface LabDashboardData {
   tests_in_progress: number;
   completed_tests: number;
   samples_collected: number;
+  total_reports?: number;
   reports_pending_approval: number;
   approved_reports: number;
   critical_reports: number;

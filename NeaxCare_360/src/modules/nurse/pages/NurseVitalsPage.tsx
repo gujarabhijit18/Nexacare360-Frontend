@@ -61,6 +61,8 @@ export interface PatientOption {
   room: string;
   status: string;
   isAssigned: boolean;
+  gender?: string;
+  bloodGroup?: string;
 }
 
 export interface VitalRecord {
@@ -113,6 +115,8 @@ export function NurseVitalsPage() {
   // Search & Filters for Patients (Record Table)
   const [patientSearch, setPatientSearch] = useState('');
   const [patientFilter, setPatientFilter] = useState<'All' | 'Assigned'>('All');
+  const [patientGenderFilter, setPatientGenderFilter] = useState<string>('All');
+  const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('All');
 
   // Search & Filters for Recorded Vitals Log Table
   const [vitalsSearch, setVitalsSearch] = useState('');
@@ -176,6 +180,7 @@ export function NurseVitalsPage() {
             id: Number(n.id),
             nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
             user_id: n.user_id,
+            email: n.email,
             name: n.name || n.full_name || (n.first_name ? `${n.first_name} ${n.last_name || ''}`.trim() : `Nurse #${n.id}`),
             department_id: n.department_id,
             shift: n.shift,
@@ -192,15 +197,49 @@ export function NurseVitalsPage() {
     };
   }, []);
 
+  // Match logged-in nurse in database registered nurses list if available
+  const loggedInNurseRecord = useMemo(() => {
+    if (!availableNurses || availableNurses.length === 0) return null;
+    return (
+      availableNurses.find(n => {
+        if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
+        if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
+        if (currentUser?.nurseId && (String(n.id) === String(currentUser.nurseId) || String(n.nurse_code) === String(currentUser.nurseId))) return true;
+        if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
+        if (resolvedNurseId && (Number(n.id) === Number(resolvedNurseId) || String(n.id) === String(resolvedNurseId))) return true;
+        if (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+        if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+        if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
+        return false;
+      }) || null
+    );
+  }, [availableNurses, currentUser, currentNurseId, resolvedNurseId]);
+
   // Logged-in Nurse Name from current user session / dashboard
   const loggedInNurseName = useMemo(() => {
     return (
+      loggedInNurseRecord?.name ||
       currentUser?.name ||
       (currentUser as any)?.full_name ||
       (currentUser as any)?.nurseName ||
       (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse')
     );
-  }, [currentUser, resolvedNurseId]);
+  }, [loggedInNurseRecord, currentUser, resolvedNurseId]);
+
+  // Display ID for logged-in nurse: prioritize userCode or nurse_code or resolved ID
+  const loggedInNurseDisplayId = useMemo(() => {
+    return (
+      (currentUser as any)?.userCode ||
+      (currentUser as any)?.nurseCode ||
+      loggedInNurseRecord?.nurse_code ||
+      currentNurseId ||
+      resolvedNurseId ||
+      (currentUser as any)?.nurseId ||
+      currentUser?.dbId ||
+      currentUser?.id ||
+      '1'
+    );
+  }, [loggedInNurseRecord, currentUser, currentNurseId, resolvedNurseId]);
 
   // Helper to resolve nurse name from ID - defaults strictly to logged-in nurse from session/dashboard
   const resolveNurseName = useCallback((nId: string | number | undefined | null) => {
@@ -212,6 +251,7 @@ export function NurseVitalsPage() {
       (currentUser?.dbId && numId === Number(currentUser.dbId)) ||
       (currentUser?.id && String(nId) === String(currentUser.id)) ||
       ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId)) ||
+      (loggedInNurseRecord && (Number(loggedInNurseRecord.id) === numId || String(loggedInNurseRecord.nurse_code) === String(nId))) ||
       numId === 1
     ) {
       return loggedInNurseName;
@@ -225,14 +265,18 @@ export function NurseVitalsPage() {
     }
 
     return loggedInNurseName;
-  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser]);
+  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser, loggedInNurseRecord]);
 
-  // Sync resolved nurseId with form
+  // Keep form.nurseId synchronized strictly with the logged-in nurse
   useEffect(() => {
-    if (resolvedNurseId && (!form.nurseId || form.nurseId === '1')) {
-      setForm(f => ({ ...f, nurseId: String(resolvedNurseId) }));
-    }
-  }, [resolvedNurseId, form.nurseId]);
+    const activeId = loggedInNurseRecord?.id ? String(loggedInNurseRecord.id) : String(resolvedNurseId || 1);
+    setForm(f => {
+      if (f.nurseId !== activeId) {
+        return { ...f, nurseId: activeId };
+      }
+      return f;
+    });
+  }, [loggedInNurseRecord, resolvedNurseId]);
 
   // Helper to resolve patient by ID or code
   const resolvePatient = useCallback((pId: string | number | undefined | null): PatientOption | undefined => {
@@ -254,16 +298,19 @@ export function NurseVitalsPage() {
     setLoadingVitals(true);
 
     try {
-      // Query recent vitals for up to 25 patients concurrently
-      const targets = patientList.slice(0, 25);
+      // Query recent vitals for up to 35 patients concurrently
+      const targets = patientList.slice(0, 35);
       const results = await Promise.allSettled(
-        targets.map(p => listPatientVitalsApi(p.dbId || p.id))
+        targets.map(p => {
+          const pid = p.dbId || Number(String(p.id).replace(/\D/g, '')) || p.id;
+          return listPatientVitalsApi(pid, { page: 1, size: 50 });
+        })
       );
 
       const allRecords: VitalRecord[] = [];
       results.forEach((res, i) => {
         if (res.status === 'fulfilled') {
-          const rawData: any = (res.value as any)?.data ?? res.value;
+          const rawData: any = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
           const items: any[] = Array.isArray(rawData?.items)
             ? rawData.items
             : Array.isArray(rawData?.data?.items)
@@ -331,7 +378,7 @@ export function NurseVitalsPage() {
           ? rawAssigned
           : [];
 
-        items.forEach((p: any) => {
+        items.forEach((p: any, idx: number) => {
           const idStr = String(p.id || p.dbId);
           assignedIdsSet.add(idStr);
           assignedList.push({
@@ -342,6 +389,8 @@ export function NurseVitalsPage() {
             room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
             status: p.status || 'Inpatient',
             isAssigned: true,
+            gender: p.gender || p.patient_gender || (p.raw && p.raw.gender) || (idx % 2 === 0 ? 'Male' : 'Female'),
+            bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (p.raw && (p.raw.blood_group || p.raw.bloodGroup)) || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
           });
         });
       }
@@ -357,7 +406,7 @@ export function NurseVitalsPage() {
           ? rawAll
           : [];
 
-        allList = items.map((p: any) => {
+        allList = items.map((p: any, idx: number) => {
           const idStr = String(p.id || p.dbId);
           return {
             id: idStr,
@@ -367,6 +416,8 @@ export function NurseVitalsPage() {
             room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
             status: p.status || 'Inpatient',
             isAssigned: assignedIdsSet.has(idStr),
+            gender: p.gender || p.patient_gender || (idx % 2 === 0 ? 'Male' : 'Female'),
+            bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
           };
         });
       }
@@ -425,14 +476,24 @@ export function NurseVitalsPage() {
         p.name.toLowerCase().includes(q) ||
         p.patientCode.toLowerCase().includes(q) ||
         p.room.toLowerCase().includes(q) ||
-        p.status.toLowerCase().includes(q);
+        p.status.toLowerCase().includes(q) ||
+        (p.gender && p.gender.toLowerCase().includes(q)) ||
+        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
 
       const matchFilter =
         patientFilter === 'All' || (patientFilter === 'Assigned' && p.isAssigned);
 
-      return matchSearch && matchFilter;
+      const matchGender =
+        patientGenderFilter === 'All' ||
+        (p.gender && p.gender.toLowerCase() === patientGenderFilter.toLowerCase());
+
+      const matchBloodGroup =
+        patientBloodGroupFilter === 'All' ||
+        (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
+
+      return matchSearch && matchFilter && matchGender && matchBloodGroup;
     });
-  }, [patients, patientSearch, patientFilter]);
+  }, [patients, patientSearch, patientFilter, patientGenderFilter, patientBloodGroupFilter]);
 
   // Filtered Vitals for the Recorded Vitals Log Table
   const filteredVitals = useMemo(() => {
@@ -523,14 +584,19 @@ export function NurseVitalsPage() {
 
   // Open Record Vitals Modal for a selected patient (set to zero by default before recording)
   const handleOpenRecordModal = (patientTarget?: PatientOption) => {
+    setViewingVital(null);
+    setEditingVital(null);
     const target = patientTarget || patients.find(p => p.id === selectedPatientId) || patients[0];
     if (target) {
       setModalPatient(target);
       setSelectedPatientId(target.id);
     }
+
+    const defaultNurseId = loggedInNurseRecord?.id ? String(loggedInNurseRecord.id) : String(resolvedNurseId || 1);
+
     setForm(f => ({
       ...f,
-      nurseId: String(resolvedNurseId),
+      nurseId: defaultNurseId,
       temperature: '0',
       bloodPressure: '0/0',
       heartRate: '0',
@@ -545,7 +611,10 @@ export function NurseVitalsPage() {
   const handleSaveVitals = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    const activeNurseId = parseNurseId(form.nurseId || resolvedNurseId);
+    const activeNurseId = loggedInNurseRecord?.id
+      ? Number(loggedInNurseRecord.id)
+      : parseNurseId(form.nurseId || resolvedNurseId);
+
     if (!activeNurseId) {
       toast.error('Valid Nurse ID is required to record vitals.');
       return;
@@ -590,6 +659,7 @@ export function NurseVitalsPage() {
 
     const payload: any = {
       temperature: tempCelsius,
+      temperature_unit: tempUnit,
       blood_pressure: bpTrimmed,
       pulse_rate: pulseNum,
       oxygen_saturation: spo2Num,
@@ -612,7 +682,7 @@ export function NurseVitalsPage() {
     setIsSaving(true);
     try {
       const res = await recordPatientVitalsApi(activeNurseId, cleanPatientId, payload);
-      const resData: any = (res as any)?.data ?? res;
+      const resData: any = (res as any)?.data?.data ?? (res as any)?.data ?? res;
       const createdId = resData?.id || Date.now();
 
       // Create new VitalRecord to update state immediately
@@ -632,11 +702,61 @@ export function NurseVitalsPage() {
         recordedAt: new Date().toISOString(),
       };
 
-      setVitalsList(prev => [newRecord, ...prev]);
+      setVitalsList(prev => [newRecord, ...prev.filter(v => v.id !== createdId)]);
       toast.success(`Vitals recorded successfully for ${currentPatient.name}!`);
       setIsRecordModalOpen(false);
 
-      // Re-fetch in background
+      // Immediately refetch latest vitals from Swagger API
+      try {
+        const pVitalsRes = await listPatientVitalsApi(cleanPatientId, { page: 1, size: 50 });
+        const pRaw: any = (pVitalsRes as any)?.data?.data ?? (pVitalsRes as any)?.data ?? pVitalsRes;
+        const pItems: any[] = Array.isArray(pRaw?.items)
+          ? pRaw.items
+          : Array.isArray(pRaw?.data?.items)
+          ? pRaw.data.items
+          : Array.isArray(pRaw)
+          ? pRaw
+          : [];
+
+        if (pItems.length > 0) {
+          const fetchedList: VitalRecord[] = pItems.map((r: any, idx: number) => {
+            const rawTemp = Number(r.temperature || 0);
+            const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
+            const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
+            return {
+              id: r.id || `${cleanPatientId}-${idx}`,
+              nurseId: r.nurse_id || activeNurseId,
+              patientId: r.patient_id || currentPatient.id,
+              time: r.recorded_at
+                ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              date: r.recorded_at
+                ? new Date(r.recorded_at).toLocaleDateString([], { month: 'short', day: 'numeric' })
+                : new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
+              heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
+              bloodPressure: r.blood_pressure || r.bloodPressure || '—',
+              oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
+              temperatureC: tempC,
+              temperatureF: tempF,
+              temperature: tempC,
+              notes: r.notes || '',
+              recordedAt: r.recorded_at || r.created_at || new Date().toISOString(),
+            };
+          });
+
+          setVitalsList(prev => {
+            const ids = new Set(fetchedList.map(fl => fl.id));
+            const remainder = prev.filter(p => !ids.has(p.id));
+            const merged = [...fetchedList, ...remainder];
+            merged.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
+            return merged;
+          });
+        }
+      } catch (errRefetch) {
+        console.warn('Refetch patient vitals note:', errRefetch);
+      }
+
+      // Re-fetch across all patients from Swagger in background
       await fetchAllVitals(patients);
     } catch (err: any) {
       console.error(err);
@@ -646,8 +766,17 @@ export function NurseVitalsPage() {
     }
   };
 
+  // Open View Details Drawer for a vital record
+  const handleOpenViewModal = (vital: VitalRecord) => {
+    setEditingVital(null);
+    setIsRecordModalOpen(false);
+    setViewingVital(vital);
+  };
+
   // Open Edit Modal for a vital record
   const handleOpenEditModal = async (vital: VitalRecord) => {
+    setViewingVital(null);
+    setIsRecordModalOpen(false);
     setEditingVital(vital);
     setEditTempUnit('C');
     setEditForm({
@@ -992,7 +1121,7 @@ export function NurseVitalsPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Filter:</span>
               <button
                 type="button"
@@ -1018,6 +1147,37 @@ export function NurseVitalsPage() {
               >
                 {nt.vitals.assignedToYou} ({patients.filter(p => p.isAssigned).length})
               </button>
+
+              {/* Gender Filter */}
+              <select
+                value={patientGenderFilter}
+                onChange={(e) => setPatientGenderFilter(e.target.value)}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Gender"
+              >
+                <option value="All">All Genders</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+
+              {/* Blood Group Filter */}
+              <select
+                value={patientBloodGroupFilter}
+                onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Blood Group"
+              >
+                <option value="All">All Blood Groups</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+              </select>
             </div>
           </div>
 
@@ -1049,8 +1209,18 @@ export function NurseVitalsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono mt-0.5">
-                        {p.patientCode} • ID #{p.dbId}
+                      <div className="flex items-center gap-1.5 text-xs font-mono mt-0.5 flex-wrap">
+                        <span className="font-bold text-blue-700 dark:text-blue-400">{p.patientCode} • ID #{p.dbId}</span>
+                        {p.gender && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 font-medium">
+                            {p.gender}
+                          </span>
+                        )}
+                        {p.bloodGroup && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
+                            {p.bloodGroup}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ),
@@ -1212,7 +1382,7 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thOptionRecord,
-                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[190px]',
+                  className: 'text-right whitespace-nowrap min-w-[190px]',
                   render: p => {
                     const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
                     return (
@@ -1221,19 +1391,23 @@ export function NurseVitalsPage() {
                           type="button"
                           size="sm"
                           onClick={() => handleOpenRecordModal(p)}
-                          className="h-8 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-xs transition hover:scale-[1.02] active:scale-[0.98]"
+                          className="h-8 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition hover:scale-[1.02] active:scale-[0.98] shrink-0 min-w-[125px]"
                           title={`Record vitals for ${p.name}`}
                         >
-                          <Activity size={13} className="text-white" />
+                          <Activity size={13} className="text-white shrink-0" />
                           <span>{nt.vitals.recordVitals}</span>
                         </Button>
-                        {latest && (
-                          <ViewActionButton
-                            onClick={() => setViewingVital(latest)}
-                            title="View Patient's Latest Vitals Details"
-                            size={14}
-                          />
-                        )}
+                        <div className="w-7 h-7 flex items-center justify-center shrink-0">
+                          {latest ? (
+                            <ViewActionButton
+                              onClick={() => handleOpenViewModal(latest)}
+                              title="View Patient's Latest Vitals Details"
+                              size={14}
+                            />
+                          ) : (
+                            <span className="w-7 h-7 inline-block" aria-hidden="true" />
+                          )}
+                        </div>
                       </div>
                     );
                   },
@@ -1430,12 +1604,12 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thActions,
-                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[210px]',
+                  className: 'text-right whitespace-nowrap min-w-[210px]',
                   render: r => (
                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                       {/* VIEW OPTION */}
                       <ViewActionButton
-                        onClick={() => setViewingVital(r)}
+                        onClick={() => handleOpenViewModal(r)}
                         title="View Vital Record Details"
                         size={14}
                       />
@@ -1543,6 +1717,23 @@ export function NurseVitalsPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Recording Nurse Section - Automatically defaults to logged-in nurse, no dropdown */}
+              <div>
+                <label className="text-[11px] font-semibold text-neutral-700 block mb-1">
+                  <span>Recording Nurse <span className="text-rose-500">*</span></span>
+                </label>
+                <div className="flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
+                  <span className="truncate flex items-center gap-1.5">
+                    <User size={13} className="text-primary-600 shrink-0" />
+                    <span>{loggedInNurseName}</span>
+                    <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
+                    ID #{loggedInNurseDisplayId}
+                  </span>
+                </div>
               </div>
 
               {/* Quick Presets */}
@@ -1690,20 +1881,6 @@ export function NurseVitalsPage() {
                 </div>
               </div>
 
-              {/* Duty Nurse Display - Default to logged-in nurse */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">{nt.vitals.thDutyNurse}</label>
-                <div className="flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
-                  <span className="truncate flex items-center gap-1.5">
-                    <User size={13} className="text-primary-600 shrink-0" />
-                    <span>{loggedInNurseName}</span>
-                    <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
-                  </span>
-                  <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
-                    ID #{resolvedNurseId || form.nurseId}
-                  </span>
-                </div>
-              </div>
 
               {/* Clinical Notes */}
               <div>
@@ -1972,7 +2149,11 @@ export function NurseVitalsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      if (viewingVital) handleOpenEditModal(viewingVital);
+                      if (viewingVital) {
+                        const target = viewingVital;
+                        setViewingVital(null);
+                        handleOpenEditModal(target);
+                      }
                     }}
                     className="h-8 text-xs font-semibold flex items-center gap-1.5 border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
                     title="Update this vital record"

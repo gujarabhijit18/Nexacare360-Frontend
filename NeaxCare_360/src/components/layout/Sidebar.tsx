@@ -251,6 +251,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.medicalRecords', fallback));
       case 'lab-reports':
         return String(t('sidebar.labReports', fallback));
+      case 'lab-patient-test-management':
+        return String(t('sidebar.labPatientTestManagement', fallback));
       default:
         return fallback;
     }

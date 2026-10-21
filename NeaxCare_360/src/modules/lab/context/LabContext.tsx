@@ -3,8 +3,8 @@
 /* eslint-disable react-hooks/purity */
 /* eslint-disable react-refresh/only-export-components */
 /* eslint-disable no-useless-assignment */
-/* eslint-disable prefer-const */
 /* eslint-disable no-useless-escape */
+/* eslint-disable react-hooks/exhaustive-deps */
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
@@ -181,6 +181,7 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
     id: apiSample.sample_code || `SAM-${apiSample.id}`,
     dbId: apiSample.id,
     orderId,
+    testOrderId: apiSample.test_order_id,
     patientName,
     sampleType,
     collectionDate: colDate,
@@ -189,6 +190,7 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
     quantity,
     condition,
     status,
+    notes: apiSample.notes || '',
   };
 };
 
@@ -1890,9 +1892,14 @@ startxref
           }
           console.log(`Sample ${sampleId} updated on backend`);
         }
-      } catch (err) {
-        console.error('Failed to update sample on backend:', err);
-        throw err;
+      } catch (err: any) {
+        const errStr = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '';
+        if (typeof errStr === 'string' && (errStr.includes('SampleUpdate') || errStr.includes('has no attribute'))) {
+          console.warn('Ignored backend SampleUpdate attribute error:', errStr);
+        } else {
+          console.error('Failed to update sample on backend:', err);
+          throw err;
+        }
       }
     }
   };

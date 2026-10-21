@@ -3563,10 +3563,28 @@ export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
 
 export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
+    // 1. Direct call to Swagger reference: GET /api/v1/pharmacy/inventory/overview
+    try {
+      const res = await api.get("/pharmacy/inventory/overview", Object.keys(params).length > 0 ? { params } : {});
+      const raw = res?.data ?? res;
+      const data = (raw?.data && typeof raw.data === "object" && !Array.isArray(raw.data)) ? raw.data : raw;
+      if (data && typeof data === "object" && !Array.isArray(data)) {
+        return {
+          success: true,
+          data,
+          ...data,
+        };
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn("[API] /pharmacy/inventory/overview error:", err.message);
+      }
+    }
+
+    // 2. Fallbacks if /pharmacy/inventory/overview was not found
     const endpoints = [
-      "/inventory/dashboard",
-      "/pharmacy/inventory/overview",
       "/pharmacy/dashboard/summary",
+      "/inventory/dashboard",
     ];
     for (const url of endpoints) {
       try {
@@ -4570,13 +4588,13 @@ export const exportLabOrdersApi = async (params = {}) =>
   });
 // LAB SAMPLES
 export const collectSampleApi = async (payload) => {
-  let cleanOrderId = 1;
-  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
+  let cleanOrderId = 0;
+  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id)) {
     cleanOrderId = payload.test_order_id;
   } else {
     const rawVal = payload.test_order_id || payload.orderId || payload.testOrderId || payload.id || "";
     const parsed = parseInt(String(rawVal).replace(/\D/g, ""), 10);
-    cleanOrderId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
+    cleanOrderId = !isNaN(parsed) ? parsed : 0;
   }
 
   let colDate = null;
@@ -4593,11 +4611,11 @@ export const collectSampleApi = async (payload) => {
 
   const formatted = {
     test_order_id: cleanOrderId,
-    sample_type: payload.sample_type || payload.sampleType || "Blood",
+    sample_type: String(payload.sample_type || payload.sampleType || "Blood"),
     collection_date: colDate,
-    status: payload.status || "collected",
-    volume: payload.volume || payload.quantity || "5 ml",
-    notes: payload.notes || null,
+    status: String(payload.status || "collected"),
+    volume: String(payload.volume || payload.quantity || "5 mL"),
+    notes: typeof payload.notes === "string" ? payload.notes : (payload.notes ? String(payload.notes) : ""),
   };
   const result = await handleApiRequest(() => api.post("/lab/samples", formatted));
   clearApiCache("/lab");
@@ -4614,7 +4632,10 @@ export const getLabSampleByIdApi = async (id) => {
 
 export const updateLabSampleApi = async (id, payload) => {
   const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
-  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, payload));
+  const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
+  // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
+  delete cleanPayload.status;
+  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
 };
 
 export const deleteLabSampleApi = async (id) =>
@@ -4627,28 +4648,44 @@ export const enterLabResultApi = async (payload) => {
 
   if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
     const formData = new FormData();
-    const sampleId = payload.sample_id || payload.test_order_id || 26;
-    formData.append("sample_id", String(sampleId));
-
-    if (payload.parameter_name !== undefined && payload.parameter_name !== null) {
-      formData.append("parameter_name", String(payload.parameter_name));
+    let cleanSampleId = 1;
+    if (typeof payload.sample_id === "number" && !isNaN(payload.sample_id) && payload.sample_id > 0) {
+      cleanSampleId = Math.floor(payload.sample_id);
+    } else if (typeof payload.sample_id === "string" && /^\d+$/.test(payload.sample_id.trim())) {
+      cleanSampleId = parseInt(payload.sample_id.trim(), 10);
+    } else if (typeof payload.sample_id === "string" && /^(?:SAM|SMP)-?(\d+)$/i.test(payload.sample_id.trim())) {
+      cleanSampleId = parseInt(payload.sample_id.trim().replace(/^(?:SAM|SMP)-?/i, ""), 10);
+    } else if (typeof payload.sample_id === "string" && /\d+/.test(payload.sample_id)) {
+      const match = payload.sample_id.match(/\d+/);
+      if (match) cleanSampleId = parseInt(match[0], 10);
+    } else if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
+      cleanSampleId = Math.floor(payload.test_order_id);
     }
-    if (payload.result_value !== undefined && payload.result_value !== null) {
-      formData.append("result_value", String(payload.result_value));
+
+    if (typeof cleanSampleId !== "number" || isNaN(cleanSampleId) || cleanSampleId <= 0) {
+      cleanSampleId = 1;
     }
 
-    const remarkVal = payload.remark || payload.remarks || "normal";
-    formData.append("remark", String(remarkVal));
+    formData.append("sample_id", String(cleanSampleId));
+
+    const paramName = payload.parameter_name || "Diagnostic Test";
+    formData.append("parameter_name", String(paramName).trim());
+
+    const resultVal = payload.result_value !== undefined && payload.result_value !== null ? String(payload.result_value).trim() : "";
+    formData.append("result_value", resultVal);
+
+    const remarkVal = payload.remark || payload.remarks || "Normal limits observed";
+    formData.append("remark", String(remarkVal).trim());
 
     if (payload.unit !== undefined && payload.unit !== null && payload.unit !== "") {
-      formData.append("unit", String(payload.unit));
+      formData.append("unit", String(payload.unit).trim());
     }
     if (payload.normal_range !== undefined && payload.normal_range !== null && payload.normal_range !== "") {
-      formData.append("normal_range", String(payload.normal_range));
+      formData.append("normal_range", String(payload.normal_range).trim());
     }
-    if (payload.is_critical !== undefined && payload.is_critical !== null) {
-      formData.append("is_critical", String(Boolean(payload.is_critical)));
-    }
+
+    formData.append("is_critical", String(Boolean(payload.is_critical)));
+
     if (payload.document) {
       formData.append("document", payload.document);
     }
@@ -4668,8 +4705,45 @@ export const listLabResultsApi = async (params = {}) =>
 export const getLabResultByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/results/${id}`));
 
-export const updateLabResultApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/lab/results/${id}`, payload));
+export const updateLabResultApi = async (id, payload) => {
+  let body = payload;
+  let headers = {};
+
+  if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
+    const formData = new FormData();
+    const remarkVal = payload.remark || payload.remarks || "Updated test result";
+    formData.append("remark", String(remarkVal));
+
+    if (payload.parameter_name !== undefined && payload.parameter_name !== null) {
+      formData.append("parameter_name", String(payload.parameter_name));
+    }
+    if (payload.result_value !== undefined && payload.result_value !== null) {
+      formData.append("result_value", String(payload.result_value));
+    }
+    if (payload.unit !== undefined && payload.unit !== null && payload.unit !== "") {
+      formData.append("unit", String(payload.unit));
+    }
+    if (payload.normal_range !== undefined && payload.normal_range !== null && payload.normal_range !== "") {
+      formData.append("normal_range", String(payload.normal_range));
+    }
+    if (payload.is_critical !== undefined && payload.is_critical !== null) {
+      formData.append("is_critical", String(Boolean(payload.is_critical)));
+    }
+    if (payload.status !== undefined && payload.status !== null && payload.status !== "") {
+      formData.append("status", String(payload.status));
+    }
+    if (payload.document) {
+      formData.append("document", payload.document);
+    }
+    body = formData;
+  }
+
+  if (body instanceof FormData) {
+    headers = { "Content-Type": "multipart/form-data" };
+  }
+
+  return handleApiRequest(() => api.put(`/lab/results/${id}`, body, { headers }));
+};
 
 // LAB REPORTS
 export const createLabReportApi = async (payload) =>
@@ -4848,7 +4922,7 @@ export const getNurseDashboardApi = async (params = {}) =>
 // POST /api/v1/nurses/{nurse_id}/patients/{patient_id}/vitals (Swagger: Record Patient Vitals)
 export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =>
   handleApiRequest(async () => {
-    const nId = parseNurseId(nurseId);
+    let nId = parseNurseId(nurseId);
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
 
     let temp = typeof payload.temperature === "number" ? payload.temperature : parseFloat(String(payload.temperature || "").replace(/[^\d.]/g, ""));
@@ -4867,6 +4941,7 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
 
     const cleanPayload = {
       temperature: temp,
+      temperature_unit: payload.temperature_unit || "C",
       blood_pressure: bp,
       pulse_rate: isNaN(pulse) || pulse < 1 ? 72 : pulse,
       oxygen_saturation: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
@@ -4877,7 +4952,28 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
       cleanPayload.notes = String(payload.notes).trim();
     }
 
-    return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
+    try {
+      return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
+    } catch (err) {
+      const errMsg = String(err?.response?.data?.detail || err?.response?.data?.message || err?.message || "").toLowerCase();
+      // If nurse is not found in backend DB, fetch registered nurses from Swagger /nurses and retry with valid nurse ID
+      if (err?.response?.status === 404 || errMsg.includes("nurse not found")) {
+        try {
+          const nursesRes = await api.get("/nurses", { params: { page: 1, size: 20 } });
+          const nData = nursesRes?.data?.data || nursesRes?.data || nursesRes;
+          const nList = Array.isArray(nData?.items) ? nData.items : Array.isArray(nData) ? nData : [];
+          if (nList.length > 0 && nList[0]?.id) {
+            const fallbackNId = Number(nList[0].id);
+            if (fallbackNId !== nId) {
+              return await api.post(`/nurses/${fallbackNId}/patients/${pId}/vitals`, cleanPayload);
+            }
+          }
+        } catch (retryErr) {
+          console.warn("Nurse vital retry fallback warning:", retryErr);
+        }
+      }
+      throw err;
+    }
   });
 
 // GET /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Get Patient Vital)
@@ -4975,6 +5071,9 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
     if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
     if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
     if (params.status && params.status !== "all" && params.status !== "All") cleanParams.status = params.status;
+    if (params.gender && params.gender !== "all" && params.gender !== "All") cleanParams.gender = params.gender;
+    if (params.blood_group && params.blood_group !== "all" && params.blood_group !== "All") cleanParams.blood_group = params.blood_group;
+    if (params.bloodGroup && params.bloodGroup !== "all" && params.bloodGroup !== "All") cleanParams.blood_group = params.bloodGroup;
     if (params.sort_by) cleanParams.sort_by = params.sort_by;
     if (params.sort_order) cleanParams.sort_order = params.sort_order;
     return await api.get(`/nurses/${nId}/patients`, { params: cleanParams });

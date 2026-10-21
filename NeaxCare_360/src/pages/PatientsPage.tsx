@@ -148,22 +148,138 @@ function formatBedAllocationLabel(bed?: PatientApi['bed_allocation']): string {
 }
 
 function hasActiveBedAllocation(patient: PatientApi): boolean {
+  if (!patient) return false;
+  const pAny = patient as any;
+  const pType = String(pAny.patient_type || pAny.type || '').toUpperCase();
+  const admStatus = String(pAny.admission_status || '').toLowerCase();
+  if (pType === 'IPD' || admStatus === 'admitted' || admStatus === 'inpatient') return true;
+
   const bed = patient.bed_allocation;
   if (!bed) return false;
   if (typeof bed === 'string') {
     const trimmed = bed.trim();
-    return trimmed.length > 0 && trimmed !== '—';
+    return trimmed.length > 0 && trimmed !== '—' && trimmed !== 'None' && trimmed !== 'null';
   }
   if (!isBedAllocationObject(bed)) return false;
   return Boolean(bed.bed_id || bed.bed_name || bed.room_name || bed.room_number);
 }
 
 function wasDischargedToday(patient: PatientApi, todayStr: string): boolean {
-  return (patient.bed_history || []).some((entry) => {
-    const discharged = String(entry.discharged_date || '').split('T')[0];
-    return discharged === todayStr;
+  if (!patient) return false;
+  const pAny = patient as any;
+  const checkDate = (d: any) => {
+    if (!d) return false;
+    const str = String(d).split('T')[0];
+    if (str === todayStr) return true;
+    try {
+      const parsed = new Date(d);
+      if (!isNaN(parsed.getTime())) {
+        const iso = parsed.toISOString().split('T')[0];
+        const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+        return iso === todayStr || local === todayStr;
+      }
+    } catch { }
+    return false;
+  };
+
+  if (checkDate(pAny.discharge_date) || checkDate(pAny.discharged_date) || checkDate(pAny.discharged_at)) return true;
+  const historyLogs = String(patient.medical_history || '').toLowerCase();
+  if (historyLogs.includes('discharg') && (historyLogs.includes(todayStr) || checkDate(patient.updated_at))) {
+    return true;
+  }
+  return (patient.bed_history || []).some((entry: any) => {
+    return checkDate(entry.discharged_date) || checkDate(entry.discharge_date) || checkDate(entry.discharged_at);
   });
 }
+
+function isThisMonthPatient(patient: PatientApi): boolean {
+  if (!patient) return false;
+  const rawDate = patient.created_at || (patient as any).registered_at || (patient as any).created_date || (patient as any).date;
+  if (!rawDate) return false;
+  const d = new Date(rawDate);
+  if (isNaN(d.getTime())) return false;
+  const now = new Date();
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+}
+
+function isNewTodayPatient(patient: PatientApi, todayStr: string): boolean {
+  if (!patient) return false;
+  const rawDate = patient.created_at || (patient as any).registered_at || (patient as any).created_date || (patient as any).date;
+  if (!rawDate) return false;
+  const rawStr = String(rawDate).split('T')[0];
+  if (rawStr === todayStr) return true;
+  try {
+    const d = new Date(rawDate);
+    if (!isNaN(d.getTime())) {
+      const isoDate = d.toISOString().split('T')[0];
+      const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return isoDate === todayStr || localDate === todayStr;
+    }
+  } catch { }
+  return false;
+}
+
+async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: number; res: any }> {
+  try {
+    const firstRes = await listPatientsApi({ page: 1, size: 100 });
+    const paginated = unwrapPaginated(firstRes);
+    let allItems = (paginated.items || []).filter((p) => !p.is_deleted);
+    const totalPages = paginated.pages || (paginated.total ? Math.ceil(paginated.total / 100) : 1);
+    if (totalPages > 1 && totalPages <= 30) {
+      const promises = [];
+      for (let p = 2; p <= totalPages; p++) {
+        promises.push(
+          listPatientsApi({ page: p, size: 100 })
+            .then((r) => unwrapPaginated(r).items || [])
+            .catch(() => [])
+        );
+      }
+      const pagesResults = await Promise.all(promises);
+      for (const pageItems of pagesResults) {
+        allItems = allItems.concat(pageItems.filter((p) => !p.is_deleted));
+      }
+    }
+    const seen = new Set<string | number>();
+    allItems = allItems.filter((p) => {
+      if (!p || p.id == null || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+    return { items: allItems, total: paginated.total || allItems.length, res: firstRes };
+  } catch (err) {
+    console.warn('fetchAllPatientsList size 100 failed, trying paginated size 20', err);
+    try {
+      const firstRes = await listPatientsApi({ page: 1, size: 20 });
+      const paginated = unwrapPaginated(firstRes);
+      let allItems = (paginated.items || []).filter((p) => !p.is_deleted);
+      const totalPages = paginated.pages || (paginated.total ? Math.ceil(paginated.total / 20) : 1);
+      if (totalPages > 1 && totalPages <= 50) {
+        const promises = [];
+        for (let p = 2; p <= totalPages; p++) {
+          promises.push(
+            listPatientsApi({ page: p, size: 20 })
+              .then((r) => unwrapPaginated(r).items || [])
+              .catch(() => [])
+          );
+        }
+        const pagesResults = await Promise.all(promises);
+        for (const pageItems of pagesResults) {
+          allItems = allItems.concat(pageItems.filter((p) => !p.is_deleted));
+        }
+      }
+      const seen = new Set<string | number>();
+      allItems = allItems.filter((p) => {
+        if (!p || p.id == null || seen.has(p.id)) return false;
+        seen.add(p.id);
+        return true;
+      });
+      return { items: allItems, total: paginated.total || allItems.length, res: firstRes };
+    } catch {
+      return { items: [], total: 0, res: null };
+    }
+  }
+}
+
 
 function getPatientsCountSource(
   allPatientsForCount: PatientApi[],
@@ -211,12 +327,16 @@ function unwrapPaginated(res: any): PaginatedPatients {
     .map((item) => normalizePatientRecord(item))
     .filter((item): item is PatientApi => Boolean(item));
 
+  const total = data?.total ?? res?.total ?? items.length;
+  const size = data?.size ?? res?.size ?? 20;
+  const pages = data?.pages ?? res?.pages ?? (total > 0 ? Math.ceil(total / (size || 20)) : 1);
+
   return {
     items,
-    total: data?.total ?? res?.total ?? items.length,
+    total,
     page: data?.page ?? res?.page ?? 1,
-    size: data?.size ?? res?.size ?? 20,
-    pages: data?.pages ?? res?.pages ?? 1,
+    size,
+    pages,
   };
 }
 
@@ -473,8 +593,10 @@ export function PatientsPage() {
   const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
     if (!res) return;
     const data = res?.data ?? res;
-    if (isUnfiltered && typeof data.total === 'number') {
-      setTotalPatientsCount(data.total);
+    if (typeof data.total === 'number') {
+      if (isUnfiltered || totalPatientsCount === null) {
+        setTotalPatientsCount(data.total);
+      }
     }
     if (typeof data.active_count === 'number') {
       setApiActiveCount(data.active_count);
@@ -500,7 +622,7 @@ export function PatientsPage() {
     if (typeof data.new_today === 'number') {
       setApiNewTodayCount(data.new_today);
     }
-  }, []);
+  }, [totalPatientsCount]);
 
   // Date Range Filter States
   const [fromDate, setFromDate] = useState('');
@@ -514,6 +636,8 @@ export function PatientsPage() {
   const [dbAppointments, setDbAppointments] = useState<any[]>([]);
   const dbDoctorsRef = useRef<any[]>([]);
   const dbAppointmentsRef = useRef<any[]>([]);
+  const allPatientsForCountRef = useRef<PatientApi[]>([]);
+  const todayStr = new Date().toISOString().split('T')[0];
   const [pagination, setPagination] = useState({
     page: 1,
     size: 20,
@@ -887,89 +1011,76 @@ export function PatientsPage() {
         } catch { }
       }
 
+      // Ensure full dataset is loaded for exact card counts & 1:1 corresponding below list
+      let fullList = allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount;
+      if (fullList.length === 0 || isManualRefresh) {
+        try {
+          const { items: fullItems, res: fullRes } = await fetchAllPatientsList();
+          if (fullItems.length > 0) {
+            fullList = fullItems;
+            allPatientsForCountRef.current = fullItems;
+            setAllPatientsForCount(fullItems);
+            setAllPatients(fullItems);
+            applyPatientApiCounts(fullRes, true);
+          }
+        } catch (fetchErr) {
+          console.warn('Could not fetch full patient list, falling back to paginated list:', fetchErr);
+        }
+      }
+
       const activeFiltersExist = hasActiveFilters(filters, appliedFromDate, appliedToDate);
       const searchActive = Boolean(debouncedSearch.trim());
+      const hasCategoryFilter = Boolean(filters.category && filters.category !== 'All');
 
-      let res;
-      let usedFilterApi = false;
+      let items: PatientApi[] = [];
+      let totalCount = 0;
 
-      const dateParams: Record<string, string> = {};
-      if (appliedFromDate) dateParams.from_date = appliedFromDate;
-      if (appliedToDate) dateParams.to_date = appliedToDate;
+      // Doctor role needs client-side appointment scoping, and category card filters (IPD, OPD, etc.) need scoped dataset
+      const shouldUseClientDataset = isDoctor || hasCategoryFilter;
 
-      if (searchActive) {
-        try {
-          res = await searchPatientsApi({
-            q: debouncedSearch.trim(),
-            page: pagination.page,
-            size: pagination.size,
-            ...dateParams,
-          });
-        } catch (searchErr) {
-          console.warn('searchPatientsApi error, falling back to listPatientsApi:', searchErr);
-          res = await listPatientsApi({
-            page: pagination.page,
-            size: pagination.size,
-            sort_by: sortBy,
-            sort_order: sortOrder,
-            ...dateParams,
-          });
+      if (shouldUseClientDataset && fullList.length > 0) {
+        const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+        const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
+        let scoped = fullList;
+        if (isDoctor) {
+          scoped = scoped.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
         }
-      } else if (activeFiltersExist) {
-        const filterParams: Record<string, any> = {
-          page: pagination.page,
-          size: pagination.size,
-          ...dateParams,
-        };
-        if (filters.gender !== 'All') filterParams.gender = filters.gender;
-        if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
-        if (filters.city.trim()) filterParams.city = filters.city.trim();
-        if (filters.state.trim()) filterParams.state = filters.state.trim();
-        if (filters.status !== 'All') filterParams.status = filters.status;
 
-        try {
-          res = await filterPatientsApi(filterParams);
-          usedFilterApi = true;
-        } catch (err) {
-          console.warn('filterPatientsApi error, falling back to listPatientsApi:', err);
-          res = await listPatientsApi({
-            page: pagination.page,
-            size: pagination.size,
-            sort_by: sortBy,
-            sort_order: sortOrder,
-            ...dateParams,
-          });
+        // 1. Category card filter (IPD, OPD, Today Discharge, This Month, New Today)
+        if (hasCategoryFilter) {
+          if (filters.category === 'this_month') {
+            scoped = scoped.filter(isThisMonthPatient);
+          } else if (filters.category === 'today_discharge') {
+            scoped = scoped.filter((p) => wasDischargedToday(p, todayStr));
+          } else if (filters.category === 'ipd') {
+            scoped = scoped.filter(hasActiveBedAllocation);
+          } else if (filters.category === 'opd') {
+            scoped = scoped.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p));
+          } else if (filters.category === 'new_today') {
+            scoped = scoped.filter((p) => isNewTodayPatient(p, todayStr));
+          }
         }
-      } else {
-        // Primary API call: GET /patients (List Patients API)
-        res = await listPatientsApi({
-          page: pagination.page,
-          size: pagination.size,
-          sort_by: sortBy,
-          sort_order: sortOrder,
-          ...dateParams,
-        });
-      }
 
-      const paginated = unwrapPaginated(res);
-      let items = (paginated.items || []).filter((p) => !p.is_deleted);
+        // 2. Status card filter (Active, Inactive, or dropdown)
+        if (filters.status && filters.status !== 'All') {
+          if (filters.status.toLowerCase() === 'active') {
+            scoped = scoped.filter((p) => p.status?.toLowerCase() === 'active');
+          } else if (filters.status.toLowerCase() === 'inactive') {
+            scoped = scoped.filter((p) => p.status?.toLowerCase() !== 'active');
+          } else {
+            scoped = scoped.filter((p) => p.status?.toLowerCase() === filters.status.toLowerCase());
+          }
+        }
 
-      // Doctor role scoping: only patients assigned to or accessible by doctor
-      const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
-      const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
-      if (isDoctor) {
-        items = items.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
-      }
+        // 3. Date range filter
+        if (appliedFromDate || appliedToDate) {
+          scoped = scoped.filter((p) => isPatientInDateRange(p, appliedFromDate, appliedToDate));
+        }
 
-      // Date Range filter fallback on client side
-      if (appliedFromDate || appliedToDate) {
-        items = items.filter((p) => isPatientInDateRange(p, appliedFromDate, appliedToDate));
-      }
-
-      if (!usedFilterApi && !searchActive) {
-        if (debouncedSearch.trim()) {
+        // 4. Search filter
+        if (searchActive) {
           const query = debouncedSearch.toLowerCase().trim();
-          items = items.filter(
+          scoped = scoped.filter(
             (p) =>
               `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().includes(query) ||
               (p.phone || '').includes(query) ||
@@ -977,52 +1088,130 @@ export function PatientsPage() {
               (p.patient_code || '').toLowerCase().includes(query)
           );
         }
-        if (filters.status !== 'All') {
-          items = items.filter((p) => p.status?.toLowerCase() === filters.status.toLowerCase());
-        }
+
+        // 5. Dropdown filters: Gender, Blood Group, City, State
         if (filters.gender !== 'All') {
-          items = items.filter((p) => p.gender?.toLowerCase() === filters.gender.toLowerCase());
+          scoped = scoped.filter((p) => p.gender?.toLowerCase() === filters.gender.toLowerCase());
         }
         if (filters.blood_group !== 'All') {
-          items = items.filter((p) => p.blood_group === filters.blood_group);
+          scoped = scoped.filter((p) => p.blood_group === filters.blood_group);
         }
         if (filters.city.trim()) {
           const cityQuery = filters.city.toLowerCase().trim();
-          items = items.filter((p) => (p.city || '').toLowerCase().includes(cityQuery));
+          scoped = scoped.filter((p) => (p.city || '').toLowerCase().includes(cityQuery));
         }
         if (filters.state.trim()) {
           const stateQuery = filters.state.toLowerCase().trim();
-          items = items.filter((p) => (p.state || '').toLowerCase().includes(stateQuery));
+          scoped = scoped.filter((p) => (p.state || '').toLowerCase().includes(stateQuery));
         }
-      }
 
-      if (filters.category && filters.category !== 'All') {
-        if (filters.category === 'this_month') {
-          const nowMonth = new Date().toISOString().slice(0, 7);
-          items = items.filter((p) => String(p.created_at || '').startsWith(nowMonth));
-        } else if (filters.category === 'today_discharge') {
-          items = items.filter((p) => {
-            const historyLogs = p.medical_history || '';
-            const status = String(p.status || '').toLowerCase();
-            return status === 'inactive' || historyLogs.toLowerCase().includes('discharg');
+        totalCount = scoped.length;
+        const totalPages = Math.ceil(totalCount / pagination.size) || 1;
+        const safePage = Math.min(Math.max(1, pagination.page), totalPages);
+        const startIndex = (safePage - 1) * pagination.size;
+        items = scoped.slice(startIndex, startIndex + pagination.size);
+
+        setPatients(items);
+        setPagination((p) => ({
+          ...p,
+          page: safePage,
+          total: totalCount,
+          pages: totalPages,
+        }));
+      } else {
+        const dateParams: Record<string, string> = {};
+        if (appliedFromDate) dateParams.from_date = appliedFromDate;
+        if (appliedToDate) dateParams.to_date = appliedToDate;
+
+        let res;
+        if (searchActive) {
+          try {
+            res = await searchPatientsApi({
+              q: debouncedSearch.trim(),
+              page: pagination.page,
+              size: pagination.size,
+              ...dateParams,
+            });
+          } catch (searchErr) {
+            console.warn('searchPatientsApi error, falling back to listPatientsApi:', searchErr);
+            res = await listPatientsApi({
+              page: pagination.page,
+              size: pagination.size,
+              sort_by: sortBy,
+              sort_order: sortOrder,
+              ...dateParams,
+            });
+          }
+        } else if (activeFiltersExist) {
+          const filterParams: Record<string, any> = {
+            page: pagination.page,
+            size: pagination.size,
+            ...dateParams,
+          };
+          if (filters.gender !== 'All') filterParams.gender = filters.gender;
+          if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
+          if (filters.city.trim()) filterParams.city = filters.city.trim();
+          if (filters.state.trim()) filterParams.state = filters.state.trim();
+          if (filters.status !== 'All') filterParams.status = filters.status;
+
+          try {
+            res = await filterPatientsApi(filterParams);
+          } catch (err) {
+            console.warn('filterPatientsApi error, falling back to listPatientsApi:', err);
+            res = await listPatientsApi({
+              page: pagination.page,
+              size: pagination.size,
+              sort_by: sortBy,
+              sort_order: sortOrder,
+              ...dateParams,
+            });
+          }
+        } else {
+          res = await listPatientsApi({
+            page: pagination.page,
+            size: pagination.size,
+            sort_by: sortBy,
+            sort_order: sortOrder,
+            ...dateParams,
           });
-        } else if (filters.category === 'ipd') {
-          items = items.filter(hasActiveBedAllocation);
-        } else if (filters.category === 'opd') {
-          items = items.filter((p) => p.status === 'active' && !hasActiveBedAllocation(p));
-        } else if (filters.category === 'new_today') {
-          items = items.filter((p) => String(p.created_at || '').split('T')[0] === todayStr);
+        }
+
+        applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
+        const paginated = unwrapPaginated(res);
+        let fallbackItems = (paginated.items || []).filter((p) => !p.is_deleted);
+
+        // Apply category filter in fallback if needed
+        if (filters.category && filters.category !== 'All') {
+          if (filters.category === 'this_month') {
+            fallbackItems = fallbackItems.filter(isThisMonthPatient);
+          } else if (filters.category === 'today_discharge') {
+            fallbackItems = fallbackItems.filter((p) => wasDischargedToday(p, todayStr));
+          } else if (filters.category === 'ipd') {
+            fallbackItems = fallbackItems.filter(hasActiveBedAllocation);
+          } else if (filters.category === 'opd') {
+            fallbackItems = fallbackItems.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p));
+          } else if (filters.category === 'new_today') {
+            fallbackItems = fallbackItems.filter((p) => isNewTodayPatient(p, todayStr));
+          }
+          items = fallbackItems;
+          setPatients(items);
+          setPagination((p) => ({
+            ...p,
+            total: items.length,
+            pages: Math.ceil(items.length / pagination.size) || 1,
+          }));
+        } else {
+          items = fallbackItems;
+          setPatients(items);
+          setPagination((p) => ({
+            ...p,
+            page: paginated.page || p.page,
+            size: paginated.size || p.size,
+            total: typeof paginated.total === 'number' ? paginated.total : items.length,
+            pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
+          }));
         }
       }
-
-      setPatients(items);
-      setAllPatients(items);
-      applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
-      setPagination((p) => ({
-        ...p,
-        total: paginated.total ?? items.length,
-        pages: (paginated.pages ?? Math.ceil((paginated.total ?? items.length) / pagination.size)) || 1,
-      }));
 
       if (selectedPatientId) {
         refreshDrawerData(selectedPatientId).catch(() => { });
@@ -1059,6 +1248,7 @@ export function PatientsPage() {
     dbDoctors,
     dbAppointments,
     applyPatientApiCounts,
+    todayStr,
   ]);
 
   useEffect(() => {
@@ -1068,15 +1258,21 @@ export function PatientsPage() {
   useEffect(() => {
     const fetchAllForCount = async () => {
       try {
-        const res = await listPatientsApi({ page: 1, size: 10000, sort_by: 'created_at', sort_order: 'desc' });
-        const paginated = unwrapPaginated(res);
-        setAllPatientsForCount((paginated.items || []).filter((p) => !p.is_deleted));
+        const { items, res } = await fetchAllPatientsList();
+        if (res) {
+          applyPatientApiCounts(res, true);
+        }
+        if (items.length > 0) {
+          allPatientsForCountRef.current = items;
+          setAllPatientsForCount(items);
+          setAllPatients(items);
+        }
       } catch {
         // silently fail, fallback to paginated counts
       }
     };
     fetchAllForCount();
-  }, []);
+  }, [applyPatientApiCounts]);
 
   const handleApplyDateFilter = () => {
     if (fromDate && toDate && fromDate > toDate) {
@@ -1400,6 +1596,11 @@ export function PatientsPage() {
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
       setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      setAllPatientsForCount((prev) => {
+        const next = prev.filter((p) => p.id !== deleteConfirm.id);
+        allPatientsForCountRef.current = next;
+        return next;
+      });
       if (selectedPatientId === deleteConfirm.id) {
         setSelectedPatientId(null);
         setPatientDetail(null);
@@ -1440,6 +1641,11 @@ export function PatientsPage() {
         const next = prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p));
         setApiActiveCount(next.filter((p) => p.status === 'active').length);
         setApiInactiveCount(next.filter((p) => p.status !== 'active').length);
+        return next;
+      });
+      setAllPatientsForCount((prev) => {
+        const next = prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p));
+        allPatientsForCountRef.current = next;
         return next;
       });
 
@@ -1621,73 +1827,105 @@ export function PatientsPage() {
   const selectedPatient =
     patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
 
-  const totalPatients = useMemo(() => {
-    if (typeof totalPatientsCount === 'number') return totalPatientsCount;
-    return allPatients.length;
-  }, [totalPatientsCount, allPatients]);
-
-  const activeCount = useMemo(() => {
-    if (typeof apiActiveCount === 'number') return apiActiveCount;
-    return allPatients.filter((p) => p.status === 'active').length;
-  }, [apiActiveCount, allPatients]);
-
-  const inactiveCount = useMemo(() => {
-    if (typeof apiInactiveCount === 'number') return apiInactiveCount;
-    return allPatients.filter((p) => p.status !== 'active').length;
-  }, [apiInactiveCount, allPatients]);
-
-  const thisMonthCount = useMemo(() => {
-    if (typeof apiThisMonthCount === 'number') return apiThisMonthCount;
-    const now = new Date();
-    const listToUse = allPatientsForCount.length > 0 ? allPatientsForCount : (allPatients.length > 0 ? allPatients : patients);
-    return listToUse.filter((p) => {
-      if (!p.created_at) return false;
-      const d = new Date(p.created_at);
-      if (isNaN(d.getTime())) return false;
-      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-    }).length;
-  }, [apiThisMonthCount, allPatientsForCount, allPatients, patients]);
-
-  const cityCount = useMemo(() => {
-    if (typeof apiCityCount === 'number') {
-      return apiCityCount;
-    }
-    const listToUse = allPatients.length > 0 ? allPatients : patients;
-    const set = new Set(
-      listToUse
-        .map((p) => p.city)
-        .filter((c) => isValidCity(c))
-        .map((c) => c!.trim())
-    );
-    return set.size;
-  }, [apiCityCount, allPatients, patients]);
-
-  const todayStr = new Date().toISOString().split('T')[0];
-
   const countSourcePatients = useMemo(
-    () => getPatientsCountSource(allPatientsForCount, allPatients, patients),
+    () => getPatientsCountSource(allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount, allPatients, patients),
     [allPatientsForCount, allPatients, patients],
   );
 
+  const isDoctorRole = activeRole === 'doctor' || currentUser?.role === 'doctor' || (currentUser as any)?.role_name === 'doctor';
+
+  const totalPatients = useMemo(() => {
+    if (!isDoctorRole && typeof totalPatientsCount === 'number') {
+      return totalPatientsCount;
+    }
+    return (typeof totalPatientsCount === 'number' ? totalPatientsCount : countSourcePatients.length) || 0;
+  }, [isDoctorRole, totalPatientsCount, countSourcePatients]);
+
+  const activeCount = useMemo(() => {
+    if (!isDoctorRole && typeof apiActiveCount === 'number') {
+      return apiActiveCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active').length;
+    }
+    return typeof apiActiveCount === 'number' ? apiActiveCount : 0;
+  }, [isDoctorRole, apiActiveCount, countSourcePatients]);
+
+  const inactiveCount = useMemo(() => {
+    if (!isDoctorRole && typeof apiInactiveCount === 'number') {
+      return apiInactiveCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => p.status?.toLowerCase() !== 'active').length;
+    }
+    return typeof apiInactiveCount === 'number' ? apiInactiveCount : 0;
+  }, [isDoctorRole, apiInactiveCount, countSourcePatients]);
+
+  const thisMonthCount = useMemo(() => {
+    if (!isDoctorRole && typeof apiThisMonthCount === 'number') {
+      return apiThisMonthCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter(isThisMonthPatient).length;
+    }
+    return typeof apiThisMonthCount === 'number' ? apiThisMonthCount : 0;
+  }, [isDoctorRole, apiThisMonthCount, countSourcePatients]);
+
+  const cityCount = useMemo(() => {
+    if (!isDoctorRole && typeof apiCityCount === 'number') {
+      return apiCityCount;
+    }
+    if (countSourcePatients.length > 0) {
+      const set = new Set(
+        countSourcePatients
+          .map((p) => p.city)
+          .filter((c) => isValidCity(c))
+          .map((c) => c!.trim())
+      );
+      return set.size;
+    }
+    return typeof apiCityCount === 'number' ? apiCityCount : 0;
+  }, [isDoctorRole, apiCityCount, countSourcePatients]);
+
   const todayDischargeCount = useMemo(() => {
-    if (typeof apiTodayDischargeCount === 'number') return apiTodayDischargeCount;
-    return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
-  }, [apiTodayDischargeCount, countSourcePatients, todayStr]);
+    if (!isDoctorRole && typeof apiTodayDischargeCount === 'number') {
+      return apiTodayDischargeCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
+    }
+    return typeof apiTodayDischargeCount === 'number' ? apiTodayDischargeCount : 0;
+  }, [isDoctorRole, apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (typeof apiIpdCount === 'number') return apiIpdCount;
-    return countSourcePatients.filter(hasActiveBedAllocation).length;
-  }, [apiIpdCount, countSourcePatients]);
+    if (!isDoctorRole && typeof apiIpdCount === 'number') {
+      return apiIpdCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter(hasActiveBedAllocation).length;
+    }
+    return typeof apiIpdCount === 'number' ? apiIpdCount : 0;
+  }, [isDoctorRole, apiIpdCount, countSourcePatients]);
 
   const opdCount = useMemo(() => {
-    if (typeof apiOpdCount === 'number') return apiOpdCount;
-    return countSourcePatients.filter((p) => p.status === 'active' && !hasActiveBedAllocation(p)).length;
-  }, [apiOpdCount, countSourcePatients]);
+    if (!isDoctorRole && typeof apiOpdCount === 'number') {
+      return apiOpdCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p)).length;
+    }
+    return typeof apiOpdCount === 'number' ? apiOpdCount : 0;
+  }, [isDoctorRole, apiOpdCount, countSourcePatients]);
 
   const newTodayCount = useMemo(() => {
-    if (typeof apiNewTodayCount === 'number') return apiNewTodayCount;
-    return countSourcePatients.filter((p) => String(p.created_at || '').split('T')[0] === todayStr).length;
-  }, [apiNewTodayCount, countSourcePatients, todayStr]);
+    if (!isDoctorRole && typeof apiNewTodayCount === 'number') {
+      return apiNewTodayCount;
+    }
+    if (countSourcePatients.length > 0) {
+      return countSourcePatients.filter((p) => isNewTodayPatient(p, todayStr)).length;
+    }
+    return typeof apiNewTodayCount === 'number' ? apiNewTodayCount : 0;
+  }, [isDoctorRole, apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
@@ -1751,11 +1989,29 @@ export function PatientsPage() {
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${filters.status === 'active' && (!filters.category || filters.category === 'All') ? 'ring-2 ring-emerald-500/50 border-emerald-500 dark:bg-emerald-900/20 bg-emerald-50/50' : ''}`}
             role="button"
             tabIndex={0}
-            onClick={() => setFilters((f) => ({ ...f, status: 'active', category: 'All' }))}
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: f.status === 'active' && (!f.category || f.category === 'All') ? 'All' : 'active',
+                category: 'All',
+              }));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, status: 'active', category: 'All' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: f.status === 'active' && (!f.category || f.category === 'All') ? 'All' : 'active',
+                  category: 'All',
+                }));
               }
             }}
           />
@@ -1771,11 +2027,29 @@ export function PatientsPage() {
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${filters.status === 'inactive' && (!filters.category || filters.category === 'All') ? 'ring-2 ring-amber-500/50 border-amber-500 dark:bg-amber-900/20 bg-amber-50/50' : ''}`}
             role="button"
             tabIndex={0}
-            onClick={() => setFilters((f) => ({ ...f, status: 'inactive', category: 'All' }))}
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: f.status === 'inactive' && (!f.category || f.category === 'All') ? 'All' : 'inactive',
+                category: 'All',
+              }));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, status: 'inactive', category: 'All' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: f.status === 'inactive' && (!f.category || f.category === 'All') ? 'All' : 'inactive',
+                  category: 'All',
+                }));
               }
             }}
           />
@@ -1792,26 +2066,28 @@ export function PatientsPage() {
             role="button"
             tabIndex={0}
             onClick={() => {
-              const now = new Date();
-              const startStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-              const todayDateStr = now.toISOString().split('T')[0];
-              setFromDate(startStr);
-              setToDate(todayDateStr);
-              setAppliedFromDate(startStr);
-              setAppliedToDate(todayDateStr);
-              setFilters((f) => ({ ...f, status: 'All', category: 'this_month' }));
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: 'All',
+                category: f.category === 'this_month' ? 'All' : 'this_month',
+              }));
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                const now = new Date();
-                const startStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-                const todayDateStr = now.toISOString().split('T')[0];
-                setFromDate(startStr);
-                setToDate(todayDateStr);
-                setAppliedFromDate(startStr);
-                setAppliedToDate(todayDateStr);
-                setFilters((f) => ({ ...f, status: 'All', category: 'this_month' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: 'All',
+                  category: f.category === 'this_month' ? 'All' : 'this_month',
+                }));
               }
             }}
           />
@@ -1827,11 +2103,29 @@ export function PatientsPage() {
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${filters.category === 'today_discharge' ? 'ring-2 ring-rose-500/50 border-rose-500 dark:bg-rose-900/20 bg-rose-50/50' : ''}`}
             role="button"
             tabIndex={0}
-            onClick={() => setFilters((f) => ({ ...f, category: 'today_discharge' }))}
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: 'All',
+                category: f.category === 'today_discharge' ? 'All' : 'today_discharge',
+              }));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, category: 'today_discharge' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: 'All',
+                  category: f.category === 'today_discharge' ? 'All' : 'today_discharge',
+                }));
               }
             }}
           />
@@ -1847,11 +2141,29 @@ export function PatientsPage() {
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${filters.category === 'ipd' ? 'ring-2 ring-indigo-500/50 border-indigo-500 dark:bg-indigo-900/20 bg-indigo-50/50' : ''}`}
             role="button"
             tabIndex={0}
-            onClick={() => setFilters((f) => ({ ...f, category: 'ipd' }))}
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: 'All',
+                category: f.category === 'ipd' ? 'All' : 'ipd',
+              }));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, category: 'ipd' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: 'All',
+                  category: f.category === 'ipd' ? 'All' : 'ipd',
+                }));
               }
             }}
           />
@@ -1867,11 +2179,29 @@ export function PatientsPage() {
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${filters.category === 'opd' ? 'ring-2 ring-cyan-500/50 border-cyan-500 dark:bg-cyan-900/20 bg-cyan-50/50' : ''}`}
             role="button"
             tabIndex={0}
-            onClick={() => setFilters((f) => ({ ...f, category: 'opd' }))}
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: 'All',
+                category: f.category === 'opd' ? 'All' : 'opd',
+              }));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, category: 'opd' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: 'All',
+                  category: f.category === 'opd' ? 'All' : 'opd',
+                }));
               }
             }}
           />
@@ -1888,22 +2218,28 @@ export function PatientsPage() {
             role="button"
             tabIndex={0}
             onClick={() => {
-              const todayDateStr = new Date().toISOString().split('T')[0];
-              setFromDate(todayDateStr);
-              setToDate(todayDateStr);
-              setAppliedFromDate(todayDateStr);
-              setAppliedToDate(todayDateStr);
-              setFilters((f) => ({ ...f, status: 'All', category: 'new_today' }));
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({
+                ...f,
+                status: 'All',
+                category: f.category === 'new_today' ? 'All' : 'new_today',
+              }));
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                const todayDateStr = new Date().toISOString().split('T')[0];
-                setFromDate(todayDateStr);
-                setToDate(todayDateStr);
-                setAppliedFromDate(todayDateStr);
-                setAppliedToDate(todayDateStr);
-                setFilters((f) => ({ ...f, status: 'All', category: 'new_today' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({
+                  ...f,
+                  status: 'All',
+                  category: f.category === 'new_today' ? 'All' : 'new_today',
+                }));
               }
             }}
           />
@@ -2187,6 +2523,7 @@ export function PatientsPage() {
             totalPages={pagination.pages}
             totalItems={pagination.total}
             pageSize={pagination.size}
+            alwaysShow={true}
             onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
             onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
           />

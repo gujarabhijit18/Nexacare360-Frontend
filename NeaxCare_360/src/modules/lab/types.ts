@@ -52,6 +52,7 @@ export interface Sample {
   quantity: string;
   condition: 'Good' | 'Leaking' | 'Contaminated' | 'Insufficient' | 'Other';
   status: 'Pending Collection' | 'Collected' | 'Sent to Lab' | 'Processing' | 'Completed';
+  notes?: string;
 }
 
 export interface TestResult {

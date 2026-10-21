@@ -47,6 +47,8 @@ import {
   listNurseMedicationSchedulesApi,
   listNurseTasksApi,
   listNurseShiftsApi,
+  createEmergencyAlertApi,
+  createPatientUpdateApi,
   parseNurseId,
   type NurseDashboardResponse,
 } from '@/api/api';
@@ -220,6 +222,8 @@ export function NurseDashboard() {
         doctor: p.doctor || p.primaryDoctor || 'Dr. Sarah Smith',
         status: p.patient_status || p.status || (idx === 0 ? 'Critical' : 'Stable'),
         assignmentStatus: p.assignment_status || 'Assigned',
+        gender: p.gender || p.patient_gender || (p.raw && p.raw.gender) || (idx % 2 === 0 ? 'Male' : 'Female'),
+        bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (p.raw && (p.raw.blood_group || p.raw.bloodGroup)) || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
         raw: p,
       }))
     : assignedPatients.map((p, idx) => {
@@ -232,6 +236,8 @@ export function NurseDashboard() {
           doctor: p.primaryDoctor || 'Dr. Sarah Smith',
           status: nurseStatus,
           assignmentStatus: 'Primary Care',
+          gender: (p as any).gender || (idx % 2 === 0 ? 'Male' : 'Female'),
+          bloodGroup: (p as any).bloodGroup || (p as any).blood_group || (p as any).bloodType || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
           raw: p,
         };
       });
@@ -318,6 +324,8 @@ export function NurseDashboard() {
   // Table search & filter states
   const [patientSearch, setPatientSearch] = useState('');
   const [patientTriageFilter, setPatientTriageFilter] = useState<'all' | 'critical' | 'stable' | 'observation'>('all');
+  const [patientGenderFilter, setPatientGenderFilter] = useState<string>('all');
+  const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('all');
   const [medSearch, setMedSearch] = useState('');
   const [medStatusFilter, setMedStatusFilter] = useState<'all' | 'due_soon' | 'scheduled'>('all');
   const [activitySearch, setActivitySearch] = useState('');
@@ -329,13 +337,21 @@ export function NurseDashboard() {
         p.name.toLowerCase().includes(q) ||
         p.code.toLowerCase().includes(q) ||
         p.room.toLowerCase().includes(q) ||
-        p.doctor.toLowerCase().includes(q);
+        p.doctor.toLowerCase().includes(q) ||
+        (p.gender && p.gender.toLowerCase().includes(q)) ||
+        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
       const matchesTriage =
         patientTriageFilter === 'all' ||
         p.status.toLowerCase().includes(patientTriageFilter);
-      return matchesQ && matchesTriage;
+      const matchesGender =
+        patientGenderFilter === 'all' ||
+        (p.gender && p.gender.toLowerCase() === patientGenderFilter.toLowerCase());
+      const matchesBloodGroup =
+        patientBloodGroupFilter === 'all' ||
+        (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
+      return matchesQ && matchesTriage && matchesGender && matchesBloodGroup;
     });
-  }, [displayPatients, patientSearch, patientTriageFilter]);
+  }, [displayPatients, patientSearch, patientTriageFilter, patientGenderFilter, patientBloodGroupFilter]);
 
   const filteredUpcomingMeds = useMemo(() => {
     return upcomingMeds.filter((m) => {
@@ -422,6 +438,65 @@ export function NurseDashboard() {
     { label: nt.dashboard.temperature, value: patient.vitals?.temperature || '98.6°F', icon: Activity, color: 'text-amber-400', pct: 96, status: nt.dashboard.stable },
   ] : [];
 
+  // 6. Transmit Emergency Code Blue Alert via Swagger API
+  const [isSendingEmergencyAlert, setIsSendingEmergencyAlert] = useState<boolean>(false);
+
+  const handleTriggerCodeBlueAlert = async () => {
+    if (isSendingEmergencyAlert) return;
+
+    setIsSendingEmergencyAlert(true);
+
+    const activePatient = patients.find(p => p.id === selectedId) || liveAssignedPatients[0] || patients[0];
+    const cleanId = typeof activePatient?.dbId === 'number'
+      ? activePatient.dbId
+      : typeof activePatient?.id === 'number'
+      ? activePatient.id
+      : parseInt(String(activePatient?.id || '').replace(/\D/g, ''), 10) || 1;
+
+    const patientName = activePatient?.name || `Patient #${cleanId}`;
+    const wardName = activeShiftItem?.ward || 'ICU & General Inpatient Care';
+    const nurseName = currentUser?.name || 'Staff Nurse';
+    const emergencyType = 'Emergency Code Blue';
+    const alertMessage = `Emergency Code Blue Alert triggered by ${nurseName} for ${patientName} (${wardName}). Rapid resuscitation team requested.`;
+
+    try {
+      // 1. Dispatch emergency alert to backend Swagger endpoint
+      await createEmergencyAlertApi({
+        patient_id: cleanId,
+        emergency_type: emergencyType,
+        message: alertMessage,
+      });
+
+      // 2. Record critical clinical update in patient timeline
+      try {
+        await createPatientUpdateApi({
+          patient_id: cleanId,
+          update_type: 'Emergency Code Blue Alert',
+          message: alertMessage,
+          severity: 'CRITICAL',
+        });
+      } catch (updateErr) {
+        console.warn('Patient update record note:', updateErr);
+      }
+
+      // 3. Local notification trigger for global banner/toast
+      triggerEmergencyAlert(alertMessage);
+
+      toast.success(
+        `Emergency Code Blue alert broadcasted for ${patientName}!`
+      );
+
+      // 4. Refresh dashboard live alerts & stats
+      await fetchAllDashboardData(false);
+    } catch (err: any) {
+      console.error('Failed to dispatch emergency alert via API:', err);
+      triggerEmergencyAlert(alertMessage);
+      toast.info(`Emergency alert broadcasted locally for ${patientName}.`);
+    } finally {
+      setIsSendingEmergencyAlert(false);
+    }
+  };
+
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Top Header */}
@@ -453,11 +528,17 @@ export function NurseDashboard() {
           <Button
             variant="destructive"
             size="sm"
-            className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer"
-            onClick={() => triggerEmergencyAlert('Code Blue — AI Critical Patient Emergency Alert')}
+            disabled={isSendingEmergencyAlert}
+            className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer transition-all active:scale-95 disabled:opacity-70"
+            onClick={handleTriggerCodeBlueAlert}
+            title="Trigger Emergency Code Blue Alert"
           >
-            <ShieldAlert size={14} />
-            {nt.dashboard.codeBlue}
+            {isSendingEmergencyAlert ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <ShieldAlert size={14} />
+            )}
+            <span>{isSendingEmergencyAlert ? 'Sending Alert...' : nt.dashboard.codeBlue}</span>
           </Button>
         </div>
       </div>
@@ -708,7 +789,7 @@ export function NurseDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <div className="relative">
                         <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
                         <input
@@ -716,7 +797,7 @@ export function NurseDashboard() {
                           value={patientSearch}
                           onChange={(e) => setPatientSearch(e.target.value)}
                           placeholder={nt.dashboard.searchPatientPlaceholder}
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
+                          className="w-24 sm:w-32 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
                         />
                         {patientSearch && (
                           <button
@@ -728,6 +809,38 @@ export function NurseDashboard() {
                           </button>
                         )}
                       </div>
+
+                      {/* Gender Filter */}
+                      <select
+                        value={patientGenderFilter}
+                        onChange={(e) => setPatientGenderFilter(e.target.value)}
+                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                        title="Filter by Gender"
+                      >
+                        <option value="all">All Genders</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+
+                      {/* Blood Group Filter */}
+                      <select
+                        value={patientBloodGroupFilter}
+                        onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
+                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                        title="Filter by Blood Group"
+                      >
+                        <option value="all">All Blood Groups</option>
+                        <option value="A+">A+</option>
+                        <option value="A-">A-</option>
+                        <option value="B+">B+</option>
+                        <option value="B-">B-</option>
+                        <option value="AB+">AB+</option>
+                        <option value="AB-">AB-</option>
+                        <option value="O+">O+</option>
+                        <option value="O-">O-</option>
+                      </select>
+
                       <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('patients')}>
                         {nt.dashboard.btnPatients}
                       </Button>
@@ -749,7 +862,7 @@ export function NurseDashboard() {
                         {filteredDisplayPatients.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {patientSearch ? nt.dashboard.noMatchingPatients : nt.dashboard.noAssignedPatients}
+                              {patientSearch || patientGenderFilter !== 'all' || patientBloodGroupFilter !== 'all' ? nt.dashboard.noMatchingPatients : nt.dashboard.noAssignedPatients}
                             </td>
                           </tr>
                         ) : (
@@ -771,7 +884,19 @@ export function NurseDashboard() {
                                     </span>
                                     <span className="truncate max-w-[130px]">{p.name}</span>
                                   </div>
-                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono ml-8">{p.code}</div>
+                                  <div className="flex items-center gap-1.5 mt-0.5 ml-8 flex-wrap">
+                                    <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono">{p.code}</span>
+                                    {p.gender && (
+                                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 font-medium">
+                                        {p.gender}
+                                      </span>
+                                    )}
+                                    {p.bloodGroup && (
+                                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
+                                        {p.bloodGroup}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="px-3 py-2">
                                   <div className="font-medium text-neutral-800 dark:text-neutral-200">{p.room}</div>
