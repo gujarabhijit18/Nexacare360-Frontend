@@ -5857,32 +5857,39 @@ export function PharmacyInventoryPage() {
         </>
       )}
 
-      {/* Add / Edit Stock Transaction Modal */}
-      {showTxModal && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[540px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-                {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Create Stock Transaction'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowTxModal(false)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+      {/* DRAWER / SHEET: CREATE & EDIT STOCK TRANSACTION / MOVEMENT */}
+      <Sheet open={showTxModal} onOpenChange={(open) => { if (!open) setShowTxModal(false); }}>
+        <SheetContent className="max-w-[min(38rem,calc(100vw-0.75rem))] sm:max-w-lg md:max-w-xl">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                <ArrowDownUp size={20} />
+              </div>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Create Stock Transaction'}
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {txModalMode === 'edit'
+                    ? 'Update stock movement entry, quantities, and reference audit'
+                    : 'Record stock inward, outward, transfer, or audit adjustment'}
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
-            <form onSubmit={handleCreateOrUpdateTx} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Item *
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
+            <form id="stock-transaction-form" onSubmit={handleCreateOrUpdateTx} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Item <span className="text-rose-500">*</span>
+                  </label>
                   <select
                     value={txItemId}
                     onChange={(e) => setTxItemId(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     {inventoryItems.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -5890,13 +5897,16 @@ export function PharmacyInventoryPage() {
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Transaction Type *
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Transaction Type <span className="text-rose-500">*</span>
+                  </label>
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     <option value="INWARD">INWARD (+ Stock In)</option>
                     <option value="OUTWARD">OUTWARD (- Stock Out)</option>
@@ -5904,40 +5914,46 @@ export function PharmacyInventoryPage() {
                     <option value="TRANSFER">TRANSFER</option>
                     <option value="RETURN">RETURN</option>
                   </select>
-                </label>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Quantity *
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Quantity <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="number"
                     min={1}
                     value={txQuantity}
                     onChange={(e) => setTxQuantity(Number(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Unit Cost (Rs.)
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Unit Cost (Rs.)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
                     min={0}
                     value={txUnitCost}
                     onChange={(e) => setTxUnitCost(Number(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
-                </label>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Source Warehouse
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Source Warehouse
+                  </label>
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     {warehouses.length > 0 ? (
                       warehouses.map((w) => (
@@ -5949,13 +5965,15 @@ export function PharmacyInventoryPage() {
                       <option value="1">Medical store warehouse</option>
                     )}
                   </select>
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Target Warehouse (for Transfers)
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Target Warehouse (for Transfers)
+                  </label>
                   <select
                     value={txTargetWarehouseId}
                     onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     <option value="">None / N/A</option>
                     {warehouses.map((w) => (
@@ -5964,16 +5982,18 @@ export function PharmacyInventoryPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Reference Type
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Reference Type
+                  </label>
                   <select
                     value={txReferenceType}
                     onChange={(e) => setTxReferenceType(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
                     <option value="ADJUSTMENT">ADJUSTMENT</option>
@@ -5982,127 +6002,169 @@ export function PharmacyInventoryPage() {
                     <option value="DISPOSAL">DISPOSAL</option>
                     <option value="AUDIT">AUDIT</option>
                   </select>
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Reference ID
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Reference ID
+                  </label>
                   <input
                     type="number"
                     value={txReferenceId}
                     onChange={(e) => setTxReferenceId(e.target.value)}
                     placeholder="e.g. 1001"
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
-                </label>
+                </div>
               </div>
 
-              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                Notes / Audit Trail
+              <div className="space-y-1">
+                <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                  Notes / Audit Trail
+                </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={txNotes}
                   onChange={(e) => setTxNotes(e.target.value)}
                   placeholder="e.g. Received new stock of Paracetamol tablets from vendor"
-                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs"
+                  className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none resize-none transition-all"
                 />
-              </label>
+              </div>
 
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 py-3 text-xs font-bold text-white shadow-md cursor-pointer transition-all mt-2"
-              >
-                {txModalMode === 'edit' ? 'Update Stock Transaction' : 'Create Stock Transaction'}
-              </button>
+              {/* Calculated Value Preview Banner */}
+              <div className="p-3.5 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 flex items-center justify-between text-xs">
+                <span className="text-neutral-600 dark:text-neutral-300 font-medium">Calculated Movement Value:</span>
+                <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-sm">
+                  Rs. {(Number(txQuantity || 0) * Number(txUnitCost || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
             </form>
-          </div>
-        </>
-      )}
+          </SheetBody>
 
-      {/* View Stock Transaction Details Modal */}
-      {showViewTxModal && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Stock Transaction Details</h3>
-              <button
-                type="button"
-                onClick={() => setShowViewTxModal(false)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            <button
+              type="button"
+              onClick={() => setShowTxModal(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="stock-transaction-form"
+              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-[0.98] rounded-xl shadow-md shadow-purple-600/20 transition-all cursor-pointer"
+            >
+              <span>{txModalMode === 'edit' ? 'Update Stock Transaction' : 'Create Stock Transaction'}</span>
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* DRAWER / SHEET: VIEW STOCK TRANSACTION DETAILS */}
+      <Sheet open={showViewTxModal} onOpenChange={(open) => { if (!open) setShowViewTxModal(false); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                <Receipt size={20} />
+              </div>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  Stock Transaction Details
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {viewTxData ? (viewTxData.transaction_number || `#TX-${viewTxData.id}`) : 'Stock ledger movement profile'}
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
             {loadingViewTx ? (
               <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading transaction details...</div>
             ) : viewTxData ? (
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100 space-y-1">
+              <div className="space-y-3.5">
+                <div className="p-3.5 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-purple-600">Transaction Ref</span>
-                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 uppercase">
+                    <span className="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400">Transaction Ref</span>
+                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 uppercase">
                       {viewTxData.transaction_type || 'INWARD'}
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-neutral-900 font-mono">
+                  <div className="text-sm font-bold text-neutral-900 dark:text-white font-mono">
                     {viewTxData.transaction_number || `#TX-${viewTxData.id}`}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item ID</span>
-                    <span className="font-mono font-bold text-neutral-900 text-xs">{viewTxData.item_id}</span>
+                    <span className="font-mono font-bold text-neutral-900 dark:text-white text-xs">{viewTxData.item_id}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
-                    <span className="font-mono font-bold text-emerald-600 text-xs">{viewTxData.quantity}</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
-                    <span className="font-mono font-bold text-neutral-800 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                    <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
-                    <span className="font-mono font-bold text-purple-700 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                    <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse ID</span>
-                    <span className="font-mono font-semibold text-neutral-800 text-xs">{viewTxData.warehouse_id || 1}</span>
+                    <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.warehouse_id || 1}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
-                    <span className="font-semibold text-neutral-800 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
                   </div>
                 </div>
 
                 {viewTxData.notes && (
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Notes / Audit Trail</span>
-                    <span className="text-neutral-700 text-xs">{viewTxData.notes}</span>
+                    <span className="text-neutral-700 dark:text-neutral-300 text-xs">{viewTxData.notes}</span>
                   </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowViewTxModal(false)}
-                  className="w-full rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 py-2.5 text-xs font-bold text-neutral-700 shadow-xs cursor-pointer transition-all mt-2"
-                >
-                  Close
-                </button>
               </div>
             ) : (
               <div className="text-center py-6 text-neutral-400 text-xs font-medium">Transaction data unavailable.</div>
             )}
-          </div>
-        </>
-      )}
+          </SheetBody>
+
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            {viewTxData && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewTxData;
+                  setShowViewTxModal(false);
+                  openEditTx(target);
+                }}
+                className="px-4 py-2.5 text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50 rounded-xl transition-all cursor-pointer"
+              >
+                Edit Transaction
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowViewTxModal(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Close
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </ResponsiveLayout>
   );
 }

@@ -251,6 +251,16 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.medicalRecords', fallback));
       case 'lab-reports':
         return String(t('sidebar.labReports', fallback));
+      case 'pharmacy-medicines':
+        return String(t('sidebar.pharmacyMedicines', fallback));
+      case 'pharmacy-prescriptions':
+        return String(t('sidebar.pharmacyPrescriptions', fallback));
+      case 'pharmacy-purchases':
+        return String(t('sidebar.pharmacyPurchases', fallback));
+      case 'pharmacy-dispense':
+        return String(t('sidebar.pharmacyDispense', fallback));
+      case 'pharmacy-suppliers':
+        return String(t('sidebar.pharmacySuppliers', fallback));
       default:
         return fallback;
     }

@@ -1807,7 +1807,15 @@
     "ipd": "आयपीडी उपचार तक्ता",
     "discharge": "डिस्चार्ज व्यवस्थापन",
     "dischargeClearances": "डिस्चार्ज आणि मंजुरी",
-    "consultation": "डॉक्टर सल्लामसलत"
+    "consultation": "डॉक्टर सल्लामसलत",
+    "pharmacyDashboard": "फार्मसी डॅशबोर्ड",
+    "pharmacyMedicines": "औषध व्यवस्थापन",
+    "pharmacyInventory": "इन्व्हेंटरी व्यवस्थापन",
+    "pharmacyPrescriptions": "प्रिस्क्रिप्शन",
+    "pharmacyDispense": "वितरण आणि परतावा",
+    "pharmacySuppliers": "पुरवठादार",
+    "pharmacyPurchases": "खरेदी व्यवस्थापन",
+    "pharmacyReports": "अहवाल"
   },
   "confirmVisitList": {
     "title": "निश्चित केलेल्या भेटी",
@@ -2071,5 +2079,164 @@
     "createReport": "अहवाल तयार करा",
     "orderReport": "अहवाल ऑर्डर करा",
     "delete": "हटवा"
+  },
+  "pharmacyPurchases": {
+    "pageTitle": "खरेदी व्यवस्थापन",
+    "pageSubtitle": "औषध खरेदी ऑर्डर तयार करा आणि निरीक्षण करा",
+    "listView": "यादी दृश्य",
+    "gridView": "ग्रिड दृश्य",
+    "stats": {
+      "totalOrders": "एकूण खरेदी ऑर्डर",
+      "totalOrdersHint": "एकूण पीओ नोंदी",
+      "pendingOrders": "प्रलंबित ऑर्डर",
+      "pendingOrdersHint": "डिलिव्हरीची प्रतीक्षा",
+      "completedOrders": "पूर्ण ऑर्डर",
+      "completedOrdersHint": "स्टॉक प्राप्त झाला",
+      "totalSpend": "एकूण खर्च",
+      "totalSpendHint": "एकत्रित ऑर्डर खर्च"
+    },
+    "createOrder": {
+      "title": "खरेदी ऑर्डर तयार करा",
+      "noSuppliersOrMeds": "कृपया प्रथम औषधे आणि पुरवठादार कॉन्फिगर करा.",
+      "supplier": "पुरवठादार",
+      "medicine": "औषध",
+      "selectMedicine": "औषध निवडा...",
+      "medicinePrice": "औषध किंमत (रु.)",
+      "quantity": "प्रमाण",
+      "expiryDate": "कालबाह्यता तारीख",
+      "status": "स्थिती",
+      "notes": "खरेदी नोंदी / शेरा",
+      "notesPlaceholder": "उदा. फार्मसीसाठी मासिक औषध साठा पुनर्भरणा",
+      "standardPrice": "प्रमाणित औषध किंमत:",
+      "currentItemTotal": "वर्तमान वस्तू एकूण:",
+      "addToList": "+ यादीत औषध जोडा",
+      "submit": "खरेदी ऑर्डर तयार करा",
+      "submitting": "ऑर्डर तयार करत आहे...",
+      "saveOrder": "बदल जतन करा",
+      "saving": "जतन करत आहे..."
+    },
+    "table": {
+      "purchaseId": "खरेदी आयडी",
+      "supplier": "पुरवठादार",
+      "orderedMedicines": "मागवलेली औषधे",
+      "totalAmount": "एकूण रक्कम",
+      "orderDate": "ऑर्डर तारीख",
+      "expiryDate": "कालबाह्यता तारीख",
+      "deliveryStatus": "डिलिव्हरी स्थिती",
+      "actions": "कृती",
+      "searchPlaceholder": "पीओ आयडी, पुरवठादार किंवा औषध शोधा...",
+      "allStatuses": "सर्व स्थिती",
+      "statusPending": "प्रलंबित",
+      "statusDelivered": "डिलिव्हर केले",
+      "statusCancelled": "रद्द",
+      "markReceived": "प्राप्त झाले",
+      "markReceivedHint": "प्राप्त म्हणून चिन्हांकित करा",
+      "viewDetails": "तपशील पहा",
+      "editOrder": "ऑर्डर संपादित करा",
+      "deleteOrder": "ऑर्डर हटवा",
+      "emptyText": "अद्याप कोणतीही खरेदी ऑर्डर नोंदवली नाही.",
+      "showing": "दाखवत आहे",
+      "orders": "ऑर्डर"
+    },
+    "details": {
+      "title": "खरेदी ऑर्डर तपशील",
+      "subtitle": "ऑर्डर तपशील आणि बीजक डेटा",
+      "orderId": "ऑर्डर आयडी",
+      "supplier": "पुरवठादार",
+      "status": "स्थिती",
+      "totalAmount": "एकूण रक्कम",
+      "orderDate": "ऑर्डर तारीख",
+      "expiryDate": "कालबाह्यता तारीख",
+      "medicines": "मागवलेली औषधे",
+      "notes": "नोंदी / शेरा",
+      "close": "बंद करा"
+    }
+  },
+  "pharmacyPrescriptions": {
+    "pageTitle": "प्रिस्क्रिप्शन व्यवस्थापन",
+    "pageSubtitle": "औषध मॅपिंगसह प्रिस्क्रिप्शन सत्यापित आणि पूर्ण करा",
+    "stats": {
+      "total": "एकूण प्रिस्क्रिप्शन",
+      "totalHint": "रांग आणि इतिहास एकूण",
+      "approved": "मंजूर",
+      "approvedHint": "वितरणासाठी तयार",
+      "pending": "प्रलंबित",
+      "pendingHint": "पडताळणीची प्रतीक्षा",
+      "completed": "पूर्ण",
+      "completedHint": "रुग्णाला वितरित"
+    },
+    "filters": {
+      "searchPlaceholder": "आयडी, रुग्ण, डॉक्टर शोधा...",
+      "statusLabel": "स्थिती फिल्टर",
+      "all": "सर्व",
+      "pending": "प्रलंबित",
+      "approved": "मंजूर",
+      "completed": "पूर्ण"
+    },
+    "table": {
+      "prescriptionId": "प्रिस्क्रिप्शन आयडी",
+      "patient": "रुग्ण",
+      "prescribedBy": "डॉक्टरांनी लिहून दिलेले",
+      "medicines": "औषधे आणि डोस",
+      "date": "तारीख",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "validateAndBill": "सत्यापित करा आणि बिल करा",
+      "viewDetails": "तपशील पहा",
+      "emptyText": "रांगेत कोणतेही प्रिस्क्रिप्शन आढळले नाही."
+    },
+    "medValidation": {
+      "available": "उपलब्ध",
+      "lowStock": "कमी साठा",
+      "outOfStock": "साठा संपला",
+      "expired": "कालबाह्य (एक्सपायर्ड)",
+      "notFound": "कॅटलॉगमध्ये आढळले नाही"
+    },
+    "details": {
+      "title": "प्रिस्क्रिप्शन तपशील",
+      "subtitle": "तपशीलवार औषध ऑर्डर विहंगावलोकन",
+      "patientName": "रुग्णाचे नाव",
+      "doctorName": "डॉक्टरांचे नाव",
+      "date": "प्रिस्क्रिप्शन तारीख",
+      "status": "स्थिती",
+      "notes": "डॉक्टरांच्या नोंदी / सूचना",
+      "close": "बंद करा"
+    }
+  },
+  "pharmacyMedicines": {
+    "pageTitle": "औषध व्यवस्थापन",
+    "pageSubtitle": "औषध कॅटलॉग, साठा आणि कालबाह्यता स्थिती व्यवस्थापित करा",
+    "addMedicine": "औषध जोडा",
+    "exportExcel": "एक्सेल निर्यात",
+    "bulkImport": "मोठ्या प्रमाणात आयात",
+    "stats": {
+      "total": "एकूण औषधे",
+      "totalHint": "सध्याची कॅटलॉग संख्या",
+      "inStock": "साठ्यात उपलब्ध",
+      "inStockHint": "वितरणासाठी उपलब्ध",
+      "lowStock": "कमी साठा सूचना",
+      "lowStockHint": "पुनर्नोंदणी आवश्यक",
+      "expired": "कालबाह्य / लवकर कालबाह्य",
+      "expiredHint": "बॅच कालबाह्यता तपासा"
+    },
+    "filters": {
+      "searchPlaceholder": "औषधाचे नाव, जेनेरिक नाव, SKU किंवा बारकोडने शोधा...",
+      "allCategories": "सर्व श्रेणी",
+      "allAlerts": "सर्व साठा",
+      "lowStock": "कमी साठा",
+      "expiryAlerts": "कालबाह्यता सूचना",
+      "clearFilters": "फिल्टर साफ करा"
+    },
+    "table": {
+      "name": "औषधाचे नाव",
+      "category": "श्रेणी",
+      "stockQuantity": "साठा प्रमाण",
+      "price": "किंमत (₹)",
+      "expiryDate": "कालबाह्यता तारीख",
+      "reorderLevel": "पुनर्नोंदणी पातळी",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "emptyText": "कॅटलॉगमध्ये कोणतीही औषधे आढळली नाहीत."
+    }
   }
 }

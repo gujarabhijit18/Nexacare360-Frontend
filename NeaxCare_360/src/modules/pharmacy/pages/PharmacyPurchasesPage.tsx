@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle, Truck, CheckCircle2, IndianRupee, ShoppingCart } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -26,6 +27,7 @@ interface PharmacyPurchasesPageProps {
 }
 
 export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps = {}) {
+  const { t } = useTranslation();
   const {
     medicines,
     purchases,
@@ -385,15 +387,15 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {!hideHeader ? (
         <PageHeader
-          title="Purchase Management"
-          subtitle="Create and monitor medicine purchase orders"
+          title={t('pharmacyPurchases.pageTitle', 'Purchase Management')}
+          subtitle={t('pharmacyPurchases.pageSubtitle', 'Create and monitor medicine purchase orders')}
           action={
             <div className="flex items-center gap-2">
               <RefreshButton onRefresh={loadAllData} loading={loading} showText />
               <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
                 {[
-                  { id: 'list', label: 'List View', icon: List },
-                  { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+                  { id: 'list', label: t('pharmacyPurchases.listView', 'List View'), icon: List },
+                  { id: 'grid', label: t('pharmacyPurchases.gridView', 'Grid View'), icon: LayoutGrid },
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const active = viewType === tab.id;
@@ -421,8 +423,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           <RefreshButton onRefresh={loadAllData} loading={loading} showText />
           <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
             {[
-              { id: 'list', label: 'List View', icon: List },
-              { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+              { id: 'list', label: t('pharmacyPurchases.listView', 'List View'), icon: List },
+              { id: 'grid', label: t('pharmacyPurchases.gridView', 'Grid View'), icon: LayoutGrid },
             ].map((tab) => {
               const Icon = tab.icon;
               const active = viewType === tab.id;
@@ -456,23 +458,23 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
       {/* Purchase Analytics Stat Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Purchase Orders" value={totalOrdersCount} hint="Total PO records" icon={ShoppingCart} color="indigo" className="h-full" />
-        <StatCard title="Pending Orders" value={pending} hint="Awaiting delivery" icon={Truck} color="amber" className="h-full" />
-        <StatCard title="Completed Orders" value={completed} hint="Stock received" icon={CheckCircle2} color="emerald" className="h-full" />
-        <StatCard title="Total Spend" value={`Rs. ${totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Cumulative order cost" icon={IndianRupee} color="teal" className="h-full" />
+        <StatCard title={t('pharmacyPurchases.stats.totalOrders', 'Total Purchase Orders')} value={totalOrdersCount} hint={t('pharmacyPurchases.stats.totalOrdersHint', 'Total PO records')} icon={ShoppingCart} color="indigo" className="h-full" />
+        <StatCard title={t('pharmacyPurchases.stats.pendingOrders', 'Pending Orders')} value={pending} hint={t('pharmacyPurchases.stats.pendingOrdersHint', 'Awaiting delivery')} icon={Truck} color="amber" className="h-full" />
+        <StatCard title={t('pharmacyPurchases.stats.completedOrders', 'Completed Orders')} value={completed} hint={t('pharmacyPurchases.stats.completedOrdersHint', 'Stock received')} icon={CheckCircle2} color="emerald" className="h-full" />
+        <StatCard title={t('pharmacyPurchases.stats.totalSpend', 'Total Spend')} value={`Rs. ${totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={t('pharmacyPurchases.stats.totalSpendHint', 'Cumulative order cost')} icon={IndianRupee} color="teal" className="h-full" />
       </div>
 
       {/* Extended Full-Width Create Purchase Order Box */}
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-5 space-y-4">
-        <h3 className="text-sm font-bold text-white">Create Purchase Order</h3>
+        <h3 className="text-sm font-bold text-white">{t('pharmacyPurchases.createOrder.title', 'Create Purchase Order')}</h3>
 
         {suppliers.length === 0 || medicines.length === 0 ? (
-          <p className="text-xs text-neutral-400">Please configure medicines and suppliers first.</p>
+          <p className="text-xs text-neutral-400">{t('pharmacyPurchases.createOrder.noSuppliersOrMeds', 'Please configure medicines and suppliers first.')}</p>
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
               <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Supplier
+                {t('pharmacyPurchases.createOrder.supplier', 'Supplier')}
                 <select
                   value={supplierIndex}
                   disabled={orderItems.length > 0}
@@ -488,13 +490,13 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </label>
 
               <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Medicine
+                {t('pharmacyPurchases.createOrder.medicine', 'Medicine')}
                 <select
                   value={selectedMedicineId}
                   onChange={(e) => setSelectedMedicineId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none"
                 >
-                  <option value="">Select medicine...</option>
+                  <option value="">{t('pharmacyPurchases.createOrder.selectMedicine', 'Select medicine...')}</option>
                   {medicinesToOrder.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
@@ -504,7 +506,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </label>
 
               <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Medicine Price (Rs.)
+                {t('pharmacyPurchases.createOrder.medicinePrice', 'Medicine Price (Rs.)')}
                 <input
                   type="number"
                   min={0}
@@ -519,7 +521,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
               <div className="flex flex-col">
                 <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                  Quantity
+                  {t('pharmacyPurchases.createOrder.quantity', 'Quantity')}
                   <input
                     type="number"
                     min={1}
@@ -540,7 +542,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </div>
 
               <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Expiry Date
+                {t('pharmacyPurchases.createOrder.expiryDate', 'Expiry Date')}
                 <input
                   type="date"
                   value={expiryDate}
@@ -550,7 +552,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </label>
 
               <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Status
+                {t('pharmacyPurchases.createOrder.status', 'Status')}
                 <select
                   value={orderStatus}
                   onChange={(e) => setOrderStatus(e.target.value)}
@@ -563,20 +565,20 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </label>
 
               <label className="text-[10px] text-neutral-400 uppercase font-bold block sm:col-span-2 md:col-span-3 xl:col-span-6">
-                Purchase Notes / Remarks
+                {t('pharmacyPurchases.createOrder.notes', 'Purchase Notes / Remarks')}
                 <input
                   type="text"
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
-                  placeholder="e.g. Monthly medicine stock refill for pharmacy"
+                  placeholder={t('pharmacyPurchases.createOrder.notesPlaceholder', 'e.g. Monthly medicine stock refill for pharmacy')}
                   className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 placeholder:text-neutral-600"
                 />
               </label>
             </div>
 
             <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-neutral-350">
-              <span>Standard Med Price: <strong>Rs. {selectedMed?.price ?? 0}</strong></span>
-              <span>Current Item Total: <strong className="text-white">Rs. {(Number(customPrice || 0) * Number(quantity || 0)).toLocaleString()}</strong></span>
+              <span>{t('pharmacyPurchases.createOrder.standardPrice', 'Standard Med Price:')} <strong>Rs. {selectedMed?.price ?? 0}</strong></span>
+              <span>{t('pharmacyPurchases.createOrder.currentItemTotal', 'Current Item Total:')} <strong className="text-white">Rs. {(Number(customPrice || 0) * Number(quantity || 0)).toLocaleString()}</strong></span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -586,7 +588,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-neutral-200 hover:bg-white/10"
               >
                 <Plus size={12} />
-                Add Medicine to List
+                {t('pharmacyPurchases.createOrder.addToList', '+ Add Medicine to List')}
               </button>
 
               <button
@@ -595,7 +597,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 disabled={!selectedSupplier || (orderItems.length === 0 && !selectedMedicineId)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Create Purchase Order {orderItems.length > 0 ? `(${orderItems.length} items)` : ''}
+                {t('pharmacyPurchases.createOrder.submit', 'Create Purchase Order')} {orderItems.length > 0 ? `(${orderItems.length} items)` : ''}
               </button>
             </div>
 
@@ -662,22 +664,22 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           columns={[
             {
               key: 'id',
-              header: 'Purchase ID',
+              header: t('pharmacyPurchases.table.purchaseId', 'Purchase ID'),
               render: (row) => (
                 <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 shadow-sm">
                   {row.purchaseNumber || row.id}
                 </span>
               ),
             },
-            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-neutral-200"><ExpandableText text={row.supplier} maxLength={25} /></span> },
-            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-neutral-350 max-w-[280px] block" title={row.medicines}><ExpandableText text={row.medicines || `Count: ${row.medicineCount}`} maxLength={35} /></span> },
-            { key: 'amount', header: 'Total Amount', render: (row) => <span className="font-mono font-bold text-emerald-400">Rs. {row.totalAmount.toLocaleString()}</span> },
-            { key: 'date', header: 'Order Date', render: (row) => <span className="font-mono text-neutral-350">{row.orderDate}</span> },
-            { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-neutral-350">{row.expiryDate || '—'}</span> },
-            { key: 'status', header: 'Delivery Status', render: (row) => <StatusBadge status={row.deliveryStatus} /> },
+            { key: 'supplier', header: t('pharmacyPurchases.table.supplier', 'Supplier'), render: (row) => <span className="font-semibold text-neutral-200"><ExpandableText text={row.supplier} maxLength={25} /></span> },
+            { key: 'medicines', header: t('pharmacyPurchases.table.orderedMedicines', 'Ordered Medicines'), render: (row) => <span className="text-neutral-350 max-w-[280px] block" title={row.medicines}><ExpandableText text={row.medicines || `Count: ${row.medicineCount}`} maxLength={35} /></span> },
+            { key: 'amount', header: t('pharmacyPurchases.table.totalAmount', 'Total Amount'), render: (row) => <span className="font-mono font-bold text-emerald-400">Rs. {row.totalAmount.toLocaleString()}</span> },
+            { key: 'date', header: t('pharmacyPurchases.table.orderDate', 'Order Date'), render: (row) => <span className="font-mono text-neutral-350">{row.orderDate}</span> },
+            { key: 'expiry', header: t('pharmacyPurchases.table.expiryDate', 'Expiry Date'), render: (row) => <span className="font-mono text-neutral-350">{row.expiryDate || '—'}</span> },
+            { key: 'status', header: t('pharmacyPurchases.table.deliveryStatus', 'Delivery Status'), render: (row) => <StatusBadge status={row.deliveryStatus} /> },
             {
               key: 'actions',
-              header: 'Actions',
+              header: t('pharmacyPurchases.table.actions', 'Actions'),
               className: 'text-right',
               render: (row) => {
                 const isToggling = fetchingPurchaseId === row.id;
@@ -691,18 +693,18 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                       >
                         <CheckCircle size={13} className={isToggling ? 'animate-spin' : ''} />
-                        {isToggling ? 'Receiving...' : 'Receive Stock'}
+                        {isToggling ? 'Receiving...' : t('pharmacyPurchases.table.markReceivedHint', 'Receive Stock')}
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium whitespace-nowrap">
                         <CheckCircle size={13} />
-                        Received
+                        {t('pharmacyPurchases.table.markReceived', 'Received')}
                       </span>
                     )}
 
                     <ViewActionButton
                       onClick={() => handleViewPurchase(row.id)}
-                      title="View Details"
+                      title={t('pharmacyPurchases.table.viewDetails', 'View Details')}
                       size={12}
                       disabled={isToggling}
                     />
@@ -712,7 +714,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       disabled={isToggling}
                       onClick={() => handleStartEdit(row.id)}
                       className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:text-amber-300 transition-all disabled:opacity-50 cursor-pointer"
-                      title="Edit Purchase"
+                      title={t('pharmacyPurchases.table.editOrder', 'Edit Purchase')}
                     >
                       <Edit2 size={14} />
                     </button>
@@ -722,7 +724,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       disabled={isToggling}
                       onClick={() => handleDeletePurchase(row.id)}
                       className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 hover:text-rose-300 transition-all disabled:opacity-50 cursor-pointer"
-                      title="Delete Purchase"
+                      title={t('pharmacyPurchases.table.deleteOrder', 'Delete Purchase')}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -752,7 +754,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <div>
-                <h3 className="text-base font-bold text-white">Purchase Order Details</h3>
+                <h3 className="text-base font-bold text-white">{t('pharmacyPurchases.details.title', 'Purchase Order Details')}</h3>
                 <p className="text-xs text-neutral-400">ID: <span className="text-indigo-400 font-mono font-bold">{viewingPurchase.purchaseNumber || viewingPurchase.id}</span></p>
               </div>
               <StatusBadge status={viewingPurchase.deliveryStatus} />
@@ -760,23 +762,23 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
             <DetailViewBody onClose={() => setViewingPurchase(null)}>
               <DetailViewGrid>
-                <DetailViewField label="Supplier" value={viewingPurchase.supplier} fullWidth />
+                <DetailViewField label={t('pharmacyPurchases.details.supplier', 'Supplier')} value={viewingPurchase.supplier} fullWidth />
                 <DetailViewField
-                  label="Purchase ID"
+                  label={t('pharmacyPurchases.details.orderId', 'Purchase ID')}
                   value={viewingPurchase.purchaseNumber || viewingPurchase.id}
                   variant="highlight"
                 />
                 <DetailViewField
-                  label="Order Date"
+                  label={t('pharmacyPurchases.details.orderDate', 'Order Date')}
                   value={formatDetailDate(viewingPurchase.orderDate)}
                   variant="mono"
                 />
                 <DetailViewField
-                  label="Total Amount"
+                  label={t('pharmacyPurchases.details.totalAmount', 'Total Amount')}
                   value={`Rs. ${viewingPurchase.totalAmount.toLocaleString()}`}
                 />
                 <DetailViewField
-                  label="Order Notes"
+                  label={t('pharmacyPurchases.details.notes', 'Order Notes')}
                   value={<ExpandableText text={viewingPurchase.notes || 'No notes provided for this order.'} maxLength={100} />}
                   fullWidth
                 />
@@ -784,7 +786,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
               <div className="space-y-1.5">
                 <p className="text-[10px] text-neutral-500 uppercase font-bold tracking-wider">
-                  Ordered Items ({viewingPurchase.items?.length || 0})
+                  {t('pharmacyPurchases.details.medicines', 'Ordered Items')} ({viewingPurchase.items?.length || 0})
                 </p>
                 <div className="border border-neutral-200 rounded-xl bg-neutral-50 overflow-hidden">
                   <table className="w-full min-w-[720px] table-auto text-left border-collapse">

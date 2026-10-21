@@ -576,28 +576,54 @@ export function ReceptionBillingPage() {
       return;
     }
 
-    setActionLoading(true);
-    setError(null);
-
     const newlyCollected = Number(editPaidAmount) || 0;
     const previousPaid = (editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
       ? editingBill.paidAmount
-      : (editingBill.paymentStatus === 'Paid' ? editingBill.totalAmount : 0);
+      : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || fee) : 0);
+    const refund = Number(editRefundAmount) || 0;
     const totalPaidAmount = previousPaid + newlyCollected;
+    const netPaid = Math.max(0, totalPaidAmount - refund);
+    const currentTotal = Math.max(0, fee - discount) + ((fee * gstRate) / 100);
+    const currentBalance = Math.max(0, Math.round((currentTotal - netPaid) * 100) / 100);
+
+    const remainingBeforeNew = Math.max(0, Math.round((currentTotal - (previousPaid - refund)) * 100) / 100);
+    if (newlyCollected > 0 && remainingBeforeNew > 0 && newlyCollected > remainingBeforeNew) {
+      const msg = `Payment amount (₹${newlyCollected}) cannot exceed the remaining balance of ₹${remainingBeforeNew}.`;
+      toast.warning(msg);
+      setError(msg);
+      return;
+    }
+
+    let finalStatus: ReceptionPaymentStatus = editPaymentStatus;
+    if (finalStatus !== 'Cancelled' && finalStatus !== 'Refunded') {
+      if (netPaid >= currentTotal && currentTotal > 0) {
+        finalStatus = 'Paid';
+      } else if (netPaid > 0 && currentBalance > 0) {
+        finalStatus = 'Partial';
+      } else if (editDueDate && editDueDate < new Date().toISOString().split('T')[0] && currentBalance > 0) {
+        finalStatus = 'Overdue';
+      } else if (currentBalance > 0 && netPaid === 0) {
+        finalStatus = 'Pending';
+      }
+    }
+
+    setActionLoading(true);
+    setError(null);
 
     try {
-      const success = await updateReceptionBill(editingBill.billId, {
+      const success = await updateReceptionBill(editingBill, {
         consultationFee: fee,
         gstRate,
         tax: gstRate,
         discountPercent,
         discount,
         paidAmount: totalPaidAmount,
+        newlyCollectedAmount: newlyCollected,
         paymentMode: editPaymentMode,
-        refundAmount: Number(editRefundAmount) || 0,
+        refundAmount: refund,
         refundReason: editRefundReason.trim() || undefined,
         refundMode: editRefundMode,
-        paymentStatus: editPaymentStatus,
+        paymentStatus: finalStatus,
         notes: editNotes.trim(),
         dueDate: editDueDate,
       });
@@ -605,8 +631,23 @@ export function ReceptionBillingPage() {
       if (success) {
         setBills((prev) =>
           prev.map((b) =>
-            b.billId === editingBill.billId || b.billNumber === editingBill.billNumber || (editingBill.id != null && String(b.id) === String(editingBill.id))
-              ? { ...b, notes: editNotes.trim() }
+            b.billId === editingBill.billId ||
+            b.billNumber === editingBill.billNumber ||
+            (editingBill.id != null && String(b.id) === String(editingBill.id))
+              ? {
+                  ...b,
+                  consultationFee: fee,
+                  tax: gstRate,
+                  discount,
+                  discountPercent,
+                  totalAmount: currentTotal,
+                  paidAmount: netPaid,
+                  balanceAmount: currentBalance,
+                  paymentStatus: finalStatus,
+                  paymentMode: editPaymentMode,
+                  notes: editNotes.trim(),
+                  dueDate: editDueDate,
+                }
               : b
           )
         );
@@ -3204,7 +3245,19 @@ export function ReceptionBillingPage() {
                   );
                 },
               },
-              { key: 'status', header: t('receptionBilling.table.status', 'Payment Status'), render: (row) => <StatusBadge status={row.paymentStatus} /> },
+              {
+                key: 'status',
+                header: t('receptionBilling.table.status', 'Payment Status'),
+                render: (row) => {
+                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
+                    ? row.paidAmount
+                    : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  const effectiveStatus = (row.paymentStatus !== 'Cancelled' && row.paymentStatus !== 'Refunded') && (paid >= row.totalAmount && row.totalAmount > 0)
+                    ? 'Paid'
+                    : row.paymentStatus;
+                  return <StatusBadge status={effectiveStatus} />;
+                },
+              },
               {
                 key: 'actions',
                 header: t('receptionBilling.table.actions', 'Actions'),
@@ -3676,14 +3729,80 @@ export function ReceptionBillingPage() {
                       placeholder="0"
                       value={editPaidAmount}
                       onKeyDown={blockInvalidNumberKeys}
-                      onChange={(e) => setEditPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/[^0-9.]/g, '');
+                        setEditPaidAmount(val);
+                        if (editingBill) {
+                          const amt = Number(val) || 0;
+                          const feeVal = Number(editFee) || 0;
+                          const discVal = Number(editDiscount) || 0;
+                          const taxVal = Number(editTax) || 0;
+                          const totVal = Math.max(0, feeVal - discVal) + ((feeVal * taxVal) / 100);
+                          const prevPaidVal = Number((editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
+                            ? editingBill.paidAmount
+                            : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || totVal) : 0));
+                          const refundVal = Number(editRefundAmount) || 0;
+                          const netPaidVal = Math.max(0, prevPaidVal + amt - refundVal);
+                          if (netPaidVal >= totVal && totVal > 0) {
+                            setEditPaymentStatus('Paid');
+                          } else if (netPaidVal > 0) {
+                            setEditPaymentStatus('Partial');
+                          } else {
+                            setEditPaymentStatus('Pending');
+                          }
+                        }
+                      }}
                       className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold focus:outline-none focus:border-indigo-600"
                     />
-                    {editingBill && (editingBill.paidAmount || 0) > 0 && (
-                      <p className="text-[10px] text-neutral-400 font-mono mt-0.5">
-                        {t('receptionBilling.modals.previouslyPaid', 'Previously Paid:')} <span className="font-bold text-neutral-600 dark:text-neutral-300">Rs. {editingBill.paidAmount}</span>
-                      </p>
-                    )}
+                    {editingBill && (() => {
+                      const feeVal = Number(editFee) || 0;
+                      const discVal = Number(editDiscount) || 0;
+                      const taxVal = Number(editTax) || 0;
+                      const totVal = Math.max(0, feeVal - discVal) + ((feeVal * taxVal) / 100);
+                      const prevPaidVal = Number((editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
+                        ? editingBill.paidAmount
+                        : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || totVal) : 0));
+                      const refundVal = Number(editRefundAmount) || 0;
+                      const netPrevPaid = Math.max(0, prevPaidVal - refundVal);
+                      const remBalance = Math.max(0, Math.round((totVal - netPrevPaid) * 100) / 100);
+                      const newCollectionVal = Number(editPaidAmount) || 0;
+                      const newBalanceVal = Math.max(0, Math.round((remBalance - newCollectionVal) * 100) / 100);
+
+                      return (
+                        <div className="space-y-1 mt-1 font-mono text-[10px]">
+                          {prevPaidVal > 0 && (
+                            <p className="text-neutral-500 dark:text-neutral-400">
+                              {t('receptionBilling.modals.previouslyPaid', 'Previously Paid:')}{' '}
+                              <span className="font-bold text-neutral-700 dark:text-neutral-300">Rs. {prevPaidVal}</span>
+                            </p>
+                          )}
+                          {remBalance > 0 && (
+                            <div className="flex items-center justify-between gap-1 pt-0.5">
+                              <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                {t('receptionBilling.modals.balanceDue', 'Balance Due:')} <span className="font-bold">Rs. {remBalance}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditPaidAmount(String(remBalance));
+                                  setEditPaymentStatus('Paid');
+                                }}
+                                className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-bold cursor-pointer transition-colors"
+                              >
+                                {t('receptionBilling.modals.collectAll', 'Collect Full')} (₹{remBalance})
+                              </button>
+                            </div>
+                          )}
+                          {newCollectionVal > 0 && (
+                            <p className={`text-[10px] font-semibold ${newCollectionVal > remBalance && remBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                              {newCollectionVal > remBalance && remBalance > 0
+                                ? `Exceeds balance by ₹${Math.round((newCollectionVal - remBalance) * 100) / 100}`
+                                : `New Balance: Rs. ${newBalanceVal} ${newBalanceVal === 0 ? '(Fully Paid)' : ''}`}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div>
                     <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentMode', 'Payment Mode')}</label>

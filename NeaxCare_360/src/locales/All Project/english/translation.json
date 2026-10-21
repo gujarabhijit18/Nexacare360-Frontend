@@ -1809,7 +1809,15 @@
     "ipd": "IPD Treatment Chart",
     "discharge": "Discharge Management",
     "dischargeClearances": "Discharge & Clearances",
-    "consultation": "Doctor Consultation"
+    "consultation": "Doctor Consultation",
+    "pharmacyDashboard": "Pharmacy Dashboard",
+    "pharmacyMedicines": "Medicine Management",
+    "pharmacyInventory": "Inventory Management",
+    "pharmacyPrescriptions": "Prescriptions",
+    "pharmacyDispense": "Dispense & Returns",
+    "pharmacySuppliers": "Suppliers",
+    "pharmacyPurchases": "Purchase Management",
+    "pharmacyReports": "Reports"
   },
   "confirmVisitList": {
     "title": "Confirmed Visits",
@@ -2073,5 +2081,164 @@
     "createReport": "Create Report",
     "orderReport": "Order Report",
     "delete": "Delete"
+  },
+  "pharmacyPurchases": {
+    "pageTitle": "Purchase Management",
+    "pageSubtitle": "Create and monitor medicine purchase orders",
+    "listView": "List View",
+    "gridView": "Grid View",
+    "stats": {
+      "totalOrders": "Total Purchase Orders",
+      "totalOrdersHint": "Total PO records",
+      "pendingOrders": "Pending Orders",
+      "pendingOrdersHint": "Awaiting delivery",
+      "completedOrders": "Completed Orders",
+      "completedOrdersHint": "Stock received",
+      "totalSpend": "Total Spend",
+      "totalSpendHint": "Cumulative order cost"
+    },
+    "createOrder": {
+      "title": "Create Purchase Order",
+      "noSuppliersOrMeds": "Please configure medicines and suppliers first.",
+      "supplier": "Supplier",
+      "medicine": "Medicine",
+      "selectMedicine": "Select medicine...",
+      "medicinePrice": "Medicine Price (Rs.)",
+      "quantity": "Quantity",
+      "expiryDate": "Expiry Date",
+      "status": "Status",
+      "notes": "Purchase Notes / Remarks",
+      "notesPlaceholder": "e.g. Monthly medicine stock refill for pharmacy",
+      "standardPrice": "Standard Med Price:",
+      "currentItemTotal": "Current Item Total:",
+      "addToList": "+ Add Medicine to List",
+      "submit": "Create Purchase Order",
+      "submitting": "Creating Order...",
+      "saveOrder": "Save Changes",
+      "saving": "Saving..."
+    },
+    "table": {
+      "purchaseId": "Purchase ID",
+      "supplier": "Supplier",
+      "orderedMedicines": "Ordered Medicines",
+      "totalAmount": "Total Amount",
+      "orderDate": "Order Date",
+      "expiryDate": "Expiry Date",
+      "deliveryStatus": "Delivery Status",
+      "actions": "Actions",
+      "searchPlaceholder": "Search by PO ID, supplier, or medicine...",
+      "allStatuses": "All Statuses",
+      "statusPending": "Pending",
+      "statusDelivered": "Delivered",
+      "statusCancelled": "Cancelled",
+      "markReceived": "Received",
+      "markReceivedHint": "Mark as Received",
+      "viewDetails": "View Details",
+      "editOrder": "Edit Order",
+      "deleteOrder": "Delete Order",
+      "emptyText": "No purchase orders recorded yet.",
+      "showing": "Showing",
+      "orders": "orders"
+    },
+    "details": {
+      "title": "Purchase Order Details",
+      "subtitle": "Order specification and invoice data",
+      "orderId": "Order ID",
+      "supplier": "Supplier",
+      "status": "Status",
+      "totalAmount": "Total Amount",
+      "orderDate": "Order Date",
+      "expiryDate": "Expiry Date",
+      "medicines": "Ordered Medicines",
+      "notes": "Notes / Remarks",
+      "close": "Close"
+    }
+  },
+  "pharmacyPrescriptions": {
+    "pageTitle": "Prescription Management",
+    "pageSubtitle": "Validate and complete prescriptions with medicine mapping",
+    "stats": {
+      "total": "Total Prescriptions",
+      "totalHint": "Queue and history total",
+      "approved": "Approved",
+      "approvedHint": "Ready for dispensing",
+      "pending": "Pending",
+      "pendingHint": "Awaiting verification",
+      "completed": "Completed",
+      "completedHint": "Dispensed to patient"
+    },
+    "filters": {
+      "searchPlaceholder": "Search by ID, patient, doctor...",
+      "statusLabel": "Filter Status",
+      "all": "All",
+      "pending": "Pending",
+      "approved": "Approved",
+      "completed": "Completed"
+    },
+    "table": {
+      "prescriptionId": "Prescription ID",
+      "patient": "Patient",
+      "prescribedBy": "Prescribed By",
+      "medicines": "Medicines & Dosage",
+      "date": "Date",
+      "status": "Status",
+      "actions": "Actions",
+      "validateAndBill": "Validate & Bill",
+      "viewDetails": "View Details",
+      "emptyText": "No prescriptions found in queue."
+    },
+    "medValidation": {
+      "available": "Available",
+      "lowStock": "Low Stock",
+      "outOfStock": "Out of Stock",
+      "expired": "Expired",
+      "notFound": "Not Found in Catalog"
+    },
+    "details": {
+      "title": "Prescription Details",
+      "subtitle": "Detailed medication order overview",
+      "patientName": "Patient Name",
+      "doctorName": "Doctor Name",
+      "date": "Prescription Date",
+      "status": "Status",
+      "notes": "Doctor Notes / Instructions",
+      "close": "Close"
+    }
+  },
+  "pharmacyMedicines": {
+    "pageTitle": "Medicine Management",
+    "pageSubtitle": "Manage medicine catalog, stock and expiry status",
+    "addMedicine": "Add Medicine",
+    "exportExcel": "Export Excel",
+    "bulkImport": "Bulk Import",
+    "stats": {
+      "total": "Total Medicines",
+      "totalHint": "Current catalog count",
+      "inStock": "In Stock",
+      "inStockHint": "Available for dispensing",
+      "lowStock": "Low Stock Alerts",
+      "lowStockHint": "Needs reorder attention",
+      "expired": "Expired / Expiring Soon",
+      "expiredHint": "Check batch expiry dates"
+    },
+    "filters": {
+      "searchPlaceholder": "Search by medicine name, generic name, SKU or barcode...",
+      "allCategories": "All Categories",
+      "allAlerts": "All Stock",
+      "lowStock": "Low Stock",
+      "expiryAlerts": "Expiry Alerts",
+      "clearFilters": "Clear Filters"
+    },
+    "table": {
+      "name": "Medicine Name",
+      "category": "Category",
+      "stockQuantity": "Stock Quantity",
+      "price": "Price (₹)",
+      "expiryDate": "Expiry Date",
+      "reorderLevel": "Reorder Level",
+      "status": "Status",
+      "actions": "Actions",
+      "emptyText": "No medicines found in catalog."
+    }
   }
 }
