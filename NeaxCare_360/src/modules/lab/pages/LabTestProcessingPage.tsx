@@ -7,7 +7,14 @@ import { useLab } from '../context/LabContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { AISmartTable } from '@/components/ai/AISmartTable';
-import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { 
   hasApiAccessToken, 
   listLabResultsApi, 
@@ -46,7 +53,7 @@ export function LabTestProcessingPage() {
   const [sampleCodeDisplay, setSampleCodeDisplay] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useOverlayScrollLock(showResultForm && !!selectedOrder);
+
 
   // Form Fields
   const [parameterName, setParameterName] = useState('');
@@ -105,11 +112,13 @@ export function LabTestProcessingPage() {
     // 1. Check live API samples by test_order_id, sample_code, or ID
     if (liveSamples.length > 0) {
       const match = liveSamples.find(s => 
-        (orderDbId !== undefined && Number(s.test_order_id) === Number(orderDbId)) ||
-        (order.id && (String(s.test_order_id) === String(order.id) || s.order_number === order.id)) ||
-        (order.sampleId && typeof order.sampleId === 'number' && Number(s.id) === Number(order.sampleId)) ||
-        (orderSampleCode && (s.sample_code === orderSampleCode || String(s.id) === orderSampleCode)) ||
-        (s.sample_code && (s.sample_code === order.sampleId || s.sample_code === order.sampleCode))
+        s && (
+          (orderDbId !== undefined && Number(s.test_order_id) === Number(orderDbId)) ||
+          (order.id && (String(s.test_order_id) === String(order.id) || s.order_number === order.id)) ||
+          (order.sampleId && typeof order.sampleId === 'number' && Number(s.id) === Number(order.sampleId)) ||
+          (orderSampleCode && (s.sample_code === orderSampleCode || String(s.id) === orderSampleCode)) ||
+          (s.sample_code && (s.sample_code === order.sampleId || s.sample_code === order.sampleCode))
+        )
       );
       if (match) {
         const rawDbId = typeof match.id === 'number' ? match.id : Number(match.id);
@@ -128,11 +137,13 @@ export function LabTestProcessingPage() {
     // 2. Check context samples by testOrderId or orderId or sampleCode
     if (samples && samples.length > 0) {
       const ctxMatch = samples.find(s => 
-        (orderDbId !== undefined && s.testOrderId && Number(s.testOrderId) === Number(orderDbId)) ||
-        (order.id && s.orderId === order.id) ||
-        (orderSampleCode && (s.id === orderSampleCode || (s as any).sampleCode === orderSampleCode)) ||
-        (order.sampleId && typeof order.sampleId === 'number' && s.dbId && Number(s.dbId) === Number(order.sampleId)) ||
-        (order.sampleId && (s.id === String(order.sampleId) || (s as any).sampleCode === String(order.sampleId)))
+        s && (
+          (orderDbId !== undefined && s.testOrderId && Number(s.testOrderId) === Number(orderDbId)) ||
+          (order.id && s.orderId === order.id) ||
+          (orderSampleCode && (s.id === orderSampleCode || (s as any).sampleCode === orderSampleCode)) ||
+          (order.sampleId && typeof order.sampleId === 'number' && s.dbId && Number(s.dbId) === Number(order.sampleId)) ||
+          (order.sampleId && (s.id === String(order.sampleId) || (s as any).sampleCode === String(order.sampleId)))
+        )
       );
       if (ctxMatch) {
         const rawDbId = typeof ctxMatch.dbId === 'number' && !isNaN(ctxMatch.dbId)
@@ -719,15 +730,16 @@ export function LabTestProcessingPage() {
   };
 
   const allOrders = useMemo(() => {
-    return testOrders.filter(o => {
+    return (testOrders || []).filter(Boolean).filter(o => {
+      if (!o) return false;
       const sData = resolveSampleData(o);
       const sampleCodeStr = (sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '')).toLowerCase();
       const q = searchQuery.toLowerCase();
 
       const matchSearch =
-        o.id.toLowerCase().includes(q) ||
-        o.patientName.toLowerCase().includes(q) ||
-        o.testType.toLowerCase().includes(q) ||
+        (o.id ? String(o.id).toLowerCase() : '').includes(q) ||
+        (o.patientName ? String(o.patientName).toLowerCase() : '').includes(q) ||
+        (o.testType ? String(o.testType).toLowerCase() : '').includes(q) ||
         sampleCodeStr.includes(q);
 
       return matchSearch;
@@ -735,7 +747,7 @@ export function LabTestProcessingPage() {
   }, [testOrders, searchQuery, liveSamples, samples]);
 
   const allOrdersWithSr = useMemo(() => {
-    return allOrders.map((order, idx) => {
+    return allOrders.filter(Boolean).map((order, idx) => {
       const sData = resolveSampleData(order);
       return {
         ...order,
@@ -789,9 +801,9 @@ export function LabTestProcessingPage() {
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+        {/* Search & Filter */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-2 border-b border-white/5">
-          <h2 className="text-sm font-bold text-white tracking-tight">Lab Test Orders</h2>
-          <div className="relative w-full sm:w-64">
+          <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
@@ -877,169 +889,162 @@ export function LabTestProcessingPage() {
         </div>
       </GlassCard>
 
-      {/* Results Record Dialog Form */}
-      <AnimatePresence>
-        {showResultForm && selectedOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-lg bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-2">
+      {/* Results Record Sheet Form (Opens from the right side) */}
+      <Sheet open={showResultForm && !!selectedOrder} onOpenChange={(val) => { if (!val) setShowResultForm(false); }}>
+        <SheetContent className="w-full sm:max-w-md md:max-w-lg lg:max-w-xl bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          {selectedOrder && (
+            <>
+              <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+                <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
                   {formMode === 'enter' ? (
                     <>
-                      <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-400">
+                      <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-500 dark:text-emerald-400">
                         <Plus size={16} />
                       </span>
                       <span>Enter Test Result</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-normal">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-normal">
                         POST
                       </span>
                     </>
                   ) : formMode === 'view' ? (
                     <>
-                      <span className="p-1 rounded-md bg-cyan-500/10 text-cyan-400">
+                      <span className="p-1 rounded-md bg-cyan-500/10 text-cyan-500 dark:text-cyan-400">
                         <Eye size={16} />
                       </span>
                       <span>View Diagnostic Results</span>
                       {selectedResultId ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-normal">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 font-normal">
                           GET #{selectedResultId}
                         </span>
                       ) : null}
                     </>
                   ) : (
                     <>
-                      <span className="p-1 rounded-md bg-amber-500/10 text-amber-400">
+                      <span className="p-1 rounded-md bg-amber-500/10 text-amber-500 dark:text-amber-400">
                         <Pencil size={16} />
                       </span>
                       <span>Update Test Result</span>
                       {selectedResultId ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-normal">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-normal">
                           PUT #{selectedResultId}
                         </span>
                       ) : null}
                     </>
                   )}
-                </span>
-                <button onClick={() => setShowResultForm(false)} className="text-neutral-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
+                </SheetTitle>
+                <SheetCloseButton className="text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-white" />
+              </SheetHeader>
 
-              <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
+              <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
                 {/* Order Summary info card with proper Sample ID */}
-                <div className="p-3 bg-white/5 border border-white/5 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="p-3 bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
-                    <span className="text-[9px] text-neutral-400 block font-semibold">Sample ID</span>
-                    <span className="font-bold text-cyan-300 text-xs font-mono">
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Sample ID</span>
+                    <span className="font-bold text-cyan-600 dark:text-cyan-300 text-xs font-mono">
                       {sampleCodeDisplay || (sampleId ? (String(sampleId).startsWith('SAM-') ? String(sampleId) : `SAM-${sampleId}`) : <span className="text-neutral-500 font-normal">Pending</span>)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-400 block font-semibold">Order ID</span>
-                    <span className="text-white text-xs font-mono">{selectedOrder.id}</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Order ID</span>
+                    <span className="text-neutral-900 dark:text-white text-xs font-mono">{selectedOrder?.id}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-400 block font-semibold">Patient Name</span>
-                    <span className="font-bold text-white text-xs truncate block">{selectedOrder.patientName}</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Patient Name</span>
+                    <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.patientName}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-400 block font-semibold">Diagnostic Test</span>
-                    <span className="font-bold text-white text-xs truncate block">{selectedOrder.testType}</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Diagnostic Test</span>
+                    <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.testType}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-400 block font-semibold">Priority</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold w-fit block ${getPriorityBadgeClass(selectedOrder.priority)}`}>
-                      {selectedOrder.priority}
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Priority</span>
+                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold w-fit block ${getPriorityBadgeClass(selectedOrder?.priority)}`}>
+                      {selectedOrder?.priority}
                     </span>
                   </div>
                   {selectedResultId && (
                     <div>
-                      <span className="text-[9px] text-neutral-400 block font-semibold">Result ID</span>
-                      <span className="text-amber-400 text-xs font-mono">#{selectedResultId}</span>
+                      <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Result ID</span>
+                      <span className="text-amber-500 dark:text-amber-400 text-xs font-mono">#{selectedResultId}</span>
                     </div>
                   )}
                 </div>
 
                 {isLoadingDetails ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-neutral-400 gap-2">
-                    <Loader2 size={24} className="animate-spin text-cyan-400" />
+                  <div className="flex flex-col items-center justify-center py-10 text-neutral-500 dark:text-neutral-400 gap-2">
+                    <Loader2 size={24} className="animate-spin text-cyan-500 dark:text-cyan-400" />
                     <p className="text-xs">Loading diagnostic result details from API...</p>
                   </div>
                 ) : formMode === 'view' ? (
                   /* VIEW MODE (GET /api/v1/lab/results/{id}) */
                   <div className="space-y-3">
                     {resultValue || selectedResultId ? (
-                      <div className="p-3.5 bg-white/5 border border-white/5 rounded-xl space-y-3">
+                      <div className="p-3.5 bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-semibold text-neutral-400">Parameter</span>
-                          <span className="text-xs font-bold text-white">{parameterName || selectedOrder.testType}</span>
+                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">Parameter</span>
+                          <span className="text-xs font-bold text-neutral-900 dark:text-white">{parameterName || selectedOrder?.testType}</span>
                         </div>
-                        <div className="border-t border-white/5 pt-2.5">
-                          <span className="text-[10px] font-semibold text-neutral-400 block mb-1">Result Value</span>
-                          <div className="p-2.5 rounded-lg bg-black/40 border border-white/5 font-mono text-xs text-cyan-300 whitespace-pre-wrap">
+                        <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5">
+                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Result Value</span>
+                          <div className="p-2.5 rounded-lg bg-neutral-100 dark:bg-black/40 border border-neutral-200 dark:border-white/5 font-mono text-xs text-cyan-700 dark:text-cyan-300 whitespace-pre-wrap">
                             {resultValue || 'No result values recorded.'}
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-2.5">
+                        <div className="grid grid-cols-2 gap-3 border-t border-neutral-200 dark:border-white/5 pt-2.5">
                           <div>
-                            <span className="text-[9px] text-neutral-400 block font-semibold">Sample ID</span>
-                            <span className="text-xs text-cyan-300 font-mono font-bold">
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Sample ID</span>
+                            <span className="text-xs text-cyan-600 dark:text-cyan-300 font-mono font-bold">
                               {sampleCodeDisplay || (sampleId ? (String(sampleId).startsWith('SAM-') ? String(sampleId) : `SAM-${sampleId}`) : '—')}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[9px] text-neutral-400 block font-semibold">Order ID</span>
-                            <span className="text-xs text-white font-mono">{selectedOrder.id}</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Order ID</span>
+                            <span className="text-xs text-neutral-900 dark:text-white font-mono">{selectedOrder?.id}</span>
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-2.5">
+                        <div className="grid grid-cols-2 gap-3 border-t border-neutral-200 dark:border-white/5 pt-2.5">
                           <div>
-                            <span className="text-[9px] text-neutral-400 block font-semibold">Unit</span>
-                            <span className="text-xs text-white">{unit || '—'}</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Unit</span>
+                            <span className="text-xs text-neutral-900 dark:text-white">{unit || '—'}</span>
                           </div>
                           <div>
-                            <span className="text-[9px] text-neutral-400 block font-semibold">Normal / Reference Range</span>
-                            <span className="text-neutral-300">{normalRange || '—'}</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Normal / Reference Range</span>
+                            <span className="text-neutral-700 dark:text-neutral-300">{normalRange || '—'}</span>
                           </div>
                         </div>
-                        <div className="border-t border-white/5 pt-2.5 flex items-center justify-between">
-                          <span className="text-[10px] font-semibold text-neutral-400">Abnormal Indicator</span>
+                        <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5 flex items-center justify-between">
+                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">Abnormal Indicator</span>
                           <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${
                             abnormalFlag === 'Critical'
-                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                              ? 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20'
                               : abnormalFlag === 'Abnormal'
-                              ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                              : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                              ? 'bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20'
+                              : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                           }`}>
                             {abnormalFlag}
                           </span>
                         </div>
                         {remarks && (
-                          <div className="border-t border-white/5 pt-2.5">
-                            <span className="text-[9px] text-neutral-400 block font-semibold mb-1">Technical Remarks</span>
-                            <p className="text-xs text-neutral-300 bg-black/20 p-2.5 rounded-lg border border-white/5">{remarks}</p>
+                          <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5">
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold mb-1">Technical Remarks</span>
+                            <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-black/20 p-2.5 rounded-lg border border-neutral-200 dark:border-white/5">{remarks}</p>
                           </div>
                         )}
                         {enteredAt && (
-                          <div className="border-t border-white/5 pt-2.5 flex items-center justify-between text-[10px] text-neutral-400">
+                          <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5 flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-400">
                             <span>Recorded Timestamp</span>
-                            <span className="text-neutral-300 font-mono">{new Date(enteredAt).toLocaleString()}</span>
+                            <span className="text-neutral-700 dark:text-neutral-300 font-mono">{new Date(enteredAt).toLocaleString()}</span>
                           </div>
                         )}
                         {uploadedFiles.length > 0 && (
-                          <div className="border-t border-white/5 pt-2.5">
-                            <span className="text-[9px] text-neutral-400 block font-semibold mb-1">Attachments ({uploadedFiles.length})</span>
+                          <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5">
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold mb-1">Attachments ({uploadedFiles.length})</span>
                             <div className="space-y-1">
                               {uploadedFiles.map((f, i) => (
-                                <div key={i} className="flex items-center justify-between p-2 rounded bg-white/5 border border-white/5 text-[10px] text-neutral-300">
+                                <div key={i} className="flex items-center justify-between p-2 rounded bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/5 text-[10px] text-neutral-700 dark:text-neutral-300">
                                   <span className="truncate">{f.name}</span>
                                   {f.url && f.url !== '#' && (
-                                    <a href={f.url} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">
+                                    <a href={f.url} target="_blank" rel="noopener noreferrer" className="text-cyan-600 dark:text-cyan-400 hover:underline">
                                       View / Download
                                     </a>
                                   )}
@@ -1050,19 +1055,19 @@ export function LabTestProcessingPage() {
                         )}
                       </div>
                     ) : (
-                      <div className="p-6 text-center bg-white/5 border border-white/5 rounded-xl space-y-3">
-                        <div className="w-10 h-10 rounded-full bg-cyan-500/10 text-cyan-400 flex items-center justify-center mx-auto">
+                      <div className="p-6 text-center bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl space-y-3">
+                        <div className="w-10 h-10 rounded-full bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 flex items-center justify-center mx-auto">
                           <Beaker size={20} />
                         </div>
                         <div>
-                          <h4 className="text-xs font-semibold text-white">No Results Recorded Yet</h4>
-                          <p className="text-[11px] text-neutral-400 mt-0.5">Diagnostic results have not been recorded for this test order.</p>
+                          <h4 className="text-xs font-semibold text-neutral-900 dark:text-white">No Results Recorded Yet</h4>
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Diagnostic results have not been recorded for this test order.</p>
                         </div>
-                        {selectedOrder.status !== 'Approved' && (
+                        {selectedOrder?.status !== 'Approved' && (
                           <Button
                             size="sm"
                             onClick={() => handleOpenEnter(selectedOrder)}
-                            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
                           >
                             <Plus size={11} className="mr-1.5" />
                             Enter Test Result Now
@@ -1076,10 +1081,10 @@ export function LabTestProcessingPage() {
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-400">Sample ID</label>
+                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">Sample ID</label>
                         <Input
                           type="text"
-                          className="h-8 text-xs bg-white/5 border-white/10 text-cyan-300 cursor-not-allowed opacity-80 font-mono"
+                          className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-cyan-700 dark:text-cyan-300 cursor-not-allowed opacity-80 font-mono"
                           placeholder="Sample ID"
                           value={sampleCodeDisplay || sampleId || (sampleDbId ? `SAM-${sampleDbId}` : '')}
                           readOnly
@@ -1087,10 +1092,10 @@ export function LabTestProcessingPage() {
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-400">Order ID</label>
+                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">Order ID</label>
                         <Input
-                          className="h-8 text-xs bg-white/5 border-white/10 text-neutral-400 cursor-not-allowed opacity-75 font-mono"
-                          value={selectedOrder.id}
+                          className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-400 cursor-not-allowed opacity-75 font-mono"
+                          value={selectedOrder?.id || ''}
                           readOnly
                           disabled
                         />
@@ -1098,9 +1103,9 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-400">Parameter Name *</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Parameter Name *</label>
                       <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                        className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
                         placeholder="E.g., Hemoglobin, WBC, Cholesterol"
                         value={parameterName}
                         onChange={(e) => setParameterName(e.target.value)}
@@ -1110,7 +1115,7 @@ export function LabTestProcessingPage() {
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label className="text-[9px] font-semibold text-neutral-400">Result Value(s) *</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Result Value(s) *</label>
                         <button
                           type="button"
                           onClick={() => {
@@ -1120,13 +1125,13 @@ export function LabTestProcessingPage() {
                               setRemarks('Normal reference limits observed. Test findings verified.');
                             }
                           }}
-                          className="text-[10px] text-cyan-400 hover:text-cyan-300 transition-colors font-medium hover:underline"
+                          className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:text-cyan-500 transition-colors font-medium hover:underline cursor-pointer"
                         >
                           Auto-fill Normal Template
                         </button>
                       </div>
                       <textarea
-                        className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
+                        className="w-full min-h-[70px] rounded-lg bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
                         placeholder="Enter specific result details, counts, or findings..."
                         value={resultValue}
                         onChange={(e) => setResultValue(e.target.value)}
@@ -1136,18 +1141,18 @@ export function LabTestProcessingPage() {
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-400">Unit of Measurement</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Unit of Measurement</label>
                         <Input
-                          className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                          className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
                           placeholder="E.g., mg/dL, g/dL, U/L"
                           value={unit}
                           onChange={(e) => setUnit(e.target.value)}
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-400">Reference / Normal Range</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Reference / Normal Range</label>
                         <Input
-                          className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                          className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
                           placeholder="E.g., 4.5 - 11.0"
                           value={normalRange}
                           onChange={(e) => setNormalRange(e.target.value)}
@@ -1156,9 +1161,9 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-400">Abnormal Indicator</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Abnormal Indicator</label>
                       <select
-                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white bg-[#0b0f19] focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        className="w-full h-8 rounded-lg bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         value={abnormalFlag}
                         onChange={(e) => setAbnormalFlag(e.target.value as any)}
                       >
@@ -1170,17 +1175,17 @@ export function LabTestProcessingPage() {
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label className="text-[9px] font-semibold text-neutral-400">Remark *</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Remark *</label>
                         <button
                           type="button"
                           onClick={() => setRemarks('Diagnostic findings recorded and verified within standard acceptable limits.')}
-                          className="text-[10px] text-neutral-400 hover:text-cyan-300 transition-colors hover:underline"
+                          className="text-[10px] text-neutral-500 dark:text-neutral-400 hover:text-cyan-500 transition-colors hover:underline cursor-pointer"
                         >
                           Standard Remark
                         </button>
                       </div>
                       <textarea
-                        className="w-full min-h-[50px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        className="w-full min-h-[50px] rounded-lg bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         placeholder="Add required laboratory remark or diagnostic notes..."
                         value={remarks}
                         onChange={(e) => setRemarks(e.target.value)}
@@ -1190,11 +1195,11 @@ export function LabTestProcessingPage() {
 
                     {/* Attachment Section */}
                     <div className="space-y-2">
-                      <label className="text-[9px] font-semibold text-neutral-400">Lab Reports & Scan Attachments (document)</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Lab Reports & Scan Attachments (document)</label>
 
-                      <div className="border border-dashed border-white/10 rounded-xl p-4 flex flex-col items-center justify-center gap-2 bg-white/5 relative">
+                      <div className="border border-dashed border-neutral-300 dark:border-white/10 rounded-xl p-4 flex flex-col items-center justify-center gap-2 bg-neutral-50 dark:bg-white/5 relative">
                         <FileUp size={20} className="text-neutral-400" />
-                        <span className="text-[10px] text-neutral-400 text-center">Drag files here or click to upload PDF/Image reports</span>
+                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-center">Drag files here or click to upload PDF/Image reports</span>
                         <input
                           type="file"
                           accept="application/pdf,image/*"
@@ -1207,12 +1212,12 @@ export function LabTestProcessingPage() {
                         <div className="space-y-1.5">
                           <p className="text-[9px] font-semibold text-neutral-500">Uploaded Attachments ({uploadedFiles.length})</p>
                           {uploadedFiles.map((f, i) => (
-                            <div key={i} className="flex justify-between items-center p-2 rounded-lg bg-white/5 border border-white/5">
-                              <span className="truncate max-w-[200px] text-[10px] text-neutral-300 font-mono">{f.name}</span>
+                            <div key={i} className="flex justify-between items-center p-2 rounded-lg bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/5">
+                              <span className="truncate max-w-[200px] text-[10px] text-neutral-700 dark:text-neutral-300 font-mono">{f.name}</span>
                               <button
                                 type="button"
                                 onClick={() => setUploadedFiles(prev => prev.filter((_, idx) => idx !== i))}
-                                className="text-rose-400 hover:text-rose-300"
+                                className="text-rose-500 hover:text-rose-600 cursor-pointer"
                               >
                                 <X size={10} />
                               </button>
@@ -1223,19 +1228,19 @@ export function LabTestProcessingPage() {
                     </div>
                   </div>
                 )}
-              </div>
+              </SheetBody>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-between gap-2 text-xs">
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+              <div className="p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 flex justify-between gap-2 text-xs shrink-0">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 cursor-pointer">
                   Close
                 </Button>
                 {formMode === 'view' ? (
-                  selectedOrder.status !== 'Approved' && (
+                  selectedOrder?.status !== 'Approved' && (
                     <Button
                       type="button"
                       size="sm"
                       onClick={() => handleOpenUpdate(selectedOrder)}
-                      className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
+                      className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold cursor-pointer"
                     >
                       <Pencil size={11} className="mr-1.5" />
                       Update Results
@@ -1243,14 +1248,14 @@ export function LabTestProcessingPage() {
                   )
                 ) : (
                   <div className="flex gap-2">
-                    {selectedOrder.status !== 'Approved' && (
+                    {selectedOrder?.status !== 'Approved' && (
                       <Button 
                         type="button"
                         variant="outline" 
                         size="sm" 
                         onClick={handleSaveResult} 
                         disabled={isSubmitting} 
-                        className="text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/5"
+                        className="text-cyan-600 dark:text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/5 cursor-pointer"
                       >
                         {isSubmitting ? (
                           <Loader2 size={13} className="mr-1 animate-spin" />
@@ -1262,23 +1267,23 @@ export function LabTestProcessingPage() {
                         {formMode === 'enter' ? 'Save Result' : 'Update Result'}
                       </Button>
                     )}
-                    {selectedOrder.status !== 'Approved' ? (
-                      <Button type="button" size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                    {selectedOrder?.status !== 'Approved' ? (
+                      <Button type="button" size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold cursor-pointer">
                         {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
                         Submit for Approval
                       </Button>
                     ) : (
-                      <div className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg flex items-center">
+                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg flex items-center">
                         Report Approved
                       </div>
                     )}
                   </div>
                 )}
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </ResponsiveLayout>
   );
 }

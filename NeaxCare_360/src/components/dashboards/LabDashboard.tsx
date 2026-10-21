@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { normalizeAppLanguage } from '@/i18n';
 import {
   FlaskConical, AlertTriangle, Clock, FileText, CheckCircle, Beaker,
   ClipboardList, ShieldAlert, Activity, Send, Filter, Loader2, ChevronDown, Download,
@@ -10,25 +12,25 @@ import api, { getLabDashboardApi } from '@/api/api';
 
 type TimeFilter = '30_days' | '3_month' | '7_days' | 'custom' | 'month' | 'overall' | 'today';
 
-const FILTER_OPTIONS: { id: TimeFilter; label: string }[] = [
-  { id: 'today', label: 'Today' },
-  { id: '7_days', label: 'Last 7 Days' },
-  { id: '30_days', label: 'Last 30 Days' },
-  { id: 'month', label: 'This Month' },
-  { id: '3_month', label: 'Last 3 Months' },
-  { id: 'overall', label: 'Overall' },
-  { id: 'custom', label: 'Custom' },
+const FILTER_KEYS: { id: TimeFilter; key: string; defaultLabel: string }[] = [
+  { id: 'today', key: 'today', defaultLabel: 'Today' },
+  { id: '7_days', key: '7_days', defaultLabel: 'Last 7 Days' },
+  { id: '30_days', key: '30_days', defaultLabel: 'Last 30 Days' },
+  { id: 'month', key: 'month', defaultLabel: 'This Month' },
+  { id: '3_month', key: '3_month', defaultLabel: 'Last 3 Months' },
+  { id: 'overall', key: 'overall', defaultLabel: 'Overall' },
+  { id: 'custom', key: 'custom', defaultLabel: 'Custom' },
 ];
 
-function formatRelativeTime(iso: string): string {
+function formatRelativeTime(iso: string, t: any, dateLocale: string): string {
   if (!iso) return '—';
   const diff = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t('labDashboard.relativeTime.justNow', 'Just now');
+  if (mins < 60) return t('labDashboard.relativeTime.mAgo', '{{count}}m ago', { count: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  if (hrs < 24) return t('labDashboard.relativeTime.hAgo', '{{count}}h ago', { count: hrs });
+  return new Date(iso).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' });
 }
 
 function priorityClass(priority: string) {
@@ -85,6 +87,15 @@ function SectionHeader({
 }
 
 export function LabDashboard() {
+  const { t, i18n } = useTranslation();
+  const currentLang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+  const dateLocale = currentLang === 'hi' ? 'hi-IN' : currentLang === 'mr' ? 'mr-IN' : 'en-IN';
+
+  const filterOptions = useMemo(() => FILTER_KEYS.map((opt) => ({
+    id: opt.id,
+    label: t(`labDashboard.timeFilters.${opt.key}`, opt.defaultLabel),
+  })), [t]);
+
   const [data, setData] = useState<any>(null);
   const [analyticsData, setAnalyticsData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -102,6 +113,21 @@ export function LabDashboard() {
   const [downloadCustomStartDate, setDownloadCustomStartDate] = useState('');
   const [downloadCustomEndDate, setDownloadCustomEndDate] = useState('');
   const [isDownloading, setIsDownloading] = useState(false);
+
+  const currentFilterLabel = filterOptions.find((opt) => opt.id === timeFilter)?.label ?? t('labDashboard.timeFilters.today', 'Today');
+
+  const formatStatus = useCallback((status: string) => {
+    if (!status) return '—';
+    const cleanKey = status.toLowerCase().trim();
+    const fallback = status.replace(/_/g, ' ');
+    return t(`labDashboard.statuses.${cleanKey}`, fallback);
+  }, [t]);
+
+  const formatPriority = useCallback((priority: string) => {
+    if (!priority) return '—';
+    const cleanKey = priority.toLowerCase().trim();
+    return t(`labDashboard.priorities.${cleanKey}`, priority);
+  }, [t]);
 
   const downloadPdf = async (filter: TimeFilter, startDate?: string, endDate?: string) => {
     setIsDownloading(true);
@@ -155,7 +181,7 @@ export function LabDashboard() {
         setData(res.data);
       } else {
         setData(null);
-        setError('Unable to load dashboard data. Please check your connection and try again.');
+        setError(t('labDashboard.errors.unableToLoad', 'Unable to load dashboard data. Please check your connection and try again.'));
       }
 
       if (analyticsRes?.data?.success && analyticsRes?.data?.data) {
@@ -168,12 +194,12 @@ export function LabDashboard() {
         setLastUpdated(new Date());
       }
     } catch {
-      setError('Failed to fetch lab dashboard. Please try again.');
+      setError(t('labDashboard.errors.fetchFailed', 'Failed to fetch lab dashboard. Please try again.'));
     } finally {
       setLoading(false);
       setAnalyticsLoading(false);
     }
-  }, [timeFilter]);
+  }, [timeFilter, t]);
 
   useEffect(() => {
     fetchDashboard(timeFilter);
@@ -189,9 +215,9 @@ export function LabDashboard() {
               <FlaskConical size={20} className="text-cyan-400" />
             </div>
             <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Laboratory Dashboard</h1>
+              <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">{t('labDashboard.title', 'Laboratory Dashboard')}</h1>
               <p className="text-neutral-400 text-sm mt-0.5">
-                Real-time test pipeline and recent orders
+                {t('labDashboard.subtitle', 'Real-time test pipeline and recent orders')}
               </p>
             </div>
           </div>
@@ -205,7 +231,7 @@ export function LabDashboard() {
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-sm disabled:opacity-50"
             >
               {isDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              Download
+              {t('labDashboard.download', 'Download')}
               <ChevronDown size={14} className="opacity-70" />
             </button>
             
@@ -216,7 +242,7 @@ export function LabDashboard() {
                   onClick={() => setIsDownloadFilterOpen(false)}
                 />
                 <div className="absolute right-0 mt-2 w-44 bg-white dark:bg-[#0f1423] border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg z-50 py-1">
-                  {FILTER_OPTIONS.map((opt) => (
+                  {filterOptions.map((opt) => (
                     <button
                       key={opt.id}
                       onClick={() => {
@@ -244,10 +270,10 @@ export function LabDashboard() {
                   onClick={() => setIsDownloadCustomPopupOpen(false)}
                 />
                 <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#0f1423] border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg z-50 p-4">
-                  <h4 className="text-xs font-bold text-neutral-800 dark:text-white mb-3">Custom Date Range (Download)</h4>
+                  <h4 className="text-xs font-bold text-neutral-800 dark:text-white mb-3">{t('labDashboard.customDownloadRange', 'Custom Date Range (Download)')}</h4>
                   <div className="space-y-3">
                     <div>
-                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">Start Date</label>
+                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">{t('labDashboard.startDate', 'Start Date')}</label>
                       <input 
                         type="date" 
                         value={downloadCustomStartDate}
@@ -256,7 +282,7 @@ export function LabDashboard() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">End Date</label>
+                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">{t('labDashboard.endDate', 'End Date')}</label>
                       <input 
                         type="date" 
                         value={downloadCustomEndDate}
@@ -273,7 +299,7 @@ export function LabDashboard() {
                       className="w-full mt-2 py-2 bg-cyan-600 hover:bg-cyan-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex justify-center items-center gap-2"
                     >
                       {isDownloading && <Loader2 size={14} className="animate-spin" />}
-                      Download Report
+                      {t('labDashboard.downloadReport', 'Download Report')}
                     </button>
                   </div>
                 </div>
@@ -287,7 +313,7 @@ export function LabDashboard() {
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-white/[0.03] border border-neutral-200 dark:border-white/5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors cursor-pointer shadow-sm"
             >
               <Filter size={14} className="text-cyan-600 dark:text-cyan-400" />
-              {FILTER_OPTIONS.find((opt) => opt.id === timeFilter)?.label ?? 'Today'}
+              {currentFilterLabel}
               <ChevronDown size={14} className="text-neutral-400 dark:text-neutral-500" />
             </button>
             
@@ -298,7 +324,7 @@ export function LabDashboard() {
                   onClick={() => setIsFilterOpen(false)}
                 />
                 <div className="absolute right-0 mt-2 w-44 bg-white dark:bg-[#0f1423] border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg z-50 py-1">
-                  {FILTER_OPTIONS.map((opt) => (
+                  {filterOptions.map((opt) => (
                     <button
                       key={opt.id}
                       onClick={() => {
@@ -331,10 +357,10 @@ export function LabDashboard() {
                   onClick={() => setIsCustomPopupOpen(false)}
                 />
                 <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#0f1423] border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg z-50 p-4">
-                  <h4 className="text-xs font-bold text-neutral-800 dark:text-white mb-3">Custom Date Range</h4>
+                  <h4 className="text-xs font-bold text-neutral-800 dark:text-white mb-3">{t('labDashboard.customDateRange', 'Custom Date Range')}</h4>
                   <div className="space-y-3">
                     <div>
-                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">Start Date</label>
+                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">{t('labDashboard.startDate', 'Start Date')}</label>
                       <input 
                         type="date" 
                         value={customStartDate}
@@ -343,7 +369,7 @@ export function LabDashboard() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">End Date</label>
+                      <label className="text-[10px] font-semibold text-neutral-500 mb-1 block">{t('labDashboard.endDate', 'End Date')}</label>
                       <input 
                         type="date" 
                         value={customEndDate}
@@ -359,7 +385,7 @@ export function LabDashboard() {
                       disabled={!customStartDate || !customEndDate}
                       className="w-full mt-2 py-2 bg-cyan-600 hover:bg-cyan-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                     >
-                      Apply Filter
+                      {t('labDashboard.applyFilter', 'Apply Filter')}
                     </button>
                   </div>
                 </div>
@@ -388,7 +414,7 @@ export function LabDashboard() {
             onClick={() => fetchDashboard(timeFilter)}
             className="text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
           >
-            Retry
+            {t('labDashboard.retry', 'Retry')}
           </button>
         </div>
       )}
@@ -399,35 +425,35 @@ export function LabDashboard() {
           Array.from({ length: 10 }).map((_, i) => <StatSkeleton key={i} />)
         ) : (
           <>
-            <StatCard title="Total Test Orders" value={data?.total_test_orders ?? 0} icon={ClipboardList} color="blue" />
-            <StatCard title="Pending Tests" value={data?.pending_tests ?? 0} icon={Clock} color="amber" />
-            <StatCard title="In Progress" value={data?.tests_in_progress ?? 0} icon={Activity} color="cyan" />
-            <StatCard title="Completed Tests" value={data?.completed_tests ?? 0} icon={CheckCircle} color="emerald" />
-            <StatCard title="Samples Collected" value={data?.samples_collected ?? 0} icon={Beaker} color="purple" />
+            <StatCard title={t('labDashboard.kpis.totalTestOrders', 'Total Test Orders')} value={data?.total_test_orders ?? 0} icon={ClipboardList} color="blue" />
+            <StatCard title={t('labDashboard.kpis.pendingTests', 'Pending Tests')} value={data?.pending_tests ?? 0} icon={Clock} color="amber" />
+            <StatCard title={t('labDashboard.kpis.inProgress', 'In Progress')} value={data?.tests_in_progress ?? 0} icon={Activity} color="cyan" />
+            <StatCard title={t('labDashboard.kpis.completedTests', 'Completed Tests')} value={data?.completed_tests ?? 0} icon={CheckCircle} color="emerald" />
+            <StatCard title={t('labDashboard.kpis.samplesCollected', 'Samples Collected')} value={data?.samples_collected ?? 0} icon={Beaker} color="purple" />
             
-            <StatCard title="Pending Approval" value={data?.reports_pending_approval ?? 0} icon={FileText} color="amber" />
-            <StatCard title="Tech Verified" value={data?.technician_verified_reports ?? 0} icon={CheckCircle} color="indigo" />
-            <StatCard title="Doctor Approved" value={data?.doctor_approved_reports ?? 0} icon={CheckCircle} color="teal" />
-            <StatCard title="Critical Reports" value={data?.critical_reports ?? 0} icon={ShieldAlert} color="rose" />
-            <StatCard title="Reports Delivered" value={data?.reports_delivered ?? 0} icon={Send} color="green" />
+            <StatCard title={t('labDashboard.kpis.pendingApproval', 'Pending Approval')} value={data?.reports_pending_approval ?? 0} icon={FileText} color="amber" />
+            <StatCard title={t('labDashboard.kpis.techVerified', 'Tech Verified')} value={data?.technician_verified_reports ?? 0} icon={CheckCircle} color="indigo" />
+            <StatCard title={t('labDashboard.kpis.doctorApproved', 'Doctor Approved')} value={data?.doctor_approved_reports ?? 0} icon={CheckCircle} color="teal" />
+            <StatCard title={t('labDashboard.kpis.criticalReports', 'Critical Reports')} value={data?.critical_reports ?? 0} icon={ShieldAlert} color="rose" />
+            <StatCard title={t('labDashboard.kpis.reportsDelivered', 'Reports Delivered')} value={data?.reports_delivered ?? 0} icon={Send} color="green" />
           </>
         )}
       </div>
 
       {/* Recent Test Orders Table */}
       <GlassCard hover={false} className="flex flex-col mt-2">
-        <SectionHeader title="Recent Test Orders" />
+        <SectionHeader title={t('labDashboard.recentOrders.title', 'Recent Test Orders')} />
         <div className="overflow-x-auto overflow-y-auto max-h-[320px] custom-scrollbar rounded-b-xl">
           <div className="min-w-[700px]">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 bg-[#0f1423] shadow-sm z-10">
                 <tr className="border-b border-white/5 text-xs text-neutral-400">
-                  <th className="py-3 px-4 font-semibold">Order Number</th>
-                  <th className="py-3 px-4 font-semibold">Patient Name</th>
-                  <th className="py-3 px-4 font-semibold">Test Name</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold">Priority</th>
-                  <th className="py-3 px-4 font-semibold">Ordered At</th>
+                  <th className="py-3 px-4 font-semibold">{t('labDashboard.recentOrders.orderNumber', 'Order Number')}</th>
+                  <th className="py-3 px-4 font-semibold">{t('labDashboard.recentOrders.patientName', 'Patient Name')}</th>
+                  <th className="py-3 px-4 font-semibold">{t('labDashboard.recentOrders.testName', 'Test Name')}</th>
+                  <th className="py-3 px-4 font-semibold">{t('labDashboard.recentOrders.status', 'Status')}</th>
+                  <th className="py-3 px-4 font-semibold">{t('labDashboard.recentOrders.priority', 'Priority')}</th>
+                  <th className="py-3 px-4 font-semibold">{t('labDashboard.recentOrders.orderedAt', 'Ordered At')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -438,21 +464,21 @@ export function LabDashboard() {
                     <td className="py-3 px-4 text-neutral-400">{order.test_name}</td>
                     <td className="py-3 px-4 capitalize">
                       <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold border ${statusClass(order.status)}`}>
-                        {order.status.replace(/_/g, ' ')}
+                        {formatStatus(order.status)}
                       </span>
                     </td>
                     <td className="py-3 px-4">
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border ${priorityClass(order.priority)}`}>
-                        {order.priority}
+                        {formatPriority(order.priority)}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-neutral-500 text-xs">{formatRelativeTime(order.ordered_at)}</td>
+                    <td className="py-3 px-4 text-neutral-500 text-xs">{formatRelativeTime(order.ordered_at, t, dateLocale)}</td>
                   </tr>
                 ))}
                 {!data?.recent_test_orders?.length && !loading && (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-neutral-500 text-sm">
-                      No recent test orders found
+                      {t('labDashboard.recentOrders.noOrders', 'No recent test orders found')}
                     </td>
                   </tr>
                 )}
@@ -473,35 +499,35 @@ export function LabDashboard() {
       {analyticsData && (
         <div className="mt-8 space-y-6">
           <SectionHeader 
-            title="Lab Analytics" 
-            subtitle={`Performance & Trends · ${FILTER_OPTIONS.find((opt) => opt.id === timeFilter)?.label ?? 'Today'}`} 
+            title={t('labDashboard.analytics.title', 'Lab Analytics')} 
+            subtitle={`${t('labDashboard.analytics.performanceAndTrends', 'Performance & Trends')} · ${currentFilterLabel}`} 
           />
           
           {/* Top Analytics Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard 
-              title="Approved Reports" 
+              title={t('labDashboard.analytics.approvedReports', 'Approved Reports')} 
               value={analyticsData.total_approved_reports} 
               hint={analyticsData.approved_reports_subtext}
               icon={CheckCircle} 
               color="emerald" 
             />
             <StatCard 
-              title="Avg Turnaround" 
+              title={t('labDashboard.analytics.avgTurnaround', 'Avg Turnaround')} 
               value={`${analyticsData.avg_turnaround_hours}h`} 
               hint={analyticsData.turnaround_subtext}
               icon={Clock} 
               color="amber" 
             />
             <StatCard 
-              title="Abnormal Detect Rate" 
+              title={t('labDashboard.analytics.abnormalDetectRate', 'Abnormal Detect Rate')} 
               value={`${analyticsData.abnormal_detect_rate}%`} 
               hint={analyticsData.abnormal_detect_subtext}
               icon={AlertTriangle} 
               color="rose" 
             />
             <StatCard 
-              title="Completion Rate" 
+              title={t('labDashboard.analytics.completionRate', 'Completion Rate')} 
               value={`${analyticsData.completion_rate}%`} 
               hint={analyticsData.completion_rate_subtext}
               icon={Activity} 
@@ -512,13 +538,17 @@ export function LabDashboard() {
           {/* Volume by Category & Staff Performance */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <GlassCard hover={false} className="flex flex-col">
-              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">Volume by Category</h4>
+              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
+                {t('labDashboard.analytics.volumeByCategory', 'Volume by Category')}
+              </h4>
               <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
                 {analyticsData.volume_by_category?.map((item: any) => (
                   <div key={item.category} className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.02]">
                     <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">{item.category}</span>
                     <div className="flex items-center gap-4">
-                      <span className="text-xs text-neutral-500">{item.count} tests</span>
+                      <span className="text-xs text-neutral-500">
+                        {t('labDashboard.analytics.testsCount', '{{count}} tests', { count: item.count })}
+                      </span>
                       <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">{item.percentage}%</span>
                     </div>
                   </div>
@@ -527,14 +557,20 @@ export function LabDashboard() {
             </GlassCard>
 
             <GlassCard hover={false} className="flex flex-col">
-              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">Staff Performance Tracking</h4>
+              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
+                {t('labDashboard.analytics.staffPerformanceTracking', 'Staff Performance Tracking')}
+              </h4>
               <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
                 {analyticsData.performance_tracking?.metrics?.map((metric: any, idx: number) => (
                   <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.02]">
                     <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">{metric.staff_name}</span>
                     <div className="flex items-center gap-4 text-xs">
-                      <span className="text-neutral-500">{metric.samples_collected} samples</span>
-                      <span className="font-bold text-amber-600 dark:text-amber-400">{metric.avg_turnaround_hours}h avg</span>
+                      <span className="text-neutral-500">
+                        {t('labDashboard.analytics.samplesCount', '{{count}} samples', { count: metric.samples_collected })}
+                      </span>
+                      <span className="font-bold text-amber-600 dark:text-amber-400">
+                        {t('labDashboard.analytics.hAvg', '{{count}}h avg', { count: metric.avg_turnaround_hours })}
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -545,52 +581,58 @@ export function LabDashboard() {
           {/* Detailed Summaries */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <GlassCard hover={false} className="flex flex-col">
-              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">Daily Report Summary</h4>
+              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
+                {t('labDashboard.analytics.dailyReportSummary', 'Daily Report Summary')}
+              </h4>
               <div className="space-y-3">
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Total Reports</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.totalReports', 'Total Reports')}</span>
                   <span className="font-bold text-neutral-800 dark:text-neutral-200">{analyticsData.daily_report_summary?.total_reports || 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Approved</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.approved', 'Approved')}</span>
                   <span className="font-bold text-emerald-600 dark:text-emerald-400">{analyticsData.daily_report_summary?.approved_reports || 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Pending</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.pending', 'Pending')}</span>
                   <span className="font-bold text-amber-600 dark:text-amber-400">{analyticsData.daily_report_summary?.pending_reports || 0}</span>
                 </div>
               </div>
             </GlassCard>
 
             <GlassCard hover={false} className="flex flex-col">
-              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">Monthly Report Summary</h4>
+              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
+                {t('labDashboard.analytics.monthlyReportSummary', 'Monthly Report Summary')}
+              </h4>
               <div className="space-y-3">
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Total Reports</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.totalReports', 'Total Reports')}</span>
                   <span className="font-bold text-neutral-800 dark:text-neutral-200">{analyticsData.monthly_report_summary?.total_reports || 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Approved</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.approved', 'Approved')}</span>
                   <span className="font-bold text-emerald-600 dark:text-emerald-400">{analyticsData.monthly_report_summary?.approved_reports || 0}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Pending</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.pending', 'Pending')}</span>
                   <span className="font-bold text-amber-600 dark:text-amber-400">{analyticsData.monthly_report_summary?.pending_reports || 0}</span>
                 </div>
               </div>
             </GlassCard>
 
             <GlassCard hover={false} className="flex flex-col">
-              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">Revenue Report</h4>
+              <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
+                {t('labDashboard.analytics.revenueReport', 'Revenue Report')}
+              </h4>
               <div className="space-y-3">
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Total Revenue</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.totalRevenue', 'Total Revenue')}</span>
                   <span className="font-bold text-neutral-800 dark:text-neutral-200">
                     {analyticsData.revenue_report?.total_revenue?.toLocaleString()} {analyticsData.revenue_report?.currency}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Period Revenue</span>
+                  <span className="text-neutral-500">{t('labDashboard.analytics.periodRevenue', 'Period Revenue')}</span>
                   <span className="font-bold text-cyan-600 dark:text-cyan-400">
                     {analyticsData.revenue_report?.period_revenue?.toLocaleString()} {analyticsData.revenue_report?.currency}
                   </span>
@@ -601,7 +643,9 @@ export function LabDashboard() {
 
           {/* Turnaround Time Trend */}
           <GlassCard hover={false}>
-            <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">Turnaround Time Trend (Avg Hours)</h4>
+            <h4 className="font-bold text-sm text-neutral-800 dark:text-white mb-4">
+              {t('labDashboard.analytics.turnaroundTimeTrend', 'Turnaround Time Trend (Avg Hours)')}
+            </h4>
             <div className="flex items-end gap-2 h-36 mt-4 pt-4 border-t border-neutral-100 dark:border-white/5 overflow-x-auto">
               {analyticsData.turnaround_time_trend?.map((item: any, idx: number) => {
                 const maxHours = Math.max(...(analyticsData.turnaround_time_trend?.map((t: any) => t.avg_hours) || [1]));
@@ -627,18 +671,20 @@ export function LabDashboard() {
           {/* Category Performance Table */}
           <GlassCard hover={false}>
             <div className="flex items-center justify-between mb-4">
-              <h4 className="font-bold text-sm text-neutral-800 dark:text-white">Category Performance Metrics</h4>
+              <h4 className="font-bold text-sm text-neutral-800 dark:text-white">
+                {t('labDashboard.analytics.categoryPerformanceMetrics', 'Category Performance Metrics')}
+              </h4>
             </div>
             <div className="overflow-x-auto rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-white/[0.01]">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-neutral-100 dark:border-white/5 text-[11px] text-neutral-500 bg-neutral-50 dark:bg-[#0f1423]">
-                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">Category</th>
-                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">Total Tests</th>
-                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">Approved</th>
-                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">Avg Turnaround</th>
-                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">Completion Rate</th>
-                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">Abnormal Rate</th>
+                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">{t('labDashboard.analytics.category', 'Category')}</th>
+                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">{t('labDashboard.analytics.totalTests', 'Total Tests')}</th>
+                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">{t('labDashboard.analytics.approvedCol', 'Approved')}</th>
+                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">{t('labDashboard.analytics.avgTurnaroundCol', 'Avg Turnaround')}</th>
+                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">{t('labDashboard.analytics.completionRateCol', 'Completion Rate')}</th>
+                    <th className="py-3 px-4 font-semibold uppercase tracking-wider">{t('labDashboard.analytics.abnormalRateCol', 'Abnormal Rate')}</th>
                   </tr>
                 </thead>
                 <tbody className="text-sm divide-y divide-neutral-100 dark:divide-white/5">
@@ -655,7 +701,7 @@ export function LabDashboard() {
                   {!analyticsData.category_performance_metrics?.length && (
                     <tr>
                       <td colSpan={6} className="py-6 text-center text-neutral-500 text-xs">
-                        No performance metrics available
+                        {t('labDashboard.analytics.noMetrics', 'No performance metrics available')}
                       </td>
                     </tr>
                   )}

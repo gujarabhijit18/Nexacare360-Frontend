@@ -21,7 +21,6 @@ import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageTitleBlock } from '@/components/ui/typography';
 import { useApiQuery, TableLoadingSkeleton, EmptyDataState, QueryErrorState } from '@/shared/performance';
-import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import { useApp } from '@/context/AppContext';
@@ -49,14 +48,24 @@ function formatDateTime(iso?: string | null): string {
 }
 
 function getStatusBadgeClass(status?: string): string {
-  if (!status) return 'bg-slate-100 text-slate-500 border border-slate-200';
+  if (!status) return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
   const s = status.toLowerCase();
-  if (s.includes('approved') || s.includes('completed')) return 'bg-emerald-50 text-emerald-600 border border-emerald-200';
-  if (s.includes('rejected')) return 'bg-rose-50 text-rose-600 border border-rose-200';
-  if (s.includes('pending') || s.includes('verify') || s.includes('review')) return 'bg-amber-50 text-amber-600 border border-amber-200';
-  if (s.includes('draft')) return 'bg-slate-50 text-slate-500 border border-slate-200';
-  if (s.includes('verified') || s.includes('technician')) return 'bg-teal-50 text-teal-600 border border-teal-200';
-  return 'bg-slate-100 text-slate-500 border border-slate-200';
+  if (s.includes('approved') || s.includes('completed')) {
+    return 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20';
+  }
+  if (s.includes('rejected')) {
+    return 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20';
+  }
+  if (s.includes('pending') || s.includes('verify') || s.includes('review')) {
+    return 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20';
+  }
+  if (s.includes('draft')) {
+    return 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700';
+  }
+  if (s.includes('verified') || s.includes('technician')) {
+    return 'bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-500/20';
+  }
+  return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
 }
 
 function isDecided(status?: string): boolean {
@@ -69,10 +78,10 @@ function isDecided(status?: string): boolean {
 
 function StatCard({ label, value, icon, loading }: { label: string; value: number | string | undefined; icon: React.ReactNode; loading?: boolean; }) {
   return (
-    <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between h-[100px] min-w-0">
-      <p className="text-sm font-medium text-slate-500 truncate">{label}</p>
+    <div className="bg-white dark:bg-[#0b0f19] rounded-xl p-5 border border-neutral-200 dark:border-white/10 shadow-sm flex flex-col justify-between h-[100px] min-w-0 transition-colors">
+      <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400 truncate">{label}</p>
       <div className="flex items-end justify-between gap-2">
-        {loading ? <div className="h-7 w-16 rounded bg-slate-100 animate-pulse" /> : <h3 className="text-2xl font-bold text-slate-900">{value ?? 0}</h3>}
+        {loading ? <div className="h-7 w-16 rounded bg-neutral-100 dark:bg-white/10 animate-pulse" /> : <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">{value ?? 0}</h3>}
         <div className="shrink-0 mb-0.5">{icon}</div>
       </div>
     </div>
@@ -96,21 +105,21 @@ function WorkflowTimeline({ report }: { report: LabReport }) {
     { label: rejected ? 'Rejected' : 'Approved', timestamp: report.approved_at, remarks: report.remarks, done: !!report.approved_at || rejected, isRejected: rejected },
   ];
   return (
-    <div className="relative border-l-2 border-slate-200 ml-3 space-y-5 pb-1">
+    <div className="relative border-l-2 border-neutral-200 dark:border-slate-800 ml-3 space-y-5 pb-1">
       {steps.map((step, idx) => {
-        const dotColor = step.isRejected ? 'bg-rose-500' : step.done ? 'bg-emerald-500' : 'bg-slate-300';
+        const dotColor = step.isRejected ? 'bg-rose-500' : step.done ? 'bg-emerald-500' : 'bg-neutral-300 dark:bg-slate-700';
         return (
           <div key={idx} className="relative pl-6">
-            <div className={`absolute -left-[9px] top-[3px] h-4 w-4 rounded-full border-2 border-white shadow-sm ${dotColor}`} />
-            <p className="text-xs font-bold text-slate-800">{step.label}</p>
+            <div className={`absolute -left-[9px] top-[3px] h-4 w-4 rounded-full border-2 border-white dark:border-[#0b0f19] shadow-sm ${dotColor}`} />
+            <p className="text-xs font-bold text-neutral-800 dark:text-white">{step.label}</p>
             {step.done && step.timestamp ? (
-              <p className="text-[11px] text-slate-500 mt-0.5">{formatDateTime(step.timestamp)}</p>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">{formatDateTime(step.timestamp)}</p>
             ) : !step.done ? (
-              <p className="text-[11px] text-slate-400 mt-0.5 italic">Pending</p>
+              <p className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-0.5 italic">Pending</p>
             ) : (
-              <p className="text-[11px] text-slate-500 mt-0.5">Completed</p>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Completed</p>
             )}
-            {step.remarks && <p className="text-[11px] italic text-slate-500 mt-0.5 leading-relaxed">"{step.remarks}"</p>}
+            {step.remarks && <p className="text-[11px] italic text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">"{step.remarks}"</p>}
           </div>
         );
       })}
@@ -121,9 +130,9 @@ function WorkflowTimeline({ report }: { report: LabReport }) {
 function DetailField({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
-      <p className="text-sm text-slate-800 font-medium mt-0.5 break-words">
-        {value != null && value !== '' ? String(value) : <span className="text-slate-400 font-normal">Not available</span>}
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">{label}</p>
+      <p className="text-sm text-neutral-800 dark:text-white font-medium mt-0.5 break-words">
+        {value != null && value !== '' ? String(value) : <span className="text-neutral-400 dark:text-neutral-500 font-normal">Not available</span>}
       </p>
     </div>
   );
@@ -515,7 +524,7 @@ export function LabReportsManagementPage() {
     !selectedReport.status?.toLowerCase().includes('approved');
 
   return (
-    <ResponsiveLayout className="space-y-5 text-slate-800 bg-[#f4f7fa] min-h-screen" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-5 text-neutral-900 dark:text-white" fullWidth padding="none" noOverflow>
 
       {/* Header */}
       <div className="flex flex-wrap justify-between items-start gap-3">
@@ -524,11 +533,21 @@ export function LabReportsManagementPage() {
           subtitle="Manage, review, verify and approve laboratory reports."
         />
         <div className="flex flex-wrap gap-2">
-          <Button onClick={handleRefresh} disabled={isBusy} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-sm" aria-label="Refresh">
+          <Button
+            onClick={handleRefresh}
+            disabled={isBusy}
+            variant="outline"
+            className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer"
+            aria-label="Refresh"
+          >
             <RefreshCcw size={15} className={`mr-2 ${isBusy ? 'animate-spin' : ''}`} />Refresh
           </Button>
           {canCreate && (
-            <Button className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold" onClick={() => { setCreateForm({ test_order_id: '', summary: '', remarks: '' }); setShowCreateModal(true); }} aria-label="Create new report">
+            <Button
+              className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold cursor-pointer"
+              onClick={() => { setCreateForm({ test_order_id: '', summary: '', remarks: '' }); setShowCreateModal(true); }}
+              aria-label="Create new report"
+            >
               <FilePlus size={15} className="mr-2" />Create Report
             </Button>
           )}
@@ -544,25 +563,25 @@ export function LabReportsManagementPage() {
       </div>
 
       {/* Table Card */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col">
 
-        {/* Table Header & Search */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 p-4 bg-white">
-          <div className="flex items-center gap-2.5">
-            <h3 className="font-semibold text-slate-800 text-sm md:text-base">Laboratory Reports List</h3>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-              {totalItems || reports.length} {totalItems === 1 ? 'Report' : 'Reports'}
-            </span>
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
+        {/* Table Header & Search (Search box on left side) */}
+        <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 border-b border-neutral-200 dark:border-white/10 p-4 bg-neutral-50/50 dark:bg-slate-900/60">
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 pointer-events-none" />
             <Input
-              className="pl-9 bg-white border-slate-200 text-slate-800 text-xs placeholder:text-slate-400 rounded-md shadow-sm h-9"
+              className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-md shadow-sm h-9 focus:border-[#0096B4] focus:ring-1 focus:ring-[#0096B4]"
               placeholder="Search reports on this page…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search"
             />
+          </div>
+          <div className="flex items-center gap-2.5 self-end sm:self-auto">
+            <h3 className="font-semibold text-neutral-800 dark:text-white text-sm md:text-base">Laboratory Reports List</h3>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-white/10">
+              {totalItems || reports.length} {totalItems === 1 ? 'Report' : 'Reports'}
+            </span>
           </div>
         </div>
 
@@ -572,15 +591,15 @@ export function LabReportsManagementPage() {
             <div className="p-5"><TableLoadingSkeleton rows={6} columns={7} /></div>
           ) : filteredReports.length === 0 ? (
             <EmptyDataState
-              icon={<ClipboardList className="h-8 w-8 text-slate-400" />}
+              icon={<ClipboardList className="h-8 w-8 text-neutral-400" />}
               title={searchQuery ? 'No results found' : 'No lab reports found'}
               description={searchQuery ? 'Try adjusting your search terms.' : 'No laboratory reports have been generated yet.'}
             />
           ) : (
-            <div className="overflow-x-auto min-w-0 bg-white">
+            <div className="overflow-x-auto min-w-0 bg-white dark:bg-[#0b0f19]">
               <table className="w-full min-w-[760px] table-auto text-left border-collapse">
                 <thead>
-                  <tr className="bg-neutral-50 border-b border-neutral-200 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  <tr className="bg-neutral-50 dark:bg-slate-900/60 border-b border-neutral-200 dark:border-white/10 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                     <th className="px-4 py-3 text-center w-16">Sr. No</th>
                     <th className="px-4 py-3">Report</th>
                     <th className="px-4 py-3">Test Order</th>
@@ -590,7 +609,7 @@ export function LabReportsManagementPage() {
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700">
+                <tbody className="divide-y divide-neutral-100 dark:divide-white/5 text-sm text-neutral-700 dark:text-neutral-300">
                   {filteredReports.map((row, i) => {
                     const matchedOrder = row.test_order_id ? orderMap.get(Number(row.test_order_id)) : undefined;
                     const orderNumber = matchedOrder?.order_number || (row.test_order_id ? `ORD-${row.test_order_id}` : '—');
@@ -598,38 +617,42 @@ export function LabReportsManagementPage() {
                     const testType = row.test_name || matchedOrder?.test_name || '';
 
                     return (
-                      <tr key={row.id ?? i} className="hover:bg-neutral-50/60 transition-colors cursor-pointer group bg-white" onClick={() => loadReportDetails(row)}>
-                        <td className="px-4 py-3 text-center font-medium text-neutral-500 text-xs">
+                      <tr
+                        key={row.id ?? i}
+                        className="hover:bg-neutral-50/60 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group bg-white dark:bg-[#0b0f19]"
+                        onClick={() => loadReportDetails(row)}
+                      >
+                        <td className="px-4 py-3 text-center font-medium text-neutral-500 dark:text-neutral-400 text-xs">
                           {(page - 1) * limit + i + 1}
                         </td>
-                        <td className="px-4 py-3 font-medium text-neutral-800 font-mono text-xs whitespace-nowrap">
+                        <td className="px-4 py-3 font-medium text-neutral-800 dark:text-white font-mono text-xs whitespace-nowrap">
                           {row.report_number || `#${row.id}`}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-col gap-1 min-w-[200px]">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-md inline-block">
+                              <span className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/50 px-2.5 py-0.5 rounded-md inline-block">
                                 {orderNumber}
                               </span>
                               {patientName && (
-                                <span className="font-semibold text-neutral-900 text-xs">
+                                <span className="font-semibold text-neutral-900 dark:text-white text-xs">
                                   {patientName}
                                 </span>
                               )}
                             </div>
                             {testType && (
-                              <span className="text-[11px] text-neutral-500 font-medium">
+                              <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
                                 {testType}
                               </span>
                             )}
                           </div>
                         </td>
                         <td className="px-4 py-3 max-w-[240px]">
-                          <span className="font-medium text-neutral-800 block truncate" title={row.summary || undefined}>
-                            {row.summary || <span className="text-neutral-400 text-xs font-normal">No summary</span>}
+                          <span className="font-medium text-neutral-800 dark:text-neutral-200 block truncate" title={row.summary || undefined}>
+                            {row.summary || <span className="text-neutral-400 dark:text-neutral-500 text-xs font-normal">No summary</span>}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-neutral-600 font-medium whitespace-nowrap text-xs">
+                        <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400 font-medium whitespace-nowrap text-xs">
                           {formatDateTime(row.generated_at || row.created_at)}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
@@ -640,14 +663,14 @@ export function LabReportsManagementPage() {
                             <Button
                               size="sm"
                               onClick={() => loadReportDetails(row)}
-                              className="bg-[#0096B4] hover:bg-[#00829c] border-none text-white text-[10px] h-7 px-3 font-semibold rounded-md shadow-sm"
+                              className="bg-[#0096B4] hover:bg-[#00829c] border-none text-white text-[10px] h-7 px-3 font-semibold rounded-md shadow-sm cursor-pointer"
                               aria-label={`View report ${row.report_number || row.id}`}
                             >
                               <ShieldCheck size={11} className="mr-1" />View
                             </Button>
                             <button
                               onClick={() => handleDownload(row)}
-                              className="p-1.5 text-neutral-400 hover:text-emerald-600 hover:bg-neutral-100 rounded-lg transition"
+                              className="p-1.5 text-neutral-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-neutral-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
                               title="Download Report"
                               aria-label="Download report"
                             >
@@ -667,38 +690,38 @@ export function LabReportsManagementPage() {
         <Pagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={limit} onPageChange={setPage} />
       </div>
 
-      {/* Detail Drawer */}
+      {/* Detail Drawer (Opens from right side) */}
       <Sheet open={showDetailDrawer} onOpenChange={(val) => { if (!val) setShowDetailDrawer(false); }}>
-        <SheetContent className="w-full sm:max-w-[520px] md:max-w-[560px] border-l border-slate-200 bg-white p-0 flex flex-col shadow-2xl">
-          <SheetHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50">
-            <SheetTitle className="flex items-center gap-2 text-slate-800">
+        <SheetContent className="w-full sm:max-w-[520px] md:max-w-[560px] border-l border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="px-6 py-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/60">
+            <SheetTitle className="flex items-center gap-2 text-neutral-900 dark:text-white font-bold text-sm">
               <FileSignature size={17} className="text-[#0096B4]" />Report Details
             </SheetTitle>
-            <SheetCloseButton className="text-slate-400 hover:text-slate-700" />
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
           </SheetHeader>
-          <SheetBody className="p-5 flex-1 overflow-y-auto bg-white">
+          <SheetBody className="p-5 flex-1 overflow-y-auto bg-white dark:bg-[#0b0f19] text-neutral-700 dark:text-neutral-300">
             {detailLoading ? (
               <div className="flex flex-col items-center justify-center h-48 gap-3 text-[#0096B4]">
                 <Loader2 size={26} className="animate-spin" />
-                <span className="text-xs font-medium text-slate-500">Loading report details…</span>
+                <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Loading report details…</span>
               </div>
             ) : selectedReport ? (
-              <div className="space-y-5 text-slate-700">
+              <div className="space-y-5 text-neutral-700 dark:text-neutral-300">
                 {/* Identity */}
                 <div className="flex justify-between items-start gap-3">
                   <div className="min-w-0">
-                    <h2 className="text-base font-bold text-slate-900 truncate">
-                      {selectedReport.patient_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.patient_name : null) || (selectedReport.patient_id ? `Patient #${selectedReport.patient_id}` : <span className="text-slate-400 font-normal text-sm">Patient not available</span>)}
+                    <h2 className="text-base font-bold text-neutral-900 dark:text-white truncate">
+                      {selectedReport.patient_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.patient_name : null) || (selectedReport.patient_id ? `Patient #${selectedReport.patient_id}` : <span className="text-neutral-400 font-normal text-sm">Patient not available</span>)}
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5 truncate">
-                      {selectedReport.test_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.test_name : null) || selectedReport.summary || <span className="text-slate-400">Test not available</span>}
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 truncate">
+                      {selectedReport.test_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.test_name : null) || selectedReport.summary || <span className="text-neutral-400">Test not available</span>}
                     </p>
                   </div>
                   <div className="shrink-0"><StatusBadge status={selectedReport.status} /></div>
                 </div>
 
                 {/* Core Info */}
-                <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10">
                   <DetailField label="Report Number" value={selectedReport.report_number || `#${selectedReport.id}`} />
                   <DetailField
                     label="Test Order"
@@ -715,26 +738,26 @@ export function LabReportsManagementPage() {
 
                 {/* Summary */}
                 <div className="space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Diagnostic Summary</p>
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed min-h-[48px]">
-                    {selectedReport.summary || <span className="text-slate-400 text-xs">No summary provided.</span>}
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Diagnostic Summary</p>
+                  <div className="p-4 rounded-xl bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10 text-sm text-neutral-800 dark:text-neutral-200 whitespace-pre-wrap leading-relaxed min-h-[48px]">
+                    {selectedReport.summary || <span className="text-neutral-400 dark:text-neutral-500 text-xs">No summary provided.</span>}
                   </div>
                 </div>
 
                 {/* Remarks */}
                 <div className="space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Remarks</p>
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed min-h-[40px]">
-                    {selectedReport.remarks || <span className="text-slate-400 text-xs">No remarks provided.</span>}
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Remarks</p>
+                  <div className="p-4 rounded-xl bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10 text-sm text-neutral-800 dark:text-neutral-200 whitespace-pre-wrap leading-relaxed min-h-[40px]">
+                    {selectedReport.remarks || <span className="text-neutral-400 dark:text-neutral-500 text-xs">No remarks provided.</span>}
                   </div>
                 </div>
 
                 {/* Verification */}
                 <div className="space-y-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Verification Details</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Verification Details</p>
 
-                  <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-100">
-                    <p className="text-xs font-bold text-teal-700 flex items-center gap-1.5 mb-2"><UserCheck size={13} />Technician Verification</p>
+                  <div className="p-3.5 rounded-xl bg-teal-50 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-500/20">
+                    <p className="text-xs font-bold text-teal-700 dark:text-teal-400 flex items-center gap-1.5 mb-2"><UserCheck size={13} />Technician Verification</p>
                     <div className="grid grid-cols-2 gap-3">
                       <DetailField label="Verified At" value={selectedReport.technician_verified_at ? formatDateTime(selectedReport.technician_verified_at) : null} />
                       <DetailField label="Verified By (ID)" value={selectedReport.technician_verified_by ?? null} />
@@ -742,8 +765,8 @@ export function LabReportsManagementPage() {
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100">
-                    <p className="text-xs font-bold text-blue-700 flex items-center gap-1.5 mb-2"><Stethoscope size={13} />Doctor Verification</p>
+                  <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-500/20">
+                    <p className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5 mb-2"><Stethoscope size={13} />Doctor Verification</p>
                     <div className="grid grid-cols-2 gap-3">
                       <DetailField label="Verified At" value={selectedReport.doctor_verified_at ? formatDateTime(selectedReport.doctor_verified_at) : null} />
                       <DetailField label="Verified By (ID)" value={selectedReport.doctor_verified_by ?? null} />
@@ -751,8 +774,8 @@ export function LabReportsManagementPage() {
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-100">
-                    <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5 mb-2"><CheckCircle2 size={13} />Approval</p>
+                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-500/20">
+                    <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 mb-2"><CheckCircle2 size={13} />Approval</p>
                     <div className="grid grid-cols-2 gap-3">
                       <DetailField label="Approved At" value={selectedReport.approved_at ? formatDateTime(selectedReport.approved_at) : null} />
                       <DetailField label="Approved By (ID)" value={selectedReport.approved_by ?? null} />
@@ -762,7 +785,7 @@ export function LabReportsManagementPage() {
 
                 {/* Timeline */}
                 <div className="space-y-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><CalendarDays size={11} />Workflow Timeline</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5"><CalendarDays size={11} />Workflow Timeline</p>
                   <WorkflowTimeline report={selectedReport} />
                 </div>
               </div>
@@ -770,41 +793,43 @@ export function LabReportsManagementPage() {
           </SheetBody>
 
           {selectedReport && !detailLoading && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 shrink-0 bg-slate-50 border-t border-slate-100">
-              <Button variant="outline" size="sm" onClick={() => setShowDetailDrawer(false)} className="text-slate-500 border-slate-300 hover:bg-slate-100">Close</Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 shrink-0 bg-neutral-50 dark:bg-slate-900/80 border-t border-neutral-200 dark:border-white/10">
+              <Button variant="outline" size="sm" onClick={() => setShowDetailDrawer(false)} className="text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer">
+                Close
+              </Button>
               <div className="flex flex-wrap gap-2">
                 {/* Download always visible */}
-                <Button variant="outline" size="sm" onClick={() => handleDownload(selectedReport)} className="text-[#0096B4] border-[#0096B4]/30 hover:bg-[#0096B4]/5" aria-label="Download">
+                <Button variant="outline" size="sm" onClick={() => handleDownload(selectedReport)} className="text-[#0096B4] dark:text-cyan-400 border-[#0096B4]/30 dark:border-cyan-500/30 hover:bg-[#0096B4]/5 dark:hover:bg-cyan-500/10 cursor-pointer" aria-label="Download">
                   <Download size={12} className="mr-1" />Download
                 </Button>
 
                 {/* Lab-role-only actions */}
                 {canDelete && (
-                  <Button variant="outline" size="sm" onClick={() => setShowDeleteModal(true)} className="text-rose-500 border-rose-200 hover:bg-rose-50" aria-label="Delete">
+                  <Button variant="outline" size="sm" onClick={() => setShowDeleteModal(true)} className="text-rose-500 dark:text-rose-400 border-rose-200 dark:border-rose-500/20 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer" aria-label="Delete">
                     <Trash2 size={12} className="mr-1" />Delete
                   </Button>
                 )}
                 {canVerifyTech && !selectedReport.technician_verified_at && (
-                  <Button variant="outline" size="sm" onClick={() => { setTechnicianRemarks(''); setShowVerifyTechModal(true); }} className="text-teal-600 border-teal-200 hover:bg-teal-50 font-semibold" aria-label="Verify Technician">
+                  <Button variant="outline" size="sm" onClick={() => { setTechnicianRemarks(''); setShowVerifyTechModal(true); }} className="text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-500/30 hover:bg-teal-50 dark:hover:bg-teal-500/10 font-semibold cursor-pointer" aria-label="Verify Technician">
                     <UserCheck size={12} className="mr-1" />Verify Tech
                   </Button>
                 )}
                 {canVerifyDoctor && selectedReport.technician_verified_at && !selectedReport.doctor_verified_at && (
-                  <Button variant="outline" size="sm" onClick={() => { setDoctorRemarks(''); setShowVerifyDoctorModal(true); }} className="text-blue-600 border-blue-200 hover:bg-blue-50 font-semibold" aria-label="Verify Doctor">
+                  <Button variant="outline" size="sm" onClick={() => { setDoctorRemarks(''); setShowVerifyDoctorModal(true); }} className="text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/30 hover:bg-blue-50 dark:hover:bg-blue-500/10 font-semibold cursor-pointer" aria-label="Verify Doctor">
                     <Stethoscope size={12} className="mr-1" />Verify Doctor
                   </Button>
                 )}
 
                 {/* Reject: lab only */}
                 {canReject && reportNotDecided && (
-                  <Button variant="outline" size="sm" onClick={() => { setRejectionRemarks(''); setShowRejectModal(true); }} className="text-rose-600 border-rose-200 hover:bg-rose-50 font-semibold" aria-label="Reject">
+                  <Button variant="outline" size="sm" onClick={() => { setRejectionRemarks(''); setShowRejectModal(true); }} className="text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/20 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-semibold cursor-pointer" aria-label="Reject">
                     <XCircle size={12} className="mr-1" />Reject
                   </Button>
                 )}
 
                 {/* Approve: lab + doctor */}
                 {canApprove && reportNotDecided && (
-                  <Button size="sm" onClick={() => { setApprovalRemarks(''); setShowApproveModal(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" aria-label="Approve">
+                  <Button size="sm" onClick={() => { setApprovalRemarks(''); setShowApproveModal(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer" aria-label="Approve">
                     <CheckCircle2 size={12} className="mr-1" />Approve
                   </Button>
                 )}
@@ -814,152 +839,284 @@ export function LabReportsManagementPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Verify Technician Modal */}
-      <Modal isOpen={showVerifyTechModal} onClose={() => setShowVerifyTechModal(false)} title={<span className="flex items-center gap-2"><UserCheck size={16} className="text-teal-600" />Verify Technician</span>}>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500">Report</p>
-            <span className="font-mono text-xs font-bold text-slate-700">{selectedReport?.report_number || selectedReport?.id}</span>
-          </div>
-          <div>
-            <label htmlFor="tech-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Technician Remarks <span className="text-rose-500">*</span></label>
-            <textarea id="tech-remarks" className="w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 resize-none" placeholder="Enter verification remarks…" value={technicianRemarks} onChange={(e) => setTechnicianRemarks(e.target.value)} />
-            {!technicianRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Remarks are required.</p>}
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setShowVerifyTechModal(false)} disabled={actionLoading}>Cancel</Button>
-            <Button onClick={handleVerifyTech} disabled={actionLoading || !technicianRemarks.trim()} className="bg-teal-600 hover:bg-teal-700 text-white">
+      {/* Verify Technician Sheet (Opens from the right side) */}
+      <Sheet open={showVerifyTechModal} onOpenChange={setShowVerifyTechModal}>
+        <SheetContent className="w-full sm:max-w-md bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+              <span className="p-1 rounded-md bg-teal-500/10 text-teal-600 dark:text-teal-400">
+                <UserCheck size={16} />
+              </span>
+              <span>Verify Technician</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Report Number</p>
+              <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white">{selectedReport?.report_number || selectedReport?.id}</span>
+            </div>
+            <div>
+              <label htmlFor="tech-remarks" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Technician Remarks <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                id="tech-remarks"
+                className="w-full min-h-[120px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-neutral-900 dark:text-white p-3 text-sm focus:outline-none focus:ring-1 focus:ring-teal-500 resize-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500 shadow-sm"
+                placeholder="Enter verification remarks…"
+                value={technicianRemarks}
+                onChange={(e) => setTechnicianRemarks(e.target.value)}
+              />
+              {!technicianRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Remarks are required.</p>}
+            </div>
+          </SheetBody>
+          <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button variant="outline" onClick={() => setShowVerifyTechModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">
+              Cancel
+            </Button>
+            <Button onClick={handleVerifyTech} disabled={actionLoading || !technicianRemarks.trim()} className="bg-teal-600 hover:bg-teal-700 text-white cursor-pointer font-bold">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <UserCheck size={14} className="mr-1.5" />}
               {actionLoading ? 'Verifying…' : 'Verify Technician'}
             </Button>
           </div>
-        </div>
-      </Modal>
+        </SheetContent>
+      </Sheet>
 
-      {/* Verify Doctor Modal */}
-      <Modal isOpen={showVerifyDoctorModal} onClose={() => setShowVerifyDoctorModal(false)} title={<span className="flex items-center gap-2"><Stethoscope size={16} className="text-blue-600" />Verify Doctor</span>}>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500">Report</p>
-            <span className="font-mono text-xs font-bold text-slate-700">{selectedReport?.report_number || selectedReport?.id}</span>
-          </div>
-          <div>
-            <label htmlFor="doctor-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Doctor Remarks <span className="text-rose-500">*</span></label>
-            <textarea id="doctor-remarks" className="w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" placeholder="Enter doctor verification remarks…" value={doctorRemarks} onChange={(e) => setDoctorRemarks(e.target.value)} />
-            {!doctorRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Remarks are required.</p>}
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setShowVerifyDoctorModal(false)} disabled={actionLoading}>Cancel</Button>
-            <Button onClick={handleVerifyDoctor} disabled={actionLoading || !doctorRemarks.trim()} className="bg-blue-600 hover:bg-blue-700 text-white">
+      {/* Verify Doctor Sheet (Opens from the right side) */}
+      <Sheet open={showVerifyDoctorModal} onOpenChange={setShowVerifyDoctorModal}>
+        <SheetContent className="w-full sm:max-w-md bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+              <span className="p-1 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                <Stethoscope size={16} />
+              </span>
+              <span>Verify Doctor</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Report Number</p>
+              <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white">{selectedReport?.report_number || selectedReport?.id}</span>
+            </div>
+            <div>
+              <label htmlFor="doctor-remarks" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Doctor Remarks <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                id="doctor-remarks"
+                className="w-full min-h-[120px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-neutral-900 dark:text-white p-3 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500 shadow-sm"
+                placeholder="Enter doctor verification remarks…"
+                value={doctorRemarks}
+                onChange={(e) => setDoctorRemarks(e.target.value)}
+              />
+              {!doctorRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Remarks are required.</p>}
+            </div>
+          </SheetBody>
+          <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button variant="outline" onClick={() => setShowVerifyDoctorModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">
+              Cancel
+            </Button>
+            <Button onClick={handleVerifyDoctor} disabled={actionLoading || !doctorRemarks.trim()} className="bg-blue-600 hover:bg-blue-700 text-white cursor-pointer font-bold">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Stethoscope size={14} className="mr-1.5" />}
               {actionLoading ? 'Verifying…' : 'Verify Doctor'}
             </Button>
           </div>
-        </div>
-      </Modal>
+        </SheetContent>
+      </Sheet>
 
-      {/* Approve Modal */}
-      <Modal isOpen={showApproveModal} onClose={() => setShowApproveModal(false)} title={<span className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-600" />Approve Report</span>}>
-        <div className="space-y-4">
-          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-emerald-700 font-semibold">{selectedReport?.report_number || `Report #${selectedReport?.id}`}</p>
-              <p className="text-[11px] text-emerald-600 mt-0.5">Status: <span className="font-bold">{selectedReport?.status || 'Unknown'}</span></p>
+      {/* Approve Report Sheet (Opens from the right side) */}
+      <Sheet open={showApproveModal} onOpenChange={setShowApproveModal}>
+        <SheetContent className="w-full sm:max-w-md bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+              <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 size={16} />
+              </span>
+              <span>Approve Report</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-500/20 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">{selectedReport?.report_number || `Report #${selectedReport?.id}`}</p>
+                <p className="text-[11px] text-emerald-600 dark:text-emerald-300 mt-0.5">Status: <span className="font-bold">{selectedReport?.status || 'Unknown'}</span></p>
+              </div>
+              <CheckCircle2 size={24} className="text-emerald-500" />
             </div>
-            <CheckCircle2 size={24} className="text-emerald-400" />
-          </div>
-          <p className="text-sm text-slate-600">Are you sure you want to approve this report?</p>
-          <div>
-            <label htmlFor="approve-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Approval Remarks <span className="text-slate-400">(optional)</span></label>
-            <textarea id="approve-remarks" className="w-full min-h-[80px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400 resize-none" placeholder="Optional approval remarks…" value={approvalRemarks} onChange={(e) => setApprovalRemarks(e.target.value)} />
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setShowApproveModal(false)} disabled={actionLoading}>Cancel</Button>
-            <Button onClick={handleApprove} disabled={actionLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+            <p className="text-sm text-neutral-600 dark:text-neutral-300">Are you sure you want to approve this report? This will finalize the report status.</p>
+            <div>
+              <label htmlFor="approve-remarks" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Approval Remarks <span className="text-neutral-400 dark:text-neutral-500 font-normal">(optional)</span>
+              </label>
+              <textarea
+                id="approve-remarks"
+                className="w-full min-h-[100px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-neutral-900 dark:text-white p-3 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500 shadow-sm"
+                placeholder="Optional approval remarks…"
+                value={approvalRemarks}
+                onChange={(e) => setApprovalRemarks(e.target.value)}
+              />
+            </div>
+          </SheetBody>
+          <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button variant="outline" onClick={() => setShowApproveModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">
+              Cancel
+            </Button>
+            <Button onClick={handleApprove} disabled={actionLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <CheckCircle2 size={14} className="mr-1.5" />}
               {actionLoading ? 'Approving…' : 'Approve Report'}
             </Button>
           </div>
-        </div>
-      </Modal>
+        </SheetContent>
+      </Sheet>
 
-      {/* Reject Modal */}
-      <Modal isOpen={showRejectModal} onClose={() => setShowRejectModal(false)} title={<span className="flex items-center gap-2"><XCircle size={16} className="text-rose-600" />Reject Report</span>}>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500">Report</p>
-            <span className="font-mono text-xs font-bold text-slate-700">{selectedReport?.report_number || selectedReport?.id}</span>
-          </div>
-          <p className="text-sm text-slate-600">Please provide a reason for rejecting this report. This action cannot be undone.</p>
-          <div>
-            <label htmlFor="reject-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Rejection Reason <span className="text-rose-500">*</span></label>
-            <textarea id="reject-remarks" className="w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 resize-none" placeholder="Enter reason for rejection…" value={rejectionRemarks} onChange={(e) => setRejectionRemarks(e.target.value)} />
-            {!rejectionRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Rejection reason is required.</p>}
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setShowRejectModal(false)} disabled={actionLoading}>Cancel</Button>
-            <Button onClick={handleReject} disabled={actionLoading || !rejectionRemarks.trim()} className="bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+      {/* Reject Report Sheet (Opens from the right side) */}
+      <Sheet open={showRejectModal} onOpenChange={setShowRejectModal}>
+        <SheetContent className="w-full sm:max-w-md bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+              <span className="p-1 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <XCircle size={16} />
+              </span>
+              <span>Reject Report</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Report Number</p>
+              <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white">{selectedReport?.report_number || selectedReport?.id}</span>
+            </div>
+            <p className="text-sm text-neutral-600 dark:text-neutral-300">Please provide a reason for rejecting this report. This action cannot be undone.</p>
+            <div>
+              <label htmlFor="reject-remarks" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Rejection Reason <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                id="reject-remarks"
+                className="w-full min-h-[120px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-neutral-900 dark:text-white p-3 text-sm focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500 shadow-sm"
+                placeholder="Enter reason for rejection…"
+                value={rejectionRemarks}
+                onChange={(e) => setRejectionRemarks(e.target.value)}
+              />
+              {!rejectionRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Rejection reason is required.</p>}
+            </div>
+          </SheetBody>
+          <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button variant="outline" onClick={() => setShowRejectModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">
+              Cancel
+            </Button>
+            <Button onClick={handleReject} disabled={actionLoading || !rejectionRemarks.trim()} className="bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <XCircle size={14} className="mr-1.5" />}
               {actionLoading ? 'Rejecting…' : 'Reject Report'}
             </Button>
           </div>
-        </div>
-      </Modal>
+        </SheetContent>
+      </Sheet>
 
-      {/* Delete Modal */}
-      <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} title={<span className="flex items-center gap-2 text-rose-600"><Trash2 size={16} />Delete Lab Report</span>}>
-        <div className="space-y-4">
-          <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-100">
-            <p className="text-sm font-semibold text-rose-800">{selectedReport?.report_number || `Report #${selectedReport?.id}`}</p>
-            <p className="text-xs text-rose-600 mt-0.5">Status: {selectedReport?.status || 'Unknown'}</p>
-          </div>
-          <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-100">
-            <AlertCircle size={15} className="text-amber-600 shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-700 leading-relaxed">This action is <strong>permanent and cannot be undone</strong>. All associated data will be permanently deleted.</p>
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setShowDeleteModal(false)} disabled={actionLoading}>Cancel</Button>
-            <Button onClick={handleDelete} disabled={actionLoading} className="bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+      {/* Delete Report Sheet (Opens from the right side) */}
+      <Sheet open={showDeleteModal} onOpenChange={setShowDeleteModal}>
+        <SheetContent className="w-full sm:max-w-md bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-rose-600 dark:text-rose-400 flex items-center gap-2">
+              <span className="p-1 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <Trash2 size={16} />
+              </span>
+              <span>Delete Lab Report</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-500/20">
+              <p className="text-sm font-semibold text-rose-800 dark:text-rose-300">{selectedReport?.report_number || `Report #${selectedReport?.id}`}</p>
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-0.5">Status: {selectedReport?.status || 'Unknown'}</p>
+            </div>
+            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-500/20">
+              <AlertCircle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">This action is <strong>permanent and cannot be undone</strong>. All associated data will be permanently deleted.</p>
+            </div>
+          </SheetBody>
+          <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button variant="outline" onClick={() => setShowDeleteModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">
+              Cancel
+            </Button>
+            <Button onClick={handleDelete} disabled={actionLoading} className="bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Trash2 size={14} className="mr-1.5" />}
               {actionLoading ? 'Deleting…' : 'Delete Report'}
             </Button>
           </div>
-        </div>
-      </Modal>
+        </SheetContent>
+      </Sheet>
 
-      {/* Create Report Modal */}
-      <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} className="!overflow-visible" title={<span className="flex items-center gap-2"><FilePlus size={16} className="text-[#0096B4]" />Create Lab Report</span>}>
-        <div className="space-y-4 w-full max-w-full min-w-0">
-          <p className="text-sm text-slate-600">Create a new lab report by providing the test order reference and diagnostic summary.</p>
-          <div>
-            <label htmlFor="create-order-id" className="block text-xs font-semibold text-slate-600 mb-1.5">Test Order<span className="text-rose-500">*</span></label>
-            <SearchableSelect
-              options={testOrderOptions}
-              value={createForm.test_order_id}
-              onChange={(val) => setCreateForm((f) => ({ ...f, test_order_id: val }))}
-              placeholder={ordersLoading ? 'Loading orders...' : 'Select a test order'}
-              searchPlaceholder="Search order number, patient or test..."
-              disabled={ordersLoading}
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label htmlFor="create-summary" className="block text-xs font-semibold text-slate-600 mb-1.5">Diagnostic Summary <span className="text-rose-500">*</span></label>
-            <textarea id="create-summary" className="w-full max-w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0096B4] resize-none" placeholder="Enter diagnostic summary…" value={createForm.summary} onChange={(e) => setCreateForm((f) => ({ ...f, summary: e.target.value }))} />
-          </div>
-          <div>
-            <label htmlFor="create-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Remarks <span className="text-slate-400 font-normal">(optional)</span></label>
-            <textarea id="create-remarks" className="w-full max-w-full min-h-[80px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0096B4] resize-none" placeholder="Enter remarks…" value={createForm.remarks} onChange={(e) => setCreateForm((f) => ({ ...f, remarks: e.target.value }))} />
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setShowCreateModal(false)} disabled={actionLoading}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={actionLoading || !createForm.test_order_id.trim() || !createForm.summary.trim()} className="bg-[#0096B4] hover:bg-[#00829c] text-white font-semibold">
+      {/* Create Report Sheet (Opens from the right side) */}
+      <Sheet open={showCreateModal} onOpenChange={setShowCreateModal}>
+        <SheetContent className="w-full sm:max-w-md md:max-w-lg lg:max-w-xl bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+              <span className="p-1 rounded-md bg-[#0096B4]/10 text-[#0096B4]">
+                <FilePlus size={16} />
+              </span>
+              <span>Create Lab Report</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            <p className="text-sm text-neutral-600 dark:text-neutral-400">
+              Create a new lab report by providing the test order reference and diagnostic summary.
+            </p>
+            <div>
+              <label htmlFor="create-order-id" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Test Order <span className="text-rose-500">*</span>
+              </label>
+              <SearchableSelect
+                options={testOrderOptions}
+                value={createForm.test_order_id}
+                onChange={(val) => setCreateForm((f) => ({ ...f, test_order_id: val }))}
+                placeholder={ordersLoading ? 'Loading orders...' : 'Select a test order'}
+                searchPlaceholder="Search order number, patient or test..."
+                disabled={ordersLoading}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label htmlFor="create-summary" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Diagnostic Summary <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                id="create-summary"
+                className="w-full max-w-full min-h-[90px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-neutral-900 dark:text-white p-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0096B4] resize-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500 shadow-sm"
+                placeholder="Enter diagnostic summary…"
+                value={createForm.summary}
+                onChange={(e) => setCreateForm((f) => ({ ...f, summary: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label htmlFor="create-remarks" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Remarks <span className="text-neutral-400 dark:text-neutral-500 font-normal">(optional)</span>
+              </label>
+              <textarea
+                id="create-remarks"
+                className="w-full max-w-full min-h-[80px] rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-neutral-900 dark:text-white p-3 text-sm focus:outline-none focus:ring-1 focus:ring-[#0096B4] resize-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500 shadow-sm"
+                placeholder="Enter remarks…"
+                value={createForm.remarks}
+                onChange={(e) => setCreateForm((f) => ({ ...f, remarks: e.target.value }))}
+              />
+            </div>
+          </SheetBody>
+
+          <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button variant="outline" onClick={() => setShowCreateModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">
+              Cancel
+            </Button>
+            <Button onClick={handleCreate} disabled={actionLoading || !createForm.test_order_id.trim() || !createForm.summary.trim()} className="bg-[#0096B4] hover:bg-[#00829c] text-white font-semibold cursor-pointer">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <FilePlus size={14} className="mr-1.5" />}
               {actionLoading ? 'Creating…' : 'Create Report'}
             </Button>
           </div>
-        </div>
-      </Modal>
+        </SheetContent>
+      </Sheet>
 
     </ResponsiveLayout>
   );
