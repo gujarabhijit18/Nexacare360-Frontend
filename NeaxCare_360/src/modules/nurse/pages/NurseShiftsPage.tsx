@@ -361,6 +361,10 @@ export function NurseShiftsPage() {
 
   // Dedicated Check-Out Handler via Swagger API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_out')
   const handleCheckOut = async (customNotes?: string) => {
+    if (!isCheckedIn) {
+      toast.error('Check-out is only available after check-in.');
+      return;
+    }
     setIsMarkingAttendance(true);
     const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const notesText = customNotes?.trim() || `Nurse check-out recorded at ${timeNow}`;
@@ -683,22 +687,6 @@ export function NurseShiftsPage() {
               <span className="font-bold tracking-wide text-white">{nt.shifts.scheduleNurseShift || 'Schedule Nurse Shift'}</span>
             </Button>
 
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setAttendanceForm({
-                  action: isCheckedIn ? 'check_out' : 'check_in',
-                  notes: '',
-                });
-                setShowAttendanceModal(true);
-              }}
-              className="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white hover:text-white font-bold text-xs sm:text-sm px-3.5 py-2 h-9 rounded-xl shadow-md shadow-emerald-600/30 border border-emerald-500/50 flex items-center gap-2 transition-all cursor-pointer"
-            >
-              <ClipboardCheck size={16} className="text-white stroke-[2.2] shrink-0" />
-              <span className="font-bold tracking-wide text-white">{nt.shifts.recordAttendance}</span>
-            </Button>
-
             <RefreshButton
               onClick={() => fetchShiftData(true)}
               isRefreshing={refreshing}
@@ -795,105 +783,46 @@ export function NurseShiftsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {isCheckedIn ? (
-                <>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={isMarkingAttendance}
-                    onClick={() => handleCheckOut()}
-                    className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                    title="Mark Attendance Check-Out"
-                  >
-                    {isMarkingAttendance ? (
-                      <RefreshCw size={13} className="animate-spin text-white" />
-                    ) : (
-                      <LogOut size={13} className="text-white stroke-[2.2]" />
-                    )}
-                    <span>{nt.shifts.checkOutDuty}</span>
-                  </Button>
-                </>
-              ) : isCompletedToday ? (
-                <>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isMarkingAttendance}
-                    onClick={() => handleCheckIn()}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                  >
-                    {isMarkingAttendance ? (
-                      <RefreshCw size={13} className="animate-spin text-white" />
-                    ) : (
-                      <LogIn size={13} className="text-white stroke-[2.2]" />
-                    )}
-                    <span>{nt.shifts.checkInAgain}</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isMarkingAttendance}
-                    onClick={() => handleCheckOut()}
-                    className="border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                    title="Mark attendance check-out"
-                  >
-                    {isMarkingAttendance ? (
-                      <RefreshCw size={13} className="animate-spin text-neutral-500" />
-                    ) : (
-                      <LogOut size={13} className="text-neutral-500 dark:text-neutral-400 stroke-[2.2]" />
-                    )}
-                    <span>{nt.shifts.thCheckOut}</span>
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isMarkingAttendance}
-                    onClick={() => handleCheckIn()}
-                    className="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                  >
-                    {isMarkingAttendance ? (
-                      <RefreshCw size={13} className="animate-spin text-white" />
-                    ) : (
-                      <LogIn size={13} className="text-white stroke-[2.2]" />
-                    )}
-                    <span>Check In</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isMarkingAttendance}
-                    onClick={() => handleCheckOut()}
-                    className="border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                    title="Mark attendance check-out"
-                  >
-                    {isMarkingAttendance ? (
-                      <RefreshCw size={13} className="animate-spin text-neutral-500" />
-                    ) : (
-                      <LogOut size={13} className="text-neutral-500 dark:text-neutral-400 stroke-[2.2]" />
-                    )}
-                    <span>Check Out</span>
-                  </Button>
-                </>
-              )}
-
+              {/* Check In Button */}
               <Button
-                variant="outline"
+                variant={!isCheckedIn ? 'secondary' : 'outline'}
                 size="sm"
-                onClick={() => {
-                  setAttendanceForm({
-                    action: isCheckedIn ? 'check_out' : 'check_in',
-                    notes: '',
-                  });
-                  setShowAttendanceModal(true);
-                }}
-                className="border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-xs h-8 px-2.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
-                title="Open attendance details modal"
+                disabled={isCheckedIn || isMarkingAttendance}
+                onClick={() => handleCheckIn()}
+                className={
+                  isCheckedIn
+                    ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
+                    : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
+                }
+                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in'}
               >
-                <ClipboardCheck size={14} className="text-neutral-600 dark:text-neutral-400 stroke-[2.2] shrink-0" />
-                <span>Record Attendance</span>
+                {isMarkingAttendance && !isCheckedIn ? (
+                  <RefreshCw size={13} className="animate-spin text-white" />
+                ) : (
+                  <LogIn size={13} className={isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                )}
+                <span>{isCompletedToday ? nt.shifts.checkInAgain || 'Check In Again' : 'Check In'}</span>
+              </Button>
+
+              {/* Check Out Button - only available after checked in */}
+              <Button
+                variant={isCheckedIn ? 'destructive' : 'outline'}
+                size="sm"
+                disabled={!isCheckedIn || isMarkingAttendance}
+                onClick={() => handleCheckOut()}
+                className={
+                  !isCheckedIn
+                    ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
+                    : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
+                }
+                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark Attendance Check-Out'}
+              >
+                {isMarkingAttendance && isCheckedIn ? (
+                  <RefreshCw size={13} className="animate-spin text-white" />
+                ) : (
+                  <LogOut size={13} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                )}
+                <span>Check Out</span>
               </Button>
             </div>
           </div>
@@ -1170,34 +1099,48 @@ export function NurseShiftsPage() {
               </div>
             </div>
 
-            {/* Action Buttons: Check Out, Record Attendance, Refresh */}
+            {/* Action Buttons: Check In, Check Out, Refresh */}
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
               <Button
-                variant="destructive"
+                variant={!isCheckedIn ? 'secondary' : 'outline'}
                 size="sm"
-                disabled={isMarkingAttendance}
-                onClick={() => handleCheckOut()}
-                className="h-9 px-3.5 text-xs bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-rose-500/40 transition-all cursor-pointer whitespace-nowrap"
-                title="Record Attendance Check-Out"
+                disabled={isCheckedIn || isMarkingAttendance}
+                onClick={() => handleCheckIn()}
+                className={
+                  isCheckedIn
+                    ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
+                    : 'h-9 px-3.5 text-xs bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-emerald-500/50 transition-all cursor-pointer whitespace-nowrap'
+                }
+                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in'}
               >
-                <LogOut size={14} className="text-white stroke-[2.2]" />
-                <span>{nt.shifts.thCheckOut}</span>
+                {isMarkingAttendance && !isCheckedIn ? (
+                  <RefreshCw size={14} className="animate-spin text-white" />
+                ) : (
+                  <LogIn size={14} className={isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                )}
+                <span>{isCompletedToday ? nt.shifts.checkInAgain || 'Check In Again' : 'Check In'}</span>
               </Button>
+
               <Button
-                variant="secondary"
+                variant={isCheckedIn ? 'destructive' : 'outline'}
                 size="sm"
-                onClick={() => {
-                  setAttendanceForm({
-                    action: isCheckedIn ? 'check_out' : 'check_in',
-                    notes: '',
-                  });
-                  setShowAttendanceModal(true);
-                }}
-                className="h-9 px-3.5 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-emerald-500/50 transition-all cursor-pointer whitespace-nowrap"
+                disabled={!isCheckedIn || isMarkingAttendance}
+                onClick={() => handleCheckOut()}
+                className={
+                  !isCheckedIn
+                    ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
+                    : 'h-9 px-3.5 text-xs bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-rose-500/40 transition-all cursor-pointer whitespace-nowrap'
+                }
+                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark attendance check-out'}
               >
-                <ClipboardCheck size={16} className="text-white stroke-[2.2] shrink-0" />
-                <span>{nt.shifts.recordAttendance}</span>
+                {isMarkingAttendance && isCheckedIn ? (
+                  <RefreshCw size={14} className="animate-spin text-white" />
+                ) : (
+                  <LogOut size={14} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
+                )}
+                <span>Check Out</span>
               </Button>
+
               <RefreshButton
                 onClick={() => fetchShiftData(true)}
                 isRefreshing={refreshing}

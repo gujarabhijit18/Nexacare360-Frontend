@@ -14,11 +14,10 @@ import {
   CheckCircle2,
   ShieldAlert,
   Bed,
-  LayoutGrid,
-  Search,
-  Filter,
-  Eye,
-  RefreshCw,
+  Sparkles,
+  TrendingUp,
+  TrendingDown,
+  Minus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
@@ -27,6 +26,7 @@ import { StatCard } from '@/components/cards/StatCard';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
@@ -34,6 +34,7 @@ import { useRoleNav } from '@/hooks/useRoleNav';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { toast } from '@/hooks/useToast';
 import { motion } from 'framer-motion';
+import { getInsightsForRole } from '@/utils/dataSelectors';
 import {
   getNurseDashboardApi,
   getBedAnalyticsSummaryApi,
@@ -103,7 +104,6 @@ export function NurseDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
-  const [tableView, setTableView] = useState<'all' | 'patients' | 'medications' | 'activities' | 'census'>('all');
 
   const fetchAllDashboardData = useCallback(async (isManual = false) => {
     try {
@@ -438,65 +438,6 @@ export function NurseDashboard() {
   ];
   const recentActivities = liveRecentActivities.length > 0 ? liveRecentActivities : (rawActivities.length > 0 ? rawActivities : defaultActivities);
 
-  // Table search & filter states
-  const [patientSearch, setPatientSearch] = useState('');
-  const [patientTriageFilter, setPatientTriageFilter] = useState<'all' | 'critical' | 'stable' | 'observation'>('all');
-  const [patientGenderFilter, setPatientGenderFilter] = useState<string>('all');
-  const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('all');
-  const [medSearch, setMedSearch] = useState('');
-  const [medStatusFilter, setMedStatusFilter] = useState<'all' | 'due_soon' | 'scheduled'>('all');
-  const [activitySearch, setActivitySearch] = useState('');
-
-  const filteredDisplayPatients = useMemo(() => {
-    return displayPatients.filter((p) => {
-      const q = patientSearch.trim().toLowerCase();
-      const matchesQ = !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.code.toLowerCase().includes(q) ||
-        p.room.toLowerCase().includes(q) ||
-        p.doctor.toLowerCase().includes(q) ||
-        (p.gender && p.gender.toLowerCase().includes(q)) ||
-        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
-      const matchesTriage =
-        patientTriageFilter === 'all' ||
-        p.status.toLowerCase().includes(patientTriageFilter);
-      const matchesGender =
-        patientGenderFilter === 'all' ||
-        (p.gender && p.gender.toLowerCase() === patientGenderFilter.toLowerCase());
-      const matchesBloodGroup =
-        patientBloodGroupFilter === 'all' ||
-        (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
-      return matchesQ && matchesTriage && matchesGender && matchesBloodGroup;
-    });
-  }, [displayPatients, patientSearch, patientTriageFilter, patientGenderFilter, patientBloodGroupFilter]);
-
-  const filteredUpcomingMeds = useMemo(() => {
-    return upcomingMeds.filter((m) => {
-      const q = medSearch.trim().toLowerCase();
-      const matchesQ = !q ||
-        m.medicine_name.toLowerCase().includes(q) ||
-        m.patient_name.toLowerCase().includes(q) ||
-        m.room.toLowerCase().includes(q) ||
-        m.dosage.toLowerCase().includes(q);
-      const matchesStatus =
-        medStatusFilter === 'all' ||
-        (medStatusFilter === 'due_soon' && m.status.toLowerCase().includes('due')) ||
-        (medStatusFilter === 'scheduled' && !m.status.toLowerCase().includes('due'));
-      return matchesQ && matchesStatus;
-    });
-  }, [upcomingMeds, medSearch, medStatusFilter]);
-
-  const filteredRecentActivities = useMemo(() => {
-    return recentActivities.filter((act) => {
-      const q = activitySearch.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        (act.action || '').toLowerCase().includes(q) ||
-        (act.resource || '').toLowerCase().includes(q) ||
-        (act.details || '').toLowerCase().includes(q)
-      );
-    });
-  }, [recentActivities, activitySearch]);
 
   // 4. Shift & Station Details Data
   const activeShiftItem = liveShifts.length > 0
@@ -530,23 +471,7 @@ export function NurseDashboard() {
         },
       ];
   const unreadAlertsCount = alerts.length;
-
-  const getActionBadgeClass = (action: string) => {
-    const act = String(action || '').toLowerCase();
-    if (act.includes('create') || act.includes('sample') || act.includes('add')) {
-      return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-    }
-    if (act.includes('dispense') || act.includes('med') || act.includes('give')) {
-      return 'bg-purple-500/10 text-purple-400 border-purple-500/20';
-    }
-    if (act.includes('vital') || act.includes('check') || act.includes('telemetry')) {
-      return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
-    }
-    if (act.includes('logout') || act.includes('auth')) {
-      return 'bg-neutral-500/10 text-neutral-400 border-neutral-500/20';
-    }
-    return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
-  };
+  const insights = getInsightsForRole('nurse');
 
   const vitalsList = patient ? [
     { label: nt.dashboard.heartRate, value: `${patient.vitals?.heartRate || 75} bpm`, icon: Heart, color: 'text-rose-400', pct: Math.min((patient.vitals?.heartRate || 75) / 130 * 100, 100), status: nt.dashboard.stable },
@@ -757,740 +682,132 @@ export function NurseDashboard() {
         </BentoCell>
       </BentoGrid>
 
-      {/* CLINICAL INPATIENT TABLES SECTION WITH INLINE VIEW SELECTOR */}
-      <div className="space-y-4">
-        {/* Section Header & Inline View Switcher */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white dark:bg-white/[0.02] border border-neutral-200/80 dark:border-white/5 p-3.5 rounded-2xl shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 shrink-0">
-              <ClipboardCheck size={18} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight">{nt.dashboard.tablesSectionTitle}</h2>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 font-bold">
-                  {nt.dashboard.tablesBadge}
-                </span>
+      {/* INLINE ROW 3: Real-Time Patient Health Monitor & AI Alert Center */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+        {/* Left: Patient Telemetry & Health Monitor */}
+        <GlassCard glow="cyan" className="flex flex-col justify-between">
+          <div>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                  <Activity size={16} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.liveTelemetryTitle}</h3>
+                  <p className="text-[11px] text-neutral-400">{nt.dashboard.liveTelemetrySubtitle}</p>
+                </div>
               </div>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                {nt.dashboard.tablesSubtitle}
-              </p>
-            </div>
-          </div>
-
-          {/* Inline Tab Controls - Guaranteed Single Line */}
-          <div className="flex flex-nowrap items-center gap-1 p-1 bg-neutral-100/90 dark:bg-neutral-900/90 rounded-xl border border-neutral-200/80 dark:border-white/10 text-xs shadow-2xs shrink-0 overflow-x-auto max-w-full">
-            <button
-              type="button"
-              onClick={() => setTableView('all')}
-              className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
-                tableView === 'all'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
-              )}
-            >
-              <LayoutGrid size={13} className="shrink-0" />
-              <span>{nt.dashboard.tabAllWorkspace}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTableView('patients')}
-              className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
-                tableView === 'patients'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
-              )}
-            >
-              <Users size={13} className="shrink-0" />
-              <span>{nt.dashboard.tabAssignedInpatients}</span>
-              <span
-                className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
-                  tableView === 'patients'
-                    ? 'bg-white text-blue-700 shadow-2xs'
-                    : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
-                )}
+              {/* Select Patient Dropdown */}
+              <select
+                className="w-full sm:w-auto rounded-xl bg-neutral-900 border border-white/15 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
               >
-                {filteredDisplayPatients.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTableView('medications')}
-              className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
-                tableView === 'medications'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
-              )}
-            >
-              <Pill size={13} className="shrink-0" />
-              <span>{nt.dashboard.tabUpcomingMeds}</span>
-              <span
-                className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
-                  tableView === 'medications'
-                    ? 'bg-white text-blue-700 shadow-2xs'
-                    : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
-                )}
-              >
-                {filteredUpcomingMeds.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTableView('activities')}
-              className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
-                tableView === 'activities'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
-              )}
-            >
-              <History size={13} className="shrink-0" />
-              <span>{nt.dashboard.tabRecentActivities}</span>
-              <span
-                className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
-                  tableView === 'activities'
-                    ? 'bg-white text-blue-700 shadow-2xs'
-                    : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
-                )}
-              >
-                {filteredRecentActivities.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTableView('census')}
-              className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
-                tableView === 'census'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
-              )}
-            >
-              <Bed size={13} className="shrink-0" />
-              <span>{nt.dashboard.tabBedCensus}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* INLINE ROW 1: Assigned Patients Status & Upcoming Medications */}
-        {(tableView === 'all' || tableView === 'patients' || tableView === 'medications') && (
-          <div className={cn(
-            'grid gap-4 items-stretch',
-            tableView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
-          )}>
-            {/* Table 1: Assigned Patients Status */}
-            {(tableView === 'all' || tableView === 'patients') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500 dark:text-blue-400 border border-blue-500/20 shrink-0">
-                        <Users size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.assignedPatientsStatus}
-                          </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
-                            {filteredDisplayPatients.length} {nt.dashboard.active}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.assignedPatientsSubtitle}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <div className="relative">
-                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={patientSearch}
-                          onChange={(e) => setPatientSearch(e.target.value)}
-                          placeholder={nt.dashboard.searchPatientPlaceholder}
-                          className="w-24 sm:w-32 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
-                        />
-                        {patientSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setPatientSearch('')}
-                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Gender Filter */}
-                      <select
-                        value={patientGenderFilter}
-                        onChange={(e) => setPatientGenderFilter(e.target.value)}
-                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-                        title="Filter by Gender"
-                      >
-                        <option value="all">All Genders</option>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                        <option value="Other">Other</option>
-                      </select>
-
-                      {/* Blood Group Filter */}
-                      <select
-                        value={patientBloodGroupFilter}
-                        onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
-                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
-                        title="Filter by Blood Group"
-                      >
-                        <option value="all">All Blood Groups</option>
-                        <option value="A+">A+</option>
-                        <option value="A-">A-</option>
-                        <option value="B+">B+</option>
-                        <option value="B-">B-</option>
-                        <option value="AB+">AB+</option>
-                        <option value="AB-">AB-</option>
-                        <option value="O+">O+</option>
-                        <option value="O-">O-</option>
-                      </select>
-
-                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('patients')}>
-                        {nt.dashboard.btnPatients}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
-                    <table className="w-full min-w-[520px] table-auto text-left text-xs">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
-                        <tr>
-                          <th className="px-3 py-2.5">{nt.vitals.thPatient || 'Patient Name'}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thRoomAndBed}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thAttendingDoctor}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thTriage}</th>
-                          <th className="px-3 py-2.5 text-right">{nt.common.actions}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {filteredDisplayPatients.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {patientSearch || patientGenderFilter !== 'all' || patientBloodGroupFilter !== 'all' ? nt.dashboard.noMatchingPatients : nt.dashboard.noAssignedPatients}
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredDisplayPatients.map((p) => {
-                            const isSelected = p.id === selectedId;
-                            return (
-                              <tr
-                                key={p.id}
-                                onClick={() => setSelectedId(p.id)}
-                                className={cn(
-                                  'hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors cursor-pointer',
-                                  isSelected && 'bg-blue-50/80 dark:bg-cyan-500/[0.08] border-l-2 border-blue-500 dark:border-cyan-400'
-                                )}
-                              >
-                                <td className="px-3 py-2">
-                                  <div className="font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
-                                    <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-[10px] font-bold flex items-center justify-center shrink-0">
-                                      {p.name.substring(0, 2).toUpperCase()}
-                                    </span>
-                                    <span className="truncate max-w-[130px]">{p.name}</span>
-                                  </div>
-                                  {(p.gender || p.bloodGroup) && (
-                                    <div className="flex items-center gap-1.5 mt-0.5 ml-8 flex-wrap">
-                                      {p.gender && (
-                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 font-medium">
-                                          {p.gender}
-                                        </span>
-                                      )}
-                                      {p.bloodGroup && (
-                                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
-                                          {p.bloodGroup}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="px-3 py-2">
-                                  <div className="font-medium text-neutral-800 dark:text-neutral-200">{p.room}</div>
-                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{p.assignmentStatus}</div>
-                                </td>
-                                <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
-                                  <span className="truncate block max-w-[130px] font-medium">{p.doctor}</span>
-                                </td>
-                                <td className="px-3 py-2 text-center">
-                                  <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border', STATUS_BADGES[p.status] || STATUS_BADGES.Stable)}>
-                                    {p.status}
-                                  </span>
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                  <ViewActionButton
-                                    onClick={() => {
-                                      setSelectedId(p.id);
-                                      toast.info(`Viewing live telemetry for ${p.name}`);
-                                    }}
-                                    title={nt.dashboard.monitorTelemetry}
-                                    variant="dark"
-                                  />
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.clickPatientFocus}</span>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-100">{nt.dashboard.selected} {patient?.name || nt.common.none}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Table 2: Upcoming Medications Schedule */}
-            {(tableView === 'all' || tableView === 'medications') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                        <Pill size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.upcomingMedsTitle}
-                          </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                            {filteredUpcomingMeds.length} {nt.dashboard.due}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.upcomingMedsSubtitle}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="relative">
-                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={medSearch}
-                          onChange={(e) => setMedSearch(e.target.value)}
-                          placeholder={nt.dashboard.searchMedsSmallPlaceholder}
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-amber-500 transition-all"
-                        />
-                        {medSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setMedSearch('')}
-                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-medications')}>
-                        {nt.dashboard.btnSchedule}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
-                    <table className="w-full min-w-[520px] table-auto text-left text-xs">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
-                        <tr>
-                          <th className="px-3 py-2.5">{nt.dashboard.thMedicationAndDose}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thPatientAndBed}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thScheduledTime}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.common.status}</th>
-                          <th className="px-3 py-2.5 text-right">{nt.dashboard.thAction}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {filteredUpcomingMeds.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {medSearch ? nt.dashboard.noMatchingMeds : nt.dashboard.noUpcomingMeds}
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredUpcomingMeds.map((med, idx) => (
-                            <tr key={`med-row-${idx}`} className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                              <td className="px-3 py-2">
-                                <div className="font-semibold text-neutral-900 dark:text-white flex items-center gap-1.5">
-                                  <Pill size={12} className="text-amber-500 dark:text-amber-400 shrink-0" />
-                                  <span className="truncate max-w-[140px]">{med.medicine_name}</span>
-                                </div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono ml-4">{med.dosage} · {med.route}</div>
-                              </td>
-                              <td className="px-3 py-2">
-                                <div className="font-medium text-neutral-900 dark:text-white truncate max-w-[130px]">{med.patient_name}</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{med.room}</div>
-                              </td>
-                              <td className="px-3 py-2 text-center">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px] font-bold border border-amber-500/20">
-                                  <Clock size={10} /> {med.scheduled_time}
-                                </span>
-                              </td>
-                              <td className="px-3 py-2 text-center">
-                                <span className={cn(
-                                  'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border',
-                                  med.status === 'Due Soon'
-                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-bold'
-                                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
-                                )}>
-                                  {med.status === 'Due Soon' ? nt.dashboard.dueSoon : (med.status === 'Scheduled' ? nt.dashboard.scheduled : med.status)}
-                                </span>
-                              </td>
-                              <td className="px-3 py-2 text-right">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-6 px-2.5 text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/10 border border-cyan-500/30 cursor-pointer"
-                                  onClick={() => {
-                                    toast.success(`Administered ${med.medicine_name} for ${med.patient_name}`);
-                                    goTo('nurse-medications');
-                                  }}
-                                >
-                                  {nt.dashboard.btnAdminister}
-                                </Button>
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.verifyDoseHint}</span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">{nt.dashboard.nextDue} {upcomingMeds[0]?.scheduled_time || nt.common.none}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* INLINE ROW 2: Recent Station Activity & Shift / Bed Census */}
-        {(tableView === 'all' || tableView === 'activities' || tableView === 'census') && (
-          <div className={cn(
-            'grid gap-4 items-stretch',
-            tableView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
-          )}>
-            {/* Table 3: Recent Station Activity */}
-            {(tableView === 'all' || tableView === 'activities') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-500 dark:text-purple-400 border border-purple-500/20 shrink-0">
-                        <History size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.recentActivityTitle}
-                          </h3>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
-                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" /> {nt.dashboard.liveAudit}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.recentActivitySubtitle}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="relative">
-                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={activitySearch}
-                          onChange={(e) => setActivitySearch(e.target.value)}
-                          placeholder={nt.dashboard.searchLogsPlaceholder}
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 transition-all"
-                        />
-                        {activitySearch && (
-                          <button
-                            type="button"
-                            onClick={() => setActivitySearch('')}
-                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
-                        {nt.dashboard.btnAuditStream}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
-                    <table className="w-full min-w-[500px] table-auto text-left text-xs">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
-                        <tr>
-                          <th className="px-3 py-2.5">{nt.dashboard.thEventAction}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thResource}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thDetails}</th>
-                          <th className="px-3 py-2.5 text-right">{nt.common.time}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {filteredRecentActivities.length === 0 ? (
-                          <tr>
-                            <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {activitySearch ? nt.dashboard.noMatchingLogs : nt.dashboard.noStationActivity}
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredRecentActivities.map((act, idx) => (
-                            <tr key={`act-${idx}`} className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                              <td className="px-3 py-2.5">
-                                <span className={cn('inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border uppercase tracking-wider', getActionBadgeClass(act.action))}>
-                                  {act.action}
-                                </span>
-                              </td>
-                              <td className="px-3 py-2.5 font-medium text-neutral-900 dark:text-white">
-                                <span className="capitalize text-neutral-800 dark:text-neutral-200">{act.resource ? act.resource.replace(/_/g, ' ') : 'Station'}</span>
-                              </td>
-                              <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-400">
-                                <span className="truncate block max-w-[200px]">{act.details || 'Station task recorded'}</span>
-                              </td>
-                              <td className="px-3 py-2.5 text-right font-mono text-neutral-500 dark:text-neutral-400 text-[10px]">
-                                {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.continuousSync}</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                    <CheckCircle2 size={12} /> {nt.dashboard.logSynced}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Table 4: Shift Handoff & Bed Census */}
-            {(tableView === 'all' || tableView === 'census') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 border border-cyan-500/20 shrink-0">
-                        <Clock size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.shiftHandoffTitle}
-                          </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-                            {activeShiftItem?.status || nt.dashboard.activeOnDuty}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.shiftHandoffSubtitle}</p>
-                      </div>
-                    </div>
-
-                    <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer shrink-0" onClick={() => goTo('nurse-shifts')}>
-                      {nt.dashboard.btnShiftSchedule}
-                    </Button>
-                  </div>
-
-                  {/* Shift Roster Inline Info Strip */}
-                  <div className="px-4 py-2 bg-neutral-100/60 dark:bg-white/[0.04] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.dashboard.dutyNurse}</span>
-                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[120px]">{currentUser?.name || 'Krishna (RN)'}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.dashboard.shift}</span>
-                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[150px]">{shiftText}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.common.ward}:</span>
-                      <span className="text-blue-600 dark:text-cyan-400 font-semibold">{activeShiftItem?.ward || 'ICU & Inpatient'}</span>
-                    </div>
-                  </div>
-
-                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[258px]" : "h-[378px]")}>
-                    <table className="w-full min-w-[500px] text-left text-xs table-auto">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
-                        <tr>
-                          <th className="px-3 py-2.5">{nt.dashboard.thBedCategoryWard}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thCensus}</th>
-                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thOccupancyRate}</th>
-                          <th className="px-3 py-2.5 text-right">{nt.common.status}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.occupiedInpatientBeds}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.occupiedBedsSubtitle}</div>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">{occupiedBedsCount}</td>
-                          <td className="px-3 py-2 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
-                                <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.round((occupiedBedsCount / totalBedsCount) * 100)}%` }} />
-                              </div>
-                              <span className="font-mono text-[10px] font-semibold">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">{nt.dashboard.activeCare}</span>
-                          </td>
-                        </tr>
-                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.availableBedsSanitized}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.availableBedsSubtitle}</div>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">{availableBedsCount}</td>
-                          <td className="px-3 py-2 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
-                                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round((availableBedsCount / totalBedsCount) * 100)}%` }} />
-                              </div>
-                              <span className="font-mono text-[10px] font-semibold">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">{nt.dashboard.ready}</span>
-                          </td>
-                        </tr>
-                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <AlertTriangle size={14} className="text-rose-500 dark:text-rose-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.criticalIcuBeds}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.criticalIcuBedsSubtitle}</div>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400">{criticalCount}</td>
-                          <td className="px-3 py-2 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
-                                <div className="h-full rounded-full bg-rose-500" style={{ width: `${Math.round((criticalCount / totalBedsCount) * 100)}%` }} />
-                              </div>
-                              <span className="font-mono text-[10px] font-semibold">{Math.round((criticalCount / totalBedsCount) * 100)}%</span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold">{nt.dashboard.priorityTriage}</span>
-                          </td>
-                        </tr>
-                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <Clock size={14} className="text-cyan-500 dark:text-cyan-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.observationRecoveryBeds}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.observationRecoverySubtitle}</div>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-cyan-600 dark:text-cyan-400">{Math.max(1, Math.round(totalBedsCount * 0.15))}</td>
-                          <td className="px-3 py-2 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
-                                <div className="h-full rounded-full bg-cyan-500" style={{ width: `${Math.round((Math.max(1, Math.round(totalBedsCount * 0.15)) / totalBedsCount) * 100)}%` }} />
-                              </div>
-                              <span className="font-mono text-[10px] font-semibold">{Math.round((Math.max(1, Math.round(totalBedsCount * 0.15)) / totalBedsCount) * 100)}%</span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 font-semibold">{nt.dashboard.monitored}</span>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.capacity} <strong className="text-neutral-900 dark:text-white">{totalBedsCount} {nt.dashboard.beds}</strong></span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{availableBedsCount} {nt.dashboard.availableForAdmission}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Real-Time Patient Health Monitor & Telemetry */}
-      <GlassCard glow="cyan" className="flex flex-col justify-between">
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-3 mb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                <Activity size={16} />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.liveTelemetryTitle}</h3>
-                <p className="text-[11px] text-neutral-400">{nt.dashboard.liveTelemetrySubtitle}</p>
-              </div>
+                {displayPatients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {p.room}
+                  </option>
+                ))}
+              </select>
             </div>
-            {/* Select Patient Dropdown */}
-            <select
-              className="w-full sm:w-auto rounded-xl bg-neutral-900 border border-white/15 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-            >
-              {displayPatients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {p.room}
-                </option>
+
+            {/* Vitals Telemetry Grid */}
+            <div className="grid grid-cols-2 gap-4 my-2">
+              {vitalsList.map((v) => (
+                <div key={v.label} className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <v.icon size={15} className={v.color} />
+                      <span className="text-xs text-neutral-300 font-medium">{v.label}</span>
+                    </div>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/10 text-neutral-200">{v.status}</span>
+                  </div>
+                  <p className="text-xl font-extrabold text-white tracking-tight">{v.value}</p>
+                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <motion.div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${v.pct}%` }}
+                      transition={{ duration: 0.8 }}
+                    />
+                  </div>
+                </div>
               ))}
-            </select>
+            </div>
           </div>
+          <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between">
+            <span className="text-xs text-neutral-300">{nt.dashboard.monitoring} <strong className="text-white">{patient?.name || nt.dashboard.selected}</strong> ({patient?.room || 'ICU'})</span>
+            <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-vitals')}>
+              {nt.dashboard.btnRecordFullVitals}
+            </Button>
+          </div>
+        </GlassCard>
 
-          {/* Vitals Telemetry Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 my-2">
-            {vitalsList.map((v) => (
-              <div key={v.label} className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <v.icon size={15} className={v.color} />
-                    <span className="text-xs text-neutral-300 font-medium">{v.label}</span>
-                  </div>
-                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/10 text-neutral-200">{v.status}</span>
+        {/* Right: AI Clinical Alert Center & Insights */}
+        <GlassCard className="flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                  <Bell size={16} />
                 </div>
-                <p className="text-xl font-extrabold text-white tracking-tight">{v.value}</p>
-                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${v.pct}%` }}
-                    transition={{ duration: 0.8 }}
-                  />
+                <div>
+                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.aiAlertCenterTitle}</h3>
+                  <p className="text-[11px] text-neutral-400">{nt.dashboard.aiAlertCenterSubtitle}</p>
                 </div>
               </div>
-            ))}
+              <Badge variant="ai" className="text-[10px]">{nt.dashboard.aiTriageEngine}</Badge>
+            </div>
+
+            {/* Active Alerts List */}
+            <div className="space-y-2.5 mb-4">
+              {alerts.map((a) => (
+                <div
+                  key={a.id}
+                  className={`p-3 rounded-xl border flex items-start gap-2.5 ${a.severity === 'critical' ? 'bg-rose-500/10 border-rose-500/30 text-rose-300' : 'bg-amber-500/10 border-amber-500/30 text-amber-300'}`}
+                >
+                  <AlertTriangle size={16} className={`shrink-0 mt-0.5 ${a.severity === 'critical' ? 'text-rose-400' : 'text-amber-400'}`} />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white">{a.title}</p>
+                    <p className="text-[11px] opacity-90 mt-0.5">{a.message}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Two Inline AI Insight Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {insights.slice(0, 2).map((i) => {
+                const TrendIcon = i.trend === 'up' ? TrendingUp : i.trend === 'down' ? TrendingDown : Minus;
+                return (
+                  <div key={i.id} className="p-3 rounded-xl bg-purple-500/[0.05] border border-purple-500/20 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="p-1 rounded bg-purple-500/20 text-purple-300">
+                          <Sparkles size={13} />
+                        </div>
+                        <Badge variant="ai" className="text-[9px] px-1.5 py-0">{i.confidence}% AI</Badge>
+                      </div>
+                      <h4 className="font-bold text-xs text-white">{typeof (i as any).title === 'object' ? ((i as any).title?.title || 'Clinical Flag') : String((i as any).title || '')}</h4>
+                      <p className="text-[11px] text-neutral-300 mt-1 line-clamp-2">{typeof (i as any).description === 'object' ? ((i as any).description?.text || '') : String((i as any).description || '')}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-2.5 text-[10px] text-neutral-300 font-medium">
+                      <TrendIcon size={12} className={i.trend === 'up' ? 'text-emerald-400' : i.trend === 'down' ? 'text-rose-400' : 'text-neutral-400'} />
+                      <span>{i.trend === 'up' ? nt.dashboard.trendingUp : i.trend === 'down' ? nt.dashboard.attentionNeeded : nt.dashboard.stable}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-        <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between">
-          <span className="text-xs text-neutral-300">{nt.dashboard.monitoring} <strong className="text-white">{patient?.name || nt.dashboard.selected}</strong> ({patient?.room || 'ICU'})</span>
-          <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-vitals')}>
-            {nt.dashboard.btnRecordFullVitals}
-          </Button>
-        </div>
-      </GlassCard>
+          <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-300">
+            <span>{nt.dashboard.aiAnalyzedSubtitle}</span>
+            <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('notifications')}>
+              {nt.dashboard.btnViewAllAlerts}
+            </Button>
+          </div>
+        </GlassCard>
+      </div>
     </ResponsiveLayout>
   );
 }
