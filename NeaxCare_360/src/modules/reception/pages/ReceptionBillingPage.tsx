@@ -3156,7 +3156,7 @@ export function ReceptionBillingPage() {
               {
                 key: 'srNo',
                 header: t('receptionBilling.table.srNo', 'Sr. No.'),
-                className: 'w-14 whitespace-nowrap text-neutral-500 dark:text-neutral-400 font-bold',
+                className: 'w-px whitespace-nowrap !px-3 text-center text-neutral-500 dark:text-neutral-400 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700 dark:text-neutral-300">{rowIndex}</span>,
               },
               {
@@ -3383,27 +3383,45 @@ export function ReceptionBillingPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">
-                  {t('receptionBilling.modals.doctor', 'Consulting Doctor *')}
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center justify-between mb-1">
+                  <span className="flex items-center gap-1">
+                    <span>{t('receptionBilling.modals.doctor', 'Consulting Doctor *')}</span>
+                    <Lock size={11} className="text-neutral-400" />
+                  </span>
                 </label>
-                <select
-                  value={genDoctorId}
-                  onChange={(e) => handleDoctorChange(e.target.value)}
-                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 font-medium cursor-pointer"
-                >
-                  <option value="">{t('receptionBilling.modals.selectDoctorPlaceholder', '-- Select Consulting Doctor --')}</option>
-                  {doctors.map((d: any) => {
-                    const dName = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`;
-                    const formatted = dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`;
-                    const spec = d.specialization || d.department || '';
-                    const feeVal = d.consultation_fee ?? d.fee;
-                    return (
-                      <option key={d.id} value={String(d.id)}>
-                        {formatted} {spec ? `(${spec})` : ''} {feeVal != null && Number(feeVal) > 0 ? `- ₹${feeVal}` : ''}
+                <div className="relative">
+                  <select
+                    disabled
+                    value={genDoctorId}
+                    tabIndex={-1}
+                    className="w-full bg-neutral-100/80 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 shadow-2xs cursor-not-allowed select-none opacity-85"
+                  >
+                    <option value="">{t('receptionBilling.modals.selectDoctorPlaceholder', '-- Select Consulting Doctor --')}</option>
+                    {genDoctorId && !doctors.some((d: any) => String(d.id) === String(genDoctorId)) && (
+                      <option value={genDoctorId}>
+                        {(() => {
+                          const appt = patientAppointments.find((a) => String(a.id) === String(genAppointmentId));
+                          return (appt ? getAppointmentDoctorName(appt, doctors) : '') || `Doctor #${genDoctorId}`;
+                        })()}
                       </option>
-                    );
-                  })}
-                </select>
+                    )}
+                    {doctors.map((d: any) => {
+                      const dName = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`;
+                      const formatted = dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`;
+                      const spec = d.specialization || d.department || '';
+                      const feeVal = d.consultation_fee ?? d.fee;
+                      return (
+                        <option key={d.id} value={String(d.id)}>
+                          {formatted} {spec ? `(${spec})` : ''} {feeVal != null && Number(feeVal) > 0 ? `- ₹${feeVal}` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
+                  <Lock size={10} className="text-neutral-400 shrink-0" />
+                  <span>{t('receptionBilling.modals.doctorLockedHint', 'Consulting doctor is locked from the appointment and cannot be edited.')}</span>
+                </p>
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center justify-between mb-1">

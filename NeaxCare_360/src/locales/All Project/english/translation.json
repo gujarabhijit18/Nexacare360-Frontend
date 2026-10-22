@@ -1730,6 +1730,7 @@
       "consultationFeeLabel": "Consultation Fee (₹) *",
       "feeAutoLoaded": "fetched from doctor / appointment",
       "feeLockedHint": "Consultation fee is locked and cannot be edited.",
+      "doctorLockedHint": "Consulting doctor is locked from the appointment and cannot be edited.",
       "gstRate": "GST Rate (%)",
       "discountPercent": "Discount (%)",
       "discountRs": "Discount (₹)",

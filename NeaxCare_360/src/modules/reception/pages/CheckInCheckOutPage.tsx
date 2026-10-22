@@ -743,7 +743,7 @@ export function CheckInCheckOutPage() {
               {
                 key: 'srNo',
                 header: t('checkInCheckOutPage.table.srNo'),
-                className: 'w-16 whitespace-nowrap text-neutral-500 dark:text-neutral-400 font-bold',
+                className: 'w-px whitespace-nowrap !px-3 text-center text-neutral-500 dark:text-neutral-400 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700 dark:text-neutral-300">{rowIndex}</span>,
               },
               {
