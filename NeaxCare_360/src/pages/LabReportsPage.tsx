@@ -35,13 +35,13 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -236,6 +236,7 @@ export function LabReportsPage() {
 
   const loggedInDoctorId = useMemo(() => {
     if (!currentUser || currentUser.role !== 'doctor') return null;
+    if (loggedInDoctor?.id) return String(loggedInDoctor.id);
     const curEmail = (currentUser.email || '').toLowerCase().trim();
     const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
 
@@ -259,7 +260,7 @@ export function LabReportsPage() {
 
     if (match) return String(match.id);
     return (currentUser as any).doctor_id ? String((currentUser as any).doctor_id) : currentUser.id ? String(currentUser.id) : null;
-  }, [currentUser, doctorsList]);
+  }, [currentUser, doctorsList, loggedInDoctor]);
 
   const loggedInDoctorIdRef = useRef<string | null>(loggedInDoctorId);
   loggedInDoctorIdRef.current = loggedInDoctorId;
@@ -284,6 +285,77 @@ export function LabReportsPage() {
 
     return false;
   }, [currentUser, loggedInDoctorId]);
+
+  const isReportOrOrderForDoctor = useCallback((item: any) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const curDocId = loggedInDoctorIdRef.current || loggedInDoctorId;
+    const docId = String(
+      item.doctor_id ??
+      item.doctorId ??
+      item.referring_doctor_id ??
+      item.referringDoctorId ??
+      item.doctor?.id ??
+      item.test_order?.doctor_id ??
+      item.test_order?.referring_doctor_id ??
+      ''
+    ).trim();
+
+    // 1. Direct doctor ID match
+    if (curDocId && docId && docId === String(curDocId)) return true;
+    if (currentUser.id && docId && docId === String(currentUser.id)) return true;
+    if ((currentUser as any).doctor_id && docId && docId === String((currentUser as any).doctor_id)) return true;
+
+    // 2. Doctor Name match
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const itemDocName = String(
+      item.doctor_name ||
+      item.doctorName ||
+      item.doctor?.name ||
+      item.test_order?.doctor_name ||
+      item.test_order?.doctorName ||
+      ''
+    ).toLowerCase().replace(/^dr\.\s*/i, '').trim();
+
+    if (curNameClean && itemDocName && (itemDocName.includes(curNameClean) || curNameClean.includes(itemDocName))) {
+      return true;
+    }
+
+    // 3. Appointment doctor match
+    const apptId = String(
+      item.appointment_id ||
+      item.appointmentId ||
+      item.test_order?.appointment_id ||
+      item.test_order?.appointmentId ||
+      ''
+    ).trim();
+    const curAppts = appointmentsListRef.current.length > 0 ? appointmentsListRef.current : appointmentsList;
+    if (apptId) {
+      const matchedAppt = curAppts.find((a: any) => String(a.id) === apptId);
+      if (matchedAppt && isAppointmentForDoctor(matchedAppt)) {
+        return true;
+      }
+    }
+
+    // 4. Patient appointments with this doctor
+    const patientId = String(
+      item.patient_id ||
+      item.patientId ||
+      item.patient?.id ||
+      item.test_order?.patient_id ||
+      item.test_order?.patientId ||
+      ''
+    ).trim();
+    if (patientId) {
+      const hasApptWithDoctor = curAppts.some((a: any) => {
+        const aPatId = String(a.patient_id || a.patientId || a.patient?.id || '').trim();
+        return aPatId === patientId && isAppointmentForDoctor(a);
+      });
+      if (hasApptWithDoctor) return true;
+    }
+
+    return false;
+  }, [currentUser, loggedInDoctorId, isAppointmentForDoctor, appointmentsList]);
 
   const [patientAppointmentsList, setPatientAppointmentsList] = useState<any[]>([]);
 
@@ -682,10 +754,14 @@ export function LabReportsPage() {
   const fetchLabOrders = useCallback(async () => {
     setLoadingLists(true);
     try {
+      const docId = loggedInDoctorIdRef.current || loggedInDoctorId;
       const params: any = {
         page: ordersPagination.page,
         size: ordersPagination.size,
       };
+      if (currentUser?.role === 'doctor' && docId) {
+        params.doctor_id = Number(docId);
+      }
       if (orderStatusFilter && orderStatusFilter !== 'all') {
         params.status = orderStatusFilter;
       }
@@ -770,10 +846,15 @@ export function LabReportsPage() {
             remarks: report.remarks,
           };
         });
-        setOrders(mappedOrders);
-        const totalCount = res.data.total ?? mappedOrders.length;
+
+        const filteredOrders = currentUser?.role === 'doctor'
+          ? mappedOrders.filter((ord: any) => isReportOrOrderForDoctor(ord))
+          : mappedOrders;
+
+        setOrders(filteredOrders);
+        const totalCount = currentUser?.role === 'doctor' ? filteredOrders.length : (res.data.total ?? mappedOrders.length);
         const pageSize = res.data.size || ordersPagination.size || 10;
-        const calculatedPages = res.data.pages || Math.ceil(totalCount / pageSize) || 1;
+        const calculatedPages = Math.ceil(totalCount / pageSize) || 1;
         setOrdersPagination({
           page: res.data.page || ordersPagination.page,
           size: pageSize,
@@ -789,7 +870,7 @@ export function LabReportsPage() {
     } finally {
       setLoadingLists(false);
     }
-  }, [ordersPagination.page, ordersPagination.size, orderStatusFilter]);
+  }, [ordersPagination.page, ordersPagination.size, orderStatusFilter, loggedInDoctorId, currentUser, isReportOrOrderForDoctor]);
 
   useEffect(() => {
     const fetchDoctorProfile = async () => {
@@ -1148,12 +1229,16 @@ export function LabReportsPage() {
     }
     setLoading(true);
     try {
+      const docId = loggedInDoctorIdRef.current || loggedInDoctorId;
       const params: any = {
         page: pagination.page,
         size: pagination.size,
         sort_by: 'created_at',
         sort_order: 'desc',
       };
+      if (currentUser?.role === 'doctor' && docId) {
+        params.doctor_id = Number(docId);
+      }
       if (debouncedSearch.trim()) {
         params.q = debouncedSearch.trim();
       }
@@ -1212,12 +1297,19 @@ export function LabReportsPage() {
             order_number: order.order_number,
           };
         }).filter(Boolean);
-        setTests(mappedData);
+
+        const filteredTests = currentUser?.role === 'doctor'
+          ? mappedData.filter((t: any) => isReportOrOrderForDoctor(t))
+          : mappedData;
+
+        setTests(filteredTests);
+        const totalCount = currentUser?.role === 'doctor' ? filteredTests.length : (res.data.total ?? 0);
+        const totalPages = Math.ceil(totalCount / (pagination.size || 20)) || 1;
         setPagination({
           page: res.data.page ?? pagination.page,
           size: res.data.size ?? pagination.size,
-          total: res.data.total ?? 0,
-          pages: res.data.pages ?? 1,
+          total: totalCount,
+          pages: totalPages,
         });
       } else {
         setTests([]);
@@ -1230,7 +1322,7 @@ export function LabReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter]);
+  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter, loggedInDoctorId, currentUser, isReportOrOrderForDoctor]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -1473,12 +1565,12 @@ export function LabReportsPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-neutral-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-800 dark:text-white" fullWidth padding="none" noOverflow>
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-white/10 pb-4">
         <div>
           <PageHeader title={t('labReportsPage.pageTitle')} />
-          <p className="text-neutral-500 text-sm mt-0.5">
+          <p className="text-neutral-500 dark:text-neutral-400 text-sm mt-0.5">
             {t('labReportsPage.pageSubtitle')}
           </p>
         </div>
@@ -1500,7 +1592,7 @@ export function LabReportsPage() {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-neutral-200 gap-6">
+      <div className="flex border-b border-neutral-200 dark:border-white/10 gap-6">
         <button
           onClick={() => setActiveTab('templates')}
           className={`pb-3 font-semibold text-sm transition-colors border-b-2 px-1 -mb-[2px] ${activeTab === 'templates'
@@ -1524,25 +1616,25 @@ export function LabReportsPage() {
       {activeTab === 'templates' ? (
         <>
           {/* Toolbar */}
-          <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
+          <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
               <Input
-                className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
+                className="pl-10 bg-neutral-50 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
                 placeholder={t('labReportsPage.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-600">{t('labReportsPage.statusFilter')}</span>
+              <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">{t('labReportsPage.statusFilter')}</span>
               <select
                 value={testStatusFilter}
                 onChange={(e) => {
                   setTestStatusFilter(e.target.value);
                   setPagination((p) => ({ ...p, page: 1 }));
                 }}
-                className="h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium cursor-pointer"
+                className="h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white font-medium cursor-pointer"
               >
                 <option value="all">{t('labReportsPage.allStatuses')}</option>
                 <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
@@ -1555,7 +1647,7 @@ export function LabReportsPage() {
           </div>
 
           <div className="flex items-center justify-between">
-            <p className="text-xs text-neutral-500 font-medium">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
               {t('labReportsPage.showingText')} <span className="font-bold text-neutral-800">{tests.length}</span> {t('labReportsPage.ofText')}{' '}
               <span className="font-bold text-neutral-800">{pagination.total}</span> {t('labReportsPage.testOrdersText')}
             </p>
@@ -1565,9 +1657,9 @@ export function LabReportsPage() {
           </div>
 
           {/* List/Table */}
-          <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+          <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
             {loading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
+              <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-[#0b0f19]/70 backdrop-blur-xs z-10">
                 <Loader2 className="animate-spin text-cyan-600" size={32} />
               </div>
             )}
@@ -1578,7 +1670,7 @@ export function LabReportsPage() {
                   key: 'test_code',
                   label: t('labReportsPage.table.testCode'),
                   render: (row: LabTest) => (
-                    <span className="font-mono text-neutral-600 font-semibold text-xs">
+                    <span className="font-mono text-neutral-600 dark:text-neutral-300 font-semibold text-xs">
                       {row.test_code}
                     </span>
                   )
@@ -1587,7 +1679,7 @@ export function LabReportsPage() {
                   key: 'test_name',
                   label: t('labReportsPage.table.testName'),
                   render: (row: LabTest) => (
-                    <span className="font-semibold text-neutral-900">
+                    <span className="font-semibold text-neutral-900 dark:text-white">
                       <ExpandableText text={row.test_name} maxLength={60} />
                     </span>
                   )
@@ -1626,7 +1718,7 @@ export function LabReportsPage() {
                   key: 'price',
                   label: t('labReportsPage.table.price'),
                   render: (row: LabTest) => (
-                    <span className="font-semibold text-neutral-900">
+                    <span className="font-semibold text-neutral-900 dark:text-white">
                       ₹{row.price}
                     </span>
                   )
@@ -1635,7 +1727,7 @@ export function LabReportsPage() {
                   key: 'turnaround_hours',
                   label: t('labReportsPage.table.turnaround'),
                   render: (row: LabTest) => (
-                    <span className="font-medium text-neutral-700">
+                    <span className="font-medium text-neutral-700 dark:text-neutral-200">
                       {row.turnaround_hours} hrs
                     </span>
                   )
@@ -1681,8 +1773,8 @@ export function LabReportsPage() {
               hidePagination
             />
             {!loading && tests.length === 0 && (
-              <div className="p-8 text-center text-neutral-500">
-                <FlaskConical className="mx-auto mb-2 text-neutral-300" size={32} />
+              <div className="p-8 text-center text-neutral-500 dark:text-neutral-400">
+                <FlaskConical className="mx-auto mb-2 text-neutral-300 dark:text-neutral-600" size={32} />
                 <p className="text-sm font-semibold">{t('labReportsPage.noReportsFound')}</p>
                 <p className="text-xs mt-1">{t('labReportsPage.noReportsDescription')}</p>
               </div>
@@ -1705,16 +1797,16 @@ export function LabReportsPage() {
       ) : (
         <>
           {/* Order Lab Report Sub-module view */}
-          <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-600">{t('labReportsPage.statusFilter')}</span>
+              <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">{t('labReportsPage.statusFilter')}</span>
               <select
                 value={orderStatusFilter}
                 onChange={(e) => {
                   setOrderStatusFilter(e.target.value);
                   setOrdersPagination((p) => ({ ...p, page: 1 }));
                 }}
-                className="h-9 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium cursor-pointer"
+                className="h-9 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white font-medium cursor-pointer"
               >
                 <option value="all">{t('labReportsPage.allStatuses')}</option>
                 <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
@@ -1737,9 +1829,9 @@ export function LabReportsPage() {
             )}
           </div>
 
-          <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+          <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
             {loadingLists && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
+              <div className="absolute inset-0 flex items-center justify-center bg-white/70 dark:bg-[#0b0f19]/70 backdrop-blur-xs z-10">
                 <Loader2 className="animate-spin text-cyan-600" size={32} />
               </div>
             )}
@@ -1762,7 +1854,7 @@ export function LabReportsPage() {
                     const pat = patientsList.find(p => p.id === row.patient_id);
                     const name = pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : row.patient_name || `Patient #${row.patient_id}`;
                     return (
-                      <span className="font-semibold text-neutral-900">
+                      <span className="font-semibold text-neutral-900 dark:text-white">
                         <ExpandableText text={name} maxLength={50} />
                       </span>
                     );
@@ -1784,7 +1876,7 @@ export function LabReportsPage() {
                     const doc = doctorsList.find(d => d.id === row.doctor_id);
                     const name = doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : row.doctor_name || (row.doctor_id ? `Doctor #${row.doctor_id}` : '—');
                     return (
-                      <span className="text-neutral-600">
+                      <span className="text-neutral-600 dark:text-neutral-300">
                         <ExpandableText text={name} maxLength={50} />
                       </span>
                     );
@@ -1876,8 +1968,8 @@ export function LabReportsPage() {
               data={orders}
             />
             {orders.length === 0 && (
-              <div className="p-8 text-center text-neutral-500">
-                <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
+              <div className="p-8 text-center text-neutral-500 dark:text-neutral-400">
+                <ClipboardList className="mx-auto mb-2 text-neutral-300 dark:text-neutral-600" size={32} />
                 <p className="text-sm font-semibold">{t('labReportsPage.noOrdersFound')}</p>
                 <p className="text-xs mt-1">{t('labReportsPage.noOrdersDescription')}</p>
               </div>
@@ -1962,9 +2054,9 @@ export function LabReportsPage() {
                   )}
                 </DetailViewGrid>
 
-                <div className="space-y-1 border-t border-neutral-100 pt-3">
+                <div className="space-y-1 border-t border-neutral-100 dark:border-white/5 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Clinical Notes</span>
-                  <p className="text-xs leading-relaxed text-neutral-600 whitespace-pre-line bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                  <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5">
                     <ExpandableText text={selectedOrder.notes || 'No notes provided.'} maxLength={100} />
                   </p>
                 </div>
@@ -2066,14 +2158,14 @@ export function LabReportsPage() {
                   )}
                 </DetailViewGrid>
 
-                <div className="space-y-1 border-t border-neutral-100 pt-3">
+                <div className="space-y-1 border-t border-neutral-100 dark:border-white/5 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Clinical Notes</span>
-                  <p className="text-xs leading-relaxed text-neutral-600 whitespace-pre-line bg-neutral-50 p-3 rounded-lg border border-neutral-100 mb-4">
+                  <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5 mb-4">
                     <ExpandableText text={selectedTest.notes || 'No notes provided.'} maxLength={100} />
                   </p>
 
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Description</span>
-                  <p className="text-xs leading-relaxed text-neutral-600 whitespace-pre-line bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                  <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5">
                     <ExpandableText text={selectedTest.lab_test?.description || selectedTest.description || 'No description available for this report.'} maxLength={100} />
                   </p>
                 </div>
@@ -2102,7 +2194,7 @@ export function LabReportsPage() {
           <SheetBody>
             <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Select Patient <span className="text-rose-600">*</span>
                 </label>
                 <SearchableSelect
@@ -2120,13 +2212,13 @@ export function LabReportsPage() {
                 {orderErrors.patient && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>}
               </div>
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Select Lab Test <span className="text-rose-600">*</span>
                 </label>
                 <select
                   value={orderLabTestId}
                   onChange={(e) => setOrderLabTestId(e.target.value)}
-                  className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${orderErrors.labTest ? 'border-rose-400' : 'border-neutral-200'}`}
+                  className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${orderErrors.labTest ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                   required
                 >
                   <option value="">Choose Lab Test</option>
@@ -2138,13 +2230,13 @@ export function LabReportsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Referring Doctor <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={orderDoctorId}
                     onChange={(e) => setOrderDoctorId(e.target.value)}
-                    className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     disabled={currentUser?.role === 'doctor'}
                     required
                   >
@@ -2166,13 +2258,13 @@ export function LabReportsPage() {
                   {orderErrors.doctor && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.doctor}</p>}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Select Appointment <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={orderAppointmentId}
                     onChange={(e) => setOrderAppointmentId(e.target.value)}
-                    className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${orderErrors.appointment ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${orderErrors.appointment ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     required
                   >
                     <option value="">Choose Appointment</option>
@@ -2186,9 +2278,9 @@ export function LabReportsPage() {
                 </div>
               </div>
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">Priority</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Priority</label>
                 <select
-                  className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                  className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
                   value={orderPriority}
                   onChange={(e) => setOrderPriority(e.target.value as any)}
                 >
@@ -2200,9 +2292,9 @@ export function LabReportsPage() {
               </div>
               {editTest && (
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">Status</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Status</label>
                   <select
-                    className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                    className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
                     value={orderStatus}
                     onChange={(e) => setOrderStatus(e.target.value as any)}
                   >
@@ -2214,11 +2306,11 @@ export function LabReportsPage() {
                 </div>
               )}
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">Clinical Notes / Instructions</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Clinical Notes / Instructions</label>
                 <textarea
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
-                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
                   placeholder="Describe context or prep requirements (e.g. 12-hr fasting)..."
                 />
               </div>
@@ -2280,7 +2372,7 @@ export function LabReportsPage() {
           <SheetBody>
             <form onSubmit={handleOrderSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Select Patient <span className="text-rose-600">*</span>
                 </label>
                 <SearchableSelect
@@ -2300,7 +2392,7 @@ export function LabReportsPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Select Lab Report <span className="text-rose-600">*</span>
                 </label>
                 <select
@@ -2324,13 +2416,13 @@ export function LabReportsPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Referring Doctor <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={orderDoctorId}
                     onChange={(e) => setOrderDoctorId(e.target.value)}
-                    className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     disabled={currentUser?.role === 'doctor'}
                     required
                   >
@@ -2355,13 +2447,13 @@ export function LabReportsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     Select Appointment <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={orderAppointmentId}
                     onChange={(e) => setOrderAppointmentId(e.target.value)}
-                    className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${orderErrors.appointment ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${orderErrors.appointment ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     required
                   >
                     <option value="">Choose Appointment</option>
@@ -2378,9 +2470,9 @@ export function LabReportsPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">Priority</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Priority</label>
                 <select
-                  className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                  className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
                   value={orderPriority}
                   onChange={(e) => setOrderPriority(e.target.value as any)}
                 >
@@ -2392,13 +2484,13 @@ export function LabReportsPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-neutral-500 block mb-1">
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                   Clinical Notes / Instructions
                 </label>
                 <textarea
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
-                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
                   placeholder="Describe context or prep requirements (e.g. 12-hr fasting)..."
                 />
               </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Calendar, Users, Activity, Loader2, FileText, X, FlaskConical, AlertTriangle, TestTube, Pill, Clock, Check } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -15,10 +15,14 @@ import {
 import type { DoctorDashboardData, PendingLabReportItem } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import { RefreshButton } from '@/components/ui/RefreshButton';
+import { useToast } from '@/hooks/useToast';
 
 export function DoctorDashboard() {
+  const { toast } = useToast();
   const [dashboardData, setDashboardData] = useState<DoctorDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [patients, setPatients] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -32,48 +36,70 @@ export function DoctorDashboard() {
 
   useOverlayScrollLockAny(!!selectedAppointment, !!selectedPendingReport);
 
-  useEffect(() => {
-    async function fetchDashboard() {
-      try {
-        const [dashRes, patientsRes, doctorsRes, deptsRes, labTestsRes] = await Promise.all([
-          getDoctorDashboardApi(),
-          listPatientsApi({ page: 1, size: 200 }),
-          listDoctorsApi({ page: 1, size: 200 }),
-          listDepartmentsApi({ page: 1, size: 100 }),
-          listLabTestsApi({ page: 1, size: 200 }).catch(() => null)
-        ]);
+  const fetchDashboardData = useCallback(async (isManual = false) => {
+    if (isManual) {
+      setIsRefreshing(true);
+      fetchingPatientIdsRef.current.clear();
+      fetchingLabTestIdsRef.current.clear();
+    } else {
+      setLoading(true);
+    }
 
-        if (dashRes?.success && dashRes?.data) {
-          setDashboardData(dashRes.data);
-        }
+    try {
+      const [dashRes, patientsRes, doctorsRes, deptsRes, labTestsRes] = await Promise.all([
+        getDoctorDashboardApi(),
+        listPatientsApi({ page: 1, size: 200 }),
+        listDoctorsApi({ page: 1, size: 200 }),
+        listDepartmentsApi({ page: 1, size: 100 }),
+        listLabTestsApi({ page: 1, size: 200 }).catch(() => null),
+      ]);
 
-        if (patientsRes?.success && patientsRes?.data) {
-          const pData = patientsRes.data as any;
-          setPatients(Array.isArray(pData) ? pData : (pData.items || pData.data || []));
-        }
+      if (dashRes?.success && dashRes?.data) {
+        setDashboardData(dashRes.data);
+      } else if (dashRes?.data) {
+        setDashboardData(dashRes.data);
+      }
 
-        if (doctorsRes?.success && doctorsRes?.data) {
-          const dData = doctorsRes.data as any;
-          setDoctors(Array.isArray(dData) ? dData : (dData.items || dData.data || []));
-        }
+      if (patientsRes?.success && patientsRes?.data) {
+        const pData = patientsRes.data as any;
+        setPatients(Array.isArray(pData) ? pData : (pData.items || pData.data || []));
+      }
 
-        if (deptsRes?.success && deptsRes?.data) {
-          const deptData = deptsRes.data as any;
-          setDepartments(Array.isArray(deptData) ? deptData : (deptData.items || deptData.data || []));
-        }
+      if (doctorsRes?.success && doctorsRes?.data) {
+        const dData = doctorsRes.data as any;
+        setDoctors(Array.isArray(dData) ? dData : (dData.items || dData.data || []));
+      }
 
-        if (labTestsRes?.success && labTestsRes?.data) {
-          const ltData = labTestsRes.data as any;
-          setLabTests(Array.isArray(ltData) ? ltData : (ltData.items || ltData.data || []));
-        }
-      } catch (err) {
-        console.error('Failed to fetch dashboard and list data:', err);
-      } finally {
+      if (deptsRes?.success && deptsRes?.data) {
+        const deptData = deptsRes.data as any;
+        setDepartments(Array.isArray(deptData) ? deptData : (deptData.items || deptData.data || []));
+      }
+
+      if (labTestsRes?.success && labTestsRes?.data) {
+        const ltData = labTestsRes.data as any;
+        setLabTests(Array.isArray(ltData) ? ltData : (ltData.items || ltData.data || []));
+      }
+
+      if (isManual) {
+        toast.success('Dashboard data refreshed successfully');
+      }
+    } catch (err) {
+      console.error('Failed to fetch dashboard and list data:', err);
+      if (isManual) {
+        toast.error('Failed to refresh dashboard data');
+      }
+    } finally {
+      if (isManual) {
+        setIsRefreshing(false);
+      } else {
         setLoading(false);
       }
     }
-    fetchDashboard();
-  }, []);
+  }, [toast]);
+
+  useEffect(() => {
+    fetchDashboardData(false);
+  }, [fetchDashboardData]);
 
   const extractPatientName = (p: any): string => {
     if (!p) return '';
@@ -308,9 +334,17 @@ export function DoctorDashboard() {
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl md:text-3xl font-bold text-white">Doctor Workspace</h1>
-        {loading && <Loader2 className="animate-spin text-neutral-400 h-5 w-5" />}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl md:text-3xl font-bold text-neutral-900 dark:text-white">Doctor Workspace</h1>
+          {loading && <Loader2 className="animate-spin text-neutral-400 h-5 w-5" />}
+        </div>
+        <div className="flex items-center gap-2">
+          <RefreshButton
+            onRefresh={() => fetchDashboardData(true)}
+            loading={isRefreshing}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-5">
