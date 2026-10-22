@@ -4,7 +4,7 @@ import {
   Bell, BellOff, Search, RefreshCw, CheckCheck,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
   Clock, Check, ChevronRight, X, AlertTriangle, ArrowUpDown, Volume2, VolumeX,
-  Timer, CircleDot, Inbox, ChevronLeft, Loader2, Smartphone, Trash2
+  Timer, CircleDot, Inbox, ChevronLeft, Loader2, Smartphone, Trash2, Plus, BellRing
 } from 'lucide-react';
 import {
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
@@ -36,74 +36,16 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
-
-
-const PUSH_SUBSCRIPTION_STORAGE_KEY = 'nexacare_web_push_subscription';
-const PUSH_SW_URL = '/push-sw.js';
-
-type StoredPushSubscription = {
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-};
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
-function readStoredPushSubscription(): StoredPushSubscription | null {
-  try {
-    const raw = localStorage.getItem(PUSH_SUBSCRIPTION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredPushSubscription;
-    if (parsed?.endpoint && parsed?.p256dh && parsed?.auth) return parsed;
-  } catch {
-    /* ignore */
-  }
-  return null;
-}
-
-function writeStoredPushSubscription(payload: StoredPushSubscription | null) {
-  if (!payload) {
-    localStorage.removeItem(PUSH_SUBSCRIPTION_STORAGE_KEY);
-    return;
-  }
-  localStorage.setItem(PUSH_SUBSCRIPTION_STORAGE_KEY, JSON.stringify(payload));
-}
-
-function pushSubscriptionToPayload(subscription: PushSubscription): StoredPushSubscription {
-  const json = subscription.toJSON();
-  return {
-    endpoint: subscription.endpoint,
-    p256dh: json.keys?.p256dh ?? '',
-    auth: json.keys?.auth ?? '',
-  };
-}
-
-async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
-  if (!('serviceWorker' in navigator)) return null;
-  const existing = await navigator.serviceWorker.getRegistration('/');
-  if (existing) return existing;
-  try {
-    return await navigator.serviceWorker.register(PUSH_SW_URL, { scope: '/' });
-  } catch {
-    return null;
-  }
-}
-
-async function getActiveBrowserPushSubscription(): Promise<PushSubscription | null> {
-  const registration = await getPushServiceWorkerRegistration();
-  if (!registration) return null;
-  await navigator.serviceWorker.ready;
-  return registration.pushManager.getSubscription();
-}
+import { PushSubscriptionModal } from '@/components/notifications/PushSubscriptionModal';
+import {
+  readStoredPushSubscription,
+  writeStoredPushSubscription,
+  pushSubscriptionToPayload,
+  getPushServiceWorkerRegistration,
+  getActiveBrowserPushSubscription,
+  isBrowserPushSupported,
+  urlBase64ToUint8Array,
+} from '@/utils/pushNotification';
 
 type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
@@ -460,88 +402,88 @@ function SkeletonCard() {
   );
 }
 
-// ─── Browser Push Settings ─────────────────────────────────────────
-function BrowserPushCard({
+// ─── Browser Push Status Banner ───────────────────────────────────
+function BrowserPushStatusBanner({
   pushEnabled,
-  canUnsubscribe,
-  pushPermission,
-  pushSupported,
-  pushBusy,
-  vapidConfigured,
-  onEnable,
-  onUnsubscribe,
+  onOpenSubscribe,
+  onOpenUnsubscribe,
+  onOpenInfo,
 }: {
   pushEnabled: boolean;
-  canUnsubscribe: boolean;
-  pushPermission: NotificationPermission | 'unsupported';
-  pushSupported: boolean;
-  pushBusy: boolean;
-  vapidConfigured: boolean;
-  onEnable: () => void;
-  onUnsubscribe: () => void;
+  onOpenSubscribe: () => void;
+  onOpenUnsubscribe: () => void;
+  onOpenInfo: () => void;
 }) {
-  const statusLabel =
-    !pushSupported ? 'Not supported in this browser' :
-      pushPermission === 'denied' ? 'Blocked in browser settings' :
-        pushEnabled ? 'Subscribed — alerts on this device' :
-          pushPermission === 'granted' ? 'Permission granted — not subscribed' :
-            'Off — enable for real-time alerts';
-
-  const statusTone =
-    pushEnabled ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25' :
-      pushPermission === 'denied' ? 'text-rose-400 bg-rose-500/10 border-rose-500/25' :
-        'text-neutral-400 bg-white/[0.03] border-white/10';
-
   return (
-    <div className="rounded-xl border border-white/5 bg-gradient-to-br from-indigo-500/[0.07] via-white/[0.02] to-transparent p-4 flex flex-col sm:flex-row sm:items-center gap-4">
-      <div className="flex items-start gap-3 flex-1 min-w-0">
-        <div className={`shrink-0 h-11 w-11 rounded-xl border flex items-center justify-center ${pushEnabled ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400'}`}>
-          {pushEnabled ? <Bell size={20} /> : <Smartphone size={20} />}
+    <div className="rounded-2xl border border-white/10 bg-gradient-to-r from-indigo-950/40 via-blue-950/20 to-purple-950/20 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
+      <div className="flex items-start sm:items-center gap-3.5">
+        <div
+          className={`shrink-0 h-12 w-12 rounded-2xl border flex items-center justify-center shadow-lg ${
+            pushEnabled
+              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 shadow-emerald-950/40'
+              : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-400 shadow-indigo-950/40'
+          }`}
+        >
+          {pushEnabled ? <BellRing size={22} className="animate-pulse" /> : <Bell size={22} />}
         </div>
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-sm font-bold text-white">Browser push notifications</h2>
-          <p className="text-xs text-neutral-400 leading-relaxed">
-            Get critical alerts and updates on this device even when NexaCare is in the background.
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-sm font-bold text-white tracking-tight">Web Push Notifications</h3>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                pushEnabled
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  pushEnabled ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'
+                }`}
+              />
+              {pushEnabled ? 'Active Device' : 'Not Subscribed'}
+            </span>
+            <span className="text-[10px] font-mono text-neutral-400 border border-white/10 bg-black/40 px-2 py-0.5 rounded-md">
+              /api/v1/notifications/push/*
+            </span>
+          </div>
+          <p className="text-xs text-neutral-400 max-w-2xl leading-relaxed">
+            {pushEnabled
+              ? 'This device is registered to receive instant browser push alerts for emergency alarms, medication schedules, and vitals updates.'
+              : 'Subscribe this device to receive real-time push alerts even when the browser tab or NexaCare 360 is in the background.'}
           </p>
-          <span className={`inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-lg border text-[10px] font-semibold ${statusTone}`}>
-            <CircleDot size={10} className={pushEnabled ? 'text-emerald-400' : ''} />
-            {statusLabel}
-          </span>
-          {pushSupported && !vapidConfigured && !pushEnabled && (
-            <p className="text-[10px] text-amber-400/90 mt-1">
-              Server VAPID key is not set in the app environment (VITE_VAPID_PUBLIC_KEY).
-            </p>
-          )}
         </div>
       </div>
 
-      <div className="flex flex-col sm:items-end gap-2 shrink-0">
-        {canUnsubscribe ? (
+      <div className="flex items-center gap-2 self-start md:self-center shrink-0 flex-wrap">
+        <button
+          type="button"
+          onClick={onOpenSubscribe}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-900/30 cursor-pointer transition-all active:scale-95"
+        >
+          <Plus size={14} />
+          {pushEnabled ? 'New / Custom Subscription' : 'Subscribe This Device'}
+        </button>
+
+        {pushEnabled && (
           <>
             <button
               type="button"
-              onClick={onUnsubscribe}
-              disabled={pushBusy}
-              title="DELETE /notifications/push/unsubscribe — remove this device from push alerts"
-              className="flex items-center justify-center gap-2 min-w-[11rem] px-4 py-2.5 rounded-xl border border-rose-500/50 bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-rose-950/30"
+              onClick={onOpenInfo}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 border border-white/10 font-bold text-xs cursor-pointer transition-colors"
             >
-              {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-              Unsubscribe push
+              <Smartphone size={13} />
+              Keys & Info
             </button>
-            <p className="text-[10px] text-neutral-500 text-center sm:text-right max-w-[11rem]">
-              Stops browser push on this device
-            </p>
+            <button
+              type="button"
+              onClick={onOpenUnsubscribe}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-xs cursor-pointer transition-colors"
+            >
+              <Trash2 size={13} />
+              Unsubscribe
+            </button>
           </>
-        ) : (
-          <button
-            type="button"
-            onClick={onEnable}
-            disabled={pushBusy || !pushSupported || !vapidConfigured || pushPermission === 'denied'}
-            className="flex items-center justify-center gap-2 min-w-[11rem] px-4 py-2.5 rounded-xl border border-indigo-500/40 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-900/20"
-          >
-            {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
-            Enable push
-          </button>
         )}
       </div>
     </div>
@@ -596,6 +538,8 @@ export const NotificationsPage: React.FC = () => {
     pushSupported ? Notification.permission : 'unsupported'
   );
   const [pushBusy, setPushBusy] = useState(false);
+  const [pushModalOpen, setPushModalOpen] = useState(false);
+  const [pushModalTab, setPushModalTab] = useState<'subscribe' | 'unsubscribe' | 'info'>('subscribe');
 
   const syncPushState = useCallback(async () => {
     if (!pushSupported) {
@@ -881,15 +825,30 @@ export const NotificationsPage: React.FC = () => {
         <div className="flex items-center gap-2 flex-wrap mr-[100px]">
           <RefreshButton onRefresh={handleRefresh} isRefreshing={isRefreshing || isLoading} />
 
+          {/* Add Push Subscription Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setPushModalTab('subscribe');
+              setPushModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white font-bold text-xs cursor-pointer transition-all shadow-md shadow-indigo-900/30 active:scale-95"
+          >
+            <Plus size={14} />
+            Add Push Subscription
+          </button>
+
           {canUnsubscribePush && (
             <button
               type="button"
-              onClick={handleUnsubscribePush}
-              disabled={pushBusy}
-              title="Unsubscribe browser push (DELETE)"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
+              onClick={() => {
+                setPushModalTab('unsubscribe');
+                setPushModalOpen(true);
+              }}
+              title="DELETE /notifications/push/unsubscribe"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs cursor-pointer transition-colors"
             >
-              {pushBusy ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+              <Trash2 size={13} />
               Unsubscribe push
             </button>
           )}
@@ -906,16 +865,22 @@ export const NotificationsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* <BrowserPushCard
+      {/* ── Browser Push Banner ─────────────────────── */}
+      <BrowserPushStatusBanner
         pushEnabled={pushEnabled}
-        canUnsubscribe={canUnsubscribePush}
-        pushPermission={pushPermission}
-        pushSupported={pushSupported}
-        pushBusy={pushBusy}
-        vapidConfigured={vapidConfigured}
-        onEnable={handleEnablePush}
-        onUnsubscribe={handleUnsubscribePush}
-      /> */}
+        onOpenSubscribe={() => {
+          setPushModalTab('subscribe');
+          setPushModalOpen(true);
+        }}
+        onOpenUnsubscribe={() => {
+          setPushModalTab('unsubscribe');
+          setPushModalOpen(true);
+        }}
+        onOpenInfo={() => {
+          setPushModalTab('info');
+          setPushModalOpen(true);
+        }}
+      />
 
       {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
       <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
@@ -1037,6 +1002,14 @@ export const NotificationsPage: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ── Push Subscription Modal ───────────────── */}
+      <PushSubscriptionModal
+        isOpen={pushModalOpen}
+        onClose={() => setPushModalOpen(false)}
+        initialTab={pushModalTab}
+        onSubscriptionChange={syncPushState}
+      />
     </ResponsiveLayout>
   );
 };

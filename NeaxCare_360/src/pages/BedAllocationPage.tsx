@@ -2357,15 +2357,15 @@ export function BedAllocationPage() {
       </BentoGrid>
 
       {awaitingAdmissions.length > 0 && (
-        <section className="bg-amber-50/70 border border-amber-200 dark:border-amber-900/40 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+        <section className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/40 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-black text-amber-950 dark:text-amber-100 flex items-center gap-2 break-words">
-                  <BadgeCheck className="h-4 w-4 shrink-0 text-amber-700" />
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-sm sm:text-base font-black text-amber-950 dark:text-amber-100 flex items-center gap-2 break-words">
+                  <BadgeCheck className="h-4.5 w-4.5 shrink-0 text-amber-700 dark:text-amber-400" />
                   {t("bedAllocationPage.pending.title")}
                 </h2>
-                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-black text-white shrink-0 tabular-nums">
+                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-xs font-black text-white shrink-0 tabular-nums shadow-xs">
                   {pendingAdmissionSearch.trim()
                     ? `${filteredAwaitingAdmissions.length} of ${awaitingAdmissions.length}`
                     : awaitingAdmissions.length}
@@ -2374,19 +2374,19 @@ export function BedAllocationPage() {
             </div>
 
             <div className="relative w-full sm:w-72 shrink-0">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-amber-600 dark:text-amber-400 pointer-events-none" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-600 dark:text-amber-400 pointer-events-none" />
               <input
                 type="text"
                 placeholder={t("bedAllocationPage.pending.searchPlaceholder")}
                 value={pendingAdmissionSearch}
                 onChange={(e) => setPendingAdmissionSearch(e.target.value)}
-                className="w-full pl-8 pr-8 py-1.5 text-xs bg-white dark:bg-neutral-900 border border-amber-300 dark:border-amber-900/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/40 text-amber-950 dark:text-amber-100 placeholder-amber-600/50 shadow-sm"
+                className="w-full pl-9 pr-8 py-2 text-xs bg-white dark:bg-neutral-900 border border-amber-300/80 dark:border-amber-900/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/40 text-amber-950 dark:text-amber-100 placeholder-amber-700/50 dark:placeholder-amber-400/40 shadow-xs"
               />
               {pendingAdmissionSearch && (
                 <button
                   type="button"
                   onClick={() => setPendingAdmissionSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-700 p-0.5 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-700 dark:hover:text-amber-300 p-0.5 cursor-pointer"
                   title={t("bedAllocationPage.actions.clearSearch")}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -2399,7 +2399,7 @@ export function BedAllocationPage() {
             <div className="rounded-xl border border-dashed border-amber-200 dark:border-amber-900/40 bg-white dark:bg-neutral-900/80 px-4 py-8 text-center">
               <Search className="h-7 w-7 text-amber-400 mx-auto mb-2" />
               <p className="text-sm font-bold text-amber-950 dark:text-amber-100">{t("bedAllocationPage.pending.noMatchTitle")}</p>
-              <p className="text-xs text-amber-700 mt-1">
+              <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
                 No pending admissions match "{pendingAdmissionSearch}". Try searching with a different patient name.
               </p>
               <button
@@ -2412,75 +2412,125 @@ export function BedAllocationPage() {
               </button>
             </div>
           ) : (
-            <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-white dark:bg-neutral-900/80 overflow-hidden min-w-0">
+            <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/40 bg-white dark:bg-neutral-900 shadow-sm overflow-hidden min-w-0">
               {filteredAwaitingAdmissions.length > 5 && (
-                <p className="px-3 py-2 text-[10px] font-semibold text-amber-800 border-b border-amber-100 dark:border-amber-900/30 bg-amber-50/80">
+                <p className="px-4 py-2 text-[11px] font-semibold text-amber-900 dark:text-amber-200 border-b border-amber-100 dark:border-amber-900/30 bg-amber-50/90 dark:bg-amber-950/30">
                   Showing {filteredAwaitingAdmissions.length} pending admissions — scroll to view all
                 </p>
               )}
-              <div className="overflow-x-auto overflow-y-auto max-h-[min(26rem,62vh)] overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#d97706_#fffbeb]">
-                <table className="w-full min-w-[920px] text-left border-collapse">
-                  <thead className="sticky top-0 z-10">
-                    <tr className="border-b-2 border-amber-200 dark:border-amber-900/40 bg-amber-100/90">
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider text-center w-14 bg-amber-100/90">{t("bedAllocationPage.pending.table.srNo")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[8rem]">{t("bedAllocationPage.pending.table.patient")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[9rem]">{t("bedAllocationPage.pending.table.appointment")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">{t("bedAllocationPage.pending.table.suggestedBy")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[10rem]">{t("bedAllocationPage.pending.table.diagnosis")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[6.5rem]">{t("bedAllocationPage.pending.table.ward")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-16 text-center">{t("bedAllocationPage.pending.table.los")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">{t("bedAllocationPage.pending.table.status")}</th>
-                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-28 text-center">{t("bedAllocationPage.pending.table.action")}</th>
+              <div className="overflow-x-auto overflow-y-auto max-h-[min(28rem,65vh)] overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#d97706_#fffbeb] dark:[scrollbar-color:#b45309_#1c1917]">
+                <table className="w-full min-w-[1060px] text-left border-collapse">
+                  <thead className="sticky top-0 z-10 bg-amber-100/95 dark:bg-neutral-800">
+                    <tr className="border-b-2 border-amber-200 dark:border-neutral-700/80">
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider text-center w-14">
+                        {t("bedAllocationPage.pending.table.srNo")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider min-w-[10rem]">
+                        {t("bedAllocationPage.pending.table.patient")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider min-w-[10.5rem]">
+                        {t("bedAllocationPage.pending.table.appointment")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider min-w-[8.5rem]">
+                        {t("bedAllocationPage.pending.table.suggestedBy")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider min-w-[12rem]">
+                        {t("bedAllocationPage.pending.table.diagnosis")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider min-w-[8.5rem]">
+                        {t("bedAllocationPage.pending.table.ward")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider w-20 text-center">
+                        {t("bedAllocationPage.pending.table.los")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider min-w-[9rem]">
+                        {t("bedAllocationPage.pending.table.status")}
+                      </th>
+                      <th className="py-3 px-3.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider w-32 text-center">
+                        {t("bedAllocationPage.pending.table.action")}
+                      </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-amber-100/70 dark:divide-neutral-800">
                     {filteredAwaitingAdmissions.map((item, index) => (
                       <tr
                         key={item.id}
-                        className={`align-top border-b border-amber-100 dark:border-amber-900/30 text-[11px] text-amber-950 dark:text-amber-100 transition-colors hover:bg-amber-50/80 dark:hover:bg-neutral-800 ${index % 2 === 1 ? 'bg-amber-50/25 dark:bg-neutral-800' : 'bg-white dark:bg-neutral-900'
-                          }`}
+                        className={`align-middle text-xs transition-colors hover:bg-amber-50/80 dark:hover:bg-neutral-800/80 ${
+                          index % 2 === 1 ? 'bg-amber-50/25 dark:bg-neutral-850/60' : 'bg-white dark:bg-neutral-900'
+                        }`}
                       >
-                        <td className="py-3 px-3 text-center font-extrabold text-amber-800 tabular-nums">
+                        <td className="py-3.5 px-3.5 text-center font-extrabold text-amber-800 dark:text-amber-400 tabular-nums">
                           {index + 1}
                         </td>
-                        <td className="py-3 px-3 font-bold text-amber-950 dark:text-amber-100 break-words leading-snug">
-                          {item.patientName}
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-bold text-xs text-neutral-900 dark:text-white leading-snug break-words">
+                            {item.patientName}
+                          </div>
+                          {item.patientId && (
+                            <div className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 mt-0.5">
+                              ID: <span className="font-mono text-neutral-600 dark:text-neutral-300">{item.patientId}</span>
+                            </div>
+                          )}
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-amber-950 dark:text-amber-100">{item.appointmentNumber}</div>
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-bold text-xs text-neutral-900 dark:text-white leading-tight">
+                            {item.appointmentNumber}
+                          </div>
                           {item.admissionNumber && (
-                            <div className="text-[10px] font-semibold text-amber-800 mt-0.5">
-                              Adm: {item.admissionNumber}
+                            <div className="text-[10px] font-bold text-amber-800 dark:text-amber-400 mt-0.5">
+                              Adm: <span className="font-mono">{item.admissionNumber}</span>
                             </div>
                           )}
                           {item.appointmentDate && (
-                            <div className="text-[10px] font-medium text-amber-700 mt-0.5">
-                              {item.appointmentDate}
+                            <div className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400 mt-0.5 flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-neutral-400 shrink-0" />
+                              <span>{item.appointmentDate}</span>
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 font-medium break-words">{item.doctorName}</td>
-                        <td className="py-3 px-3">
-                          <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-semibold text-xs text-neutral-800 dark:text-neutral-200 break-words leading-snug">
+                            {item.doctorName}
+                          </div>
+                          {item.appointmentType && (
+                            <div className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5 capitalize">
+                              {item.appointmentType}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3.5">
+                          <div className="font-bold text-xs text-neutral-900 dark:text-white leading-snug break-words">
+                            {item.diagnosis || '—'}
+                          </div>
                           {item.admissionReason && (
-                            <div className="text-[10px] text-amber-700 mt-0.5 break-words line-clamp-2">
+                            <div className="text-[10px] text-neutral-600 dark:text-neutral-400 mt-0.5 line-clamp-2 leading-relaxed break-words">
                               {item.admissionReason}
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 font-medium break-words">
-                          {item.recommendedWard || 'Any suitable ward'}
-                        </td>
-                        <td className="py-3 px-3 text-center font-semibold whitespace-nowrap">
-                          {item.expectedLos != null ? `${item.expectedLos}d` : '—'}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 dark:border-amber-900/50 bg-white dark:bg-neutral-900 px-2 py-1 text-[10px] font-bold whitespace-nowrap">
-                            <Hospital className="h-3 w-3 shrink-0" />
-                            {item.admissionStatus ? (item.admissionStatus.toLowerCase() === 'admit recommended' ? t('bedAllocationPage.actions.admitRecommended') : item.admissionStatus) : item.appointmentType || t('bedAllocationPage.actions.admitRecommended')}
+                        <td className="py-3.5 px-3.5">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/60 text-[11px] font-medium text-neutral-700 dark:text-neutral-300 break-words leading-tight">
+                            {item.recommendedWard || 'Any suitable ward'}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-center">
+                        <td className="py-3.5 px-3.5 text-center">
+                          {item.expectedLos != null ? (
+                            <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 font-bold text-xs tabular-nums">
+                              {item.expectedLos}d
+                            </span>
+                          ) : (
+                            <span className="text-neutral-400 text-xs">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-[10px] font-bold text-amber-900 dark:text-amber-200 whitespace-nowrap shadow-2xs">
+                            <Hospital className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                            {item.admissionStatus
+                              ? (item.admissionStatus.toLowerCase() === 'admit recommended' ? t('bedAllocationPage.actions.admitRecommended') : item.admissionStatus)
+                              : item.appointmentType || t('bedAllocationPage.actions.admitRecommended')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3.5 text-center">
                           <button
                             type="button"
                             onClick={() => {
@@ -2488,9 +2538,9 @@ export function BedAllocationPage() {
                               sessionStorage.setItem('nexacare_pending_bed_appointment', item.id);
                               setPendingPatientId(item.patientId);
                             }}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-amber-800 whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white px-3.5 py-1.5 text-xs font-bold transition-all shadow-sm hover:shadow cursor-pointer whitespace-nowrap"
                           >
-                            <Bed className="h-3 w-3 shrink-0" />
+                            <Bed className="h-3.5 w-3.5 shrink-0" />
                             {t('bedAllocationPage.actions.allocate')}
                           </button>
                         </td>
@@ -2534,8 +2584,8 @@ export function BedAllocationPage() {
           <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col relative overflow-hidden min-w-0">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500" />
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-black text-neutral-800 dark:text-neutral-200 leading-tight break-words">{t("bedAllocationPage.tabs.activityLogs")}</h3>
-              <p className="text-neutral-400 dark:text-neutral-400 text-xs mt-1.5 font-medium break-words">{t('bedAllocationPage.forms.auditTimeline')}</p>
+              <h3 className="text-base sm:text-lg font-black text-neutral-800 dark:text-neutral-200 leading-tight break-words">{t("bedAllocationPage.tabs.activityLogs", "Activity Log")}</h3>
+              <p className="text-neutral-400 dark:text-neutral-400 text-xs mt-1.5 font-medium break-words">{t('bedAllocationPage.activity.subtitle', t('bedAllocationPage.forms.auditTimeline', 'Audit timeline and bed history'))}</p>
             </div>
             <div className="mt-4 sm:mt-6 flex-1 overflow-x-auto min-w-0 -mx-1 px-1">
               <InlineRefreshing isRefreshing={isLogsFetching && !isLogsLoading} />
@@ -2558,13 +2608,13 @@ export function BedAllocationPage() {
                 <table className="w-full text-left border-collapse min-w-[640px] sm:min-w-[800px]">
                   <thead>
                     <tr className="border-b border-neutral-200 dark:border-neutral-800">
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider w-40">{t("bedAllocationPage.activity.table.type")}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t("bedAllocationPage.activity.table.message")}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.forms.floor')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.forms.room')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.forms.bed')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('common.patient')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider w-48">{t("bedAllocationPage.activity.table.timestamp")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider w-40">{t("bedAllocationPage.activity.table.type", "Type")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t("bedAllocationPage.activity.table.message", "Message")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.activity.table.floor', t('bedAllocationPage.forms.floor', 'Floor'))}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.activity.table.room', t('bedAllocationPage.forms.room', 'Room'))}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.activity.table.bed', t('bedAllocationPage.forms.bed', 'Bed'))}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('common.patient', 'Patient')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider w-48">{t("bedAllocationPage.activity.table.timestamp", "Timestamp")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
