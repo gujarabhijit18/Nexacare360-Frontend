@@ -668,6 +668,18 @@ export function LabReportsManagementPage() {
                             >
                               <ShieldCheck size={11} className="mr-1" />View
                             </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setSelectedReport(row);
+                                setShowDeleteModal(true);
+                              }}
+                              className="border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-[10px] h-7 px-2.5 font-semibold rounded-md shadow-sm cursor-pointer"
+                              aria-label={`Delete report ${row.report_number || row.id}`}
+                            >
+                              <Trash2 size={11} className="mr-1" />Delete
+                            </Button>
                             <button
                               onClick={() => handleDownload(row)}
                               className="p-1.5 text-neutral-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-neutral-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
