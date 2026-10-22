@@ -125,8 +125,8 @@ export function LabPatientTestManagementPage() {
   // Form fields
   const [newTestCode, setNewTestCode] = useState('');
   const [newTestName, setNewTestName] = useState('');
-  const [newTestCategory, setNewTestCategory] = useState('Biochemistry');
-  const [newSampleType, setNewSampleType] = useState('Whole Blood');
+  const [newTestCategory, setNewTestCategory] = useState('');
+  const [newSampleType, setNewSampleType] = useState('');
   const [newTestPrice, setNewTestPrice] = useState('');
   const [newTurnaroundHours, setNewTurnaroundHours] = useState('24');
   const [newNormalRange, setNewNormalRange] = useState('');
@@ -218,8 +218,8 @@ export function LabPatientTestManagementPage() {
     setEditingTestId(null);
     setNewTestCode('');
     setNewTestName('');
-    setNewTestCategory('Biochemistry');
-    setNewSampleType('Whole Blood');
+    setNewTestCategory('');
+    setNewSampleType('');
     setNewTestPrice('');
     setNewTurnaroundHours('24');
     setNewNormalRange('');
@@ -238,8 +238,8 @@ export function LabPatientTestManagementPage() {
     setEditingTestId(String(test.id));
     setNewTestCode(test.test_code || '');
     setNewTestName(test.test_name || '');
-    setNewTestCategory(test.category || 'Biochemistry');
-    setNewSampleType(normalizeSampleType(test.sample_type));
+    setNewTestCategory(test.category || '');
+    setNewSampleType(test.sample_type ? normalizeSampleType(test.sample_type) : '');
     setNewTestPrice(test.price !== undefined ? String(test.price) : '');
     setNewTurnaroundHours(test.turnaround_hours !== undefined ? String(test.turnaround_hours) : '24');
     setNewNormalRange(test.normal_range || '');
@@ -309,6 +309,14 @@ export function LabPatientTestManagementPage() {
       toast.error(t('labPatientTestManagementPage.toasts.enterTestName', 'Please enter a Test Name.'));
       return;
     }
+    if (!newTestCategory.trim()) {
+      toast.error(t('labPatientTestManagementPage.toasts.selectCategory', 'Please select a Category.'));
+      return;
+    }
+    if (!newSampleType.trim()) {
+      toast.error(t('labPatientTestManagementPage.toasts.selectSampleSpecimen', 'Please select a Sample Specimen.'));
+      return;
+    }
     const priceNum = parseFloat(newTestPrice);
     if (isNaN(priceNum) || priceNum < 0) {
       toast.error(t('labPatientTestManagementPage.toasts.enterValidPrice', 'Please provide a valid price (0 or greater).'));
@@ -319,7 +327,7 @@ export function LabPatientTestManagementPage() {
     try {
       const payload: any = {
         test_name: newTestName.trim(),
-        category: newTestCategory.trim() || 'Biochemistry',
+        category: newTestCategory.trim(),
         description: newTestDescription.trim() || 'Laboratory Diagnostic Test',
         price: priceNum,
         sample_type: newSampleType.trim().toLowerCase(),
@@ -617,7 +625,11 @@ export function LabPatientTestManagementPage() {
                     className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                     value={newTestCategory}
                     onChange={(e) => setNewTestCategory(e.target.value)}
+                    required
                   >
+                    <option value="" disabled>
+                      {t('labPatientTestManagementPage.drawer.selectCategoryPlaceholder', 'Select Category')}
+                    </option>
                     <option value="Biochemistry">{t('labPatientTestManagementPage.categories.biochemistry', 'Biochemistry')}</option>
                     <option value="Hematology">{t('labPatientTestManagementPage.categories.hematology', 'Hematology')}</option>
                     <option value="Microbiology">{t('labPatientTestManagementPage.categories.microbiology', 'Microbiology')}</option>
@@ -654,7 +666,11 @@ export function LabPatientTestManagementPage() {
                   className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
                   value={newSampleType}
                   onChange={(e) => setNewSampleType(e.target.value)}
+                  required
                 >
+                  <option value="" disabled>
+                    {t('labPatientTestManagementPage.drawer.selectSpecimenPlaceholder', 'Select Sample Specimen')}
+                  </option>
                   <optgroup label={t('labPatientTestManagementPage.drawer.bloodSpecimensGroup', 'Blood Specimens')} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
                     <option value="Whole Blood">{t('labPatientTestManagementPage.specimens.wholeBlood', 'Whole Blood')}</option>
                     <option value="Serum">{t('labPatientTestManagementPage.specimens.serum', 'Serum')}</option>
@@ -674,7 +690,7 @@ export function LabPatientTestManagementPage() {
                     <option value="Cerebrospinal Fluid (CSF)">{t('labPatientTestManagementPage.specimens.csf', 'Cerebrospinal Fluid (CSF)')}</option>
                     <option value="Other">{t('labPatientTestManagementPage.specimens.other', 'Other')}</option>
                   </optgroup>
-                  {!SAMPLE_SPECIMEN_OPTIONS.includes(newSampleType) && (
+                  {Boolean(newSampleType && !SAMPLE_SPECIMEN_OPTIONS.includes(newSampleType)) && (
                     <option value={newSampleType}>{getSampleTypeLabel(newSampleType)}</option>
                   )}
                 </select>

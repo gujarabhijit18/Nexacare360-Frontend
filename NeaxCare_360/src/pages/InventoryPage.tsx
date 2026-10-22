@@ -893,10 +893,10 @@ export const InventoryPage: React.FC = () => {
   // Form Fields - Transaction
   const [txItemId, setTxItemId] = useState('');
   const [txWarehouseId, setTxWarehouseId] = useState('');
-  const [txType, setTxType] = useState<'INWARD' | 'OUTWARD' | 'TRANSFER' | 'ADJUSTMENT'>('INWARD');
+  const [txType, setTxType] = useState<'INWARD' | 'OUTWARD' | 'TRANSFER' | 'ADJUSTMENT' | ''>('');
   const [txQty, setTxQty] = useState(10);
   const [txUnitCost, setTxUnitCost] = useState(0.0);
-  const [txRefType, setTxRefType] = useState('Opening Stock');
+  const [txRefType, setTxRefType] = useState('');
   const [txRefId, setTxRefId] = useState('');
   const [txTargetWarehouseId, setTxTargetWarehouseId] = useState('');
   const [txNotes, setTxNotes] = useState('');
@@ -1732,43 +1732,8 @@ export const InventoryPage: React.FC = () => {
     }
   }, [showItemModal, showTxModal, loadStaticLookups]);
 
-  // Auto-select first warehouse/vendor once loaded when in ADD mode
-  useEffect(() => {
-    if (lookupWarehouses.length > 0 && !itemWarehouseId && itemModalMode === 'add' && showItemModal) {
-      const firstId = lookupWarehouses[0].id;
-      if (firstId !== undefined) setItemWarehouseId(Number(firstId));
-    }
-  }, [lookupWarehouses, itemWarehouseId, itemModalMode, showItemModal]);
 
-  useEffect(() => {
-    if (lookupVendors.length > 0 && !itemVendorId && itemModalMode === 'add' && showItemModal) {
-      const firstId = lookupVendors[0].id;
-      if (firstId !== undefined) setItemVendorId(Number(firstId));
-    }
-  }, [lookupVendors, itemVendorId, itemModalMode, showItemModal]);
 
-  useEffect(() => {
-    if (lookupDepartments.length > 0 && !itemDepartmentId && itemModalMode === 'add' && showItemModal) {
-      const firstDept = lookupDepartments[0];
-      const firstId = firstDept?.id ?? firstDept?.department_id;
-      if (firstId !== undefined) setItemDepartmentId(Number(firstId));
-    }
-  }, [lookupDepartments, itemDepartmentId, itemModalMode, showItemModal]);
-
-  // Auto-select first item/warehouse once loaded when opening Transaction Modal
-  useEffect(() => {
-    if (lookupItems.length > 0 && !txItemId && showTxModal) {
-      const firstId = lookupItems[0].id;
-      if (firstId !== undefined) setTxItemId(firstId.toString());
-    }
-  }, [lookupItems, txItemId, showTxModal]);
-
-  useEffect(() => {
-    if (lookupWarehouses.length > 0 && !txWarehouseId && showTxModal) {
-      const firstId = lookupWarehouses[0].id;
-      if (firstId !== undefined) setTxWarehouseId(firstId.toString());
-    }
-  }, [lookupWarehouses, txWarehouseId, showTxModal]);
 
   // Sync Warehouses list on page/tab activation
   useEffect(() => {
@@ -2030,10 +1995,9 @@ export const InventoryPage: React.FC = () => {
     setItemPricePerUnit('');
     setItemMinRequired('');
     setItemExpiryDate('');
-    setItemWarehouseId(lookupWarehouses[0]?.id ? Number(lookupWarehouses[0].id) : '');
-    setItemVendorId(lookupVendors[0]?.id ? Number(lookupVendors[0].id) : '');
-    const defaultDept = lookupDepartments[0]?.id ?? lookupDepartments[0]?.department_id;
-    setItemDepartmentId(defaultDept ? Number(defaultDept) : 1);
+    setItemWarehouseId('');
+    setItemVendorId('');
+    setItemDepartmentId('');
     setItemDescription('');
     setItemIsActive(true);
     setItemFormErrors({});
@@ -2272,12 +2236,12 @@ export const InventoryPage: React.FC = () => {
   const openAddTransaction = () => {
     setTxModalMode('add');
     setSelectedTransactionId(null);
-    setTxItemId(lookupItems[0]?.id?.toString() || '');
-    setTxWarehouseId(lookupWarehouses[0]?.id?.toString() || '');
-    setTxType('INWARD');
+    setTxItemId('');
+    setTxWarehouseId('');
+    setTxType('');
     setTxQty(10);
     setTxUnitCost(0.0);
-    setTxRefType('Opening Stock');
+    setTxRefType('');
     setTxRefId('');
     setTxTargetWarehouseId('');
     setTxNotes('');
@@ -2839,7 +2803,7 @@ export const InventoryPage: React.FC = () => {
   const formattedInventoryValue = useMemo(
     () =>
       inventorySummaryMetrics.totalValue.toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
+        minimumFractionDigits: inventorySummaryMetrics.totalValue % 1 !== 0 ? 2 : 0,
         maximumFractionDigits: 2,
       }),
     [inventorySummaryMetrics.totalValue],
@@ -2876,7 +2840,7 @@ export const InventoryPage: React.FC = () => {
       </div>
 
       {/* Main KPI / Summary Row - Rendered above section tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-10 gap-2 min-w-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 min-w-0 [&_span.text-xl]:text-base sm:[&_span.text-xl]:text-lg xl:[&_span.text-xl]:text-xl [&_span.text-xl]:tracking-tight [&_.flex.items-center.justify-between]:gap-2">
         <StatCard
           title="Total Items"
           value={inventorySummaryMetrics.totalItems}
@@ -4390,7 +4354,7 @@ export const InventoryPage: React.FC = () => {
                   required
                   className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="">Select Target Item</option>
+                  <option value="">Select Item</option>
                   {lookupItems.map(i => (
                     <option key={i.id} value={i.id}>{i.name} (SKU: {i.sku})</option>
                   ))}
@@ -4408,7 +4372,7 @@ export const InventoryPage: React.FC = () => {
                     required
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">Select Source Depot</option>
+                    <option value="">Select Warehouse</option>
                     {lookupWarehouses.map(w => (
                       <option key={w.id} value={w.id?.toString()}>{w.name}</option>
                     ))}
@@ -4422,8 +4386,10 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
+                    required
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                   >
+                    <option value="">Select Transaction Type</option>
                     <option value="INWARD">INWARD</option>
                     <option value="OUTWARD">OUTWARD</option>
                     <option value="TRANSFER">TRANSFER</option>
@@ -4467,6 +4433,7 @@ export const InventoryPage: React.FC = () => {
                     onChange={(e) => setTxRefType(e.target.value)}
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                   >
+                    <option value="">Select Reference Type</option>
                     <option value="Opening Stock">Opening Stock</option>
                     <option value="Purchase Order">Purchase Order</option>
                     <option value="Sales Order">Sales Order</option>

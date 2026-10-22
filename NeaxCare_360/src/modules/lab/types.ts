@@ -53,6 +53,8 @@ export interface Sample {
   condition: 'Good' | 'Leaking' | 'Contaminated' | 'Insufficient' | 'Other';
   status: 'Pending Collection' | 'Collected' | 'Sent to Lab' | 'Processing' | 'Completed';
   notes?: string;
+  hasRealSample?: boolean;
+  isPendingOrder?: boolean;
 }
 
 export interface TestResult {

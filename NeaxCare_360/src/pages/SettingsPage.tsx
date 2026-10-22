@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  Palette, Globe, Bell, Settings as SettingsIcon, RefreshCw, 
+import {
+  Palette, Globe, Bell, Settings as SettingsIcon, RefreshCw,
   Clock, CalendarDays, CreditCard, Building, Check, FileText
 } from 'lucide-react';
-import { 
-  getUserSettings, updateUserSettings, 
-  getAppointmentSettings, updateAppointmentSettings, 
-  getBillingSettings, updateBillingSettings 
+import {
+  getUserSettings, updateUserSettings,
+  getAppointmentSettings, updateAppointmentSettings,
+  getBillingSettings, updateBillingSettings
 } from '@/services/settingsService';
 import { UserSettings, AppointmentSettings, BillingSettings } from '@/types/settings';
 import { toast } from '@/hooks/useToast';
@@ -17,21 +19,86 @@ import { showApiError } from '@/utils/showApiError';
 import { formatApiTimeForInput, formatTimeForApi } from '@/utils/settingsTimeUtils';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { 
-  useApiQuery, 
+import {
+  normalizeAppLanguage,
+  type AppLanguage,
+  APP_LANG_STORAGE_KEY
+} from '@/i18n';
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
+const COMPACT_MODE_STORAGE_KEY = 'nexacare_compact_mode';
+
+function applyCompactMode(enabled: boolean) {
+  const root = document.documentElement;
+  root.classList.toggle('compact-mode', enabled);
+
+  const styleId = 'nexacare-compact-mode-stylesheet';
+  let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+
+  if (enabled) {
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      styleEl.innerHTML = `
+        html.compact-mode table th, 
+        html.compact-mode table td {
+          padding-top: 0.35rem !important;
+          padding-bottom: 0.35rem !important;
+          padding-left: 0.65rem !important;
+          padding-right: 0.65rem !important;
+          font-size: 0.75rem !important;
+        }
+        html.compact-mode table tr {
+          height: auto !important;
+        }
+        html.compact-mode .py-4 {
+          padding-top: 0.5rem !important;
+          padding-bottom: 0.5rem !important;
+        }
+        html.compact-mode .py-3 {
+          padding-top: 0.375rem !important;
+          padding-bottom: 0.375rem !important;
+        }
+        html.compact-mode .p-6 {
+          padding: 1rem !important;
+        }
+        html.compact-mode .p-5 {
+          padding: 0.75rem !important;
+        }
+        html.compact-mode .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+          margin-top: 0.875rem !important;
+        }
+        html.compact-mode .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+          margin-top: 0.625rem !important;
+        }
+        html.compact-mode .gap-6 {
+          gap: 0.875rem !important;
+        }
+        html.compact-mode .gap-4 {
+          gap: 0.625rem !important;
+        }
+      `;
+      document.head.appendChild(styleEl);
+    }
+  } else {
+    if (styleEl) {
+      styleEl.remove();
+    }
+  }
+}
 
 const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?: boolean }> = ({ enabled, onChange, disabled }) => (
-  <button 
-    onClick={onChange} 
+  <button
+    onClick={onChange}
     disabled={disabled}
-    type="button" 
+    type="button"
     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-neutral-600'} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
   >
     <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
@@ -40,18 +107,68 @@ const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?
 
 const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
   const { theme: appTheme, toggleTheme } = useApp();
+  const { i18n } = useTranslation();
+  const activeLang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+
+  // Refs to avoid re-fetching from server whenever theme/language changes
+  const appThemeRef = useRef(appTheme);
+  appThemeRef.current = appTheme;
+  const activeLangRef = useRef(activeLang);
+  activeLangRef.current = activeLang;
+
   const [settings, setSettings] = useState<Partial<UserSettings>>({});
   const [originalSettings, setOriginalSettings] = useState<Partial<UserSettings>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
 
+  // Initialize compact mode from localStorage on mount
+  useEffect(() => {
+    const savedCompact = localStorage.getItem(COMPACT_MODE_STORAGE_KEY) === 'true';
+    if (savedCompact) {
+      applyCompactMode(true);
+    }
+  }, []);
+
+  // Sync theme with Navbar / AppContext when changed elsewhere
+  useEffect(() => {
+    setSettings((prev) => {
+      if (prev.theme !== appTheme) {
+        return { ...prev, theme: appTheme };
+      }
+      return prev;
+    });
+  }, [appTheme]);
+
+  // Sync language with Navbar / i18n when changed elsewhere
+  useEffect(() => {
+    setSettings((prev) => {
+      if (prev.language !== activeLang) {
+        return { ...prev, language: activeLang };
+      }
+      return prev;
+    });
+  }, [activeLang]);
+
   const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await getUserSettings(userId);
-      setSettings(data);
-      setOriginalSettings(data);
+      const isCompact = data.compact_mode !== undefined
+        ? Boolean(data.compact_mode)
+        : localStorage.getItem(COMPACT_MODE_STORAGE_KEY) === 'true';
+
+      applyCompactMode(isCompact);
+
+      const merged = {
+        ...data,
+        theme: data.theme || appThemeRef.current,
+        language: normalizeAppLanguage(data.language || activeLangRef.current),
+        compact_mode: isCompact,
+      };
+
+      setSettings(merged);
+      setOriginalSettings(merged);
       setIsDirty(false);
     } catch (err: any) {
       if (err?.status !== 404) showApiError(err, 'Failed to load user preferences.');
@@ -72,6 +189,46 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
     });
   };
 
+  const handleThemeChange = (selectedTheme: string) => {
+    handleChange('theme', selectedTheme);
+    const targetTheme: 'light' | 'dark' = selectedTheme === 'dark' ? 'dark' : 'light';
+
+    if (appTheme !== targetTheme) {
+      toggleTheme();
+    }
+    localStorage.setItem('nexacare_theme', targetTheme);
+    const root = document.documentElement;
+    if (targetTheme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+  };
+
+  const handleLanguageChange = (selectedLang: string) => {
+    const code = normalizeAppLanguage(selectedLang);
+    handleChange('language', code);
+    void i18n.changeLanguage(code);
+    localStorage.setItem(APP_LANG_STORAGE_KEY, code);
+  };
+
+  const handleCompactModeToggle = (enabled: boolean) => {
+    handleChange('compact_mode', enabled);
+    applyCompactMode(enabled);
+    localStorage.setItem(COMPACT_MODE_STORAGE_KEY, enabled ? 'true' : 'false');
+  };
+
+  const handleReset = () => {
+    setSettings(originalSettings);
+    setIsDirty(false);
+    if (originalSettings.theme) {
+      handleThemeChange(originalSettings.theme);
+    }
+    if (originalSettings.language) {
+      handleLanguageChange(originalSettings.language);
+    }
+    if (originalSettings.compact_mode !== undefined) {
+      handleCompactModeToggle(Boolean(originalSettings.compact_mode));
+    }
+  };
+
   const handleSave = async () => {
     setIsSaving(true);
     try {
@@ -80,6 +237,10 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
       setSettings(res);
       setOriginalSettings(res);
       setIsDirty(false);
+      if (res.compact_mode !== undefined) {
+        applyCompactMode(Boolean(res.compact_mode));
+        localStorage.setItem(COMPACT_MODE_STORAGE_KEY, res.compact_mode ? 'true' : 'false');
+      }
       toast.success('User preferences updated successfully.');
     } catch (err) {
       showApiError(err, 'Failed to update user preferences.');
@@ -108,24 +269,23 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
               <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Theme</label>
               <select
                 value={settings.theme || appTheme}
-                onChange={(e) => handleChange('theme', e.target.value)}
-                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                onChange={(e) => handleThemeChange(e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
-                <option value="system">System</option>
               </select>
             </div>
             <div className="space-y-1.5">
               <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Language</label>
               <select
-                value={settings.language || 'en'}
-                onChange={(e) => handleChange('language', e.target.value)}
-                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                value={settings.language || activeLang}
+                onChange={(e) => handleLanguageChange(e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="en">English</option>
-                <option value="es">Spanish</option>
-                <option value="fr">French</option>
+                <option value="mr">Marathi</option>
+                <option value="hi">Hindi</option>
               </select>
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
@@ -133,7 +293,7 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
                 <span className="text-sm font-bold text-gray-900 dark:text-white block">Compact Mode</span>
                 <span className="text-xs text-gray-500 dark:text-neutral-400">Reduce spacing in tables and lists</span>
               </div>
-              <ToggleSwitch enabled={Boolean(settings.compact_mode)} onChange={() => handleChange('compact_mode', !settings.compact_mode)} />
+              <ToggleSwitch enabled={Boolean(settings.compact_mode)} onChange={() => handleCompactModeToggle(!settings.compact_mode)} />
             </div>
           </div>
         </div>
@@ -175,19 +335,19 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
           </div>
         </div>
       </div>
-      
+
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
         <button
           disabled={!isDirty || isSaving}
-          onClick={() => { setSettings(originalSettings); setIsDirty(false); }}
-          className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+          onClick={handleReset}
+          className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
         >
           Reset
         </button>
         <button
           disabled={!isDirty || isSaving}
           onClick={handleSave}
-          className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+          className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
         >
           {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
           {isSaving ? 'Saving...' : 'Save Changes'}
@@ -335,7 +495,7 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
                 <option value="flexible">Flexible</option>
               </select>
             </div>
-            
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Slot Duration (min)</label>
@@ -377,7 +537,7 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
                 />
               </div>
             </div>
-            
+
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5 mt-4">
               <div>
                 <span className="text-sm font-bold text-gray-900 dark:text-white block">Enable Lunch Break</span>
@@ -417,7 +577,7 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
             <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Booking Rules</h4>
           </div>
           <div className="space-y-4">
-            
+
             <div className="space-y-1.5">
               <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Max Advance Booking (days)</label>
               <input
@@ -461,11 +621,11 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
               </div>
               <ToggleSwitch disabled={readOnly} enabled={Boolean(settings.allow_walk_in)} onChange={() => handleChange('allow_walk_in', !settings.allow_walk_in)} />
             </div>
-            
+
           </div>
         </div>
       </div>
-      
+
       {!readOnly && (
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
           <button
@@ -581,7 +741,7 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
             <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Currency & Taxes</h4>
           </div>
           <div className="space-y-4">
-            
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Currency</label>
@@ -612,7 +772,7 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
                 className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
               />
             </div>
-            
+
             <div className="space-y-1.5">
               <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Round Off Rule</label>
               <select
@@ -636,7 +796,7 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
             <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Invoicing</h4>
           </div>
           <div className="space-y-4">
-            
+
             <div className="space-y-1.5">
               <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Invoice Prefix</label>
               <input
@@ -671,11 +831,11 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
                 <option value="insurance">Insurance</option>
               </select>
             </div>
-            
+
           </div>
         </div>
       </div>
-      
+
       {!readOnly && (
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
           <button
@@ -700,31 +860,43 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
 };
 
 export const SettingsPage: React.FC = () => {
-  const { currentUser } = useApp();
+  const { currentUser, activeRole } = useApp();
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+
+  // Permissions
+  const userRole = (currentUser?.role || (currentUser as any)?.role_name || activeRole || '').toLowerCase();
+  const isAdmin = ['admin', 'superadmin', 'hospitaladmin'].includes(userRole);
+  const canEditHospital = isAdmin;
+
   const [activeTab, setActiveTab] = useState<'user' | 'appointment' | 'billing'>('user');
+
+  useEffect(() => {
+    if (!isAdmin && activeTab !== 'user') {
+      setActiveTab('user');
+    }
+  }, [isAdmin, activeTab]);
 
   // Resolve IDs
   let hospitalId = 1;
   const localHospital = localStorage.getItem('hospital_id');
   if (localHospital) hospitalId = parseInt(localHospital, 10);
-  
+
   const userId = currentUser?.dbId || currentUser?.id || 'me';
-  
-  // Permissions
-  const canEditHospital = ['admin', 'superadmin', 'hospitaladmin'].includes(currentUser?.role || '');
 
-  // Warn on unsaved changes navigation - simple implementation by checking if there's any confirm need
-  // In a real app we'd use a router hook. For this scope, the components handle their own dirty state.
-
-  const navItems = [
-    { id: 'user', label: 'User Preferences', icon: SettingsIcon },
-    { id: 'appointment', label: 'Appointment Settings', icon: CalendarDays },
-    { id: 'billing', label: 'Billing Settings', icon: CreditCard },
-  ] as const;
+  const navItems = isAdmin
+    ? ([
+      { id: 'user', label: 'User Preferences', icon: SettingsIcon },
+      { id: 'appointment', label: 'Appointment Settings', icon: CalendarDays },
+      { id: 'billing', label: 'Billing Settings', icon: CreditCard },
+    ] as const)
+    : ([
+      { id: 'user', label: 'User Preferences', icon: SettingsIcon },
+    ] as const);
 
   return (
     <ResponsiveLayout fullWidth padding="none" centered={false} className="w-full h-full flex flex-col bg-gray-50/50 dark:bg-transparent">
-      
+
       <div className="flex flex-col md:flex-row h-full">
         {/* Sidebar Navigation */}
         <div className="w-full md:w-64 border-b md:border-b-0 md:border-r border-gray-200 dark:border-white/10 bg-white dark:bg-[#060913] p-4 flex-shrink-0">
@@ -732,17 +904,16 @@ export const SettingsPage: React.FC = () => {
             <h2 className="text-xl font-bold text-gray-900 dark:text-white">Settings</h2>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Manage system configurations</p>
           </div>
-          
+
           <div className="flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
-                  activeTab === item.id 
-                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400' 
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${activeTab === item.id
+                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
                     : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 <item.icon size={18} className={activeTab === item.id ? "text-indigo-600 dark:text-indigo-400" : "text-gray-400 dark:text-gray-500"} />
                 {item.label}
@@ -755,8 +926,8 @@ export const SettingsPage: React.FC = () => {
         <div className="flex-1 p-4 md:p-8 overflow-y-auto bg-gray-50 dark:bg-transparent">
           <div className="max-w-4xl mx-auto">
             {activeTab === 'user' && <UserPreferences userId={userId} />}
-            {activeTab === 'appointment' && <AppointmentConfig hospitalId={hospitalId} readOnly={!canEditHospital} />}
-            {activeTab === 'billing' && <BillingConfig hospitalId={hospitalId} readOnly={!canEditHospital} />}
+            {activeTab === 'appointment' && isAdmin && <AppointmentConfig hospitalId={hospitalId} readOnly={!canEditHospital} />}
+            {activeTab === 'billing' && isAdmin && <BillingConfig hospitalId={hospitalId} readOnly={!canEditHospital} />}
           </div>
         </div>
       </div>
