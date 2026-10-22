@@ -7,7 +7,7 @@ import {
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
   ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
   LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered, Building2, CalendarClock,
-  LayoutGrid, List, DoorOpen
+  LayoutGrid, List, DoorOpen, Hospital, Eye
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useApp } from '@/context/AppContext';
