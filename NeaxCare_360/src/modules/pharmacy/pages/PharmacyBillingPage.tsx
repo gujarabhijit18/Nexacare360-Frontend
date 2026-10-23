@@ -1,12 +1,12 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw, Search, Filter, RotateCcw, Calendar } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw, Search, Filter, RotateCcw, Calendar, Pill, Check, Copy, MessageSquare, ClipboardList, Send, ArrowRight, ShieldCheck, Tag } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
-import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
+import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, dispensePrescriptionApi, getPrescriptionApi, listPrescriptionsApi } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
@@ -941,7 +941,7 @@ export function PharmacyBillingPage() {
   const prefilled = location.state?.prefilledInvoice;
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState(prefilled?.prescriptionId ?? '');
   const [patientName, setPatientName] = useState(prefilled?.patientName ?? '');
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI' | 'Net Banking' | 'Online'>('Cash');
   const [paymentStatus, setPaymentStatus] = useState<InvoiceStatus>(INVOICE_PAYMENT_STATUS_OPTIONS[0]);
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (prefilled?.items && prefilled.items.length > 0) {
@@ -951,6 +951,13 @@ export function PharmacyBillingPage() {
   });
   const [taxPercent, setTaxPercent] = useState<number | ''>(0);
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
+  const [discountAmount, setDiscountAmount] = useState<number | ''>(0);
+  const [dispenseNotes, setDispenseNotes] = useState('');
+  const [isFetchingDispense, setIsFetchingDispense] = useState(false);
+  const [showDispenseQueue, setShowDispenseQueue] = useState(false);
+  const [showRequestBodyInspector, setShowRequestBodyInspector] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
+
   const taxWarning =
     taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
       ? Number(taxPercent) < 0
@@ -980,26 +987,247 @@ export function PharmacyBillingPage() {
     }
   }, [validationError]);
 
-
-
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    () => items.reduce((sum, item) => sum + (Number(item.unitPrice) || 0) * (Number(item.quantity) || 1), 0),
     [items]
   );
-  const total = subtotal + (subtotal * Number(taxPercent)) / 100 - (subtotal * Number(discountPercent)) / 100;
+
+  const calculatedTaxAmount = useMemo(() => {
+    return subtotal > 0 && taxPercent !== '' ? (subtotal * Number(taxPercent)) / 100 : 0;
+  }, [subtotal, taxPercent]);
+
+  const calculatedDiscountAmount = useMemo(() => {
+    if (discountAmount !== '' && Number(discountAmount) > 0) {
+      return Number(discountAmount);
+    }
+    if (discountPercent !== '' && Number(discountPercent) > 0 && subtotal > 0) {
+      return (subtotal * Number(discountPercent)) / 100;
+    }
+    return 0;
+  }, [discountAmount, discountPercent, subtotal]);
+
+  const total = useMemo(() => {
+    return Math.max(0, subtotal + calculatedTaxAmount - calculatedDiscountAmount);
+  }, [subtotal, calculatedTaxAmount, calculatedDiscountAmount]);
+
+  const handleDiscountPercentChange = (val: string) => {
+    if (val === '') {
+      setDiscountPercent('');
+      setDiscountAmount(0);
+    } else {
+      const num = Math.min(100, Math.max(0, Number(val)));
+      setDiscountPercent(num);
+      const calculatedAmt = subtotal > 0 ? (subtotal * num) / 100 : 0;
+      setDiscountAmount(Number(calculatedAmt.toFixed(2)));
+    }
+  };
+
+  const handleDiscountAmountChange = (val: string) => {
+    if (val === '') {
+      setDiscountAmount('');
+      setDiscountPercent(0);
+    } else {
+      const num = Math.max(0, Number(val));
+      setDiscountAmount(num);
+      const calculatedPct = subtotal > 0 ? Math.min(100, (num / subtotal) * 100) : 0;
+      setDiscountPercent(Number(calculatedPct.toFixed(2)));
+    }
+  };
+
+  // Pending prescriptions from Swagger GET /api/v1/pharmacy/prescriptions
+  const pendingDispensePrescriptions = useMemo(() => {
+    return prescriptions.filter((p) => {
+      const s = String(p.status || '').toLowerCase();
+      return !s.includes('dispensed') && !s.includes('complete');
+    });
+  }, [prescriptions]);
+
+  // Fetch live prescriptions from Swagger API
+  const handleFetchDispenseApi = async () => {
+    setIsFetchingDispense(true);
+    try {
+      if (loadAllData) {
+        await loadAllData();
+      }
+      toast.success('Successfully fetched latest prescriptions & dispense queue from Swagger API!');
+      setShowDispenseQueue(true);
+    } catch (err) {
+      showApiError(err, 'Failed to fetch prescriptions from Swagger API');
+    } finally {
+      setIsFetchingDispense(false);
+    }
+  };
+
+  // Select prescription and populate items matching Swagger schema
+  const handleSelectPrescription = (presId: string) => {
+    setSelectedPrescriptionId(presId);
+    setTaxPercent(0);
+    setDiscountPercent(0);
+    setDiscountAmount(0);
+    setValidationError(null);
+
+    if (!presId) {
+      setPatientName('');
+      setItems([]);
+      setDispenseNotes('');
+      return;
+    }
+
+    const pres = prescriptions.find((p) => String(p.id) === String(presId));
+    if (!pres) return;
+
+    // Prefill patient name
+    const patientObj = patients.find(
+      (p: any) => (p.name || `${p.first_name || ''} ${p.last_name || ''}`).toLowerCase() === pres.patientName.toLowerCase()
+    );
+    const prefilledPatientName = patientObj
+      ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+      : pres.patientName;
+    setPatientName(prefilledPatientName);
+
+    // Prefill notes from prescription instructions for Swagger notes field
+    const presNotes = pres.notes || (pres as any).instructions || `Dispensed prescription #${pres.id} for ${pres.patientName}`;
+    setDispenseNotes(presNotes);
+
+    // Fetch & extract medicines from prescription
+    const rawMeds = (pres as any).medicines || (pres as any).items || (pres as any).medication || [];
+    const prescribedList: Array<{ name: string; quantity: number }> = [];
+
+    if (Array.isArray(rawMeds)) {
+      rawMeds.forEach((m: any) => {
+        if (typeof m === 'string') {
+          const qtyMatch = m.match(/\(Qty:\s*(\d+)\)/i) || m.match(/(\d+)\s*units?/i);
+          const name = m.replace(/\(Qty:\s*\d+\)/i, '').replace(/\(\d+\)/, '').trim();
+          prescribedList.push({ name: name || m, quantity: qtyMatch ? Number(qtyMatch[1]) : 1 });
+        } else if (typeof m === 'object' && m !== null) {
+          const name = m.name || m.medicine_name || m.medicineName || m.medicine || `Medicine #${m.medicine_id || m.id || ''}`;
+          const quantity = Number(m.quantity || m.qty || 1);
+          prescribedList.push({ name, quantity });
+        }
+      });
+    } else if (typeof rawMeds === 'string') {
+      rawMeds.split(',').forEach((part) => {
+        const trimmed = part.trim();
+        if (trimmed) {
+          const qtyMatch = trimmed.match(/\((\d+)\)/);
+          const name = trimmed.replace(/\(\d+\)/, '').trim();
+          prescribedList.push({ name: name || trimmed, quantity: qtyMatch ? Number(qtyMatch[1]) : 1 });
+        }
+      });
+    }
+
+    const newInvoiceItems: InvoiceItem[] = [];
+    const unavailableList: string[] = [];
+
+    prescribedList.forEach((pItem) => {
+      const pNameLower = pItem.name.toLowerCase();
+      const matchedMed = medicines.find((m) => {
+        const mNameLower = m.name.toLowerCase();
+        return mNameLower === pNameLower || mNameLower.includes(pNameLower) || pNameLower.includes(mNameLower);
+      });
+
+      if (!matchedMed) {
+        unavailableList.push(`'${pItem.name}' (not in system)`);
+        newInvoiceItems.push({
+          medicineId: '',
+          medicineName: pItem.name,
+          unitPrice: 0,
+          quantity: pItem.quantity || 1,
+          isNotAvailable: true,
+          availabilityError: `Medicine '${pItem.name}' is not in system or not available`,
+        } as any);
+      } else if (Number(matchedMed.quantity || 0) <= 0) {
+        unavailableList.push(`'${matchedMed.name}' (out of stock)`);
+        newInvoiceItems.push({
+          medicineId: '',
+          medicineName: matchedMed.name,
+          unitPrice: matchedMed.price || 0,
+          quantity: pItem.quantity || 1,
+          isNotAvailable: true,
+          availabilityError: `Medicine '${matchedMed.name}' is out of stock (Available: 0)`,
+        } as any);
+      } else {
+        newInvoiceItems.push({
+          medicineId: matchedMed.id,
+          medicineName: matchedMed.name,
+          unitPrice: matchedMed.price || 0,
+          quantity: Math.min(pItem.quantity || 1, matchedMed.quantity),
+        });
+      }
+    });
+
+    if (newInvoiceItems.length > 0) {
+      setItems(newInvoiceItems);
+    }
+
+    if (unavailableList.length > 0) {
+      const errorAlertMsg = `Prescription Warning: The following medicine(s) are not available: ${unavailableList.join(', ')}. Item field highlighted below. Please select available medicines or remove unavailable items.`;
+      setValidationError(errorAlertMsg);
+      toast.error(errorAlertMsg);
+    } else {
+      toast.success(`Prescription ${pres.id} loaded successfully for dispensation!`);
+    }
+  };
+
+  // Live Swagger PrescriptionDispenseRequest body preview
+  const swaggerDispensePayload = useMemo(() => {
+    return {
+      payment_mode: paymentMethod,
+      payment_status: String(paymentStatus).toLowerCase(),
+      discount_amount: Number(calculatedDiscountAmount || 0),
+      discount_percentage: Number(discountPercent || 0),
+      tax_percentage: Number(taxPercent || 0),
+      notes: dispenseNotes || `Dispensed prescription #${selectedPrescriptionId || 'RX-001'} for ${patientName || 'Patient'}`,
+    };
+  }, [paymentMethod, paymentStatus, calculatedDiscountAmount, discountPercent, taxPercent, dispenseNotes, selectedPrescriptionId, patientName]);
+
+  const handleCopyPayload = () => {
+    navigator.clipboard.writeText(JSON.stringify(swaggerDispensePayload, null, 2));
+    setCopiedPayload(true);
+    toast.success('Swagger request body JSON copied to clipboard!');
+    setTimeout(() => setCopiedPayload(false), 2500);
+  };
+
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
-        title="Billing & Payments"
-        subtitle="Generate medicine invoices with tax and discount calculations"
+        title="Billing & Pharmacy Dispense"
+        subtitle="Generate medicine invoices & dispense prescriptions synchronized with Swagger API"
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleFetchDispenseApi}
+              disabled={isFetchingDispense}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+              title="Fetch live prescriptions & dispense queue from Swagger API (GET /api/v1/pharmacy/prescriptions)"
+            >
+              <RefreshCw size={13} className={isFetchingDispense ? 'animate-spin' : ''} />
+              {isFetchingDispense ? 'Fetching API...' : 'Fetch Dispense API'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDispenseQueue(!showDispenseQueue)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all shadow-xs cursor-pointer ${
+                showDispenseQueue
+                  ? 'bg-purple-600 text-white border-purple-600 shadow-purple-500/20'
+                  : 'bg-white border-purple-200 text-purple-700 hover:bg-purple-50'
+              }`}
+            >
+              <Pill size={14} />
+              Dispense Queue
+              {pendingDispensePrescriptions.length > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${showDispenseQueue ? 'bg-white text-purple-700' : 'bg-purple-100 text-purple-800'}`}>
+                  {pendingDispensePrescriptions.length}
+                </span>
+              )}
+            </button>
             <RefreshButton onRefresh={() => loadAllData()} />
             <button
               type="button"
               onClick={() => setShowDownloadModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 cursor-pointer"
             >
               <Download size={14} />
               Download Pharmacy Invoice
@@ -1008,24 +1236,160 @@ export function PharmacyBillingPage() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard title="Total Invoices" value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
         <StatCard title="Total Revenue" value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
         <StatCard title="Paid Invoices" value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
         <StatCard title="Pending Payment" value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
+        <div
+          onClick={() => setShowDispenseQueue(!showDispenseQueue)}
+          className="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50/70 to-indigo-50/40 p-4 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-purple-800 uppercase tracking-wider">Awaiting Dispense</span>
+            <div className="p-2 rounded-xl bg-purple-100 text-purple-700">
+              <Pill size={16} />
+            </div>
+          </div>
+          <div className="mt-2">
+            <div className="text-2xl font-black text-purple-950 font-mono">{pendingDispensePrescriptions.length}</div>
+            <p className="text-[11px] text-purple-600 font-medium mt-0.5 flex items-center gap-1">
+              <span>{showDispenseQueue ? 'Click to hide queue' : 'Click to inspect queue'}</span>
+              <ChevronDown size={12} className={`transition-transform ${showDispenseQueue ? 'rotate-180' : ''}`} />
+            </p>
+          </div>
+        </div>
       </div>
 
+      {/* Collapsible Pending Prescriptions Dispense Queue Strip */}
+      {showDispenseQueue && (
+        <div className="rounded-2xl border border-purple-200 bg-white p-5 space-y-4 shadow-sm animate-in fade-in duration-200">
+          <div className="flex items-center justify-between border-b border-purple-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-purple-100 text-purple-700">
+                <Pill size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-purple-950 flex items-center gap-2">
+                  Prescription Dispense Queue
+                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                    {pendingDispensePrescriptions.length} Pending
+                  </span>
+                  <span className="text-[10px] font-mono text-neutral-400 bg-neutral-100 px-2 py-0.5 rounded-md">
+                    GET /api/v1/pharmacy/prescriptions
+                  </span>
+                </h3>
+                <p className="text-[11px] text-neutral-500">
+                  Select a prescription to load its prescribed medicines and prepare the dispense request body according to Swagger API
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDispenseQueue(false)}
+              className="p-1.5 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {pendingDispensePrescriptions.length === 0 ? (
+            <div className="text-center py-6 text-neutral-500 text-xs italic bg-purple-50/50 rounded-xl border border-purple-100">
+              No pending prescriptions awaiting dispensation. All prescriptions have been dispensed!
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {pendingDispensePrescriptions.map((p) => {
+                const isSelected = String(p.id) === String(selectedPrescriptionId);
+                const medCount = Array.isArray((p as any).medicines) ? (p as any).medicines.length : (p.medicines ? 1 : 0);
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-3 ${
+                      isSelected
+                        ? 'border-indigo-500 bg-indigo-50/60 shadow-sm ring-1 ring-indigo-500'
+                        : 'border-neutral-200 hover:border-purple-300 bg-white hover:bg-purple-50/20'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold font-mono text-purple-900 bg-purple-100/80 px-2 py-0.5 rounded-md">
+                          #{p.id}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                          {p.status || 'Pending'}
+                        </span>
+                      </div>
+                      <div className="font-bold text-xs text-neutral-900">{p.patientName}</div>
+                      <div className="text-[11px] text-neutral-500 flex items-center justify-between">
+                        <span>Dr. {p.doctorName || 'Assigned Doctor'}</span>
+                        <span className="font-mono text-[10px]">{p.date || 'Today'}</span>
+                      </div>
+                      <div className="text-[11px] text-neutral-600 line-clamp-1 bg-neutral-50 px-2 py-1 rounded border border-neutral-100 font-mono">
+                        {p.medicines || `${medCount} medicine(s) prescribed`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectPrescription(String(p.id));
+                        setShowDispenseQueue(false);
+                      }}
+                      className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                        isSelected
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-purple-50 text-purple-700 hover:bg-purple-600 hover:text-white border border-purple-200'
+                      }`}
+                    >
+                      <Pill size={13} />
+                      {isSelected ? 'Currently Selected' : 'Dispense This Prescription'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-5 shadow-sm">
-        {/* Header Section */}
-        <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+        {/* Form Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
               <Receipt size={18} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-neutral-900 tracking-wide">Create Invoice</h3>
-              <p className="text-[11px] text-neutral-500">Select prescription or patient, add medicines, and generate bill.</p>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-neutral-900 tracking-wide">
+                  {selectedPrescriptionId ? 'Prescription Dispense & Pharmacy Billing' : 'Create Pharmacy Invoice'}
+                </h3>
+                {selectedPrescriptionId && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800 border border-purple-200 font-mono">
+                    Rx #{selectedPrescriptionId}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-neutral-500">
+                Select prescription or patient, add medicines, and generate bill.
+              </p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowRequestBodyInspector(!showRequestBodyInspector)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-2xs ${
+                showRequestBodyInspector
+                  ? 'bg-neutral-900 text-neutral-100 border-neutral-900'
+                  : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+              }`}
+              title="Toggle live Swagger JSON request body preview"
+            >
+              <Code size={13} />
+              {showRequestBodyInspector ? 'Hide Request Body' : 'Inspect Request Body'}
+            </button>
           </div>
         </div>
 
@@ -1045,176 +1409,91 @@ export function PharmacyBillingPage() {
           </div>
         )}
 
-        {/* Section 1: Prescription & Patient Details */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Prescription (Optional)</label>
-            <select
-              value={selectedPrescriptionId}
-              onChange={(e) => {
-                const presId = e.target.value;
-                setSelectedPrescriptionId(presId);
-                setTaxPercent(0);
-                setDiscountPercent(0);
-                setValidationError(null);
-                if (!presId) {
-                  setPatientName('');
-                  setItems([]);
-                  return;
-                }
-
-                const pres = prescriptions.find((p) => String(p.id) === String(presId));
-                if (!pres) return;
-
-                // Prefill patient name
-                const patientObj = patients.find(
-                  (p: any) => (p.name || `${p.first_name || ''} ${p.last_name || ''}`).toLowerCase() === pres.patientName.toLowerCase()
-                );
-                const prefilledPatientName = patientObj
-                  ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
-                  : pres.patientName;
-                setPatientName(prefilledPatientName);
-
-                // Fetch & extract medicines from prescription
-                const rawMeds = (pres as any).medicines || (pres as any).items || (pres as any).medication || [];
-                const prescribedList: Array<{ name: string; quantity: number }> = [];
-
-                if (Array.isArray(rawMeds)) {
-                  rawMeds.forEach((m: any) => {
-                    if (typeof m === 'string') {
-                      const qtyMatch = m.match(/\(Qty:\s*(\d+)\)/i) || m.match(/(\d+)\s*units?/i);
-                      const name = m.replace(/\(Qty:\s*\d+\)/i, '').replace(/\(\d+\)/, '').trim();
-                      prescribedList.push({ name: name || m, quantity: qtyMatch ? Number(qtyMatch[1]) : 1 });
-                    } else if (typeof m === 'object' && m !== null) {
-                      const name = m.name || m.medicine_name || m.medicineName || m.medicine || `Medicine #${m.medicine_id || m.id || ''}`;
-                      const quantity = Number(m.quantity || m.qty || 1);
-                      prescribedList.push({ name, quantity });
-                    }
-                  });
-                } else if (typeof rawMeds === 'string') {
-                  rawMeds.split(',').forEach((part) => {
-                    const trimmed = part.trim();
-                    if (trimmed) {
-                      const qtyMatch = trimmed.match(/\((\d+)\)/);
-                      const name = trimmed.replace(/\(\d+\)/, '').trim();
-                      prescribedList.push({ name: name || trimmed, quantity: qtyMatch ? Number(qtyMatch[1]) : 1 });
-                    }
-                  });
-                }
-
-                const newInvoiceItems: InvoiceItem[] = [];
-                const unavailableList: string[] = [];
-
-                prescribedList.forEach((pItem) => {
-                  const pNameLower = pItem.name.toLowerCase();
-                  const matchedMed = medicines.find((m) => {
-                    const mNameLower = m.name.toLowerCase();
-                    return mNameLower === pNameLower || mNameLower.includes(pNameLower) || pNameLower.includes(mNameLower);
-                  });
-
-                  if (!matchedMed) {
-                    // Medicine not found in system database
-                    unavailableList.push(`'${pItem.name}' (not in system)`);
-                    newInvoiceItems.push({
-                      medicineId: '',
-                      medicineName: pItem.name,
-                      unitPrice: 0,
-                      quantity: pItem.quantity || 1,
-                      isNotAvailable: true,
-                      availabilityError: `Medicine '${pItem.name}' is not in system or not available`,
-                    } as any);
-                  } else if (Number(matchedMed.quantity || 0) <= 0) {
-                    // Medicine found but out of stock (Available: 0)
-                    unavailableList.push(`'${matchedMed.name}' (out of stock)`);
-                    newInvoiceItems.push({
-                      medicineId: '',
-                      medicineName: matchedMed.name,
-                      unitPrice: matchedMed.price || 0,
-                      quantity: pItem.quantity || 1,
-                      isNotAvailable: true,
-                      availabilityError: `Medicine '${matchedMed.name}' is out of stock (Available: 0)`,
-                    } as any);
-                  } else {
-                    // Medicine in stock
-                    newInvoiceItems.push({
-                      medicineId: matchedMed.id,
-                      medicineName: matchedMed.name,
-                      unitPrice: matchedMed.price || 0,
-                      quantity: Math.min(pItem.quantity || 1, matchedMed.quantity),
-                    });
-                  }
-                });
-
-                if (newInvoiceItems.length > 0) {
-                  setItems(newInvoiceItems);
-                }
-
-                if (unavailableList.length > 0) {
-                  const errorAlertMsg = `Prescription Warning: The following medicine(s) are not available: ${unavailableList.join(', ')}. Item field highlighted below. Please select available medicines or remove unavailable items.`;
-                  setValidationError(errorAlertMsg);
-                  toast.error(errorAlertMsg);
-                } else {
-                  toast.success(`Prescription ${pres.id} medicines fetched successfully!`);
-                }
-              }}
-              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-            >
-              <option value="">Select Prescription (Optional)</option>
-              {prescriptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id} ({p.patientName})
-                </option>
-              ))}
-            </select>
+        {/* SECTION 1: Prescription & Patient Source */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+              <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">1</span>
+              Prescription & Patient Details
+            </span>
+            {selectedPrescriptionId && (
+              <button
+                type="button"
+                onClick={() => handleSelectPrescription('')}
+                className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                Clear Prescription Selection
+              </button>
+            )}
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name</label>
-            <select
-              value={patientName}
-              onChange={(e) => setPatientName(e.target.value)}
-              disabled={!!selectedPrescriptionId}
-              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-all shadow-xs"
-            >
-              <option value="">Select Patient</option>
-              {patients.map((p: any) => {
-                const fullName = p.name || `${p.first_name} ${p.last_name}`;
-                const value = `${fullName} (#${p.id})`;
-                return (
-                  <option key={p.id} value={value}>
-                    {fullName}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center justify-between">
+                <span>Prescription (Optional)</span>
+                {pendingDispensePrescriptions.length > 0 && (
+                  <span className="text-[9px] text-purple-700 font-bold font-mono">
+                    {pendingDispensePrescriptions.length} Pending
+                  </span>
+                )}
+              </label>
+              <select
+                value={selectedPrescriptionId}
+                onChange={(e) => handleSelectPrescription(e.target.value)}
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              >
+                <option value="">-- Direct Sale (No Prescription) --</option>
+                {prescriptions.map((pres) => {
+                  const s = String(pres.status || '').toLowerCase();
+                  const isPending = !s.includes('dispensed') && !s.includes('complete');
+                  return (
+                    <option key={pres.id} value={pres.id}>
+                      {isPending ? '⏳ [Pending] ' : '✓ '}Prescription #{pres.id} - {pres.patientName} ({pres.medicines || 'Medicines'})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Payment Method</label>
-            <select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Card' | 'UPI')}
-              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-            >
-              <option value="Cash">Cash</option>
-              <option value="Card">Card</option>
-              <option value="UPI">UPI</option>
-            </select>
-          </div>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name</label>
+              <select
+                value={patientName}
+                onChange={(e) => setPatientName(e.target.value)}
+                disabled={!!selectedPrescriptionId}
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-60 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-all shadow-xs"
+              >
+                <option value="">Select Patient</option>
+                {patients.map((p: any) => {
+                  const fullName = p.name || `${p.first_name} ${p.last_name}`;
+                  const value = `${fullName} (#${p.id})`;
+                  return (
+                    <option key={p.id} value={value}>
+                      {fullName}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Payment Status</label>
-            <select
-              value={paymentStatus}
-              onChange={(e) => setPaymentStatus(e.target.value as InvoiceStatus)}
-              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-            >
-              {INVOICE_PAYMENT_STATUS_OPTIONS.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Dispense Type</label>
+              <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 flex items-center justify-between shadow-xs">
+                <span>{selectedPrescriptionId ? 'Prescription Dispense' : 'Direct Over-the-Counter'}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-purple-100 text-purple-800' : 'bg-neutral-100 text-neutral-700'}`}>
+                  {selectedPrescriptionId ? 'Swagger POST' : 'Direct'}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Prescribing Doctor</label>
+              <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-neutral-100/70 text-xs font-medium text-neutral-600 truncate shadow-xs">
+                {selectedPrescriptionId
+                  ? prescriptions.find((p) => String(p.id) === String(selectedPrescriptionId))?.doctorName || 'Prescribed by Physician'
+                  : 'N/A (Direct Billing)'}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1445,62 +1724,217 @@ export function PharmacyBillingPage() {
           </div>
         </div>
 
-        {/* Section 3: Tax, Discount & Final Amount Summary */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
-          <div className="md:col-span-3 space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Tax % (Max 100%)</label>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={taxPercent}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === '') {
-                  setTaxPercent('');
-                } else {
-                  const num = Number(val);
-                  setTaxPercent(Math.min(100, Math.max(0, num)));
-                }
-              }}
-              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none ${taxWarning ? 'border-rose-500 focus:border-rose-600' : 'border-neutral-200 focus:border-indigo-500'}`}
-            />
-            {taxWarning && (
-              <span className="text-[9px] text-rose-600 font-semibold block">{taxWarning}</span>
-            )}
+        {/* SECTION 3: Dispense & Payment Terms */}
+        <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+              <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">3</span>
+              Dispense & Payment Terms
+            </span>
           </div>
 
-          <div className="md:col-span-3 space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Discount % (Max 100%)</label>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={discountPercent}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === '') {
-                  setDiscountPercent('');
-                } else {
-                  const num = Number(val);
-                  setDiscountPercent(Math.min(100, Math.max(0, num)));
-                }
-              }}
-              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none ${discountWarning ? 'border-rose-500 focus:border-rose-600' : 'border-neutral-200 focus:border-indigo-500'}`}
-            />
-            {discountWarning && (
-              <span className="text-[9px] text-rose-600 font-semibold block">{discountWarning}</span>
-            )}
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Field 1: payment_mode */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Payment Mode <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as any)}
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Card">Card</option>
+                <option value="UPI">UPI</option>
+                <option value="Net Banking">Net Banking</option>
+                <option value="Online">Online</option>
+              </select>
+            </div>
 
-          <div className="md:col-span-3 space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">Final Amount</span>
-            <div className="px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold font-mono text-sm">
-              Rs. {total.toFixed(2)}
+            {/* Field 2: payment_status */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Payment Status
+              </label>
+              <select
+                value={paymentStatus}
+                onChange={(e) => setPaymentStatus(e.target.value as InvoiceStatus)}
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              >
+                {INVOICE_PAYMENT_STATUS_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Field 3: discount_percentage & discount_amount (Bi-directionally Synced) */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Discount (% & ₹)
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    placeholder="0%"
+                    value={discountPercent}
+                    onChange={(e) => handleDiscountPercentChange(e.target.value)}
+                    className={`w-full rounded-xl border bg-white pl-2.5 pr-6 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none ${
+                      discountWarning ? 'border-rose-500' : 'border-neutral-200 focus:border-indigo-500'
+                    }`}
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">%</span>
+                </div>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="₹0"
+                    value={discountAmount}
+                    onChange={(e) => handleDiscountAmountChange(e.target.value)}
+                    className="w-full rounded-xl border border-neutral-200 bg-white pl-5 pr-2 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none focus:border-indigo-500"
+                  />
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">₹</span>
+                </div>
+              </div>
+              {discountWarning && <span className="text-[9px] text-rose-600 font-semibold block">{discountWarning}</span>}
+            </div>
+
+            {/* Field 4: tax_percentage */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Tax % (Max 100%)
+              </label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={taxPercent}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '') {
+                      setTaxPercent('');
+                    } else {
+                      const num = Number(val);
+                      setTaxPercent(Math.min(100, Math.max(0, num)));
+                    }
+                  }}
+                  className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none ${
+                    taxWarning ? 'border-rose-500' : 'border-neutral-200 focus:border-indigo-500'
+                  }`}
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">%</span>
+              </div>
+              {taxWarning && <span className="text-[9px] text-rose-600 font-semibold block">{taxWarning}</span>}
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 4: Pharmacist Dispense Notes */}
+        <div className="space-y-2 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+              <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">4</span>
+              Pharmacist Dispense Notes
+            </span>
+            <span className="text-[10px] text-neutral-400 font-medium">(Optional)</span>
+          </div>
+          <div className="space-y-2">
+            <textarea
+              rows={2}
+              value={dispenseNotes}
+              onChange={(e) => setDispenseNotes(e.target.value)}
+              placeholder="e.g. Dispensed full course to patient, verified dosage instructions and expiry dates..."
+              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] text-neutral-400 font-medium">Quick notes:</span>
+              {[
+                'Full course dosage explained to patient',
+                'Patient advised to take after food',
+                'Generic equivalent approved & dispensed',
+                'Prescription verified with doctor',
+              ].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setDispenseNotes(dispenseNotes ? `${dispenseNotes}. ${chip}` : chip)}
+                  className="px-2 py-0.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-[10px] text-neutral-600 transition-all cursor-pointer"
+                >
+                  + {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 5: Swagger Request Body Inspector (Live Preview) */}
+        {showRequestBodyInspector && (
+          <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 text-neutral-100 space-y-3 shadow-md animate-in fade-in duration-150">
+            <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
+                  POST
+                </span>
+                <span className="text-xs font-mono text-neutral-300">
+                  /api/v1/pharmacy/prescriptions/{selectedPrescriptionId || '{prescription_id}'}/dispense
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyPayload}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-bold transition-all cursor-pointer"
+              >
+                {copiedPayload ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                {copiedPayload ? 'Copied!' : 'Copy JSON'}
+              </button>
+            </div>
+            <pre className="text-xs font-mono text-emerald-300 bg-neutral-900/90 p-3 rounded-lg overflow-x-auto border border-neutral-800">
+              {JSON.stringify(swaggerDispensePayload, null, 2)}
+            </pre>
+            <p className="text-[10px] text-neutral-400">
+              * Matches Swagger schema <span className="text-neutral-200 font-mono">PrescriptionDispenseRequest</span>. This exact payload is transmitted when clicking the button below.
+            </p>
+          </div>
+        )}
+
+        {/* SECTION 6: Calculation Summary Ribbon & Submit Button */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-neutral-50/90 p-4 rounded-xl border border-neutral-200/80 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs">
+            <div>
+              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Subtotal</span>
+              <span className="text-sm font-bold font-mono text-neutral-900">Rs. {subtotal.toFixed(2)}</span>
+            </div>
+            <div className="text-neutral-300 font-bold hidden sm:inline">−</div>
+            <div>
+              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Discount</span>
+              <span className="text-sm font-bold font-mono text-amber-600">
+                Rs. {calculatedDiscountAmount.toFixed(2)}{' '}
+                <span className="text-[11px] font-medium text-neutral-400">({discountPercent || 0}%)</span>
+              </span>
+            </div>
+            <div className="text-neutral-300 font-bold hidden sm:inline">+</div>
+            <div>
+              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Tax</span>
+              <span className="text-sm font-bold font-mono text-neutral-800">
+                Rs. {((subtotal * Number(taxPercent || 0)) / 100).toFixed(2)}{' '}
+                <span className="text-[11px] font-medium text-neutral-400">({taxPercent || 0}%)</span>
+              </span>
+            </div>
+            <div className="h-8 w-px bg-neutral-200 hidden md:block" />
+            <div className="bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 rounded-xl">
+              <span className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">Final Amount</span>
+              <span className="text-base font-black font-mono text-emerald-700">Rs. {total.toFixed(2)}</span>
             </div>
           </div>
 
-          <div className="md:col-span-3 flex gap-2">
+          <div className="w-full lg:w-auto flex justify-end shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1537,15 +1971,16 @@ export function PharmacyBillingPage() {
 
                 (async () => {
                   try {
-                    const discountVal = (subtotal * Number(discountPercent)) / 100;
+                    const discountVal = Number(calculatedDiscountAmount || 0);
 
+                    // Payload strictly adhering to Swagger PrescriptionDispenseRequest
                     const dispensePayload = {
                       payment_mode: paymentMethod,
                       payment_status: String(paymentStatus).toLowerCase(),
                       discount_amount: discountVal,
                       discount_percentage: Number(discountPercent || 0),
                       tax_percentage: Number(taxPercent || 0),
-                      notes: `Dispensed invoice for ${patientName}`,
+                      notes: dispenseNotes || `Dispensed invoice for ${patientName}`,
                     };
 
                     await addInvoice(
@@ -1556,8 +1991,8 @@ export function PharmacyBillingPage() {
                         paymentMethod,
                         paymentStatus,
                         discount: discountVal,
-                        discountPercent: Number(discountPercent),
-                        taxPercent: Number(taxPercent),
+                        discountPercent: Number(discountPercent || 0),
+                        taxPercent: Number(taxPercent || 0),
                       },
                       items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),
                       selectedPrescriptionId || undefined
@@ -1585,23 +2020,29 @@ export function PharmacyBillingPage() {
                       await loadAllData();
                     }
 
-                    toast.success('Invoice created & prescription dispense API executed successfully!');
+                    toast.success(
+                      selectedPrescriptionId
+                        ? `Prescription #${selectedPrescriptionId} dispensed & billed successfully!`
+                        : 'Invoice created successfully!'
+                    );
                     setShowPreview(true);
                     setSelectedPrescriptionId('');
                     setPatientName('');
                     setItems([]);
                     setTaxPercent(0);
                     setDiscountPercent(0);
+                    setDiscountAmount(0);
+                    setDispenseNotes('');
                   } catch (err: any) {
-                    console.error('Failed to generate invoice:', err);
-                    setValidationError(getApiErrorMessage(err) || 'Failed to create invoice. Please check details.');
+                    console.error('Failed to generate invoice / dispense prescription:', err);
+                    setValidationError(getApiErrorMessage(err) || 'Failed to complete transaction. Please check details.');
                   }
                 })();
               }}
-              className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white text-xs font-extrabold shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 w-full"
+              className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-950/15 hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Receipt size={15} />
-              Generate Invoice
+              {selectedPrescriptionId ? <Pill size={15} /> : <Receipt size={15} />}
+              {selectedPrescriptionId ? 'Dispense Prescription & Bill' : 'Generate Invoice'}
             </button>
           </div>
         </div>

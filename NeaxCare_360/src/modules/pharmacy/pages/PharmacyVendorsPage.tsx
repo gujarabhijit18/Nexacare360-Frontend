@@ -837,17 +837,6 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
             </button>
           </div>
 
-          {/* Refresh / Sync */}
-          <button
-            type="button"
-            onClick={loadVendors}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-neutral-700 bg-white border border-neutral-200 rounded-xl hover:bg-neutral-50 transition-all cursor-pointer disabled:opacity-50"
-            title="Sync Vendors"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin text-purple-600' : ''} />
-            <span className="hidden sm:inline">Sync</span>
-          </button>
 
           {/* Add Vendor Button */}
           <button

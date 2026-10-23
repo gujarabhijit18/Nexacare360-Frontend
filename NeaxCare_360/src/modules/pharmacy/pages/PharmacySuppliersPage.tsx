@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt, Truck, CheckCircle2, XCircle, ShoppingCart, Edit2, Eye } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -582,71 +584,88 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
           a.click();
           a.remove();
           window.URL.revokeObjectURL(url);
-          setSuccessMsg('Suppliers list exported as PDF successfully!');
+          setSuccessMsg(`Suppliers list PDF (suppliers_export_${todayStr}.pdf) downloaded successfully!`);
         } else {
-          const printWindow = window.open('', '_blank');
-          if (printWindow) {
-            printWindow.document.write(`
-              <!DOCTYPE html>
-              <html>
-                <head>
-                  <title>NexaCare 360 - Pharmacy Suppliers List</title>
-                  <style>
-                    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
-                    .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
-                    h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
-                    p { margin: 2px 0; font-size: 12px; color: #64748b; }
-                    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
-                    th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
-                    td { padding: 6px; border: 1px solid #e2e8f0; }
-                    tr:nth-child(even) { background: #f8fafc; }
-                  </style>
-                </head>
-                <body>
-                  <div class="header">
-                    <h1>NexaCare 360 - Pharmacy Registered Suppliers</h1>
-                    <p>Generated on: ${new Date().toLocaleString()}</p>
-                    <p>Total Registered Suppliers: ${suppliers.length}</p>
-                  </div>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>Supplier Name</th>
-                        <th>Contact Person</th>
-                        <th>Phone</th>
-                        <th>Email</th>
-                        <th>GST Number</th>
-                        <th>Total Orders</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${suppliers.map((s, idx) => `
-                        <tr>
-                          <td>${idx + 1}</td>
-                          <td><strong>${s.name || '-'}</strong></td>
-                          <td>${s.contactPerson || '-'}</td>
-                          <td>${s.contact || '-'}</td>
-                          <td>${s.email || '-'}</td>
-                          <td>${s.gstNumber || '-'}</td>
-                          <td>${s.totalOrders || 0}</td>
-                          <td>${s.status || 'Active'}</td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-                </body>
-              </html>
-            `);
-            printWindow.document.close();
-            setTimeout(() => {
-              try {
-                printWindow.print();
-              } catch { }
-            }, 350);
-            setSuccessMsg('Suppliers report print preview opened successfully!');
-          }
+          // Generate PDF document using jsPDF & autoTable and trigger immediate file download
+          const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+          // Hospital Brand Header
+          doc.setFontSize(16);
+          doc.setTextColor(67, 56, 202); // #4338ca Indigo
+          doc.text('NexaCare 360 AI Healthcare OS - Pharmacy Inventory', 14, 15);
+
+          doc.setFontSize(11);
+          doc.setTextColor(30, 41, 59); // #1e293b Slate 800
+          doc.text('Authorized Suppliers & Distributors Directory', 14, 22);
+
+          doc.setFontSize(9);
+          doc.setTextColor(100, 116, 139); // #64748b Slate 500
+          doc.text(
+            `Generated Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Registered Suppliers: ${suppliers.length}`,
+            14,
+            28
+          );
+
+          // Horizontal Divider
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.5);
+          doc.line(14, 31, 283, 31);
+
+          // Table
+          autoTable(doc, {
+            startY: 35,
+            head: [['#', 'Supplier Name', 'Contact Person', 'Phone', 'Email', 'GST Number', 'Address', 'Total Orders', 'Status']],
+            body: suppliers.map((s, idx) => [
+              idx + 1,
+              s.name || '-',
+              s.contactPerson || '-',
+              s.contact || '-',
+              s.email || '-',
+              s.gstNumber || '-',
+              s.address || '-',
+              s.totalOrders || 0,
+              s.status || 'Active',
+            ]),
+            theme: 'striped',
+            headStyles: {
+              fillColor: [67, 56, 202],
+              textColor: [255, 255, 255],
+              fontStyle: 'bold',
+              fontSize: 8.5,
+              cellPadding: 3,
+            },
+            bodyStyles: {
+              fontSize: 8,
+              textColor: [30, 41, 59],
+              cellPadding: 2.5,
+            },
+            alternateRowStyles: {
+              fillColor: [248, 250, 252],
+            },
+            columnStyles: {
+              0: { cellWidth: 10, halign: 'center' },
+              1: { cellWidth: 42, fontStyle: 'bold' },
+              2: { cellWidth: 32 },
+              3: { cellWidth: 28 },
+              4: { cellWidth: 38 },
+              5: { cellWidth: 30 },
+              6: { cellWidth: 50 },
+              7: { cellWidth: 20, halign: 'center' },
+              8: { cellWidth: 18, halign: 'center' },
+            },
+            margin: { left: 14, right: 14 },
+            didDrawPage: (data) => {
+              const pageCount = (doc.internal as any).getNumberOfPages ? (doc.internal as any).getNumberOfPages() : ((doc as any).internal?.pages?.length ? (doc as any).internal.pages.length - 1 : 1);
+              doc.setFontSize(8);
+              doc.setTextColor(148, 163, 184);
+              doc.text(`Page ${data.pageNumber} of ${pageCount}`, doc.internal.pageSize.width - 25, doc.internal.pageSize.height - 8);
+              doc.text('NexaCare 360 AI Healthcare OS - Official Pharmacy Suppliers Report', 14, doc.internal.pageSize.height - 8);
+            },
+          });
+
+          // Directly save and download the .pdf file
+          doc.save(`suppliers_export_${todayStr}.pdf`);
+          setSuccessMsg(`Suppliers list PDF (suppliers_export_${todayStr}.pdf) downloaded successfully!`);
         }
       } else {
         // Format is EXCEL (.xlsx)
@@ -828,15 +847,6 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
                 );
               })}
             </div>
-            <button
-              type="button"
-              onClick={loadAllData}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-bold text-neutral-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer shadow-2xs"
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin text-purple-600' : 'text-purple-600'} />
-              Sync
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -1051,7 +1061,7 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
                   }}
                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                 >
-                  <span>Export / Print PDF (.pdf)</span>
+                  <span>Export PDF (.pdf)</span>
                   <Receipt size={14} className="text-rose-600" />
                 </button>
               </div>
