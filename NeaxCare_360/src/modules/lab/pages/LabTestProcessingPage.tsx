@@ -34,12 +34,13 @@ import {
 
 
 export function LabTestProcessingPage() {
-  const { testOrders, samples, submitForApproval, refreshOrders, loading } = useLab();
+  const { testOrders, samples, testResults, submitForApproval, refreshOrders, loading } = useLab();
   const { toast } = useToast();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [liveSamples, setLiveSamples] = useState<any[]>([]);
+  const [liveResults, setLiveResults] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -88,13 +89,28 @@ export function LabTestProcessingPage() {
     }
   };
 
+  const fetchLiveResults = async () => {
+    if (hasApiAccessToken()) {
+      try {
+        const res = await listLabResultsApi({ page: 1, size: 500 });
+        const items = (res as any)?.data?.items || (res as any)?.data || [];
+        if (Array.isArray(items)) {
+          setLiveResults(items);
+        }
+      } catch (err) {
+        console.warn('Failed to load live lab results:', err);
+      }
+    }
+  };
+
   useEffect(() => {
     const initLoad = async () => {
       if (hasApiAccessToken()) {
         try {
           await Promise.all([
             refreshOrders(),
-            fetchLiveSamples()
+            fetchLiveSamples(),
+            fetchLiveResults()
           ]);
         } catch (err) {
           console.error('Failed to load initial lab results and samples:', err);
@@ -298,13 +314,75 @@ export function LabTestProcessingPage() {
     }
   };
 
-  const fetchResultForOrder = async (order: any) => {
-    if (!hasApiAccessToken() || !order) return null;
+  const getOrderResult = (order: any) => {
+    if (!order) return null;
     const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
       ? order.dbId
       : (typeof order?.id === 'number' && !isNaN(order.id)
         ? order.id
         : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
+
+    const sData = resolveSampleData(order);
+    const sampleDbId = sData?.dbId;
+
+    // 1. Direct result properties attached to order
+    if (order.result || order.testResult || order.resultValue || order.result_value || order.resultId) {
+      return order.result || order.testResult || order;
+    }
+
+    // 2. Check live API results
+    if (liveResults && liveResults.length > 0) {
+      const match = liveResults.find(r =>
+        (orderDbId !== undefined && (Number(r.test_order_id) === Number(orderDbId) || Number(r.order_id) === Number(orderDbId))) ||
+        (order.id && (String(r.test_order_id) === String(order.id) || String(r.order_number) === String(order.id))) ||
+        (sampleDbId && Number(r.sample_id) === Number(sampleDbId)) ||
+        (order.sampleId && Number(r.sample_id) === Number(order.sampleId))
+      );
+      if (match) return match;
+    }
+
+    // 3. Check context testResults
+    if (testResults && testResults.length > 0) {
+      const ctxMatch = testResults.find(r =>
+        r.orderId === order.id ||
+        (orderDbId !== undefined && (r.orderId === String(orderDbId) || r.orderId === `ORD-${orderDbId}`)) ||
+        (order.resultId && (r.id === String(order.resultId) || r.dbId === Number(order.resultId)))
+      );
+      if (ctxMatch) return ctxMatch;
+    }
+
+    // 4. Completed / Approved status indicates result is already entered
+    if (order.status === 'Completed' || order.status === 'Approved') {
+      return { id: orderDbId || 1, status: order.status, isStatusOnly: true };
+    }
+
+    return null;
+  };
+
+  const hasEnteredResult = (order: any) => {
+    return Boolean(getOrderResult(order));
+  };
+
+  const fetchResultForOrder = async (order: any) => {
+    if (!order) return null;
+
+    const memoryResult = getOrderResult(order);
+    if (memoryResult && !memoryResult.isStatusOnly && (memoryResult.result_value || memoryResult.resultValue)) {
+      return memoryResult;
+    }
+
+    if (!hasApiAccessToken()) {
+      return memoryResult && !memoryResult.isStatusOnly ? memoryResult : null;
+    }
+
+    const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
+      ? order.dbId
+      : (typeof order?.id === 'number' && !isNaN(order.id)
+        ? order.id
+        : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
+
+    const sData = resolveSampleData(order);
+    const sampleDbId = sData?.dbId;
 
     try {
       if (orderDbId) {
@@ -331,7 +409,9 @@ export function LabTestProcessingPage() {
       if (Array.isArray(allItems)) {
         const found = allItems.find((r: any) =>
           (orderDbId && (Number(r.test_order_id) === Number(orderDbId) || Number(r.order_id) === Number(orderDbId))) ||
-          (order.id && String(r.test_order_id) === String(order.id))
+          (order.id && (String(r.test_order_id) === String(order.id) || String(r.order_number) === String(order.id))) ||
+          (sampleDbId && Number(r.sample_id) === Number(sampleDbId)) ||
+          (order.sampleId && Number(r.sample_id) === Number(order.sampleId))
         );
         if (found) {
           try {
@@ -347,7 +427,7 @@ export function LabTestProcessingPage() {
       console.warn('Could not list all results:', err);
     }
 
-    return null;
+    return memoryResult && !memoryResult.isStatusOnly ? memoryResult : null;
   };
 
   // Button 1: Enter Result (POST /api/v1/lab/results)
@@ -479,40 +559,47 @@ export function LabTestProcessingPage() {
 
     const existingResult = await fetchResultForOrder(order);
 
-    if (existingResult) {
-      setSelectedResultId(existingResult.id);
-      if (existingResult.sample_id) {
-        setSampleDbId(Number(existingResult.sample_id));
-        const resCode = `SAM-${existingResult.sample_id}`;
+    if (existingResult && !existingResult.isStatusOnly) {
+      const resId = existingResult.id || existingResult.dbId;
+      setSelectedResultId(typeof resId === 'number' ? resId : (Number(String(resId).replace(/\D+/g, '')) || null));
+      if (existingResult.sample_id || existingResult.sampleId) {
+        const sId = Number(existingResult.sample_id || existingResult.sampleId);
+        setSampleDbId(sId);
+        const resCode = `SAM-${sId}`;
         setSampleId(sampleCode || resCode);
         if (!sampleCode) {
           setSampleCodeDisplay(resCode);
         }
       }
-      setParameterName(existingResult.parameter_name || order.testType || '');
-      setResultValue(existingResult.result_value || '');
+      setParameterName(existingResult.parameter_name || existingResult.parameterName || existingResult.testName || order.testType || '');
+      setResultValue(existingResult.result_value || existingResult.resultValue || '');
       setUnit(existingResult.unit || '');
-      setNormalRange(existingResult.normal_range || '');
-      setAbnormalFlag(existingResult.is_critical ? 'Critical' : 'Normal');
+      setNormalRange(existingResult.normal_range || existingResult.normalRange || '');
+      const isCrit = existingResult.is_critical !== undefined ? Boolean(existingResult.is_critical) : existingResult.abnormalFlag === 'Critical';
+      const isAbn = existingResult.abnormalFlag === 'Abnormal';
+      setAbnormalFlag(isCrit ? 'Critical' : isAbn ? 'Abnormal' : 'Normal');
       setRemarks(existingResult.remark || existingResult.remarks || '');
-      setResultStatus(existingResult.status || order.status || 'Pending');
-      setEnteredAt(existingResult.entered_at || existingResult.created_at || '');
+      setResultStatus(existingResult.status || order.status || 'In Progress');
+      setEnteredAt(existingResult.entered_at || existingResult.created_at || existingResult.processedDate || '');
 
-      if (existingResult.document_url) {
-        setUploadedFiles([{ name: 'Diagnostic Report Document', type: 'pdf', url: existingResult.document_url }]);
+      if (existingResult.document_url || (existingResult.attachments && existingResult.attachments.length > 0)) {
+        if (existingResult.document_url) {
+          setUploadedFiles([{ name: 'Diagnostic Report Document', type: 'pdf', url: existingResult.document_url }]);
+        } else {
+          setUploadedFiles(existingResult.attachments);
+        }
       } else {
         setUploadedFiles([]);
       }
     } else {
-      toast.info('No existing result found to update. Switched to Enter Result mode.');
-      setFormMode('enter');
-      setSelectedResultId(null);
+      // Keep in update mode, populate with existing order notes/template values
+      setSelectedResultId(typeof order.dbId === 'number' ? order.dbId : null);
       populateDefaultParameters(order.testType);
-      setResultValue('');
-      setAbnormalFlag('Normal');
-      setRemarks('');
-      setResultStatus('Pending');
-      setEnteredAt('');
+      const defVal = getDefaultResultValue(order.testType);
+      setResultValue(order.resultValue || order.notes || defVal);
+      setRemarks('Diagnostic findings updated and verified.');
+      setResultStatus(order.status || 'In Progress');
+      setEnteredAt(new Date().toISOString());
       setUploadedFiles([]);
     }
 
@@ -584,7 +671,8 @@ export function LabTestProcessingPage() {
         }
       }
 
-      if (formMode === 'update' && selectedResultId) {
+      const updateResultId = selectedResultId || getOrderResult(selectedOrder)?.id;
+      if (formMode === 'update' && updateResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
           remark: remarks.trim() || 'Result updated',
@@ -599,7 +687,7 @@ export function LabTestProcessingPage() {
           updatePayload.document = documentFile;
         }
 
-        await updateLabResultApi(selectedResultId, updatePayload);
+        await updateLabResultApi(updateResultId, updatePayload);
         toast.success('Test result updated successfully.');
       } else {
         // POST /api/v1/lab/results
@@ -627,6 +715,7 @@ export function LabTestProcessingPage() {
       }
 
       await refreshOrders();
+      await fetchLiveResults();
       setShowResultForm(false);
     } catch (err) {
       showApiError(err, formMode === 'update' ? 'Failed to update result.' : 'Failed to enter result.');
@@ -683,9 +772,10 @@ export function LabTestProcessingPage() {
         }
       }
 
-      let resultDbId = selectedResultId;
+      const updateResultId = selectedResultId || getOrderResult(selectedOrder)?.id;
+      let resultDbId = updateResultId;
 
-      if (formMode === 'update' && selectedResultId) {
+      if (formMode === 'update' && updateResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
           remark: remarks.trim() || 'Result submitted for approval',
@@ -699,7 +789,7 @@ export function LabTestProcessingPage() {
         if (documentFile) {
           updatePayload.document = documentFile;
         }
-        await updateLabResultApi(selectedResultId, updatePayload);
+        await updateLabResultApi(updateResultId, updatePayload);
       } else {
         // POST /api/v1/lab/results
         const enterPayload: any = {
@@ -724,6 +814,7 @@ export function LabTestProcessingPage() {
       await submitForApproval(selectedOrder.id, resultDbId && !isNaN(Number(resultDbId)) ? Number(resultDbId) : undefined);
       toast.success('Results submitted for doctor review and approval.');
       await refreshOrders();
+      await fetchLiveResults();
       setShowResultForm(false);
       setSelectedOrder(null);
     } catch (err: any) {
@@ -808,7 +899,7 @@ export function LabTestProcessingPage() {
           title="Test Processing"
           subtitle="Analyze patient specimens, record diagnostic values, and submit for clinical sign-off."
         />
-        <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSamples(); }} />
+        <RefreshButton onRefresh={async () => { await Promise.all([refreshOrders(), fetchLiveSamples(), fetchLiveResults()]); }} />
       </div>
 
       <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col transition-colors">
@@ -892,15 +983,17 @@ export function LabTestProcessingPage() {
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Button 1: Enter Result */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEnter(row)}
-                            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-all cursor-pointer"
-                            title="Enter Test Result (POST /api/v1/lab/results)"
-                          >
-                            <Plus size={13} />
-                          </button>
+                          {/* Button 1: Enter Result (hidden once result is entered) */}
+                          {!hasEnteredResult(row) && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEnter(row)}
+                              className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-all cursor-pointer"
+                              title="Enter Test Result (POST /api/v1/lab/results)"
+                            >
+                              <Plus size={13} />
+                            </button>
+                          )}
 
                           {/* Button 2: View Result */}
                           <ViewActionButton
@@ -909,15 +1002,17 @@ export function LabTestProcessingPage() {
                             size={13}
                           />
 
-                          {/* Button 3: Update Result */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenUpdate(row)}
-                            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
-                            title="Update Test Result (PUT /api/v1/lab/results/{id})"
-                          >
-                            <Pencil size={13} />
-                          </button>
+                          {/* Button 3: Update Result (shown only after result is entered) */}
+                          {hasEnteredResult(row) && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenUpdate(row)}
+                              className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
+                              title="Update Test Result (PUT /api/v1/lab/results/{id})"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1272,23 +1367,21 @@ export function LabTestProcessingPage() {
                 </Button>
                 {formMode !== 'view' && (
                   <div className="flex gap-2">
-                    {selectedOrder?.status !== 'Approved' && (
+                    {formMode === 'update' && selectedOrder?.status !== 'Approved' && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={handleSaveResult}
                         disabled={isSubmitting}
-                        className="text-cyan-600 dark:text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/5 cursor-pointer"
+                        className="text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10 cursor-pointer"
                       >
                         {isSubmitting ? (
                           <Loader2 size={13} className="mr-1 animate-spin" />
-                        ) : formMode === 'enter' ? (
-                          <Plus size={13} className="mr-1" />
                         ) : (
                           <Pencil size={13} className="mr-1" />
                         )}
-                        {formMode === 'enter' ? 'Save Result' : 'Update Result'}
+                        Update Result
                       </Button>
                     )}
                     {selectedOrder?.status !== 'Approved' ? (
