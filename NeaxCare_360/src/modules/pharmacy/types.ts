@@ -35,6 +35,11 @@ export interface Medicine {
   reorder_level?: number;
   expiryDate: string;
   expiry_date?: string;
+  warehouse?: string;
+  warehouse_id?: number | string;
+  warehouseId?: number | string;
+  warehouse_name?: string;
+  warehouseName?: string;
   manufacturer?: string;
   supplier?: string;
   imageUrl?: string;
@@ -97,6 +102,7 @@ export interface Invoice {
   gstAmount?: number;
   items?: InvoiceItem[];
   prescriptionId?: string;
+  notes?: string;
 }
 
 export interface Supplier {

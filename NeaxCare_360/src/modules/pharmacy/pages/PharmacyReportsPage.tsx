@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Download,
   TrendingUp,
@@ -61,6 +62,7 @@ import {
 
 
 export function PharmacyReportsPage() {
+  const { t } = useTranslation();
   const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading, loadAllData, expiryCount: contextExpiryCount } = usePharmacy() as any;
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [selectedReportType, setSelectedReportType] = useState<'sales' | 'inventory' | 'expiry' | 'profit_loss'>('sales');
@@ -79,11 +81,11 @@ export function PharmacyReportsPage() {
   const [profitLossApiData, setProfitLossApiData] = useState<any>(null);
 
   // Expiry-specific filters
-  const [expiryDaysFilter, setExpiryDaysFilter] = useState<'30' | '60' | '90' | '180' | '365' | 'all' | 'expired'>('30');
+  const [expiryDaysFilter, setExpiryDaysFilter] = useState<'30' | '60' | '90' | '180' | '365' | 'all' | 'expired'>('all');
   const [expirySearchQuery, setExpirySearchQuery] = useState<string>('');
   const [expiryStatusFilter, setExpiryStatusFilter] = useState<'all' | 'expired' | 'expiring_soon'>('all');
 
-  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel' | 'csv'>('pdf');
+  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel'>('pdf');
   const [downloading, setDownloading] = useState(false);
 
   // Category & Profit/Loss chart view toggles
@@ -1058,13 +1060,13 @@ export function PharmacyReportsPage() {
   }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal, invoices]);
 
   const reportTabs = [
-    { key: 'sales', label: 'Sales Report', icon: TrendingUp },
-    { key: 'inventory', label: 'Inventory Report', icon: Package },
-    { key: 'expiry', label: 'Expiry Report', icon: Clock },
-    { key: 'profit_loss', label: 'Profit & Loss Report', icon: DollarSign },
+    { key: 'sales', label: t('pharmacyReports.tabs.sales', 'Sales Report'), icon: TrendingUp },
+    { key: 'inventory', label: t('pharmacyReports.tabs.inventory', 'Inventory Report'), icon: Package },
+    { key: 'expiry', label: t('pharmacyReports.tabs.expiry', 'Expiry Report'), icon: Clock },
+    { key: 'profit_loss', label: t('pharmacyReports.tabs.profitLoss', 'Profit & Loss Report'), icon: DollarSign },
   ];
 
-  const handleDownloadReport = async (overrideFormat?: 'pdf' | 'excel' | 'csv') => {
+  const handleDownloadReport = async (overrideFormat?: 'pdf' | 'excel') => {
     const activeFormat = overrideFormat || downloadFormat;
     setDownloading(true);
     try {
@@ -1091,7 +1093,7 @@ export function PharmacyReportsPage() {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
-              const ext = activeFormat === 'excel' ? 'xlsx' : (activeFormat === 'pdf' ? 'pdf' : 'csv');
+              const ext = activeFormat === 'excel' ? 'xlsx' : 'pdf';
               a.download = `Pharmacy_Sales_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -1113,7 +1115,7 @@ export function PharmacyReportsPage() {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
-              const ext = activeFormat === 'excel' ? 'xlsx' : (activeFormat === 'pdf' ? 'pdf' : 'csv');
+              const ext = activeFormat === 'excel' ? 'xlsx' : 'pdf';
               a.download = `Pharmacy_Expiry_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -1135,7 +1137,7 @@ export function PharmacyReportsPage() {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
-              const ext = activeFormat === 'excel' ? 'xlsx' : (activeFormat === 'pdf' ? 'pdf' : 'csv');
+              const ext = activeFormat === 'excel' ? 'xlsx' : 'pdf';
               a.download = `Pharmacy_Profit_Loss_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -1159,7 +1161,7 @@ export function PharmacyReportsPage() {
             const fileURL = URL.createObjectURL(res);
             const a = document.createElement('a');
             a.href = fileURL;
-            a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${activeFormat === 'pdf' ? 'pdf' : (activeFormat === 'excel' ? 'xlsx' : 'csv')}`;
+            a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${activeFormat === 'excel' ? 'xlsx' : 'pdf'}`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -1626,8 +1628,8 @@ export function PharmacyReportsPage() {
       padding="none"
     >
       <PageHeader
-        title="Reports & Analytics"
-        subtitle="Sales, inventory, expiry and profit/loss intelligence"
+        title={t('pharmacyReports.title', 'Reports & Analytics')}
+        subtitle={t('pharmacyReports.subtitle', 'Sales, inventory, expiry and profit/loss intelligence')}
         action={<RefreshButton />}
       />
 
@@ -1639,17 +1641,17 @@ export function PharmacyReportsPage() {
             {/* Period Selector */}
             <div className="flex items-center gap-2 bg-neutral-50 hover:bg-neutral-100/70 transition-colors px-3 py-1.5 rounded-xl border border-neutral-200 shadow-2xs">
               <Clock size={13} className="text-neutral-400 shrink-0" />
-              <span className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider shrink-0">Period</span>
+              <span className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider shrink-0">{t('pharmacyReports.period', 'Period')}</span>
               <select
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
                 className="bg-transparent text-xs text-neutral-800 font-bold outline-none cursor-pointer pr-1"
               >
-                <option value="all">All Period</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
+                <option value="all">{t('pharmacyReports.periods.all', 'All Period')}</option>
+                <option value="daily">{t('pharmacyReports.periods.daily', 'Daily')}</option>
+                <option value="weekly">{t('pharmacyReports.periods.weekly', 'Weekly')}</option>
+                <option value="monthly">{t('pharmacyReports.periods.monthly', 'Monthly')}</option>
+                <option value="yearly">{t('pharmacyReports.periods.yearly', 'Yearly')}</option>
               </select>
             </div>
 
@@ -1703,7 +1705,6 @@ export function PharmacyReportsPage() {
               >
                 <option value="pdf">PDF (.pdf)</option>
                 <option value="excel">Excel (.xlsx)</option>
-                <option value="csv">CSV (.csv)</option>
               </select>
             </div>
 
@@ -1718,7 +1719,7 @@ export function PharmacyReportsPage() {
               ) : (
                 <Download size={13} />
               )}
-              <span>{downloading ? 'Downloading...' : 'Download Report'}</span>
+              <span>{downloading ? t('pharmacyReports.actions.downloading', 'Downloading...') : t('pharmacyReports.actions.downloadReport', 'Download Report')}</span>
             </button>
           </div>
         </div>
@@ -2112,136 +2113,52 @@ export function PharmacyReportsPage() {
       {/* ========================================================================= */}
       {selectedReportType === 'expiry' && (
         <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
-          {/* Expiry Header Bar with Title, Subtitle, and Export Actions */}
-          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-neutral-100 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
-                  <Clock size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-neutral-900">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
-                  <p className="text-xs text-neutral-500 mt-0.5">
-                    Real-time shelf-life tracking, FEFO batch prioritization, and backend expiry alerts integration
-                  </p>
-                </div>
+          {/* Expiry Header Bar with Title and Subtitle */}
+          <div className="border-b border-neutral-100 pb-4">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
+                <Clock size={18} />
               </div>
-            </div>
-
-            {/* Quick Export Action Buttons for PDF & Excel */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => handleDownloadReport('pdf')}
-                disabled={downloading}
-                title="Download / Print PDF Expiry Report"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-bold shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
-              >
-                <FileText size={13} />
-                <span>Export PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownloadReport('excel')}
-                disabled={downloading}
-                title="Download Excel Spreadsheet (.xlsx)"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-xs font-bold shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
-              >
-                <FileSpreadsheet size={13} />
-                <span>Export Excel</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDownloadReport('csv')}
-                disabled={downloading}
-                title="Download CSV File"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-xs font-bold shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
-              >
-                <Download size={13} />
-                <span>Export CSV</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fetchAllPharmacyReports()}
-                disabled={apiLoading}
-                title="Refresh Expiry Data from Server"
-                className="p-1.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
-              >
-                <RefreshCw size={14} className={apiLoading ? 'animate-spin text-indigo-600' : ''} />
-              </button>
+              <div>
+                <h3 className="text-base font-bold text-neutral-900">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Real-time shelf-life tracking, FEFO batch prioritization, and backend expiry alerts integration
+                </p>
+              </div>
             </div>
           </div>
 
-          {/* Interactive Backend Filter Bar for Expiry Pipeline */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-neutral-50/80 p-3.5 rounded-2xl border border-neutral-200">
-            {/* Days Filter Pills (Matches backend /pharmacy/expiry-alerts?days=...) */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Threshold:</span>
-              {[
-                { key: '30', label: '≤ 30 Days (Urgent)', count: expiryMetrics.expiring30 },
-                { key: '60', label: '≤ 60 Days', count: expiryMetrics.expiring60 },
-                { key: '90', label: '≤ 90 Days', count: expiryMetrics.expiring90 },
-                { key: '180', label: '≤ 180 Days' },
-                { key: '365', label: '1 Year Pipeline' },
-                { key: 'expired', label: 'Expired Only', count: expiryMetrics.expiredMeds },
-                { key: 'all', label: 'All Alerts' },
-              ].map((f) => {
-                const isActive = expiryDaysFilter === f.key;
-                return (
-                  <button
-                    key={f.key}
-                    type="button"
-                    onClick={() => setExpiryDaysFilter(f.key as any)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${isActive
-                        ? 'bg-rose-600 text-white shadow-xs scale-[1.02]'
-                        : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100 shadow-2xs'
-                      }`}
-                  >
-                    <span>{f.label}</span>
-                    {f.count !== undefined && f.count > 0 && (
-                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold ${isActive ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700'}`}>
-                        {f.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+          {/* Quick Search & Status Filter for Expiry Report */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-neutral-50/80 p-3 rounded-2xl border border-neutral-200">
+            <div className="relative flex-1 max-w-md">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <input
+                type="text"
+                value={expirySearchQuery}
+                onChange={(e) => setExpirySearchQuery(e.target.value)}
+                placeholder="Search medicine, SKU, batch..."
+                className="w-full rounded-xl border border-neutral-200 bg-white pl-8 pr-3 py-1.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
+              />
+              {expirySearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setExpirySearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                >
+                  ×
+                </button>
+              )}
             </div>
 
-            {/* Quick Search & Status Filter */}
-            <div className="flex items-center gap-2 w-full lg:w-auto">
-              <div className="relative flex-1 lg:w-60">
-                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-                <input
-                  type="text"
-                  value={expirySearchQuery}
-                  onChange={(e) => setExpirySearchQuery(e.target.value)}
-                  placeholder="Search medicine, SKU, batch..."
-                  className="w-full rounded-xl border border-neutral-200 bg-white pl-8 pr-3 py-1.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
-                />
-                {expirySearchQuery && (
-                  <button
-                    onClick={() => setExpirySearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-neutral-400 hover:text-neutral-600"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-
-              <select
-                value={expiryStatusFilter}
-                onChange={(e) => setExpiryStatusFilter(e.target.value as any)}
-                className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer"
-              >
-                <option value="all">All Statuses</option>
-                <option value="expired">Expired Only</option>
-                <option value="expiring_soon">Expiring Soon</option>
-              </select>
-            </div>
+            <select
+              value={expiryStatusFilter}
+              onChange={(e) => setExpiryStatusFilter(e.target.value as any)}
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer shrink-0"
+            >
+              <option value="all">All Statuses</option>
+              <option value="expired">Expired Only</option>
+              <option value="expiring_soon">Expiring Soon</option>
+            </select>
           </div>
 
           {/* 6 Summary Metric KPI Cards */}

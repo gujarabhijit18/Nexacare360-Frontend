@@ -1967,10 +1967,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       if (isBillingPage) {
-        // Billing page: patients, medicines, invoices, sales report
-        const pats = await getPatsCached();
+        // Billing page: patients, doctors, appointments, medicines, invoices, prescriptions, sales report
+        const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
         await fetchMedicines();
-        const invoicesLoaded = await fetchInvoices(pats);
+        const [invoicesLoaded] = await Promise.all([
+          fetchInvoices(pats),
+          fetchPrescriptions(pats, docs, appts),
+        ]);
         await fetchSalesReport(undefined, invoicesLoaded);
         return;
       }

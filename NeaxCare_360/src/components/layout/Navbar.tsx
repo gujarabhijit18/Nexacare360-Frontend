@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
+import { useTranslation } from 'react-i18next';
 import { Bell, Sun, Moon, Clock, Zap, User, Settings, LogOut, Activity, Menu } from 'lucide-react';
 import { AIQuickAction } from '@/components/ai/AIQuickAction';
 import { AIAlertCenter } from '@/components/ai/AIAlertCenter';
@@ -30,6 +31,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ onOpenMenu }: NavbarProps) {
+  const { t } = useTranslation();
   const { theme, toggleTheme, currentUser, logout } = useApp();
   const { role } = useParams();
   const navigate = useNavigate();
@@ -303,7 +305,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
                   {toTitleCase(displayName) || 'User'}
                 </span>
                 <span className="text-[9.5px] font-semibold text-neutral-400 uppercase tracking-wider">
-                  {ROLE_LABELS[userRole] || userRole}
+                  {t(`roles.${userRole}`, ROLE_LABELS[userRole] || userRole)}
                 </span>
               </div>
             </button>

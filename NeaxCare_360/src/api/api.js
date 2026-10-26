@@ -3216,8 +3216,29 @@ export const deletePrescriptionApi = async (id) =>
 export const updatePrescriptionApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
 
-export const dispensePrescriptionApi = async (prescriptionId, payload = {}) =>
-  handleApiRequest(() => api.post(`/pharmacy/prescriptions/${prescriptionId}/dispense`, payload));
+export const dispensePrescriptionApi = async (prescriptionId, payload = {}) => {
+  const cleanId = typeof prescriptionId === 'number'
+    ? prescriptionId
+    : Number(String(prescriptionId).replace(/\D/g, '')) || prescriptionId;
+  const sanitizedPayload = {
+    payment_mode: String(payload.payment_mode || payload.paymentMethod || 'Cash'),
+    payment_status: String(payload.payment_status || payload.paymentStatus || 'paid').toLowerCase(),
+    discount_amount: Number(payload.discount_amount ?? payload.discount ?? 0),
+    discount_percentage: Number(payload.discount_percentage ?? payload.discountPercent ?? 0),
+    tax_percentage: Number(payload.tax_percentage ?? payload.taxPercent ?? 0),
+    notes: payload.notes ? String(payload.notes) : null,
+  };
+  return handleApiRequest(async () => {
+    try {
+      return await api.post(`/pharmacy/prescriptions/${cleanId}/dispense`, sanitizedPayload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.post(`/prescriptions/${cleanId}/dispense`, sanitizedPayload);
+      }
+      throw err;
+    }
+  });
+};
 
 const sanitizePharmacyInvoicePayload = (payload) => {
   if (!payload || typeof payload !== "object") return payload;

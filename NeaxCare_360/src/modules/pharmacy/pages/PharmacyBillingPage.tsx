@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw, Search, Filter, RotateCcw, Calendar, Pill, Check, Copy, MessageSquare, ClipboardList, Send, ArrowRight, ShieldCheck, Tag } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -6,7 +7,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
-import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, dispensePrescriptionApi, getPrescriptionApi, listPrescriptionsApi } from '@/api/api';
+import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, getPrescriptionApi, listPrescriptionsApi, listInvoicesApi, createInvoiceApi } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
@@ -21,163 +22,6 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
-
-
-export interface DispenseResponseBodyUI {
-  dispenseId: string;
-  prescriptionId: string;
-  invoiceId: string;
-  patientName: string;
-  doctorName: string;
-  status: string;
-  paymentStatus: string;
-  paymentMethod: string;
-  dispensedAt: string;
-  notes: string;
-  items: Array<{
-    medicineId: string;
-    medicineName: string;
-    unitPrice: number;
-    quantity: number;
-    totalPrice: number;
-    batchNo: string;
-    expiryDate: string;
-  }>;
-  subtotal: number;
-  discountAmount: number;
-  taxAmount: number;
-  totalAmount: number;
-  paidAmount: number;
-  rawResponse: any;
-}
-
-function parseDispenseResponseBody(resBody: any, fallbackForm: any): DispenseResponseBodyUI {
-  if (!resBody || typeof resBody !== 'object') {
-    return {
-      dispenseId: `DISP-${fallbackForm.prescriptionId || Date.now()}`,
-      prescriptionId: fallbackForm.prescriptionId || 'N/A',
-      invoiceId: `INV-${Date.now()}`,
-      patientName: fallbackForm.patientName || 'Patient',
-      doctorName: 'Dr. Attending Physician',
-      status: 'DISPENSED',
-      paymentStatus: fallbackForm.paymentStatus || 'Paid',
-      paymentMethod: fallbackForm.paymentMethod || 'Cash',
-      dispensedAt: new Date().toLocaleString('en-IN'),
-      notes: `Dispensed invoice for ${fallbackForm.patientName}`,
-      items: (fallbackForm.items || []).map((it: any) => ({
-        medicineId: it.medicineId || 'MED-1',
-        medicineName: it.medicineName || 'Medicine',
-        unitPrice: Number(it.unitPrice || 0),
-        quantity: Number(it.quantity || 1),
-        totalPrice: Number(it.unitPrice || 0) * Number(it.quantity || 1),
-        batchNo: 'BATCH-2026-A',
-        expiryDate: '2027-12-31',
-      })),
-      subtotal: fallbackForm.subtotal || 0,
-      discountAmount: fallbackForm.discountVal || 0,
-      taxAmount: fallbackForm.taxVal || 0,
-      totalAmount: fallbackForm.total || 0,
-      paidAmount: fallbackForm.total || 0,
-      rawResponse: resBody || { success: true, message: 'Prescription dispensed successfully' },
-    };
-  }
-
-  const dispenseId = String(
-    resBody.id || resBody.dispense_id || resBody.prescription_id || fallbackForm.prescriptionId || `DISP-${Date.now()}`
-  );
-  const prescriptionId = String(
-    resBody.prescription_id || resBody.prescriptionId || fallbackForm.prescriptionId || dispenseId
-  );
-  const invoiceId = String(
-    resBody.invoice_id || resBody.invoice_number || resBody.invoiceNo || resBody.invoice?.id || `INV-${Date.now()}`
-  );
-
-  const rawPatient = resBody.patient_name || resBody.patientName || resBody.patient?.name || fallbackForm.patientName;
-  const cleanPatientName = String(rawPatient || 'Patient').replace(/\s*\(?#\d+\)?/g, '').trim();
-
-  const rawDoctor = resBody.doctor_name || resBody.doctorName || resBody.doctor?.name || resBody.prescribed_by_name;
-  const doctorName = String(rawDoctor || 'Dr. Attending Physician').trim();
-
-  const status = String(resBody.status || resBody.dispense_status || resBody.state || 'DISPENSED').toUpperCase();
-  const paymentStatus = String(
-    resBody.payment_status || resBody.paymentStatus || fallbackForm.paymentStatus || 'Paid'
-  );
-  const paymentMethod = String(
-    resBody.payment_mode || resBody.payment_method || resBody.paymentMethod || fallbackForm.paymentMethod || 'Cash'
-  );
-
-  const notes = String(resBody.notes || resBody.remarks || `Dispensed prescription #${prescriptionId}`);
-  const dispensedAt = resBody.dispensed_at || resBody.updated_at || resBody.created_at
-    ? new Date(resBody.dispensed_at || resBody.updated_at || resBody.created_at).toLocaleString('en-IN')
-    : new Date().toLocaleString('en-IN');
-
-  const rawItems = Array.isArray(resBody.items)
-    ? resBody.items
-    : (Array.isArray(resBody.medicines)
-        ? resBody.medicines
-        : (Array.isArray(resBody.dispensed_items)
-            ? resBody.dispensed_items
-            : null));
-
-  let itemsList: DispenseResponseBodyUI['items'] = [];
-  if (rawItems && rawItems.length > 0) {
-    itemsList = rawItems.map((it: any, idx: number) => {
-      const medName = typeof it === 'string' ? it : (it.medicine_name || it.medicineName || it.name || `Medicine #${it.medicine_id || idx + 1}`);
-      const qty = Number(it.quantity || it.qty || 1);
-      const uPrice = Number(it.unit_price || it.unitPrice || it.price || fallbackForm.items?.[idx]?.unitPrice || 0);
-      const lTotal = Number(it.line_total || it.total_price || it.totalPrice || (uPrice * qty));
-      const batchNo = String(it.batch_no || it.batchNo || it.batch || 'BATCH-2026-A');
-      const expiryDate = String(it.expiry_date || it.expiryDate || '2027-12-31');
-
-      return {
-        medicineId: String(it.medicine_id || it.medicineId || `MED-${idx + 1}`),
-        medicineName: medName,
-        unitPrice: uPrice,
-        quantity: qty,
-        totalPrice: lTotal,
-        batchNo,
-        expiryDate,
-      };
-    });
-  } else {
-    itemsList = (fallbackForm.items || []).map((it: any) => ({
-      medicineId: it.medicineId || 'MED-1',
-      medicineName: it.medicineName || 'Medicine',
-      unitPrice: Number(it.unitPrice || 0),
-      quantity: Number(it.quantity || 1),
-      totalPrice: Number(it.unitPrice || 0) * Number(it.quantity || 1),
-      batchNo: 'BATCH-2026-A',
-      expiryDate: '2027-12-31',
-    }));
-  }
-
-  const computedSubtotal = itemsList.reduce((sum, item) => sum + item.totalPrice, 0);
-  const resSubtotal = Number(resBody.subtotal ?? resBody.sub_total ?? computedSubtotal);
-  const discountAmount = Number(resBody.discount_amount ?? resBody.discount ?? fallbackForm.discountVal ?? 0);
-  const taxAmount = Number(resBody.tax_amount ?? resBody.tax ?? fallbackForm.taxVal ?? 0);
-  const totalAmount = Number(resBody.total_amount ?? resBody.totalAmount ?? Math.max(0, resSubtotal + taxAmount - discountAmount));
-  const paidAmount = Number(resBody.paid_amount ?? resBody.paidAmount ?? totalAmount);
-
-  return {
-    dispenseId,
-    prescriptionId,
-    invoiceId,
-    patientName: cleanPatientName,
-    doctorName,
-    status,
-    paymentStatus,
-    paymentMethod,
-    dispensedAt,
-    notes,
-    items: itemsList,
-    subtotal: resSubtotal,
-    discountAmount,
-    taxAmount,
-    totalAmount,
-    paidAmount,
-    rawResponse: resBody,
-  };
-}
 
 function generatePharmacyInvoicePdf(
   invoice: Invoice,
@@ -430,6 +274,7 @@ function getMedicineExpiryDetails(medicine: any): {
 }
 
 export function PharmacyBillingPage() {
+  const { t } = useTranslation();
   const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription, loadAllData } = usePharmacy();
   const location = useLocation();
   const { toast } = useToast();
@@ -748,7 +593,7 @@ export function PharmacyBillingPage() {
       const itemsList = targetInvoice.items && targetInvoice.items.length > 0 ? targetInvoice.items : (() => {
         const parts = (targetInvoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);
         if (parts.length === 0) {
-          return [{ medicineId: 'M-1', medicineName: 'Pharmacy Dispensed Medication', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
+          return [{ medicineId: 'M-1', medicineName: 'Pharmacy Medication', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
         }
         return parts.map((part, idx) => {
           const match = part.match(/(.+?)\s*\((\d+)\)/);
@@ -952,9 +797,8 @@ export function PharmacyBillingPage() {
   const [taxPercent, setTaxPercent] = useState<number | ''>(0);
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
   const [discountAmount, setDiscountAmount] = useState<number | ''>(0);
-  const [dispenseNotes, setDispenseNotes] = useState('');
-  const [isFetchingDispense, setIsFetchingDispense] = useState(false);
-  const [showDispenseQueue, setShowDispenseQueue] = useState(false);
+  const [invoiceNotes, setInvoiceNotes] = useState('');
+  const [isFetchingInvoices, setIsFetchingInvoices] = useState(false);
   const [showRequestBodyInspector, setShowRequestBodyInspector] = useState(false);
   const [copiedPayload, setCopiedPayload] = useState(false);
 
@@ -972,11 +816,6 @@ export function PharmacyBillingPage() {
       : null;
   const [showPreview, setShowPreview] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  // Dispense API Response Body UI State
-  const [lastDispenseResponse, setLastDispenseResponse] = useState<DispenseResponseBodyUI | null>(null);
-  const [showDispenseResponseModal, setShowDispenseResponseModal] = useState(false);
-  const [showRawJsonPayload, setShowRawJsonPayload] = useState(false);
 
   useEffect(() => {
     if (validationError) {
@@ -1034,31 +873,66 @@ export function PharmacyBillingPage() {
     }
   };
 
-  // Pending prescriptions from Swagger GET /api/v1/pharmacy/prescriptions
-  const pendingDispensePrescriptions = useMemo(() => {
-    return prescriptions.filter((p) => {
-      const s = String(p.status || '').toLowerCase();
-      return !s.includes('dispensed') && !s.includes('complete');
-    });
-  }, [prescriptions]);
+  // Live Billing API Request Body (matches POST /api/v1/pharmacy/invoices)
+  const billingApiPayload = useMemo(() => {
+    let realPatientId = 1;
+    const match = patientName.match(/#([A-Za-z0-9-]+)/);
+    if (match) {
+      const parsed = Number(match[1].replace(/\D/g, ''));
+      if (!isNaN(parsed) && parsed > 0) realPatientId = parsed;
+    }
+    const cleanItems = items
+      .filter((it) => it.medicineId && !(it as any).isNotAvailable)
+      .map((it) => ({
+        medicine_id: Number(String(it.medicineId).replace(/\D/g, '')) || 1,
+        quantity: Math.max(1, Math.floor(it.quantity || 1)),
+        unit_price: Number(it.unitPrice || 0),
+      }));
 
-  // Fetch live prescriptions from Swagger API
-  const handleFetchDispenseApi = async () => {
-    setIsFetchingDispense(true);
+    const statusApi = String(paymentStatus).toLowerCase() === 'paid' ? 'paid' : String(paymentStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+
+    return {
+      patient_id: realPatientId,
+      prescription_id: selectedPrescriptionId ? Number(String(selectedPrescriptionId).replace(/\D/g, '')) || undefined : undefined,
+      payment_mode: paymentMethod,
+      payment_method: paymentMethod,
+      subtotal: Number(subtotal.toFixed(2)),
+      discount_amount: Number(calculatedDiscountAmount.toFixed(2)),
+      discount_percentage: Number(discountPercent || 0),
+      tax_percentage: Number(taxPercent || 0),
+      tax_amount: Number(calculatedTaxAmount.toFixed(2)),
+      total_amount: Number(total.toFixed(2)),
+      paid_amount: Number(total.toFixed(2)),
+      status: statusApi,
+      payment_status: statusApi,
+      notes: invoiceNotes || undefined,
+      items: cleanItems,
+    };
+  }, [patientName, selectedPrescriptionId, paymentMethod, subtotal, calculatedDiscountAmount, discountPercent, taxPercent, calculatedTaxAmount, total, paymentStatus, invoiceNotes, items]);
+
+  const handleCopyPayload = () => {
+    navigator.clipboard.writeText(JSON.stringify(billingApiPayload, null, 2));
+    setCopiedPayload(true);
+    toast.success('Billing API Request Body JSON copied to clipboard!');
+    setTimeout(() => setCopiedPayload(false), 2500);
+  };
+
+  // Fetch live invoices from API (GET /api/v1/pharmacy/invoices)
+  const handleFetchInvoices = async () => {
+    setIsFetchingInvoices(true);
     try {
       if (loadAllData) {
         await loadAllData();
       }
-      toast.success('Successfully fetched latest prescriptions & dispense queue from Swagger API!');
-      setShowDispenseQueue(true);
+      toast.success('Successfully fetched latest pharmacy invoices from API!');
     } catch (err) {
-      showApiError(err, 'Failed to fetch prescriptions from Swagger API');
+      showApiError(err, 'Failed to fetch invoices from API');
     } finally {
-      setIsFetchingDispense(false);
+      setIsFetchingInvoices(false);
     }
   };
 
-  // Select prescription and populate items matching Swagger schema
+  // Select prescription and populate items & patient details
   const handleSelectPrescription = (presId: string) => {
     setSelectedPrescriptionId(presId);
     setTaxPercent(0);
@@ -1069,7 +943,7 @@ export function PharmacyBillingPage() {
     if (!presId) {
       setPatientName('');
       setItems([]);
-      setDispenseNotes('');
+      setInvoiceNotes('');
       return;
     }
 
@@ -1085,9 +959,9 @@ export function PharmacyBillingPage() {
       : pres.patientName;
     setPatientName(prefilledPatientName);
 
-    // Prefill notes from prescription instructions for Swagger notes field
-    const presNotes = pres.notes || (pres as any).instructions || `Dispensed prescription #${pres.id} for ${pres.patientName}`;
-    setDispenseNotes(presNotes);
+    // Prefill notes from prescription instructions
+    const presNotes = pres.notes || (pres as any).instructions || `Prescription #${pres.id} for ${pres.patientName}`;
+    setInvoiceNotes(presNotes);
 
     // Fetch & extract medicines from prescription
     const rawMeds = (pres as any).medicines || (pres as any).items || (pres as any).medication || [];
@@ -1165,63 +1039,27 @@ export function PharmacyBillingPage() {
       setValidationError(errorAlertMsg);
       toast.error(errorAlertMsg);
     } else {
-      toast.success(`Prescription ${pres.id} loaded successfully for dispensation!`);
+      toast.success(`Prescription #${pres.id} medicines and patient loaded successfully!`);
     }
-  };
-
-  // Live Swagger PrescriptionDispenseRequest body preview
-  const swaggerDispensePayload = useMemo(() => {
-    return {
-      payment_mode: paymentMethod,
-      payment_status: String(paymentStatus).toLowerCase(),
-      discount_amount: Number(calculatedDiscountAmount || 0),
-      discount_percentage: Number(discountPercent || 0),
-      tax_percentage: Number(taxPercent || 0),
-      notes: dispenseNotes || `Dispensed prescription #${selectedPrescriptionId || 'RX-001'} for ${patientName || 'Patient'}`,
-    };
-  }, [paymentMethod, paymentStatus, calculatedDiscountAmount, discountPercent, taxPercent, dispenseNotes, selectedPrescriptionId, patientName]);
-
-  const handleCopyPayload = () => {
-    navigator.clipboard.writeText(JSON.stringify(swaggerDispensePayload, null, 2));
-    setCopiedPayload(true);
-    toast.success('Swagger request body JSON copied to clipboard!');
-    setTimeout(() => setCopiedPayload(false), 2500);
   };
 
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
-        title="Billing & Pharmacy Dispense"
-        subtitle="Generate medicine invoices & dispense prescriptions synchronized with Swagger API"
+        title={t('pharmacyBilling.title', 'Pharmacy Billing & Invoicing')}
+        subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleFetchDispenseApi}
-              disabled={isFetchingDispense}
+              onClick={handleFetchInvoices}
+              disabled={isFetchingInvoices}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
-              title="Fetch live prescriptions & dispense queue from Swagger API (GET /api/v1/pharmacy/prescriptions)"
+              title="Fetch latest pharmacy billing & invoices from API (GET /api/v1/pharmacy/invoices)"
             >
-              <RefreshCw size={13} className={isFetchingDispense ? 'animate-spin' : ''} />
-              {isFetchingDispense ? 'Fetching API...' : 'Fetch Dispense API'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowDispenseQueue(!showDispenseQueue)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all shadow-xs cursor-pointer ${
-                showDispenseQueue
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-purple-500/20'
-                  : 'bg-white border-purple-200 text-purple-700 hover:bg-purple-50'
-              }`}
-            >
-              <Pill size={14} />
-              Dispense Queue
-              {pendingDispensePrescriptions.length > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${showDispenseQueue ? 'bg-white text-purple-700' : 'bg-purple-100 text-purple-800'}`}>
-                  {pendingDispensePrescriptions.length}
-                </span>
-              )}
+              <RefreshCw size={13} className={isFetchingInvoices ? 'animate-spin' : ''} />
+              {isFetchingInvoices ? t('common.loading', 'Fetching Billing API...') : t('pharmacyBilling.actions.fetchBillingApi', 'Fetch Billing API')}
             </button>
             <RefreshButton onRefresh={() => loadAllData()} />
             <button
@@ -1230,127 +1068,18 @@ export function PharmacyBillingPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 cursor-pointer"
             >
               <Download size={14} />
-              Download Pharmacy Invoice
+              {t('pharmacyBilling.actions.downloadInvoice', 'Download Pharmacy Invoice')}
             </button>
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Total Invoices" value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
-        <StatCard title="Total Revenue" value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
-        <StatCard title="Paid Invoices" value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
-        <StatCard title="Pending Payment" value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
-        <div
-          onClick={() => setShowDispenseQueue(!showDispenseQueue)}
-          className="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50/70 to-indigo-50/40 p-4 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-purple-800 uppercase tracking-wider">Awaiting Dispense</span>
-            <div className="p-2 rounded-xl bg-purple-100 text-purple-700">
-              <Pill size={16} />
-            </div>
-          </div>
-          <div className="mt-2">
-            <div className="text-2xl font-black text-purple-950 font-mono">{pendingDispensePrescriptions.length}</div>
-            <p className="text-[11px] text-purple-600 font-medium mt-0.5 flex items-center gap-1">
-              <span>{showDispenseQueue ? 'Click to hide queue' : 'Click to inspect queue'}</span>
-              <ChevronDown size={12} className={`transition-transform ${showDispenseQueue ? 'rotate-180' : ''}`} />
-            </p>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title={t('pharmacyBilling.stats.totalInvoices', 'Total Invoices')} value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
+        <StatCard title={t('pharmacyBilling.stats.totalRevenue', 'Total Revenue')} value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
+        <StatCard title={t('pharmacyBilling.stats.paidInvoices', 'Paid Invoices')} value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
+        <StatCard title={t('pharmacyBilling.stats.pendingPayment', 'Pending Payment')} value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
       </div>
-
-      {/* Collapsible Pending Prescriptions Dispense Queue Strip */}
-      {showDispenseQueue && (
-        <div className="rounded-2xl border border-purple-200 bg-white p-5 space-y-4 shadow-sm animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-purple-100 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-purple-100 text-purple-700">
-                <Pill size={18} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-purple-950 flex items-center gap-2">
-                  Prescription Dispense Queue
-                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                    {pendingDispensePrescriptions.length} Pending
-                  </span>
-                  <span className="text-[10px] font-mono text-neutral-400 bg-neutral-100 px-2 py-0.5 rounded-md">
-                    GET /api/v1/pharmacy/prescriptions
-                  </span>
-                </h3>
-                <p className="text-[11px] text-neutral-500">
-                  Select a prescription to load its prescribed medicines and prepare the dispense request body according to Swagger API
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowDispenseQueue(false)}
-              className="p-1.5 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          </div>
-
-          {pendingDispensePrescriptions.length === 0 ? (
-            <div className="text-center py-6 text-neutral-500 text-xs italic bg-purple-50/50 rounded-xl border border-purple-100">
-              No pending prescriptions awaiting dispensation. All prescriptions have been dispensed!
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {pendingDispensePrescriptions.map((p) => {
-                const isSelected = String(p.id) === String(selectedPrescriptionId);
-                const medCount = Array.isArray((p as any).medicines) ? (p as any).medicines.length : (p.medicines ? 1 : 0);
-                return (
-                  <div
-                    key={p.id}
-                    className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-3 ${
-                      isSelected
-                        ? 'border-indigo-500 bg-indigo-50/60 shadow-sm ring-1 ring-indigo-500'
-                        : 'border-neutral-200 hover:border-purple-300 bg-white hover:bg-purple-50/20'
-                    }`}
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold font-mono text-purple-900 bg-purple-100/80 px-2 py-0.5 rounded-md">
-                          #{p.id}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                          {p.status || 'Pending'}
-                        </span>
-                      </div>
-                      <div className="font-bold text-xs text-neutral-900">{p.patientName}</div>
-                      <div className="text-[11px] text-neutral-500 flex items-center justify-between">
-                        <span>Dr. {p.doctorName || 'Assigned Doctor'}</span>
-                        <span className="font-mono text-[10px]">{p.date || 'Today'}</span>
-                      </div>
-                      <div className="text-[11px] text-neutral-600 line-clamp-1 bg-neutral-50 px-2 py-1 rounded border border-neutral-100 font-mono">
-                        {p.medicines || `${medCount} medicine(s) prescribed`}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectPrescription(String(p.id));
-                        setShowDispenseQueue(false);
-                      }}
-                      className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        isSelected
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-purple-50 text-purple-700 hover:bg-purple-600 hover:text-white border border-purple-200'
-                      }`}
-                    >
-                      <Pill size={13} />
-                      {isSelected ? 'Currently Selected' : 'Dispense This Prescription'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
 
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-5 shadow-sm">
         {/* Form Header */}
@@ -1362,16 +1091,16 @@ export function PharmacyBillingPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-neutral-900 tracking-wide">
-                  {selectedPrescriptionId ? 'Prescription Dispense & Pharmacy Billing' : 'Create Pharmacy Invoice'}
+                  {selectedPrescriptionId ? 'Prescription Invoice & Pharmacy Billing' : 'Create Pharmacy Invoice'}
                 </h3>
                 {selectedPrescriptionId && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800 border border-purple-200 font-mono">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200 font-mono">
                     Rx #{selectedPrescriptionId}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-neutral-500">
-                Select prescription or patient, add medicines, and generate bill.
+                Select prescription or patient, add medicines, and generate pharmacy invoice.
               </p>
             </div>
           </div>
@@ -1385,7 +1114,7 @@ export function PharmacyBillingPage() {
                   ? 'bg-neutral-900 text-neutral-100 border-neutral-900'
                   : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
               }`}
-              title="Toggle live Swagger JSON request body preview"
+              title="Toggle live Billing API JSON request body preview"
             >
               <Code size={13} />
               {showRequestBodyInspector ? 'Hide Request Body' : 'Inspect Request Body'}
@@ -1429,13 +1158,8 @@ export function PharmacyBillingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center justify-between">
-                <span>Prescription (Optional)</span>
-                {pendingDispensePrescriptions.length > 0 && (
-                  <span className="text-[9px] text-purple-700 font-bold font-mono">
-                    {pendingDispensePrescriptions.length} Pending
-                  </span>
-                )}
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                Prescription (Optional)
               </label>
               <select
                 value={selectedPrescriptionId}
@@ -1443,20 +1167,16 @@ export function PharmacyBillingPage() {
                 className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
               >
                 <option value="">-- Direct Sale (No Prescription) --</option>
-                {prescriptions.map((pres) => {
-                  const s = String(pres.status || '').toLowerCase();
-                  const isPending = !s.includes('dispensed') && !s.includes('complete');
-                  return (
-                    <option key={pres.id} value={pres.id}>
-                      {isPending ? '⏳ [Pending] ' : '✓ '}Prescription #{pres.id} - {pres.patientName} ({pres.medicines || 'Medicines'})
-                    </option>
-                  );
-                })}
+                {prescriptions.map((pres) => (
+                  <option key={pres.id} value={pres.id}>
+                    Prescription #{pres.id} - {pres.patientName} ({Array.isArray(pres.medicines) ? pres.medicines.join(', ') : pres.medicines || 'Medicines'})
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name</label>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name <span className="text-rose-500">*</span></label>
               <select
                 value={patientName}
                 onChange={(e) => setPatientName(e.target.value)}
@@ -1477,11 +1197,11 @@ export function PharmacyBillingPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Dispense Type</label>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Billing Type</label>
               <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 flex items-center justify-between shadow-xs">
-                <span>{selectedPrescriptionId ? 'Prescription Dispense' : 'Direct Over-the-Counter'}</span>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-purple-100 text-purple-800' : 'bg-neutral-100 text-neutral-700'}`}>
-                  {selectedPrescriptionId ? 'Swagger POST' : 'Direct'}
+                <span>{selectedPrescriptionId ? 'Prescription Billing' : 'Direct Over-the-Counter'}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-indigo-100 text-indigo-800' : 'bg-neutral-100 text-neutral-700'}`}>
+                  {selectedPrescriptionId ? 'Prescription' : 'Direct OTC'}
                 </span>
               </div>
             </div>
@@ -1680,11 +1400,11 @@ export function PharmacyBillingPage() {
                     <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
                       <AlertOctagon size={16} className="shrink-0 text-rose-600 mt-0.5" />
                       <div>
-                        <strong className="font-bold text-rose-950 block">⚠️ MEDICINE EXPIRED — CANNOT BE BILLED / DISPENSED</strong>
+                        <strong className="font-bold text-rose-950 block">⚠️ MEDICINE EXPIRED — CANNOT BE BILLED</strong>
                         <span>
                           Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> expired on{' '}
                           <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'past expiry date'}</strong>
-                          {expiryInfo.daysLeft !== null && ` (${Math.abs(expiryInfo.daysLeft)} days ago)`}. Expired medicines cannot be billed or dispensed. Please select an active unexpired medicine or remove this item.
+                          {expiryInfo.daysLeft !== null && ` (${Math.abs(expiryInfo.daysLeft)} days ago)`}. Expired medicines cannot be billed. Please select an active unexpired medicine or remove this item.
                         </span>
                       </div>
                     </div>
@@ -1724,12 +1444,12 @@ export function PharmacyBillingPage() {
           </div>
         </div>
 
-        {/* SECTION 3: Dispense & Payment Terms */}
+        {/* SECTION 3: Payment Terms */}
         <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
               <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">3</span>
-              Dispense & Payment Terms
+              Payment Terms
             </span>
           </div>
 
@@ -1836,35 +1556,35 @@ export function PharmacyBillingPage() {
           </div>
         </div>
 
-        {/* SECTION 4: Pharmacist Dispense Notes */}
+        {/* SECTION 4: Pharmacist Billing Remarks & Notes */}
         <div className="space-y-2 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
               <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">4</span>
-              Pharmacist Dispense Notes
+              Pharmacist Billing Remarks & Notes
             </span>
             <span className="text-[10px] text-neutral-400 font-medium">(Optional)</span>
           </div>
           <div className="space-y-2">
             <textarea
               rows={2}
-              value={dispenseNotes}
-              onChange={(e) => setDispenseNotes(e.target.value)}
-              placeholder="e.g. Dispensed full course to patient, verified dosage instructions and expiry dates..."
+              value={invoiceNotes}
+              onChange={(e) => setInvoiceNotes(e.target.value)}
+              placeholder="e.g. Payment verified, full course dosage explained to patient..."
               className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] text-neutral-400 font-medium">Quick notes:</span>
               {[
-                'Full course dosage explained to patient',
+                'Payment received in full',
                 'Patient advised to take after food',
-                'Generic equivalent approved & dispensed',
                 'Prescription verified with doctor',
+                'Generic substitution explained',
               ].map((chip) => (
                 <button
                   key={chip}
                   type="button"
-                  onClick={() => setDispenseNotes(dispenseNotes ? `${dispenseNotes}. ${chip}` : chip)}
+                  onClick={() => setInvoiceNotes(invoiceNotes ? `${invoiceNotes}. ${chip}` : chip)}
                   className="px-2 py-0.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-[10px] text-neutral-600 transition-all cursor-pointer"
                 >
                   + {chip}
@@ -1874,7 +1594,7 @@ export function PharmacyBillingPage() {
           </div>
         </div>
 
-        {/* SECTION 5: Swagger Request Body Inspector (Live Preview) */}
+        {/* SECTION 5: Billing API Request Body Inspector (Live Preview) */}
         {showRequestBodyInspector && (
           <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 text-neutral-100 space-y-3 shadow-md animate-in fade-in duration-150">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
@@ -1883,7 +1603,7 @@ export function PharmacyBillingPage() {
                   POST
                 </span>
                 <span className="text-xs font-mono text-neutral-300">
-                  /api/v1/pharmacy/prescriptions/{selectedPrescriptionId || '{prescription_id}'}/dispense
+                  /api/v1/pharmacy/invoices
                 </span>
               </div>
               <button
@@ -1896,10 +1616,10 @@ export function PharmacyBillingPage() {
               </button>
             </div>
             <pre className="text-xs font-mono text-emerald-300 bg-neutral-900/90 p-3 rounded-lg overflow-x-auto border border-neutral-800">
-              {JSON.stringify(swaggerDispensePayload, null, 2)}
+              {JSON.stringify(billingApiPayload, null, 2)}
             </pre>
             <p className="text-[10px] text-neutral-400">
-              * Matches Swagger schema <span className="text-neutral-200 font-mono">PrescriptionDispenseRequest</span>. This exact payload is transmitted when clicking the button below.
+              * Matches Pharmacy Invoices API schema. Transmitted via <span className="text-neutral-200 font-mono">POST /api/v1/pharmacy/invoices</span> on submit.
             </p>
           </div>
         )}
@@ -1973,16 +1693,7 @@ export function PharmacyBillingPage() {
                   try {
                     const discountVal = Number(calculatedDiscountAmount || 0);
 
-                    // Payload strictly adhering to Swagger PrescriptionDispenseRequest
-                    const dispensePayload = {
-                      payment_mode: paymentMethod,
-                      payment_status: String(paymentStatus).toLowerCase(),
-                      discount_amount: discountVal,
-                      discount_percentage: Number(discountPercent || 0),
-                      tax_percentage: Number(taxPercent || 0),
-                      notes: dispenseNotes || `Dispensed invoice for ${patientName}`,
-                    };
-
+                    // 1. Create and record pharmacy invoice via Billing API
                     await addInvoice(
                       {
                         patientName,
@@ -1993,38 +1704,17 @@ export function PharmacyBillingPage() {
                         discount: discountVal,
                         discountPercent: Number(discountPercent || 0),
                         taxPercent: Number(taxPercent || 0),
+                        notes: invoiceNotes || undefined,
                       },
                       items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),
                       selectedPrescriptionId || undefined
                     );
 
-                    if (selectedPrescriptionId) {
-                      const res = await completePrescription(selectedPrescriptionId, dispensePayload);
-                      const rawData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
-                      const parsedDispense = parseDispenseResponseBody(rawData, {
-                        prescriptionId: selectedPrescriptionId,
-                        patientName,
-                        paymentMethod,
-                        paymentStatus,
-                        subtotal,
-                        discountVal,
-                        taxVal: (subtotal * Number(taxPercent || 0)) / 100,
-                        total,
-                        items,
-                      });
-                      setLastDispenseResponse(parsedDispense);
-                      setShowDispenseResponseModal(true);
-                    }
-
                     if (loadAllData) {
                       await loadAllData();
                     }
 
-                    toast.success(
-                      selectedPrescriptionId
-                        ? `Prescription #${selectedPrescriptionId} dispensed & billed successfully!`
-                        : 'Invoice created successfully!'
-                    );
+                    toast.success('Pharmacy invoice created and billed successfully!');
                     setShowPreview(true);
                     setSelectedPrescriptionId('');
                     setPatientName('');
@@ -2032,17 +1722,17 @@ export function PharmacyBillingPage() {
                     setTaxPercent(0);
                     setDiscountPercent(0);
                     setDiscountAmount(0);
-                    setDispenseNotes('');
+                    setInvoiceNotes('');
                   } catch (err: any) {
-                    console.error('Failed to generate invoice / dispense prescription:', err);
+                    console.error('Failed to generate pharmacy invoice:', err);
                     setValidationError(getApiErrorMessage(err) || 'Failed to complete transaction. Please check details.');
                   }
                 })();
               }}
               className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-950/15 hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              {selectedPrescriptionId ? <Pill size={15} /> : <Receipt size={15} />}
-              {selectedPrescriptionId ? 'Dispense Prescription & Bill' : 'Generate Invoice'}
+              <Receipt size={15} />
+              Generate & Save Invoice
             </button>
           </div>
         </div>
@@ -2790,183 +2480,6 @@ export function PharmacyBillingPage() {
             )}
           </div>
         </>
-      )}
-      {/* Dispense API Response Body Modal / Sheet */}
-      {lastDispenseResponse && (
-        <Sheet
-          open={showDispenseResponseModal}
-          onOpenChange={(val) => {
-            if (!val) setShowDispenseResponseModal(false);
-          }}
-        >
-          <SheetContent className="bg-[#0b0f19] border-white/10 sm:max-w-[680px]">
-            <SheetHeader className="border-white/10 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-medium text-emerald-400 bg-emerald-500/20 border border-emerald-500/30">
-                  Prescription Dispense Synced
-                </span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold text-slate-950 bg-emerald-400">
-                  200 OK
-                </span>
-              </div>
-              <SheetTitle className="text-base font-bold text-white mt-1">
-                Dispense API Response Body
-              </SheetTitle>
-              <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
-            </SheetHeader>
-
-            <SheetBody className="space-y-4 text-xs text-slate-300 py-4">
-              {/* Context Summary Cards */}
-              <div className="grid grid-cols-2 gap-3 bg-white/5 p-3.5 rounded-xl border border-white/10">
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Dispense Ref ID</p>
-                  <p className="font-mono font-bold text-emerald-400 text-sm">{lastDispenseResponse.dispenseId}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Invoice ID</p>
-                  <p className="font-mono font-bold text-indigo-400 text-sm">{lastDispenseResponse.invoiceId}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Patient Name</p>
-                  <p className="font-bold text-white">{lastDispenseResponse.patientName}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Attending Doctor</p>
-                  <p className="font-semibold text-slate-200">{lastDispenseResponse.doctorName}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Payment Mode & Status</p>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      {lastDispenseResponse.paymentStatus}
-                    </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-white/10 text-white">
-                      {lastDispenseResponse.paymentMethod}
-                    </span>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Dispensed Timestamp</p>
-                  <p className="font-mono text-slate-300">{lastDispenseResponse.dispensedAt}</p>
-                </div>
-              </div>
-
-              {/* Billed Itemized Table From Response Body */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <h5 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Dispensed Medicines Body Items ({lastDispenseResponse.items.length})
-                  </h5>
-                  <span className="text-[10px] text-emerald-400 font-mono">Synced with Backend Response</span>
-                </div>
-                <div className="rounded-xl border border-white/10 overflow-hidden bg-black/40">
-                  <table className="w-full text-left border-collapse">
-                    <thead className="bg-white/5 text-[10px] uppercase text-slate-400 border-b border-white/10">
-                      <tr>
-                        <th className="py-2.5 px-3">Medicine</th>
-                        <th className="py-2.5 px-3">Batch & Expiry</th>
-                        <th className="py-2.5 px-3 text-center">Qty</th>
-                        <th className="py-2.5 px-3 text-right">Unit Price</th>
-                        <th className="py-2.5 px-3 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {lastDispenseResponse.items.map((it, idx) => (
-                        <tr key={idx} className="hover:bg-white/5 transition-colors">
-                          <td className="py-2.5 px-3 font-semibold text-white">{it.medicineName}</td>
-                          <td className="py-2.5 px-3 font-mono text-[11px]">
-                            <span className="text-amber-400">{it.batchNo}</span>
-                            <span className="text-slate-400 block text-[9px]">{it.expiryDate}</span>
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-bold text-indigo-300">{it.quantity}</td>
-                          <td className="py-2.5 px-3 text-right font-mono text-slate-300">Rs. {it.unitPrice.toFixed(2)}</td>
-                          <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">Rs. {it.totalPrice.toFixed(2)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Financial Breakdown */}
-              <div className="bg-slate-900/90 p-3.5 rounded-xl border border-white/10 space-y-1.5 text-xs font-mono">
-                <div className="flex justify-between text-slate-400">
-                  <span>Subtotal:</span>
-                  <span>Rs. {lastDispenseResponse.subtotal.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-400">
-                  <span>Discount:</span>
-                  <span>-Rs. {lastDispenseResponse.discountAmount.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-400">
-                  <span>Tax:</span>
-                  <span>Rs. {lastDispenseResponse.taxAmount.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-sm text-emerald-400 pt-1.5 border-t border-white/10">
-                  <span>Grand Total Billed:</span>
-                  <span>Rs. {lastDispenseResponse.totalAmount.toFixed(2)}</span>
-                </div>
-              </div>
-
-              {/* Raw Response JSON Accordion Toggle */}
-              <div className="rounded-xl border border-white/10 overflow-hidden bg-black/50">
-                <button
-                  type="button"
-                  onClick={() => setShowRawJsonPayload(!showRawJsonPayload)}
-                  className="w-full p-3 text-left font-mono text-xs font-bold text-indigo-300 flex items-center justify-between hover:bg-white/5 transition-all"
-                >
-                  <span className="flex items-center gap-2">
-                    <Code size={14} className="text-indigo-400" />
-                    Raw Backend Response JSON Body
-                  </span>
-                  {showRawJsonPayload ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                </button>
-                {showRawJsonPayload && (
-                  <pre className="p-3 bg-slate-950 text-emerald-400 font-mono text-[11px] overflow-x-auto max-h-[220px] border-t border-white/10 leading-relaxed">
-                    {JSON.stringify(lastDispenseResponse.rawResponse, null, 2)}
-                  </pre>
-                )}
-              </div>
-
-              {/* Modal Footer Actions */}
-              <div className="flex items-center gap-2 pt-2 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handlePrintInvoice({
-                      id: lastDispenseResponse.invoiceId,
-                      patientName: lastDispenseResponse.patientName,
-                      medicines: lastDispenseResponse.items.map((i) => `${i.medicineName} (${i.quantity})`).join(', '),
-                      totalAmount: lastDispenseResponse.totalAmount,
-                      paymentMethod: lastDispenseResponse.paymentMethod as any,
-                      paymentStatus: lastDispenseResponse.paymentStatus as any,
-                      date: lastDispenseResponse.dispensedAt.split(',')[0],
-                      discount: lastDispenseResponse.discountAmount,
-                      items: lastDispenseResponse.items.map((i) => ({
-                        medicineId: i.medicineId,
-                        medicineName: i.medicineName,
-                        unitPrice: i.unitPrice,
-                        quantity: i.quantity,
-                      })),
-                    });
-                  }}
-                  className="flex-1 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 font-bold text-xs flex items-center justify-center gap-2 hover:bg-indigo-500/20 transition-all cursor-pointer"
-                >
-                  <Printer size={14} />
-                  Print Invoice
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowDispenseResponseModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center transition-all cursor-pointer"
-                >
-                  Close Body View
-                </button>
-              </div>
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
       )}
     </ResponsiveLayout>
   );

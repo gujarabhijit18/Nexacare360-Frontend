@@ -26,7 +26,8 @@
     "reschedule": "पुनर्निर्धारित",
     "required": "*",
     "refresh": "रीफ़्रेश",
-    "refreshing": "रीफ़्रेश हो रहा है..."
+    "refreshing": "रीफ़्रेश हो रहा है...",
+    "clearFilters": "फ़िल्टर साफ़ करें"
   },
   "languages": {
     "selectLabel": "भाषा चुनें",
@@ -1828,7 +1829,8 @@
     "pharmacyDispense": "वितरण और वापसी",
     "pharmacySuppliers": "आपूर्तिकर्ता",
     "pharmacyPurchases": "खरीद प्रबंधन",
-    "pharmacyReports": "रिपोर्ट्स"
+    "pharmacyReports": "रिपोर्ट्स",
+    "mainMenu": "मुख्य मेनू"
   },
   "confirmVisitList": {
     "title": "पुष्ट की गई विज़िट",
@@ -2317,5 +2319,306 @@
       "csf": "सेरेब्रोस्पाइनल द्रव (CSF)",
       "other": "अन्य (Other)"
     }
+  },
+  "roles": {
+    "pharmacy": "फार्मेसी",
+    "admin": "अस्पताल व्यवस्थापक",
+    "doctor": "डॉक्टर",
+    "nurse": "नर्स",
+    "reception": "रिसेप्शनिस्ट",
+    "accountant": "लेखाकार",
+    "lab": "लैब तकनीशियन",
+    "housekeeping": "हाउसकीपिंग",
+    "radiology": "रेडियोलॉजिस्ट"
+  },
+  "pharmacyMedicines": {
+    "pageTitle": "दवा प्रबंधन",
+    "pageSubtitle": "दवा सूची, स्टॉक और समाप्ति स्थिति प्रबंधित करें",
+    "addMedicine": "दवा जोड़ें",
+    "bulkAdd": "थोक जोड़ें",
+    "downloadTemplate": "टेम्पलेट डाउनलोड करें",
+    "downloadTemplateTitle": "थोक अपलोड टेम्पलेट प्राप्त करें",
+    "uploadTitle": "भरी हुई टेम्पलेट फ़ाइल अपलोड करें",
+    "uploadMedicines": "दवाएं अपलोड करें",
+    "exportTitle": "दवाओं की सूची निर्यात करें",
+    "exportMedicines": "दवाएं निर्यात करें",
+    "exportExcel": "एक्सेल (.xlsx) के रूप में निर्यात करें",
+    "exportPdf": "पीडीएफ (.pdf) निर्यात करें",
+    "editTitle": "दवा संपादित करें",
+    "deleteTitle": "दवा हटाएं",
+    "viewTitle": "विवरण देखें",
+    "deleteConfirmTitle": "दवा हटाएं",
+    "deleteConfirmText": "क्या आप वाकई हटाना चाहते हैं",
+    "stats": {
+      "total": "कुल दवाएं",
+      "totalHint": "वर्तमान कैटलॉग संख्या",
+      "inStock": "स्टॉक में",
+      "inStockHint": "वितरण के लिए उपलब्ध",
+      "lowStock": "कम स्टॉक सूचना",
+      "lowStockHint": "पुनः ऑर्डर करने पर ध्यान दें",
+      "expired": "समाप्त / जल्द समाप्त",
+      "expiredHint": "बैच समाप्ति तिथियां जांचें"
+    },
+    "filters": {
+      "searchPlaceholder": "दवा, बैच, आपूर्तिकर्ता खोजें...",
+      "categoryLabel": "श्रेणी",
+      "filterAlerts": "अलर्ट फ़िल्टर:",
+      "allMedicines": "सभी दवाएं",
+      "lowStock": "कम स्टॉक",
+      "expiryAlerts": "समाप्ति अलर्ट",
+      "expiringSoon": "जल्द समाप्त"
+    },
+    "table": {
+      "name": "दवा",
+      "batch": "बैच",
+      "expiryDate": "समाप्ति",
+      "price": "मूल्य",
+      "stockQuantity": "मात्रा",
+      "status": "अलर्ट / स्थिति",
+      "supplier": "आपूर्तिकर्ता",
+      "actions": "कार्रवाइयां",
+      "emptyText": "कैटलॉग में कोई दवा नहीं मिली।"
+    },
+    "modal": {
+      "addTitle": "नई दवा जोड़ें",
+      "editTitle": "दवा संपादित करें",
+      "viewTitle": "दवा विवरण",
+      "medicineName": "दवा का नाम",
+      "genericName": "जेनेरिक नाम",
+      "barcode": "बारकोड",
+      "batchNumber": "बैच संख्या",
+      "category": "श्रेणी",
+      "unit": "इकाई (Unit)",
+      "unitPrice": "इकाई मूल्य (रु.)",
+      "stockQuantity": "स्टॉक मात्रा",
+      "reorderLevel": "पुनः ऑर्डर स्तर",
+      "expiryDate": "समाप्ति तिथि",
+      "manufacturer": "निर्माता",
+      "supplier": "आपूर्तिकर्ता",
+      "description": "विवरण",
+      "skuCode": "SKU कोड",
+      "cancel": "रद्द करें",
+      "save": "दवा सहेजें",
+      "saving": "सहेज रहे हैं...",
+      "delete": "हटाएं",
+      "deleting": "हटा रहे हैं..."
+    }
+  },
+  "pharmacyPrescriptions": {
+    "pageTitle": "प्रिस्क्रिप्शन प्रबंधन",
+    "pageSubtitle": "दवा मैपिंग के साथ नुस्खे सत्यापित और पूर्ण करें",
+    "stats": {
+      "total": "कुल प्रिस्क्रिप्शन",
+      "totalHint": "कतार और इतिहास कुल",
+      "approved": "स्वीकृत",
+      "approvedHint": "वितरण के लिए तैयार",
+      "pending": "लंबित",
+      "pendingHint": "सत्यापन की प्रतीक्षा है",
+      "completed": "पूर्ण",
+      "completedHint": "मरीज को वितरित किया गया"
+    },
+    "filters": {
+      "searchPlaceholder": "प्रिस्क्रिप्शन, मरीज, डॉक्टर खोजें...",
+      "statusLabel": "स्थिति"
+    },
+    "table": {
+      "prescriptionId": "प्रिस्क्रिप्शन",
+      "patient": "मरीज",
+      "doctor": "डॉक्टर",
+      "date": "दिनांक",
+      "medicinesCount": "दवाएं",
+      "status": "स्थिति",
+      "actions": "कार्रवाइयां",
+      "emptyText": "कतार में कोई प्रिस्क्रिप्शन नहीं मिला।",
+      "viewDetails": "विवरण देखें"
+    },
+    "medValidation": {
+      "expired": "समाप्त",
+      "outOfStock": "स्टॉक समाप्त",
+      "lowStock": "कम स्टॉक",
+      "available": "उपलब्ध",
+      "notFound": "कैटलॉग में नहीं मिला"
+    }
+  },
+  "pharmacyPurchases": {
+    "pageTitle": "खरीद प्रबंधन",
+    "pageSubtitle": "दवा खरीद आदेश बनाएं और निगरानी करें",
+    "listView": "सूची दृश्य",
+    "gridView": "ग्रिड दृश्य",
+    "newOrder": "नया खरीद आदेश",
+    "stats": {
+      "totalOrders": "कुल ऑर्डर",
+      "totalOrdersHint": "बनाए गए सभी ऑर्डर",
+      "inTransit": "रास्ते में",
+      "inTransitHint": "डिलीवरी की प्रतीक्षा है",
+      "delivered": "वितरित",
+      "deliveredHint": "प्राप्त स्टॉक",
+      "pending": "लंबित",
+      "pendingHint": "स्वीकृति की प्रतीक्षा है"
+    },
+    "filters": {
+      "searchPlaceholder": "खरीद आदेश, आपूर्तिकर्ता खोजें...",
+      "statusLabel": "स्थिति"
+    },
+    "table": {
+      "orderId": "ऑर्डर आईडी",
+      "supplier": "आपूर्तिकर्ता",
+      "orderDate": "ऑर्डर दिनांक",
+      "itemsCount": "आइटम",
+      "totalAmount": "कुल राशि",
+      "deliveryStatus": "डिलीवरी स्थिति",
+      "actions": "कार्रवाइयां",
+      "emptyText": "कोई खरीद आदेश नहीं मिला।"
+    },
+    "createOrder": {
+      "title": "खरीद आदेश बनाएं",
+      "supplier": "आपूर्तिकर्ता",
+      "selectSupplier": "आपूर्तिकर्ता चुनें",
+      "medicine": "दवा",
+      "selectMedicine": "दवा चुनें",
+      "quantity": "मात्रा",
+      "price": "मूल्य (रु.)",
+      "addItem": "आइटम जोड़ें",
+      "notes": "टिप्पणियाँ",
+      "cancel": "रद्द करें",
+      "create": "ऑर्डर बनाएं"
+    }
+  },
+  "pharmacyDashboard": {
+    "title": "फार्मेसी डैशबोर्ड",
+    "subtitle": "केंद्रीकृत फार्मेसी संचालन और विवरण",
+    "filterLabel": "फ़िल्टर:",
+    "periods": {
+      "today": "आज",
+      "last7Days": "पिछले 7 दिन",
+      "last30Days": "पिछले 30 दिन",
+      "monthToDate": "माह-दर-तारीख",
+      "thisMonth": "इस महीने",
+      "last3Months": "पिछले 3 महीने",
+      "overall": "कुल मिलाकर",
+      "customRange": "कस्टम रेंज"
+    },
+    "stats": {
+      "totalMedicines": "कुल दवाएं",
+      "totalMedicinesHint": "वर्तमान कैटलॉग गणना",
+      "expiryAlerts": "समाप्ति अलर्ट",
+      "expiryAlertsHint": "समाप्त और निकट समाप्ति",
+      "todaySales": "आज की बिक्री",
+      "todaySalesHint": "आज का बिल संग्रह",
+      "monthlySales": "मासिक बिक्री",
+      "monthlySalesHint": "चयनित फ़िल्टर राजस्व",
+      "pendingPurchases": "लंबित खरीद",
+      "pendingPurchasesHint": "पूर्णता की प्रतीक्षा",
+      "totalSuppliers": "कुल आपूर्तिकर्ता",
+      "totalSuppliersHint": "सक्रिय विक्रेता नेटवर्क"
+    },
+    "alerts": {
+      "expiredTitle": "समाप्त दवाएं (गंभीर)",
+      "lowStockTitle": "कम स्टॉक / आउट ऑफ स्टॉक",
+      "needsAction": "कार्रवाई आवश्यक",
+      "reorderRequired": "पुनः ऑर्डर आवश्यक"
+    }
+  },
+  "pharmacyInventory": {
+    "title": "इन्वेंटरी प्रबंधन",
+    "subtitle": "स्टॉक स्तर, आपूर्तिकर्ता और खरीद कार्यप्रवाह ट्रैक करें",
+    "tabs": {
+      "stock": "स्टॉक इन्वेंटरी",
+      "suppliers": "आपूर्तिकर्ता",
+      "vendors": "विक्रेता",
+      "transactions": "स्टॉक लेनदेन",
+      "alerts": "स्टॉक अलर्ट",
+      "warehouses": "गोदाम (Warehouses)"
+    },
+    "stats": {
+      "totalItems": "कुल आइटम",
+      "totalItemsHint": "इन्वेंटरी में ट्रैक किए गए",
+      "lowStockCount": "कम स्टॉक आइटम",
+      "lowStockCountHint": "पुनः ऑर्डर आवश्यक",
+      "totalSuppliers": "आपूर्तिकर्ता",
+      "totalSuppliersHint": "सक्रिय आपूर्तिकर्ता",
+      "inventoryValue": "इन्वेंटरी मूल्य",
+      "inventoryValueHint": "अनुमानित कुल लागत"
+    }
+  },
+  "pharmacyBilling": {
+    "title": "बिलिंग और फार्मेसी वितरण",
+    "subtitle": "दवा चालान बनाएं और प्रिस्क्रिप्शन वितरित करें",
+    "fetchDispenseApi": "वितरण API प्राप्त करें",
+    "dispenseQueue": "वितरण कतार",
+    "downloadInvoice": "फार्मेसी चालान डाउनलोड करें",
+    "stats": {
+      "totalInvoices": "कुल चालान",
+      "totalInvoicesHint": "उत्पन्न बिल रिकॉर्ड",
+      "totalRevenue": "कुल राजस्व",
+      "totalRevenueHint": "कुल एकत्रित और लंबित",
+      "paidInvoices": "भुगतान किए गए चालान",
+      "paidInvoicesHint": "निपटाए गए बिल",
+      "pendingPayment": "लंबित भुगतान",
+      "pendingPaymentHint": "निपटान की प्रतीक्षा है",
+      "awaitingDispense": "वितरण की प्रतीक्षा"
+    }
+  },
+  "pharmacyReports": {
+    "title": "रिपोर्ट्स और विश्लेषण",
+    "subtitle": "बिक्री, इन्वेंटरी, समाप्ति और लाभ/हानि विवरण",
+    "downloadReport": "रिपोर्ट डाउनलोड करें",
+    "downloading": "डाउनलोड हो रहा है...",
+    "period": "अवधि",
+    "format": "प्रारूप",
+    "tabs": {
+      "sales": "बिक्री विश्लेषण",
+      "inventory": "इन्वेंटरी प्रवाह",
+      "expiry": "समाप्ति विश्लेषण",
+      "profitLoss": "लाभ और हानि",
+      "consumption": "खपत और रुझान",
+      "fastMoving": "तेजी से बिकने वाली"
+    },
+    "periods": {
+      "all": "सभी अवधि",
+      "daily": "दैनिक",
+      "weekly": "साप्ताहिक",
+      "monthly": "मासिक",
+      "yearly": "वार्षिक"
+    }
+  },
+  "pharmacyCategories": {
+    "all": "सभी",
+    "general": "सामान्य",
+    "tablet": "टैबलेट",
+    "capsule": "कैप्सूल",
+    "syrup": "सिरप",
+    "injection": "इंजेक्शन",
+    "ointment": "मलहम",
+    "drops": "ड्रॉप्स",
+    "inhaler": "इन्हेलर",
+    "lotion": "लोशन",
+    "powder": "पाउडर",
+    "cream": "क्रीम",
+    "gel": "जेल",
+    "antibiotic": "एंटीबायोटिक",
+    "cardiac": "कार्डियक",
+    "diabetic": "मधुमेह",
+    "analgesic": "दर्द निवारक",
+    "antiviral": "एंटीवायरल",
+    "antifungal": "एंटीफंगल",
+    "vitamins": "विटामिन और सप्लीमेंट्स"
+  },
+  "pharmacyStatus": {
+    "inStock": "स्टॉक में",
+    "lowStock": "कम स्टॉक",
+    "expired": "समाप्त",
+    "expiringSoon": "जल्द समाप्त",
+    "outOfStock": "स्टॉक समाप्त",
+    "active": "सक्रिय",
+    "inactive": "निष्क्रिय",
+    "approved": "स्वीकृत",
+    "rejected": "अस्वीकृत",
+    "pending": "लंबित",
+    "completed": "पूर्ण",
+    "cancelled": "रद्द",
+    "delivered": "वितरित",
+    "inTransit": "रास्ते में",
+    "ordered": "ऑर्डर किया गया"
   }
 }

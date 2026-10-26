@@ -37,10 +37,22 @@ export function StatusBadge({ status, label }: StatusBadgeProps) {
 
   const getTranslated = (s: string) => {
     const raw = s.toLowerCase().trim();
-    if (raw === 'approved') return 'Approved';
-    if (raw === 'rejected') return 'Rejected';
+    if (raw === 'in stock') return t('pharmacyStatus.inStock', 'In Stock');
+    if (raw === 'low stock') return t('pharmacyStatus.lowStock', 'Low Stock');
+    if (raw === 'expired') return t('pharmacyStatus.expired', 'Expired');
+    if (raw === 'expiring soon' || raw === 'expiring') return t('pharmacyStatus.expiringSoon', 'Expiring Soon');
+    if (raw === 'out of stock') return t('pharmacyStatus.outOfStock', 'Out of Stock');
+    if (raw === 'approved') return t('pharmacyStatus.approved', 'Approved');
+    if (raw === 'rejected') return t('pharmacyStatus.rejected', 'Rejected');
+    if (raw === 'pending') return t('pharmacyStatus.pending', 'Pending');
+    if (raw === 'completed') return t('pharmacyStatus.completed', 'Completed');
+    if (raw === 'active') return t('pharmacyStatus.active', 'Active');
+    if (raw === 'inactive') return t('pharmacyStatus.inactive', 'Inactive');
+    if (raw === 'delivered' || raw === 'received') return t('pharmacyStatus.delivered', 'Delivered');
+    if (raw === 'in transit' || raw === 'transit') return t('pharmacyStatus.inTransit', 'In Transit');
+    if (raw === 'ordered') return t('pharmacyStatus.ordered', 'Ordered');
     if (raw === 'paid') return t('billingPage.statuses.paid', 'Paid');
-    if (raw === 'pending') return t('billingPage.statuses.pending', 'Pending');
+    if (raw === 'unpaid' || raw === 'due') return t('billingPage.statuses.unpaid', 'Unpaid');
     if (raw === 'partial' || raw === 'partially paid' || raw === 'partially_paid') return t('billingPage.statuses.partiallyPaid', 'Partial');
     if (raw === 'overdue') return t('billingPage.statuses.overdue', 'Overdue');
     if (raw === 'cancelled' || raw === 'canceled') return t('billingPage.statuses.cancelled', 'Cancelled');
@@ -50,7 +62,7 @@ export function StatusBadge({ status, label }: StatusBadgeProps) {
 
   return (
     <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>
-      {label || getTranslated(status) || ''}
+      {getTranslated(label || status) || ''}
     </span>
   );
 }

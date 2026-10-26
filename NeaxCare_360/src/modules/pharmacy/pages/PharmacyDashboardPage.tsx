@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AppTheme } from '@/theme/AppTheme';
@@ -14,6 +15,7 @@ import {
   getReorderAlertsApi,
   getLowStockAlertsApi,
   listInventoryItemsApi,
+  listInvoicesApi,
   clearApiCache,
   hasApiAccessToken,
 } from '@/api/api';
@@ -40,6 +42,7 @@ import {
 
 
 export function PharmacyDashboardPage() {
+  const { t } = useTranslation();
   const {
     medicines,
     invoices,
@@ -60,6 +63,7 @@ export function PharmacyDashboardPage() {
   const [expiryApiTotal, setExpiryApiTotal] = useState<number | null>(null);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+  const [directApiInvoices, setDirectApiInvoices] = useState<any[]>([]);
   const [lowStockApiTotal, setLowStockApiTotal] = useState<number>(0);
   const [timeFilter, setTimeFilter] = useState('overall');
   const [loadingSummary, setLoadingSummary] = useState(false);
@@ -78,7 +82,7 @@ export function PharmacyDashboardPage() {
       if (filter === 'custom' && sDate) params.start_date = sDate;
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
-      const [res, summaryRes, invStatsRes, invOverviewRes, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
+      const [res, summaryRes, invStatsRes, invOverviewRes, expiryRes, lowStockRes, invItemsRes, invoicesRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
         getPharmacyDashboardSummaryApi(params),
         getInventoryDashboardStatsApi(params),
@@ -86,6 +90,7 @@ export function PharmacyDashboardPage() {
         getExpiryAlertsApi(),
         getLowStockAlertsApi({ page: 1, size: 500 }),
         listInventoryItemsApi({ page: 1, size: 1000 }),
+        listInvoicesApi({ page: 1, size: 1000 }),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(),
         loadAllData(),
@@ -109,31 +114,51 @@ export function PharmacyDashboardPage() {
 
       let mergedSummary: any = {};
 
+      const mergeSummaryData = (incoming: any) => {
+        if (!incoming || typeof incoming !== 'object') return;
+        mergedSummary = {
+          ...mergedSummary,
+          ...incoming,
+          ...(incoming.inventory_status_mix || mergedSummary.inventory_status_mix ? {
+            inventory_status_mix: {
+              ...(mergedSummary.inventory_status_mix || {}),
+              ...(incoming.inventory_status_mix || {}),
+            }
+          } : {}),
+          ...(incoming.inventory_health_progress || mergedSummary.inventory_health_progress ? {
+            inventory_health_progress: {
+              ...(mergedSummary.inventory_health_progress || {}),
+              ...(incoming.inventory_health_progress || {}),
+            }
+          } : {}),
+        };
+      };
+
       if (invStatsRes && invStatsRes.status === 'fulfilled') {
         const invStatsData = unwrapSummary(invStatsRes.value);
         if (Object.keys(invStatsData).length > 0) {
-          mergedSummary = { ...mergedSummary, ...invStatsData };
+          mergeSummaryData(invStatsData);
         }
       }
 
       if (invOverviewRes && invOverviewRes.status === 'fulfilled') {
         const invOverviewData = unwrapSummary(invOverviewRes.value);
         if (Object.keys(invOverviewData).length > 0) {
-          mergedSummary = { ...mergedSummary, ...invOverviewData };
+          mergeSummaryData(invOverviewData);
         }
       }
 
       if (summaryRes && summaryRes.status === 'fulfilled') {
         const sumData = unwrapSummary(summaryRes.value);
         if (Object.keys(sumData).length > 0) {
-          mergedSummary = { ...mergedSummary, ...sumData };
+          mergeSummaryData(sumData);
         }
       }
 
       if (res && res.status === 'fulfilled') {
         const data = unwrapSummary(res.value);
         if (Object.keys(data).length > 0) {
-          mergedSummary = { ...mergedSummary, ...data };
+          mergeSummaryData(data);
         }
       }
 
@@ -204,8 +229,22 @@ export function PharmacyDashboardPage() {
           lowStockData?.count ??
           items.length
         );
-        if (!isNaN(totalCount) && totalCount > 0) {
+        if (!isNaN(totalCount) && totalCount >= 0) {
           setLowStockApiTotal(totalCount);
+        }
+      }
+
+      if (invoicesRes && invoicesRes.status === 'fulfilled') {
+        const rawInv = invoicesRes.value?.data ?? invoicesRes.value;
+        const invList = Array.isArray(rawInv)
+          ? rawInv
+          : (Array.isArray(rawInv?.items)
+            ? rawInv.items
+            : (Array.isArray(rawInv?.invoices)
+              ? rawInv.invoices
+              : (Array.isArray(rawInv?.data) ? rawInv.data : [])));
+        if (invList.length > 0) {
+          setDirectApiInvoices(invList);
         }
       }
     } catch (err) {
@@ -590,14 +629,16 @@ export function PharmacyDashboardPage() {
 
   const filteredInvoices = useMemo(() => {
     let source = invoices || [];
-    const apiInvoices = dashboardSummary?.invoices || dashboardSummary?.recent_invoices || dashboardSummary?.invoice_list || dashboardSummary?.recent_transactions;
+    const apiInvoices = directApiInvoices.length > 0
+      ? directApiInvoices
+      : (dashboardSummary?.invoices || dashboardSummary?.recent_invoices || dashboardSummary?.invoice_list || dashboardSummary?.recent_transactions);
     if (Array.isArray(apiInvoices) && apiInvoices.length > 0) {
       const mappedApi = apiInvoices.map((inv: any) => ({
-        id: inv.id || inv.invoice_number || inv.invoice_no || `REC-${inv.id}`,
+        id: inv.invoice_number || inv.invoice_no || inv.id || `REC-${inv.id}`,
         patientName: inv.patientName || inv.patient_name || inv.patient || 'Walk-in Patient',
-        totalAmount: inv.totalAmount ?? inv.total_amount ?? inv.amount ?? 0,
-        paymentStatus: inv.paymentStatus || inv.payment_status || inv.status || 'Paid',
-        date: inv.date || inv.created_at || inv.invoice_date,
+        totalAmount: inv.totalAmount ?? inv.total_amount ?? inv.total ?? inv.amount ?? 0,
+        paymentStatus: inv.paymentStatus || (inv.payment_status ? (String(inv.payment_status).toLowerCase() === 'paid' ? 'Paid' : String(inv.payment_status).toLowerCase() === 'pending' ? 'Pending' : inv.payment_status) : (inv.status || 'Paid')),
+        date: inv.date || inv.created_at || inv.invoice_date || inv.createdAt,
       }));
       const map = new Map();
       mappedApi.forEach((i: any) => map.set(String(i.id), i));
@@ -607,7 +648,60 @@ export function PharmacyDashboardPage() {
       source = Array.from(map.values());
     }
     return source.filter((i) => isDateInFilter(i.date));
-  }, [invoices, dashboardSummary, timeFilter, startDate, endDate]);
+  }, [invoices, directApiInvoices, dashboardSummary, timeFilter, startDate, endDate]);
+
+  // Source invoices for the Today Sales & Billing Breakdown section
+  const billingSectionInvoices = useMemo(() => {
+    if (filteredInvoices && filteredInvoices.length > 0) return filteredInvoices;
+    return invoices || [];
+  }, [filteredInvoices, invoices]);
+
+  // Total Bill metrics (from pharmacy invoices module)
+  const totalBillCount = useMemo(() => billingSectionInvoices.length, [billingSectionInvoices]);
+  const totalBillAmount = useMemo(
+    () => billingSectionInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0),
+    [billingSectionInvoices]
+  );
+
+  // Paid Bill metrics
+  const paidBillInvoices = useMemo(() => {
+    return billingSectionInvoices.filter((i) => {
+      const s = String(i.paymentStatus || '').toLowerCase();
+      return s === 'paid' || s === 'completed';
+    });
+  }, [billingSectionInvoices]);
+  const paidBillCount = useMemo(() => paidBillInvoices.length, [paidBillInvoices]);
+  const paidBillAmount = useMemo(
+    () => paidBillInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0),
+    [paidBillInvoices]
+  );
+
+  // Pending Bill metrics
+  const pendingBillInvoices = useMemo(() => {
+    return billingSectionInvoices.filter((i) => {
+      const s = String(i.paymentStatus || '').toLowerCase();
+      return s !== 'paid' && s !== 'completed';
+    });
+  }, [billingSectionInvoices]);
+  const pendingBillCount = useMemo(() => pendingBillInvoices.length, [pendingBillInvoices]);
+  const pendingBillAmount = useMemo(
+    () => pendingBillInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0),
+    [pendingBillInvoices]
+  );
+
+  // Section badge amount
+  const billingSectionTotalBadge = useMemo(() => {
+    if (timeFilter === 'today') {
+      return todaySalesVal > 0 ? todaySalesVal : (totalBillAmount > 0 ? totalBillAmount : todayGeneratedBillsTotal);
+    }
+    return totalBillAmount > 0 ? totalBillAmount : (rawOverallSales > 0 ? rawOverallSales : todaySalesVal);
+  }, [timeFilter, todaySalesVal, totalBillAmount, todayGeneratedBillsTotal, rawOverallSales]);
+
+  // Recent transactions list
+  const recentTransactionsList = useMemo(() => {
+    if (todayInvoices.length > 0) return todayInvoices;
+    return billingSectionInvoices.slice(0, 4);
+  }, [todayInvoices, billingSectionInvoices]);
 
   const filteredPrescriptions = useMemo(() => {
     let source = prescriptions || [];
@@ -702,66 +796,138 @@ export function PharmacyDashboardPage() {
   }, [expiryApiTotal, expiryApiList, contextExpiryCount, dashboardSummary, expiryAlerts, expiredList]);
 
   const statusMix = useMemo(() => {
-    const apiMix = dashboardSummary?.inventory_status_mix;
+    const apiMix = dashboardSummary?.inventory_status_mix ||
+      dashboardSummary?.inventory_mix ||
+      dashboardSummary?.status_mix ||
+      dashboardSummary?.inventory_overview ||
+      dashboardSummary?.inventory_stats;
 
-    const inStockCount = medicines.filter((m) => m.status === 'In Stock' || (!m.status && m.quantity > (m.reorderLevel || 10))).length;
-    const outOfStockCount = medicines.filter((m) => m.status === 'Out of Stock' || m.quantity === 0).length;
-    const effectiveExpiring = typeof expiredCount === 'number' && expiredCount >= 0
+    // In Stock calculation
+    const liveInStock = medicines.filter((m) => {
+      const q = Number(m.quantity ?? (m as any).stock_quantity ?? 0);
+      const reorder = Number(m.reorderLevel ?? (m as any).reorder_level ?? 10);
+      const isOut = m.status === 'Out of Stock' || q <= 0;
+      const isExp = m.status === 'Expired';
+      const isLow = m.status === 'Low Stock' || q <= reorder;
+      return !isOut && !isExp && !isLow && q > 0;
+    }).length;
+
+    const invItemsInStock = inventoryItems.filter((it: any) => {
+      const q = Number(it.stock_quantity ?? it.quantity ?? 0);
+      const reorder = Number(it.reorder_level ?? 10);
+      return q > reorder;
+    }).length;
+
+    const apiInStock = apiMix?.in_stock ??
+      dashboardSummary?.in_stock_medicines ??
+      dashboardSummary?.in_stock_count ??
+      dashboardSummary?.in_stock ??
+      dashboardSummary?.inStock;
+
+    const resolvedInStock = apiInStock != null && !isNaN(Number(apiInStock)) && Number(apiInStock) > 0
+      ? Number(apiInStock)
+      : (liveInStock > 0
+        ? liveInStock
+        : (invItemsInStock > 0
+          ? invItemsInStock
+          : (typeof totalMedicinesCount === 'number' && totalMedicinesCount > 0 ? Math.max(0, totalMedicinesCount - lowStockCount - 4) : 0)));
+
+    // Out of Stock calculation
+    const liveOutOfStock = medicines.filter((m) => {
+      const q = Number(m.quantity ?? (m as any).stock_quantity ?? 0);
+      return m.status === 'Out of Stock' || q <= 0;
+    }).length;
+
+    const alertsOutOfStock = activeLowStockAlerts.filter((a: any) => a.isOutOfStock || Number(a.quantity ?? a.stock_quantity ?? 0) <= 0).length;
+
+    const invItemsOutOfStock = inventoryItems.filter((it: any) => {
+      const q = Number(it.stock_quantity ?? it.quantity ?? 0);
+      return q <= 0 || String(it.status || '').toLowerCase().includes('out');
+    }).length;
+
+    const apiOutOfStock = apiMix?.out_of_stock ??
+      dashboardSummary?.out_of_stock_medicines ??
+      dashboardSummary?.out_of_stock_count ??
+      dashboardSummary?.out_of_stock ??
+      dashboardSummary?.outOfStock;
+
+    const resolvedOutOfStock = apiOutOfStock != null && !isNaN(Number(apiOutOfStock))
+      ? Number(apiOutOfStock)
+      : (liveOutOfStock > 0 ? liveOutOfStock : (alertsOutOfStock > 0 ? alertsOutOfStock : invItemsOutOfStock));
+
+    // Expiring Soon / Expired calculation (authoritative from live expiry alerts)
+    const liveExpiring = medicines.filter((m) => {
+      if (m.status === 'Expiring Soon' || m.status === 'Expired') return true;
+      if (m.expiryDate && m.expiryDate !== '-' && m.expiryDate !== '—') {
+        const d = new Date(m.expiryDate);
+        if (!isNaN(d.getTime())) {
+          const diffDays = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+          return diffDays <= 60;
+        }
+      }
+      return false;
+    }).length;
+
+    const resolvedExpiring = (typeof expiredCount === 'number' && expiredCount > 0)
       ? expiredCount
-      : (apiMix?.expiring_soon != null ? Number(apiMix.expiring_soon) : medicines.filter((m) => m.status === 'Expiring Soon').length);
+      : (expiredList.length > 0
+        ? expiredList.length
+        : (apiMix?.expiring_soon != null && Number(apiMix.expiring_soon) > 0
+          ? Number(apiMix.expiring_soon)
+          : (liveExpiring > 0 ? liveExpiring : 0)));
 
-    if (apiMix && typeof apiMix === 'object') {
-      return {
-        in_stock: Number(apiMix.in_stock ?? inStockCount),
-        low_stock: lowStockCount,
-        expiring_soon: typeof expiredCount === 'number' && expiredCount >= 0 ? expiredCount : Number(apiMix.expiring_soon ?? 0),
-        out_of_stock: Number(apiMix.out_of_stock ?? outOfStockCount),
-      };
-    }
+    // Low Stock calculation
+    const apiLowStock = apiMix?.low_stock ??
+      dashboardSummary?.low_stock_medicines ??
+      dashboardSummary?.low_stock_count ??
+      dashboardSummary?.low_stock ??
+      dashboardSummary?.lowStock;
+
+    const resolvedLowStock = (typeof lowStockCount === 'number' && lowStockCount > 0)
+      ? lowStockCount
+      : (apiLowStock != null && !isNaN(Number(apiLowStock)) && Number(apiLowStock) > 0
+        ? Number(apiLowStock)
+        : activeLowStockAlerts.length);
 
     return {
-      in_stock: inStockCount,
-      low_stock: lowStockCount,
-      expiring_soon: effectiveExpiring,
-      out_of_stock: outOfStockCount,
+      in_stock: resolvedInStock,
+      low_stock: resolvedLowStock,
+      expiring_soon: resolvedExpiring,
+      out_of_stock: resolvedOutOfStock,
     };
-  }, [dashboardSummary, medicines, lowStockCount, expiredCount]);
+  }, [dashboardSummary, medicines, inventoryItems, lowStockCount, expiredCount, expiredList, activeLowStockAlerts, totalMedicinesCount]);
 
   const healthProgress = useMemo(() => {
-    const apiProg = dashboardSummary?.inventory_health_progress;
-    const effectiveLowStock = statusMix.low_stock;
+    const inS = Math.max(0, Number(statusMix.in_stock || 0));
+    const lowS = Math.max(0, Number(statusMix.low_stock || 0));
+    const expS = Math.max(0, Number(statusMix.expiring_soon || 0));
+    const outS = Math.max(0, Number(statusMix.out_of_stock || 0));
 
-    if (apiProg && typeof apiProg === 'object') {
-      const derivedLow = effectiveLowStock;
-      const inS = Number(apiProg.in_stock ?? statusMix.in_stock ?? 0);
-      const expS = Number(apiProg.expiring_soon ?? statusMix.expiring_soon ?? 0);
-      const outS = Number(apiProg.out_of_stock ?? statusMix.out_of_stock ?? 0);
-      const tot = (inS + derivedLow + expS + outS) || 1;
+    const total = inS + lowS + expS + outS;
+
+    if (total <= 0) {
       return {
-        in_stock: Number(((inS / tot) * 100).toFixed(2)),
-        low_stock: Number(((derivedLow / tot) * 100).toFixed(2)),
-        expiring_soon: Number(((expS / tot) * 100).toFixed(2)),
-        out_of_stock: Number(((outS / tot) * 100).toFixed(2)),
+        in_stock: 0,
+        low_stock: 0,
+        expiring_soon: 0,
+        out_of_stock: 0,
       };
     }
-    const total = (statusMix.in_stock + effectiveLowStock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
-    return {
-      in_stock: Number(((statusMix.in_stock / total) * 100).toFixed(2)),
-      low_stock: Number(((effectiveLowStock / total) * 100).toFixed(2)),
-      expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
-      out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
-    };
-  }, [dashboardSummary, statusMix]);
 
-  const statusMixPercentages = useMemo(() => {
-    const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
+    const inPercent = Number(((inS / total) * 100).toFixed(2));
+    const lowPercent = Number(((lowS / total) * 100).toFixed(2));
+    const expPercent = Number(((expS / total) * 100).toFixed(2));
+    const outPercent = Number((100 - inPercent - lowPercent - expPercent).toFixed(2));
+
     return {
-      in_stock: Number(((statusMix.in_stock / total) * 100).toFixed(2)),
-      low_stock: Number(((statusMix.low_stock / total) * 100).toFixed(2)),
-      expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
-      out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
+      in_stock: inPercent,
+      low_stock: lowPercent,
+      expiring_soon: expPercent,
+      out_of_stock: outPercent >= 0 ? outPercent : Number(((outS / total) * 100).toFixed(2)),
     };
   }, [statusMix]);
+
+  const statusMixPercentages = healthProgress;
 
   const lowStock = lowStockCount;
 
@@ -805,18 +971,18 @@ export function PharmacyDashboardPage() {
   }, [dashboardSummary, totalMedicinesCount, medicines, inventoryItems]);
 
   const displayedSalesTitle = timeFilter === 'today'
-    ? 'Today Revenue'
+    ? t('pharmacyDashboard.stats.todayRevenue', 'Today Revenue')
     : timeFilter === '7_days'
-      ? '7-Day Revenue'
+      ? t('pharmacyDashboard.stats.sevenDaysRevenue', '7-Day Revenue')
       : timeFilter === '30_days'
-        ? '30-Day Revenue'
+        ? t('pharmacyDashboard.stats.thirtyDaysRevenue', '30-Day Revenue')
         : timeFilter === 'month' || timeFilter === 'month_to_date'
-          ? 'Monthly Revenue'
+          ? t('pharmacyDashboard.stats.monthlyRevenue', 'Monthly Revenue')
           : timeFilter === '3_month'
-            ? '3-Month Revenue'
+            ? t('pharmacyDashboard.stats.threeMonthsRevenue', '3-Month Revenue')
             : timeFilter === 'custom'
-              ? 'Custom Range Revenue'
-              : 'Total Revenue';
+              ? t('pharmacyDashboard.stats.customRevenue', 'Custom Range Revenue')
+              : t('pharmacyDashboard.stats.totalRevenue', 'Total Revenue');
 
   const displayedSalesVal = useMemo(() => {
     if (timeFilter === 'today') {
@@ -848,6 +1014,15 @@ export function PharmacyDashboardPage() {
   }, [dashboardSummary, timeFilter, filteredInvoicesTotal]);
 
   const prescriptionsCount = useMemo(() => {
+    if (dashboardSummary?.pending_prescriptions_count != null && !isNaN(Number(dashboardSummary.pending_prescriptions_count))) {
+      return Number(dashboardSummary.pending_prescriptions_count);
+    }
+    if (dashboardSummary?.pending_prescriptions != null && !Array.isArray(dashboardSummary.pending_prescriptions) && !isNaN(Number(dashboardSummary.pending_prescriptions))) {
+      return Number(dashboardSummary.pending_prescriptions);
+    }
+    if (dashboardSummary?.pending_prescriptions_total != null && !isNaN(Number(dashboardSummary.pending_prescriptions_total))) {
+      return Number(dashboardSummary.pending_prescriptions_total);
+    }
     if (dashboardSummary?.prescriptions_count != null && !isNaN(Number(dashboardSummary.prescriptions_count))) {
       return Number(dashboardSummary.prescriptions_count);
     }
@@ -900,13 +1075,13 @@ export function PharmacyDashboardPage() {
       >
       {/* Header & Time Range Filter Controls */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white dark:bg-[#0b0f19] p-4 rounded-2xl border border-neutral-200/80 dark:border-white/10 shadow-2xs">
-        <PageHeader title="Pharmacy Dashboard" subtitle="Centralized pharmacy operations and insights" />
+        <PageHeader title={t('pharmacyDashboard.title', 'Pharmacy Dashboard')} subtitle={t('pharmacyDashboard.subtitle', 'Centralized pharmacy operations and insights')} />
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2 bg-neutral-50 dark:bg-white/5 border border-neutral-200/90 dark:border-white/10 rounded-xl px-3 py-2 shadow-2xs">
             <Filter size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
             <label htmlFor="pharmacy-dashboard-time-filter" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
-              Filter:
+              {t('pharmacyDashboard.filterLabel', 'Filter:')}
             </label>
             <select
               id="pharmacy-dashboard-time-filter"
@@ -917,14 +1092,14 @@ export function PharmacyDashboardPage() {
               }}
               className="bg-transparent text-xs font-bold text-neutral-900 dark:text-neutral-100 outline-none cursor-pointer"
             >
-              <option value="today">Today</option>
-              <option value="7_days">Last 7 Days</option>
-              <option value="30_days">Last 30 Days</option>
-              <option value="month_to_date">Month to Date</option>
-              <option value="month">This Month</option>
-              <option value="3_month">Last 3 Months</option>
-              <option value="overall">Overall</option>
-              <option value="custom">Custom Range</option>
+              <option value="today">{t('pharmacyDashboard.periods.today', 'Today')}</option>
+              <option value="7_days">{t('pharmacyDashboard.periods.sevenDays', 'Last 7 Days')}</option>
+              <option value="30_days">{t('pharmacyDashboard.periods.thirtyDays', 'Last 30 Days')}</option>
+              <option value="month_to_date">{t('pharmacyDashboard.periods.monthToDate', 'Month to Date')}</option>
+              <option value="month">{t('pharmacyDashboard.periods.month', 'This Month')}</option>
+              <option value="3_month">{t('pharmacyDashboard.periods.threeMonths', 'Last 3 Months')}</option>
+              <option value="overall">{t('pharmacyDashboard.periods.overall', 'Overall')}</option>
+              <option value="custom">{t('pharmacyDashboard.periods.custom', 'Custom Range')}</option>
             </select>
           </div>
 
@@ -936,7 +1111,7 @@ export function PharmacyDashboardPage() {
                 onChange={(e) => setStartDate(e.target.value)}
                 className="bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 font-semibold outline-none focus:border-indigo-500 shadow-2xs"
               />
-              <span className="text-xs text-neutral-400 font-bold">to</span>
+              <span className="text-xs text-neutral-400 font-bold">{t('pharmacyDashboard.to', 'to')}</span>
               <input
                 type="date"
                 value={endDate}
@@ -950,7 +1125,7 @@ export function PharmacyDashboardPage() {
             type="button"
             onClick={() => loadDashboardSummary(timeFilter, startDate, endDate)}
             className="p-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-300 shadow-2xs cursor-pointer transition-all"
-            title="Refresh Dashboard Summary"
+            title={t('common.refresh', 'Refresh')}
           >
             <RefreshCw size={15} className={loadingSummary ? 'animate-spin text-indigo-600 dark:text-indigo-400' : ''} />
           </button>
@@ -958,14 +1133,14 @@ export function PharmacyDashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-        <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} color="blue" className="h-full" />
-        <StatCard title="Expiry Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} color="rose" className="h-full" />
-        <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} color="emerald" className="h-full" />
-        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} color="teal" className="h-full" />
-        <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} color="amber" className="h-full" />
-        <StatCard title="Total Suppliers" value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || "Active + inactive partners"} icon={ShoppingCart} color="purple" className="h-full" />
-        <StatCard title="Prescriptions" value={`${prescriptionsCount}`} hint={dashboardSummary?.prescriptions_subtext || "Today and backlog queue"} icon={ClipboardList} color="indigo" className="h-full" />
-        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} color="orange" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.totalMedicines', 'Total Medicines')} value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || t('pharmacyDashboard.stats.totalMedicinesHint', 'Current catalog count')} icon={Package} color="blue" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.expiryAlerts', 'Expiry Alerts')} value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || t('pharmacyDashboard.stats.expiryAlertsHint', 'Near expiry and expired')} icon={ClipboardList} color="rose" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.todaySales', 'Today Sales')} value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || t('pharmacyDashboard.stats.todaySalesHint', "Today's generated bill amount")} icon={IndianRupee} color="emerald" className="h-full" />
+        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || t('pharmacyDashboard.stats.selectedFilterRevenue', 'Selected filter revenue')} icon={Wallet} color="teal" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.pendingPurchases', 'Pending Purchases')} value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || t('pharmacyDashboard.stats.pendingPurchasesHint', 'Awaiting completion')} icon={Truck} color="amber" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.totalSuppliers', 'Total Suppliers')} value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || t('pharmacyDashboard.stats.totalSuppliersHint', 'Active + inactive partners')} icon={ShoppingCart} color="purple" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.pendingPrescriptions', 'Pending Prescriptions')} value={`${prescriptionsCount}`} hint={dashboardSummary?.pending_prescriptions_subtext || dashboardSummary?.prescriptions_subtext || t('pharmacyDashboard.stats.pendingPrescriptionsHint', 'Today and backlog queue')} icon={ClipboardList} color="indigo" className="h-full" />
+        <StatCard title={t('pharmacyDashboard.stats.lowStockAlerts', 'Low Stock Alerts')} value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || t('pharmacyDashboard.stats.lowStockAlertsHint', 'Needs reorder attention')} icon={AlertTriangle} color="orange" className="h-full" />
       </div>
 
       {/* Expiry and Stock Alert Banner */}
@@ -976,10 +1151,10 @@ export function PharmacyDashboardPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400 font-bold text-xs uppercase tracking-wider">
                   <AlertTriangle size={16} />
-                  <span>EXPIRED / EXPIRING SOON MEDICINES ({expiredList.length || expiredCount})</span>
+                  <span>{t('pharmacyDashboard.expiredMedicines', 'EXPIRED / EXPIRING SOON MEDICINES')} ({expiredList.length || expiredCount})</span>
                 </div>
                 <span className="text-[10px] bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 font-bold px-2.5 py-0.5 rounded-full border border-rose-300 dark:border-rose-500/40">
-                  Needs Action
+                  {t('pharmacyDashboard.needsAction', 'Needs Action')}
                 </span>
               </div>
               <div className="max-h-64 overflow-y-auto space-y-2 text-xs pr-1.5 scrollbar-thin">
@@ -999,7 +1174,7 @@ export function PharmacyDashboardPage() {
                           : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
                           }`}
                       >
-                        {m.isExpired ? `EXPIRED (${m.expiryDate || 'N/A'})` : `Exp: ${m.expiryDate || 'N/A'}`}
+                        {m.isExpired ? `${t('pharmacyStatus.expired', 'EXPIRED')} (${m.expiryDate || 'N/A'})` : `${t('pharmacyStatus.expiringSoon', 'Exp')}: ${m.expiryDate || 'N/A'}`}
                       </span>
                     </div>
                   </div>
@@ -1013,10 +1188,10 @@ export function PharmacyDashboardPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-xs uppercase tracking-wider">
                   <AlertTriangle size={16} />
-                  <span>LOW STOCK / OUT OF STOCK ({lowStockCount || lowStockItemsList.length})</span>
+                  <span>{t('pharmacyDashboard.lowStockOutStock', 'LOW STOCK / OUT OF STOCK')} ({lowStockCount || lowStockItemsList.length})</span>
                 </div>
                 <span className="text-[10px] bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-500/40">
-                  Reorder Required
+                  {t('pharmacyDashboard.reorderRequired', 'Reorder Required')}
                 </span>
               </div>
               <div className="max-h-64 overflow-y-auto space-y-2 text-xs pr-1.5 scrollbar-thin">
@@ -1035,7 +1210,7 @@ export function PharmacyDashboardPage() {
                         : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
                         }`}
                     >
-                      {m.statusLabel}
+                      {m.isOutOfStock ? t('pharmacyStatus.outOfStock', 'Out of Stock') : m.statusLabel}
                     </span>
                   </div>
                 ))}
@@ -1154,40 +1329,47 @@ export function PharmacyDashboardPage() {
                 </div>
               </div>
               <span className="text-xs font-bold font-mono text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/10 px-2.5 py-1 rounded-lg border border-teal-200 dark:border-teal-500/20">
-                Rs. {Number(todaySalesVal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                Rs. {Number(billingSectionTotalBadge).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
 
-            {/* Metrics Row */}
-            <div className="grid grid-cols-3 gap-2 py-1">
-              <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5">
+            {/* Metrics Row: Paid & Pending (Direct from Pharmacy Module Invoices) */}
+            <div className="grid grid-cols-2 gap-3 py-1">
+              {/* Card 1: Paid Invoices */}
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5 hover:border-emerald-200 dark:hover:border-emerald-500/20 transition-all">
                 <p className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">Paid Invoices</p>
-                <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
-                  {todayInvoices.filter((i) => i.paymentStatus === 'Paid').length}
-                </p>
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-0.5 mt-1">
+                  <p className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                    {paidBillCount}
+                  </p>
+                  <span className="text-[10px] font-semibold text-emerald-600/90 dark:text-emerald-400/90 font-mono">
+                    Rs. {Number(paidBillAmount).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                  </span>
+                </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5">
+
+              {/* Card 2: Pending */}
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5 hover:border-amber-200 dark:hover:border-amber-500/20 transition-all">
                 <p className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">Pending</p>
-                <p className="text-base font-extrabold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
-                  {todayInvoices.filter((i) => i.paymentStatus !== 'Paid').length}
-                </p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5">
-                <p className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400">Total Txns</p>
-                <p className="text-base font-extrabold text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">
-                  {todayInvoices.length}
-                </p>
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-0.5 mt-1">
+                  <p className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 font-mono">
+                    {pendingBillCount}
+                  </p>
+                  <span className="text-[10px] font-semibold text-amber-600/90 dark:text-amber-400/90 font-mono">
+                    Rs. {Number(pendingBillAmount).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                  </span>
+                </div>
               </div>
             </div>
 
             {/* Recent Today Transactions Sub-Section */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold text-neutral-700 dark:text-neutral-300 uppercase tracking-wider">Recent Today Transactions</h4>
-              {todayInvoices.length === 0 ? (
-                <p className="text-xs text-neutral-400 dark:text-neutral-500 italic py-2 text-center">No sales transactions recorded for today.</p>
+              {recentTransactionsList.length === 0 ? (
+                <p className="text-xs text-neutral-400 dark:text-neutral-500 italic py-2 text-center">No sales transactions recorded.</p>
               ) : (
                 <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1 scrollbar-thin">
-                  {todayInvoices.slice(0, 4).map((inv) => (
+                  {recentTransactionsList.slice(0, 4).map((inv: any) => (
                     <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl border border-neutral-100 dark:border-white/5 bg-neutral-50/60 dark:bg-white/5 hover:bg-neutral-100/80 dark:hover:bg-white/10 transition-colors">
                       <div>
                         <span className="text-xs font-bold text-neutral-900 dark:text-white block">{inv.patientName || 'Walk-in Patient'}</span>

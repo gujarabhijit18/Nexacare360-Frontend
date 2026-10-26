@@ -187,32 +187,43 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
     const fallback = (LABELS as Record<string, string>)[id] || String(id);
     switch (id) {
       case 'dashboard':
+        return userRole === 'pharmacy'
+          ? String(t('sidebar.dashboard', 'Dashboard'))
+          : String(t('sidebar.dashboard', fallback));
       case 'pharmacy-dashboard':
-        return String(t('sidebar.dashboard', fallback));
+        return String(t('sidebar.pharmacyDashboard', fallback));
+      case 'pharmacy-medicines':
+      case 'medicines':
+        return String(t('sidebar.pharmacyMedicines', fallback));
+      case 'pharmacy-inventory':
+        return String(t('sidebar.pharmacyInventory', fallback));
+      case 'inventory':
+        return userRole === 'pharmacy'
+          ? String(t('sidebar.pharmacyInventory', fallback))
+          : String(t('sidebar.inventory', fallback));
+      case 'pharmacy-prescriptions':
+      case 'prescriptions':
+        return String(t('sidebar.pharmacyPrescriptions', fallback));
       case 'reception-billing':
         return String(t('sidebar.receptionBilling', 'Basic Billing Information'));
       case 'pharmacy-billing':
         return String(t('sidebar.pharmaBilling', 'Pharmacy Billing'));
-      case 'billing':
-        return String(t('sidebar.billing', fallback));
-      case 'appointments':
-        return String(t('sidebar.appointments', fallback));
-      case 'confirm-visit-list':
-        return String(t('sidebar.confirmVisitList', fallback || 'Confirm Visit List'));
-      case 'patients':
-        return String(t('sidebar.patients', fallback));
-      case 'expenses':
-        return String(t('sidebar.expenses', fallback));
-      case 'insurance':
-        return String(t('sidebar.insurance', fallback));
-      case 'transaction-history':
-        return String(t('sidebar.transactionHistory', fallback));
-      case 'inventory':
-      case 'pharmacy-inventory':
-        return String(t('sidebar.inventory', fallback));
-      case 'reports':
+      case 'pharmacy-dispense':
+      case 'dispense':
+      case 'dispense-returns':
+        return String(t('sidebar.pharmacyDispense', fallback));
+      case 'pharmacy-suppliers':
+      case 'suppliers':
+        return String(t('sidebar.pharmacySuppliers', fallback));
+      case 'pharmacy-purchases':
+      case 'purchases':
+        return String(t('sidebar.pharmacyPurchases', fallback));
       case 'pharmacy-reports':
-        return String(t('sidebar.reports', fallback));
+        return String(t('sidebar.pharmacyReports', fallback));
+      case 'reports':
+        return userRole === 'pharmacy'
+          ? String(t('sidebar.pharmacyReports', fallback))
+          : String(t('sidebar.reports', fallback));
       case 'notifications':
         return String(t('sidebar.notifications', fallback));
       case 'profile':
@@ -421,7 +432,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         <div className="space-y-1">
           {!isCollapsedState && (
             <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
-              Main Menu
+              {t('sidebar.mainMenu', 'Main Menu')}
             </p>
           )}
           <nav className="space-y-1">
@@ -621,7 +632,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                   {toTitleCase(displayName)}
                 </h4>
                 <p className="text-[10px] font-semibold text-neutral-500 truncate mt-0.5">
-                  {currentUser ? ROLE_LABELS[currentUser.role] : 'User'}
+                  {currentUser ? (t(`roles.${currentUser.role}`, ROLE_LABELS[currentUser.role]) || ROLE_LABELS[currentUser.role]) : 'User'}
                 </p>
               </div>
             </div>

@@ -12,6 +12,7 @@ import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, has
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Medicine, MedicineStatus } from '../types';
+import { translatePharmacyCategory } from '../i18n';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -1006,8 +1007,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         set.add(m.category.trim());
       }
     });
-    return Array.from(set);
-  }, [medicines]);
+    return Array.from(set).map((cat) => ({
+      value: cat,
+      label: cat === 'All' ? t('pharmacyCategories.all', 'All') : translatePharmacyCategory(cat, t),
+    }));
+  }, [medicines, t]);
 
   const filtered = useMemo(
     () =>
@@ -1381,7 +1385,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <div>
                 <p className="font-semibold text-neutral-900 dark:text-white">{row.name}</p>
                 <p className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
-                  {row.category} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
+                  {translatePharmacyCategory(row.category, t)} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
                 </p>
               </div>
             ),
@@ -1476,9 +1480,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         <>
           <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setDeleteTarget(null)} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-6 shadow-2xl text-neutral-800 dark:text-neutral-200">
-            <h3 className="text-sm font-bold text-neutral-900 dark:text-white">Delete Medicine</h3>
+            <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('pharmacyMedicines.deleteConfirmTitle', 'Delete Medicine')}</h3>
             <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-2">
-              Are you sure you want to delete <span className="font-bold text-neutral-900 dark:text-white">{deleteTarget.name}</span>?
+              {t('pharmacyMedicines.deleteConfirmText', 'Are you sure you want to delete')} <span className="font-bold text-neutral-900 dark:text-white">{deleteTarget.name}</span>?
             </p>
             <div className="flex justify-end gap-2 mt-5">
               <button
@@ -1486,7 +1490,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 onClick={() => setDeleteTarget(null)}
                 className="px-3.5 py-2 rounded-xl border border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-300 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1495,7 +1499,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
                 {deleting && <Loader2 size={13} className="animate-spin" />}
-                {deleting ? 'Deleting...' : 'Delete'}
+                {deleting ? t('pharmacyMedicines.modal.deleting', 'Deleting...') : t('pharmacyMedicines.modal.delete', 'Delete')}
               </button>
             </div>
           </div>
@@ -1508,7 +1512,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           <div className="fixed inset-0 m-auto h-fit max-h-[min(85vh,calc(100vh-1.5rem))] overflow-y-auto w-[min(500px,calc(100vw-1.5rem))] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-6 shadow-2xl text-neutral-800 dark:text-neutral-200">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-neutral-100 dark:border-white/10">
               <h3 className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
-                Medicine Details
+                {t('pharmacyMedicines.modal.viewTitle', 'Medicine Details')}
               </h3>
               <button type="button" onClick={() => setViewing(null)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer">
                 <X size={16} />
@@ -1517,34 +1521,34 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
             <DetailViewBody onClose={() => setViewing(null)}>
               <DetailViewGrid>
-                <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />
-                <DetailViewField label="Generic Name" value={viewing.genericName} />
+                <DetailViewField label={t('pharmacyMedicines.modal.medicineName', 'Medicine Name')} value={viewing.name} fullWidth />
+                <DetailViewField label={t('pharmacyMedicines.modal.genericName', 'Generic Name')} value={viewing.genericName} />
                 <DetailViewField
-                  label="SKU Code"
+                  label={t('pharmacyMedicines.modal.skuCode', 'SKU Code')}
                   value={viewing.sku || (viewing.barcode && viewing.barcode.startsWith('MED-') ? viewing.barcode : `MED-${viewing.dbId || viewing.id}`)}
                   variant="highlight"
                 />
-                <DetailViewField label="Barcode" value={viewing.barcode} variant="mono" />
-                <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
-                <DetailViewField label="Category" value={viewing.category} />
-                <DetailViewField label="Unit" value={viewing.unit || 'Strip'} />
+                <DetailViewField label={t('pharmacyMedicines.modal.barcode', 'Barcode')} value={viewing.barcode} variant="mono" />
+                <DetailViewField label={t('pharmacyMedicines.modal.batchNumber', 'Batch Number')} value={viewing.batchNumber} variant="mono" />
+                <DetailViewField label={t('pharmacyMedicines.modal.category', 'Category')} value={translatePharmacyCategory(viewing.category, t)} />
+                <DetailViewField label={t('pharmacyMedicines.modal.unit', 'Unit')} value={viewing.unit || 'Strip'} />
                 <DetailViewField
-                  label="Stock Quantity"
+                  label={t('pharmacyMedicines.modal.stockQuantity', 'Stock Quantity')}
                   value={`${viewing.quantity} ${viewing.unit || 'Unit'}s`}
                 />
-                <DetailViewField label="Unit Price" value={`Rs. ${viewing.price}`} />
+                <DetailViewField label={t('pharmacyMedicines.modal.unitPrice', 'Unit Price')} value={`Rs. ${viewing.price}`} />
                 <DetailViewField
-                  label="Reorder Level"
+                  label={t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level')}
                   value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField
-                  label="Expiry Date"
+                  label={t('pharmacyMedicines.modal.expiryDate', 'Expiry Date')}
                   value={formatDetailDate(viewing.expiryDate)}
                   variant="mono"
                 />
-                <DetailViewField label="Manufacturer" value={viewing.supplier} />
+                <DetailViewField label={t('pharmacyMedicines.modal.manufacturer', 'Manufacturer')} value={viewing.supplier} />
                 <DetailViewField
-                  label="Description"
+                  label={t('pharmacyMedicines.modal.description', 'Description')}
                   value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
                   fullWidth
                 />

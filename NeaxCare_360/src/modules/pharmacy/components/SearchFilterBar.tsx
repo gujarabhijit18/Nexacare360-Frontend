@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { RotateCcw, Search, ChevronDown, Check, X } from 'lucide-react';
 import { 
   useApiQuery, 
@@ -55,6 +56,7 @@ function InlineFilterDropdown({
   onChange: (value: string) => void;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -64,11 +66,15 @@ function InlineFilterDropdown({
   const normalizedOptions: FilterOption[] = useMemo(() => {
     return (options || ['All']).map((opt) => {
       if (typeof opt === 'string') {
-        return { value: opt, label: opt };
+        const lbl = opt.toLowerCase() === 'all' ? t('common.all', 'All') : opt;
+        return { value: opt, label: lbl };
+      }
+      if (opt.value.toLowerCase() === 'all' && opt.label.toLowerCase() === 'all') {
+        return { value: opt.value, label: t('common.all', 'All') };
       }
       return opt;
     });
-  }, [options]);
+  }, [options, t]);
 
   // Click outside listener
   useEffect(() => {
@@ -233,6 +239,7 @@ export function SearchFilterBar({
   labelPlacement = 'outside',
   children,
 }: SearchFilterBarProps) {
+  const { t } = useTranslation();
   const filterList: FilterConfig[] = filters || [
     ...(onFilterChange
       ? [{ label: filterLabel, value: filterValue, options: filterOptions || ['All'], onChange: onFilterChange }]
@@ -283,7 +290,10 @@ export function SearchFilterBar({
                   >
                     {(f.options || ['All']).map((opt) => {
                       const val = typeof opt === 'string' ? opt : opt.value;
-                      const lbl = typeof opt === 'string' ? opt : opt.label;
+                      let lbl = typeof opt === 'string' ? opt : opt.label;
+                      if (val.toLowerCase() === 'all' && lbl.toLowerCase() === 'all') {
+                        lbl = t('common.all', 'All');
+                      }
                       return (
                         <option key={val} value={val} className="bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-100 font-medium">
                           {lbl}
@@ -301,7 +311,7 @@ export function SearchFilterBar({
               title="Reset search and filters to default"
             >
               <RotateCcw size={14} className="stroke-[2.5]" />
-              Clear Filters
+              {t('common.clearFilters', 'Clear Filters')}
             </button>
           )}
         </div>

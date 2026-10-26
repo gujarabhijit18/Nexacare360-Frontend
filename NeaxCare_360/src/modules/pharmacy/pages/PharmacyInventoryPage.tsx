@@ -373,6 +373,8 @@ export function PharmacyInventoryPage() {
           quantity: m.quantity,
           unit_cost: (m as any).pricePerUnit || (m as any).unitPrice || m.price || 10.0,
           reorder_level: m.reorderLevel || 10,
+          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
+          warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
           status: m.status,
           created_at: new Date().toISOString(),
         }));
@@ -388,6 +390,8 @@ export function PharmacyInventoryPage() {
         quantity: m.quantity,
         unit_cost: (m as any).pricePerUnit || (m as any).unitPrice || m.price || 10.0,
         reorder_level: m.reorderLevel || 10,
+        warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
+        warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
         status: m.status,
         created_at: new Date().toISOString(),
       }));
@@ -1745,21 +1749,26 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  const openViewTx = async (id: number | string) => {
+  const openViewTx = async (id: number | string, fallbackRow?: any) => {
     setLoadingViewTx(true);
     try {
       const res: any = await getStockTransactionByIdApi(id);
       const data = res?.data ?? res;
+      const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       if (data && typeof data === 'object' && (data.id || data.item_id)) {
-        setViewTxData(data);
+        setViewTxData({
+          ...found,
+          ...data,
+          item_name: data.item_name || data.itemName || data.item?.name || found?.item_name,
+          warehouse_name: data.warehouse_name || data.warehouseName || data.warehouse?.name || found?.warehouse_name,
+        });
       } else {
-        const found = transactions.find((t) => String(t.id) === String(id));
         setViewTxData(found || null);
       }
       setShowViewTxModal(true);
     } catch (err) {
       console.error('Failed to view transaction:', err);
-      const found = transactions.find((t) => String(t.id) === String(id));
+      const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       setViewTxData(found || null);
       setShowViewTxModal(true);
     } finally {
@@ -1767,12 +1776,67 @@ export function PharmacyInventoryPage() {
     }
   };
 
+  const getWarehouseForItem = (itemId: string | number) => {
+    if (!itemId && itemId !== 0) return null;
+    // 1. Look in inventoryItems
+    const foundItem = inventoryItems.find((i) => String(i.id) === String(itemId));
+    // 2. Look in medicines
+    const foundMed = medicines.find((m) => String(m.id) === String(itemId) || String(m.dbId) === String(itemId));
+    // 3. Look in transactions ledger for any prior movement for this item
+    const foundTx = transactions.find((t) => String(t.item_id) === String(itemId) && (t.warehouse_id || t.warehouse_name));
+
+    const candidateId =
+      foundItem?.warehouse_id ??
+      foundItem?.warehouseId ??
+      foundItem?.warehouse?.id ??
+      (foundMed as any)?.warehouse_id ??
+      (foundMed as any)?.warehouseId ??
+      (foundMed as any)?.warehouse?.id ??
+      foundTx?.warehouse_id;
+
+    const candidateName =
+      foundItem?.warehouse_name ??
+      foundItem?.warehouseName ??
+      foundItem?.warehouse?.name ??
+      (foundMed as any)?.warehouse_name ??
+      (foundMed as any)?.warehouseName ??
+      (foundMed as any)?.warehouse?.name ??
+      (foundMed as any)?.warehouse ??
+      foundTx?.warehouse_name;
+
+    // Check if candidateId matches any warehouse in warehouses list
+    let matchedWh = warehouses.find((w) => String(w.id) === String(candidateId));
+
+    // If candidateName exists, match against warehouse name (case-insensitive)
+    if (!matchedWh && candidateName) {
+      matchedWh = warehouses.find((w) => String(w.name || '').trim().toLowerCase() === String(candidateName).trim().toLowerCase());
+    }
+
+    if (matchedWh) {
+      return { id: matchedWh.id, name: matchedWh.name };
+    }
+
+    if (candidateId != null && candidateId !== '') {
+      return { id: candidateId, name: candidateName || `Warehouse #${candidateId}` };
+    }
+
+    if (candidateName) {
+      return { id: candidateName, name: candidateName };
+    }
+
+    return null;
+  };
+
   const resetTxForm = () => {
-    setTxItemId(inventoryItems[0]?.id || medicines[0]?.id || 1);
+    const firstItem = inventoryItems[0] || medicines[0];
+    const initialItemId = firstItem ? (firstItem.id || firstItem.dbId || 1) : 1;
+    setTxItemId(initialItemId);
     setTxType('INWARD');
     setTxQuantity(100);
-    setTxUnitCost(45.50);
-    setTxWarehouseId(warehouses[0]?.id || 1);
+    const initialCost = Number(firstItem?.unit_cost ?? firstItem?.unitPrice ?? (firstItem as any)?.price ?? 45.50);
+    setTxUnitCost(initialCost > 0 ? initialCost : 45.50);
+    const autoWh = getWarehouseForItem(initialItemId);
+    setTxWarehouseId(autoWh?.id != null && autoWh.id !== '' ? autoWh.id : (warehouses[0]?.id || 1));
     setTxTargetWarehouseId('');
     setTxReferenceType('ADJUSTMENT');
     setTxReferenceId('');
@@ -1783,11 +1847,13 @@ export function PharmacyInventoryPage() {
   const openEditTx = (tx: any) => {
     setTxModalMode('edit');
     setSelectedTxId(tx.id);
-    setTxItemId(tx.item_id || inventoryItems[0]?.id || 1);
+    const targetItemId = tx.item_id || inventoryItems[0]?.id || 1;
+    setTxItemId(targetItemId);
     setTxType(tx.transaction_type || 'INWARD');
     setTxQuantity(tx.quantity ?? 100);
     setTxUnitCost(tx.unit_cost ?? 45.50);
-    setTxWarehouseId(tx.warehouse_id || warehouses[0]?.id || 1);
+    const fallbackWh = getWarehouseForItem(targetItemId);
+    setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || 1);
     setTxTargetWarehouseId(tx.target_warehouse_id || '');
     setTxReferenceType(tx.reference_type || 'ADJUSTMENT');
     setTxReferenceId(tx.reference_id || '');
@@ -1797,12 +1863,18 @@ export function PharmacyInventoryPage() {
 
   const handleCreateOrUpdateTx = async (e: React.FormEvent) => {
     e.preventDefault();
+    const resolvedItem = inventoryItems.find((i) => String(i.id) === String(txItemId)) ||
+      medicines.find((m) => String(m.id) === String(txItemId) || String(m.dbId) === String(txItemId));
+    const resolvedWh = warehouses.find((w) => String(w.id) === String(txWarehouseId)) || getWarehouseForItem(txItemId);
+
     const payload = {
       item_id: Number(txItemId || inventoryItems[0]?.id || 1),
+      item_name: resolvedItem?.name || `Item #${txItemId}`,
       transaction_type: txType,
       quantity: Math.max(1, Math.floor(Number(txQuantity || 1))),
       unit_cost: Math.max(0, Number(txUnitCost || 0)),
       warehouse_id: Number(txWarehouseId || warehouses[0]?.id || 1),
+      warehouse_name: resolvedWh?.name || `Warehouse #${txWarehouseId}`,
       ...(txTargetWarehouseId ? { target_warehouse_id: Number(txTargetWarehouseId) } : {}),
       reference_type: txReferenceType,
       ...(txReferenceId ? { reference_id: Number(txReferenceId) } : {}),
@@ -4108,10 +4180,11 @@ export function PharmacyInventoryPage() {
                         header: 'Item Name & SKU',
                         render: (row: any) => {
                           const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
+                          const foundMed = medicines.find((m) => String(m.id) === String(row.item_id));
                           return (
                             <div className="space-y-0.5">
                               <span className="font-semibold text-neutral-900 block text-xs">
-                                {foundItem?.name || row.item_name || `Item #${row.item_id}`}
+                                {foundItem?.name || foundMed?.name || row.item_name || `Item #${row.item_id}`}
                               </span>
                               <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {row.item_id}</span>
                             </div>
@@ -4182,7 +4255,7 @@ export function PharmacyInventoryPage() {
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => openViewTx(row.id)}
+                              onClick={() => openViewTx(row.id, row)}
                               title="View Details"
                               className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-indigo-600 shadow-2xs cursor-pointer"
                             >
@@ -5914,14 +5987,45 @@ export function PharmacyInventoryPage() {
                   </label>
                   <select
                     value={txItemId}
-                    onChange={(e) => setTxItemId(e.target.value)}
+                    onChange={(e) => {
+                      const selectedId = e.target.value;
+                      setTxItemId(selectedId);
+                      const autoWh = getWarehouseForItem(selectedId);
+                      if (autoWh?.id != null && autoWh.id !== '') {
+                        setTxWarehouseId(autoWh.id);
+                      }
+                      const found = inventoryItems.find((i) => String(i.id) === String(selectedId)) ||
+                        medicines.find((m) => String(m.id) === String(selectedId) || String(m.dbId) === String(selectedId));
+                      if (found) {
+                        const cost = Number(found.unit_cost ?? found.unitPrice ?? (found as any).price ?? 0);
+                        if (cost > 0) {
+                          setTxUnitCost(cost);
+                        }
+                      }
+                    }}
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
-                    {inventoryItems.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} (ID: {item.id})
-                      </option>
-                    ))}
+                    {(() => {
+                      const existingIds = new Set(inventoryItems.map((i) => String(i.id)));
+                      const extraMeds = medicines.filter((m) => !existingIds.has(String(m.dbId || m.id)));
+                      const allOptions = [
+                        ...inventoryItems,
+                        ...extraMeds.map((m) => ({
+                          id: m.dbId || m.id,
+                          name: m.name,
+                          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId,
+                          unit_cost: (m as any).unit_price || m.price,
+                        })),
+                      ];
+                      return allOptions.map((item) => {
+                        const wh = getWarehouseForItem(item.id);
+                        return (
+                          <option key={item.id} value={item.id}>
+                            {item.name} (ID: {item.id}){wh?.name ? ` — [${wh.name}]` : ''}
+                          </option>
+                        );
+                      });
+                    })()}
                   </select>
                 </div>
 
@@ -5973,9 +6077,22 @@ export function PharmacyInventoryPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
-                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
-                    Source Warehouse
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                      Source Warehouse
+                    </label>
+                    {(() => {
+                      const wh = getWarehouseForItem(txItemId);
+                      if (wh?.name) {
+                        return (
+                          <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold flex items-center gap-1">
+                            ✓ Auto-fetched
+                          </span>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
@@ -5989,6 +6106,11 @@ export function PharmacyInventoryPage() {
                       ))
                     ) : (
                       <option value="1">Medical store warehouse</option>
+                    )}
+                    {txWarehouseId && !warehouses.some((w) => String(w.id) === String(txWarehouseId)) && (
+                      <option value={txWarehouseId}>
+                        {getWarehouseForItem(txItemId)?.name || `Warehouse #${txWarehouseId}`}
+                      </option>
                     )}
                   </select>
                 </div>
@@ -6122,38 +6244,115 @@ export function PharmacyInventoryPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item ID</span>
-                    <span className="font-mono font-bold text-neutral-900 dark:text-white text-xs">{viewTxData.item_id}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
-                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
-                  </div>
-                </div>
+                {(() => {
+                  const itemId = viewTxData.item_id || viewTxData.itemId;
+                  const foundItem = inventoryItems.find((i: any) => String(i.id) === String(itemId));
+                  const foundMed = medicines.find((m: any) => String(m.id) === String(itemId));
+                  const foundTx = transactions.find((t: any) => String(t.id) === String(viewTxData.id) || String(t.item_id) === String(itemId));
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
-                    <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
-                    <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
-                  </div>
-                </div>
+                  const resolvedItemName =
+                    (viewTxData.item_name && viewTxData.item_name !== 'N/A' && viewTxData.item_name) ||
+                    (viewTxData.itemName && viewTxData.itemName !== 'N/A' && viewTxData.itemName) ||
+                    (viewTxData.item && typeof viewTxData.item === 'object' && viewTxData.item.name) ||
+                    foundItem?.name ||
+                    foundMed?.name ||
+                    foundTx?.item_name ||
+                    (itemId ? `Item #${itemId}` : 'Unassigned Item');
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse ID</span>
-                    <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.warehouse_id || 1}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
-                  </div>
-                </div>
+                  const resolvedWarehouse = (() => {
+                    const wId = viewTxData.warehouse_id || viewTxData.warehouseId;
+                    const targetWhId = viewTxData.target_warehouse_id || viewTxData.targetWarehouseId;
+
+                    const getWarehouseTitle = (id: any) => {
+                      if (!id && id !== 0) return '';
+                      const found = warehouses.find((w: any) => String(w.id) === String(id));
+                      if (found?.name) return found.name;
+                      const warehouseFallbackMap: Record<string, string> = {
+                        '1': 'Medical store warehouse',
+                        '2': 'Emergency Pharmacy Depot',
+                        '3': 'Laboratory warehouse',
+                        '4': 'Surgical Supplies Depot',
+                        '5': 'Inventory Warehouse',
+                        '6': 'Main Pharmacy Warehouse',
+                        '25': 'Central Medical Warehouse',
+                        '26': 'Cold WearHouse West',
+                      };
+                      return warehouseFallbackMap[String(id)] || `Warehouse #${id}`;
+                    };
+
+                    const foundTxWh = transactions.find((t: any) => String(t.id) === String(viewTxData.id) || String(t.warehouse_id) === String(wId));
+
+                    let sourceName =
+                      (viewTxData.warehouse_name && viewTxData.warehouse_name !== 'N/A' && viewTxData.warehouse_name) ||
+                      (viewTxData.warehouseName && viewTxData.warehouseName !== 'N/A' && viewTxData.warehouseName) ||
+                      (viewTxData.warehouse && typeof viewTxData.warehouse === 'object' && viewTxData.warehouse.name) ||
+                      foundTxWh?.warehouse_name ||
+                      getWarehouseTitle(wId) ||
+                      'Medical store warehouse';
+
+                    let display = sourceName;
+                    if (viewTxData.transaction_type === 'TRANSFER' && targetWhId) {
+                      const targetName = getWarehouseTitle(targetWhId);
+                      display = `${sourceName} → ${targetName}`;
+                    }
+
+                    const foundWh = warehouses.find((w: any) => String(w.id) === String(wId));
+                    return {
+                      name: display,
+                      id: wId,
+                      code: foundWh?.code,
+                    };
+                  })();
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item Name</span>
+                          <span className="font-bold text-neutral-900 dark:text-white text-xs block leading-snug break-words" title={resolvedItemName}>
+                            {resolvedItemName}
+                          </span>
+                          {itemId && (
+                            <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {itemId}</span>
+                          )}
+                        </div>
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
+                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
+                          <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                        </div>
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
+                          <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Name</span>
+                          <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs block leading-snug break-words" title={resolvedWarehouse.name}>
+                            {resolvedWarehouse.name}
+                          </span>
+                          {resolvedWarehouse.id && (
+                            <span className="text-[10px] text-neutral-400 font-mono block">
+                              Warehouse ID: {resolvedWarehouse.id}{resolvedWarehouse.code ? ` • ${resolvedWarehouse.code}` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
+                          <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {viewTxData.notes && (
                   <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">

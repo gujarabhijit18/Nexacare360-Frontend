@@ -26,7 +26,8 @@
     "reschedule": "Reschedule",
     "required": "*",
     "refresh": "Refresh",
-    "refreshing": "Refreshing..."
+    "refreshing": "Refreshing...",
+    "clearFilters": "Clear Filters"
   },
   "languages": {
     "selectLabel": "Select language",
@@ -1830,7 +1831,8 @@
     "pharmacyDispense": "Dispense & Returns",
     "pharmacySuppliers": "Suppliers",
     "pharmacyPurchases": "Purchase Management",
-    "pharmacyReports": "Reports"
+    "pharmacyReports": "Reports",
+    "mainMenu": "Main Menu"
   },
   "confirmVisitList": {
     "title": "Confirmed Visits",
@@ -2319,5 +2321,306 @@
       "csf": "Cerebrospinal Fluid (CSF)",
       "other": "Other"
     }
+  },
+  "roles": {
+    "pharmacy": "Pharmacy",
+    "admin": "Hospital Admin",
+    "doctor": "Doctor",
+    "nurse": "Nurse",
+    "reception": "Receptionist",
+    "accountant": "Accountant",
+    "lab": "Lab Technician",
+    "housekeeping": "Housekeeping",
+    "radiology": "Radiologist"
+  },
+  "pharmacyMedicines": {
+    "pageTitle": "Medicine Management",
+    "pageSubtitle": "Manage medicine catalog, stock and expiry status",
+    "addMedicine": "Add Medicine",
+    "bulkAdd": "Bulk Add",
+    "downloadTemplate": "Download Template",
+    "downloadTemplateTitle": "Get the bulk upload template",
+    "uploadTitle": "Upload filled template file",
+    "uploadMedicines": "Upload Medicines",
+    "exportTitle": "Export medicines list",
+    "exportMedicines": "Export Medicines",
+    "exportExcel": "Export as Excel (.xlsx)",
+    "exportPdf": "Export PDF (.pdf)",
+    "editTitle": "Edit Medicine",
+    "deleteTitle": "Delete Medicine",
+    "viewTitle": "View Details",
+    "deleteConfirmTitle": "Delete Medicine",
+    "deleteConfirmText": "Are you sure you want to delete",
+    "stats": {
+      "total": "Total Medicines",
+      "totalHint": "Current catalog count",
+      "inStock": "In Stock",
+      "inStockHint": "Available for dispensing",
+      "lowStock": "Low Stock Alerts",
+      "lowStockHint": "Needs reorder attention",
+      "expired": "Expired / Expiring Soon",
+      "expiredHint": "Check batch expiry dates"
+    },
+    "filters": {
+      "searchPlaceholder": "Search medicine, batch, supplier...",
+      "categoryLabel": "Category",
+      "filterAlerts": "Filter Alerts:",
+      "allMedicines": "All Medicines",
+      "lowStock": "Low Stock",
+      "expiryAlerts": "Expiry Alerts",
+      "expiringSoon": "Expiring Soon"
+    },
+    "table": {
+      "name": "Medicine",
+      "batch": "Batch",
+      "expiryDate": "Expiry",
+      "price": "Price",
+      "stockQuantity": "Qty",
+      "status": "Alerts / Status",
+      "supplier": "Supplier",
+      "actions": "Actions",
+      "emptyText": "No medicines found in catalog."
+    },
+    "modal": {
+      "addTitle": "Add New Medicine",
+      "editTitle": "Edit Medicine",
+      "viewTitle": "Medicine Details",
+      "medicineName": "Medicine Name",
+      "genericName": "Generic Name",
+      "barcode": "Barcode",
+      "batchNumber": "Batch Number",
+      "category": "Category",
+      "unit": "Unit",
+      "unitPrice": "Unit Price (Rs.)",
+      "stockQuantity": "Stock Quantity",
+      "reorderLevel": "Reorder Level",
+      "expiryDate": "Expiry Date",
+      "manufacturer": "Manufacturer",
+      "supplier": "Supplier",
+      "description": "Description",
+      "skuCode": "SKU Code",
+      "cancel": "Cancel",
+      "save": "Save Medicine",
+      "saving": "Saving...",
+      "delete": "Delete",
+      "deleting": "Deleting..."
+    }
+  },
+  "pharmacyPrescriptions": {
+    "pageTitle": "Prescription Management",
+    "pageSubtitle": "Validate and complete prescriptions with medicine mapping",
+    "stats": {
+      "total": "Total Prescriptions",
+      "totalHint": "Queue and history total",
+      "approved": "Approved",
+      "approvedHint": "Ready for dispensing",
+      "pending": "Pending",
+      "pendingHint": "Awaiting verification",
+      "completed": "Completed",
+      "completedHint": "Dispensed to patient"
+    },
+    "filters": {
+      "searchPlaceholder": "Search prescription, patient, doctor...",
+      "statusLabel": "Status"
+    },
+    "table": {
+      "prescriptionId": "Prescription",
+      "patient": "Patient",
+      "doctor": "Doctor",
+      "date": "Date",
+      "medicinesCount": "Medicines",
+      "status": "Status",
+      "actions": "Actions",
+      "emptyText": "No prescriptions found in queue.",
+      "viewDetails": "View Details"
+    },
+    "medValidation": {
+      "expired": "EXPIRED",
+      "outOfStock": "Out of Stock",
+      "lowStock": "Low Stock",
+      "available": "Available",
+      "notFound": "Not Found in Catalog"
+    }
+  },
+  "pharmacyPurchases": {
+    "pageTitle": "Purchase Management",
+    "pageSubtitle": "Create and monitor medicine purchase orders",
+    "listView": "List View",
+    "gridView": "Grid View",
+    "newOrder": "New Purchase Order",
+    "stats": {
+      "totalOrders": "Total Orders",
+      "totalOrdersHint": "All orders created",
+      "inTransit": "In Transit",
+      "inTransitHint": "Awaiting delivery",
+      "delivered": "Delivered",
+      "deliveredHint": "Received stock",
+      "pending": "Pending",
+      "pendingHint": "Awaiting approval"
+    },
+    "filters": {
+      "searchPlaceholder": "Search purchase order, supplier...",
+      "statusLabel": "Status"
+    },
+    "table": {
+      "orderId": "Order ID",
+      "supplier": "Supplier",
+      "orderDate": "Order Date",
+      "itemsCount": "Items",
+      "totalAmount": "Total Amount",
+      "deliveryStatus": "Delivery Status",
+      "actions": "Actions",
+      "emptyText": "No purchase orders found."
+    },
+    "createOrder": {
+      "title": "Create Purchase Order",
+      "supplier": "Supplier",
+      "selectSupplier": "Select Supplier",
+      "medicine": "Medicine",
+      "selectMedicine": "Select Medicine",
+      "quantity": "Quantity",
+      "price": "Price (Rs.)",
+      "addItem": "Add Item",
+      "notes": "Notes",
+      "cancel": "Cancel",
+      "create": "Create Order"
+    }
+  },
+  "pharmacyDashboard": {
+    "title": "Pharmacy Dashboard",
+    "subtitle": "Centralized pharmacy operations and insights",
+    "filterLabel": "Filter:",
+    "periods": {
+      "today": "Today",
+      "last7Days": "Last 7 Days",
+      "last30Days": "Last 30 Days",
+      "monthToDate": "Month to Date",
+      "thisMonth": "This Month",
+      "last3Months": "Last 3 Months",
+      "overall": "Overall",
+      "customRange": "Custom Range"
+    },
+    "stats": {
+      "totalMedicines": "Total Medicines",
+      "totalMedicinesHint": "Current catalog count",
+      "expiryAlerts": "Expiry Alerts",
+      "expiryAlertsHint": "Near expiry and expired",
+      "todaySales": "Today Sales",
+      "todaySalesHint": "Today's generated bill amount",
+      "monthlySales": "Monthly Sales",
+      "monthlySalesHint": "Selected filter revenue",
+      "pendingPurchases": "Pending Purchases",
+      "pendingPurchasesHint": "Awaiting completion",
+      "totalSuppliers": "Total Suppliers",
+      "totalSuppliersHint": "Active vendor network"
+    },
+    "alerts": {
+      "expiredTitle": "EXPIRED MEDICINES (CRITICAL)",
+      "lowStockTitle": "LOW STOCK / OUT OF STOCK",
+      "needsAction": "Needs Action",
+      "reorderRequired": "Reorder Required"
+    }
+  },
+  "pharmacyInventory": {
+    "title": "Inventory Management",
+    "subtitle": "Track stock levels, suppliers, and purchase workflows",
+    "tabs": {
+      "stock": "Stock Inventory",
+      "suppliers": "Suppliers",
+      "vendors": "Vendors",
+      "transactions": "Stock Transactions",
+      "alerts": "Stock Alerts",
+      "warehouses": "Warehouses"
+    },
+    "stats": {
+      "totalItems": "Total Items",
+      "totalItemsHint": "Tracked in inventory",
+      "lowStockCount": "Low Stock Items",
+      "lowStockCountHint": "Reorder required",
+      "totalSuppliers": "Suppliers",
+      "totalSuppliersHint": "Active suppliers",
+      "inventoryValue": "Inventory Value",
+      "inventoryValueHint": "Estimated total cost"
+    }
+  },
+  "pharmacyBilling": {
+    "title": "Billing & Pharmacy Dispense",
+    "subtitle": "Generate medicine invoices & dispense prescriptions synchronized with Swagger API",
+    "fetchDispenseApi": "Fetch Dispense API",
+    "dispenseQueue": "Dispense Queue",
+    "downloadInvoice": "Download Pharmacy Invoice",
+    "stats": {
+      "totalInvoices": "Total Invoices",
+      "totalInvoicesHint": "Generated billing records",
+      "totalRevenue": "Total Revenue",
+      "totalRevenueHint": "Total collected & pending",
+      "paidInvoices": "Paid Invoices",
+      "paidInvoicesHint": "Settled bills",
+      "pendingPayment": "Pending Payment",
+      "pendingPaymentHint": "Awaiting settlement",
+      "awaitingDispense": "Awaiting Dispense"
+    }
+  },
+  "pharmacyReports": {
+    "title": "Reports & Analytics",
+    "subtitle": "Sales, inventory, expiry and profit/loss intelligence",
+    "downloadReport": "Download Report",
+    "downloading": "Downloading...",
+    "period": "Period",
+    "format": "Format",
+    "tabs": {
+      "sales": "Sales Analytics",
+      "inventory": "Inventory Flow",
+      "expiry": "Expiry Intelligence",
+      "profitLoss": "Profit & Loss",
+      "consumption": "Consumption & Trends",
+      "fastMoving": "Fast Moving"
+    },
+    "periods": {
+      "all": "All Period",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "yearly": "Yearly"
+    }
+  },
+  "pharmacyCategories": {
+    "all": "All",
+    "general": "General",
+    "tablet": "Tablet",
+    "capsule": "Capsule",
+    "syrup": "Syrup",
+    "injection": "Injection",
+    "ointment": "Ointment",
+    "drops": "Drops",
+    "inhaler": "Inhaler",
+    "lotion": "Lotion",
+    "powder": "Powder",
+    "cream": "Cream",
+    "gel": "Gel",
+    "antibiotic": "Antibiotic",
+    "cardiac": "Cardiac",
+    "diabetic": "Diabetic",
+    "analgesic": "Analgesic",
+    "antiviral": "Antiviral",
+    "antifungal": "Antifungal",
+    "vitamins": "Vitamins & Supplements"
+  },
+  "pharmacyStatus": {
+    "inStock": "In Stock",
+    "lowStock": "Low Stock",
+    "expired": "Expired",
+    "expiringSoon": "Expiring Soon",
+    "outOfStock": "Out of Stock",
+    "active": "Active",
+    "inactive": "Inactive",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "pending": "Pending",
+    "completed": "Completed",
+    "cancelled": "Cancelled",
+    "delivered": "Delivered",
+    "inTransit": "In Transit",
+    "ordered": "Ordered"
   }
 }
