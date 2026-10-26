@@ -1731,15 +1731,6 @@ export function LabReportsPage() {
                   )
                 },
                 {
-                  key: 'price',
-                  label: t('labReportsPage.table.price'),
-                  render: (row: LabTest) => (
-                    <span className="font-semibold text-neutral-900 dark:text-white">
-                      ₹{row.price}
-                    </span>
-                  )
-                },
-                {
                   key: 'turnaround_hours',
                   label: t('labReportsPage.table.turnaround'),
                   render: (row: LabTest) => (
@@ -2099,11 +2090,7 @@ export function LabReportsPage() {
                 <DetailViewGrid>
                   <DetailViewField
                     label="Patient"
-                    value={(() => {
-                      const pat = patientsList.find(p => p.id === selectedOrder.patient_id);
-                      return pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : selectedOrder.patient_name || `Patient #${selectedOrder.patient_id}`;
-                    })()}
-                    fullWidth
+                    value={resolveOrderPatientName(selectedOrder, patientsList, appointmentsList)}
                   />
                   <DetailViewField label="Order Number" value={selectedOrder.order_number} variant="highlight" />
                   <DetailViewField label="Status" value={selectedOrder.status} />
@@ -2196,8 +2183,8 @@ export function LabReportsPage() {
             {selectedTest && (
               <DetailViewBody onClose={() => setShowViewModal(false)}>
                 <DetailViewGrid>
-                  <DetailViewField label="Order Number" value={selectedTest.order_number} variant="highlight" fullWidth />
-                  <DetailViewField label="Test Name" value={selectedTest.lab_test?.test_name || selectedTest.test_name} fullWidth />
+                  <DetailViewField label="Order Number" value={selectedTest.order_number} variant="highlight" />
+                  <DetailViewField label="Test Name" value={selectedTest.lab_test?.test_name || selectedTest.test_name} />
                   <DetailViewField label="Test Code" value={selectedTest.lab_test?.test_code || selectedTest.test_code} variant="highlight" />
 
                   <DetailViewField
@@ -2217,11 +2204,7 @@ export function LabReportsPage() {
 
                   <DetailViewField
                     label="Patient"
-                    value={(() => {
-                      const patientId = selectedTest.patient_id;
-                      const pat = patientsList.find(p => p.id === patientId);
-                      return pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : (patientId ? `Patient #${patientId}` : undefined);
-                    })()}
+                    value={resolveOrderPatientName(selectedTest, patientsList, appointmentsList)}
                   />
                   <DetailViewField
                     label="Doctor"
@@ -2249,14 +2232,16 @@ export function LabReportsPage() {
                     value={(selectedTest.lab_test?.turnaround_hours || selectedTest.turnaround_hours) ? `${selectedTest.lab_test?.turnaround_hours || selectedTest.turnaround_hours} hours` : undefined}
                     variant="mono"
                   />
-                  <DetailViewField label="Normal Range" value={selectedTest.lab_test?.normal_range || selectedTest.normal_range} fullWidth />
+                  <DetailViewField label="Normal Range" value={selectedTest.lab_test?.normal_range || selectedTest.normal_range} />
 
-                  {selectedTest.ordered_at && (
-                    <DetailViewField label="Ordered At" value={new Date(selectedTest.ordered_at).toLocaleString()} />
-                  )}
-                  {selectedTest.completed_at && (
-                    <DetailViewField label="Completed At" value={new Date(selectedTest.completed_at).toLocaleString()} />
-                  )}
+                  <DetailViewField
+                    label="Ordered At"
+                    value={selectedTest.ordered_at ? new Date(selectedTest.ordered_at).toLocaleString() : '—'}
+                  />
+                  <DetailViewField
+                    label="Completed At"
+                    value={selectedTest.completed_at ? new Date(selectedTest.completed_at).toLocaleString() : '—'}
+                  />
                 </DetailViewGrid>
 
                 <div className="space-y-1 border-t border-neutral-100 dark:border-white/5 pt-3">

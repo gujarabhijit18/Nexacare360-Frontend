@@ -24,8 +24,15 @@ import {
     Upload,
     ChevronDown,
     Layers,
-    FileSpreadsheet
+    FileSpreadsheet,
+    FileText
 } from 'lucide-react';
+import {
+    DropdownMenu,
+    DropdownMenuTrigger,
+    DropdownMenuContent,
+    DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
     Sheet,
@@ -1385,14 +1392,18 @@ export const ExpensesPage: React.FC = () => {
         }
     }, [fetchExpenses]);
 
-    const handleExportExpenses = useCallback(async () => {
+    const handleExportExpenses = useCallback(async (format: 'excel' | 'pdf' = 'excel') => {
         if (exportingExpenses) return;
         setExportingExpenses(true);
         setBulkActionsOpen(false);
         try {
-            const { blob, filename } = await exportExpensesApi({ format: 'excel' });
-            triggerBlobDownload(blob, filename || 'expenses_export.xlsx');
-            toast.success('Expenses exported successfully');
+            const { blob, filename } = await exportExpensesApi({ format });
+            const defaultFilename = format === 'pdf' ? 'expenses_export.pdf' : 'expenses_export.xlsx';
+            const resolvedFilename = filename && (format === 'pdf' ? filename.endsWith('.pdf') : filename.endsWith('.xlsx'))
+                ? filename
+                : defaultFilename;
+            triggerBlobDownload(blob, resolvedFilename);
+            toast.success(`Expenses exported successfully as ${format.toUpperCase()}`);
         } catch (err) {
             console.error('Expenses export failed:', err);
             showApiError(err, 'Failed to export expenses.');
@@ -1726,19 +1737,41 @@ export const ExpensesPage: React.FC = () => {
                                 )}
                                 Bulk Upload
                             </button>
-                            <button
-                                type="button"
-                                disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
-                                onClick={handleExportExpenses}
-                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {exportingExpenses ? (
-                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
-                                ) : (
-                                    <Download size={14} className="mr-1 shrink-0" />
-                                )}
-                                Export
-                            </button>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button
+                                        type="button"
+                                        disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                        className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {exportingExpenses ? (
+                                            <Loader2 size={14} className="animate-spin shrink-0" />
+                                        ) : (
+                                            <Download size={14} className="shrink-0" />
+                                        )}
+                                        <span>Export</span>
+                                        <ChevronDown size={13} className="text-neutral-400" />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg p-1 z-50">
+                                    <DropdownMenuItem
+                                        onClick={() => handleExportExpenses('excel')}
+                                        disabled={exportingExpenses}
+                                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                                    >
+                                        <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+                                        <span>Excel (.xlsx)</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onClick={() => handleExportExpenses('pdf')}
+                                        disabled={exportingExpenses}
+                                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                                    >
+                                        <FileText size={15} className="text-rose-600 dark:text-rose-400" />
+                                        <span>PDF (.pdf)</span>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                             <button
                                 onClick={() => setShowExpenseModal(true)}
                                 className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"

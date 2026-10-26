@@ -1466,6 +1466,15 @@
       "monthly": "मासिक",
       "yearly": "वार्षिक"
     },
+    "filterRanges": {
+      "today": "आज",
+      "yesterday": "कल",
+      "last_30_days": "पिछले 30 दिन",
+      "last_3_months": "पिछले 3 महीने",
+      "quarterly": "त्रैमासिक",
+      "yearly": "वार्षिक",
+      "custom": "कस्टम अवधि"
+    },
     "statuses": {
       "pending": "लंबित",
       "partiallyPaid": "आंशिक भुगतान",
@@ -1483,7 +1492,8 @@
       "reportPeriod": "डैशबोर्ड रिपोर्ट अवधि",
       "reportPeriodDesc": "वित्तीय संग्रह और राजस्व विवरण",
       "date": "दिनांक",
-      "monthAndYear": "माह और वर्ष"
+      "monthAndYear": "माह और वर्ष",
+      "year": "वर्ष"
     },
     "stats": {
       "totalCollected": "कुल संगृहीत",
