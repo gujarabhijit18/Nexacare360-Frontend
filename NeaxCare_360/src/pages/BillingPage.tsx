@@ -49,6 +49,12 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Button } from '@/components/ui/button';
 import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
+import {
   Dialog,
   DialogContent,
   DialogTitle,
@@ -599,13 +605,23 @@ export const BillingPage: React.FC = () => {
 
   const accountantPatientOptions = useMemo(() => {
     return patientsList.map((p) => {
-      const pName = [p.first_name, p.last_name].filter(Boolean).join(' ').trim() || p.name || `Patient #${p.id}`;
-      const code = p.patient_code ?? p.patientCode ?? String(p.id);
-      const phone = p.phone || p.phone_number || p.mobile || '';
+      const firstName = p.first_name || p.firstName || '';
+      const lastName = p.last_name || p.lastName || '';
+      const combined = [firstName, lastName].filter(Boolean).join(' ').trim();
+      const pName =
+        combined ||
+        p.name ||
+        p.patient_name ||
+        p.patientName ||
+        p.full_name ||
+        (p.id ? `Patient #${p.id}` : (p.patient_code ? `Patient ${p.patient_code}` : 'Unknown Patient'));
+      const code = p.patient_code ?? p.patientCode ?? p.patient_id ?? p.patientId ?? String(p.id ?? '');
+      const phone = p.phone || p.phone_number || p.phoneNumber || p.mobile || p.patient_phone || p.patientPhone || '';
+      const val = String(p.id ?? p.patient_id ?? p.patientId ?? code);
       return {
-        value: String(p.id),
+        value: val,
         label: pName,
-        subLabel: String(code).startsWith('PAT-') || String(code).startsWith('P-') ? String(code) : `ID: ${code}`,
+        subLabel: String(code).startsWith('PAT-') || String(code).startsWith('P-') ? String(code) : (code ? `ID: ${code}` : undefined),
         details: phone ? `Phone: ${phone}` : undefined,
       };
     });
@@ -716,13 +732,14 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  // Fetch Patients List for Create dropdown (filtering only patients with Completed appointments) and all patients for display
+  // Fetch Patients List for Create dropdown dynamically aggregating registered patients, completed appointments, and past bills
   const fetchPatients = async () => {
     setLoadingPatients(true);
     try {
-      const [patientsRes, apptsRes] = await Promise.all([
-        listPatientsApi({ size: 1000 }),
-        listAppointmentsApi({ size: 1000 }),
+      const [patientsRes, apptsRes, billsRes] = await Promise.all([
+        listPatientsApi({ page: 1, size: 1000 }).catch(() => null),
+        listAppointmentsApi({ page: 1, size: 1000 }).catch(() => null),
+        listBillsApi({ page: 1, size: 1000 }).catch(() => null),
       ]);
 
       const rawPatients = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
@@ -730,24 +747,145 @@ export const BillingPage: React.FC = () => {
         ? rawPatients.filter((p: any) => !p.is_deleted && !p.deleted && String(p.status || '').toLowerCase() !== 'deleted')
         : [];
       const apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
+      const billsData = billsRes?.data?.items ?? (billsRes as any)?.items ?? (Array.isArray(billsRes?.data) ? billsRes.data : (Array.isArray(billsRes) ? billsRes : []));
 
-      // Save all active patients for display lookup in tables and details
-      setAllPatientsList(patientsData);
+      const combinedBills = [...(Array.isArray(billsData) ? billsData : []), ...(Array.isArray(bills) ? bills : [])];
 
-      const completedAppts = apptsData.filter(isAppointmentCompleted);
+      const patientMap = new Map<string, any>();
 
-      const completedPatientIds = new Set<string>();
-      completedAppts.forEach((app: any) => {
-        if (app.patient_id !== undefined && app.patient_id !== null) completedPatientIds.add(String(app.patient_id));
-        if (app.patientId !== undefined && app.patientId !== null) completedPatientIds.add(String(app.patientId));
-        if (app.patient?.id !== undefined && app.patient?.id !== null) completedPatientIds.add(String(app.patient.id));
-        if (app.patient_code) completedPatientIds.add(String(app.patient_code));
-        if (app.patientCode) completedPatientIds.add(String(app.patientCode));
-        if (app.patient?.patient_code) completedPatientIds.add(String(app.patient.patient_code));
-        if (app.patient?.patientCode) completedPatientIds.add(String(app.patient.patientCode));
-      });
+      const addOrMerge = (raw: any) => {
+        if (!raw || typeof raw !== 'object') return;
+        const patObj = (raw.patient && typeof raw.patient === 'object') ? raw.patient : raw;
 
-      setPatientsList(patientsData);
+        const isDeleted = Boolean(
+          patObj.is_deleted || patObj.deleted || String(patObj.status || '').toLowerCase() === 'deleted' ||
+          raw.is_deleted || raw.deleted || String(raw.status || '').toLowerCase() === 'deleted'
+        );
+        if (isDeleted) return;
+
+        const id = patObj.id ?? patObj.patient_id ?? patObj.patientId ?? raw.patient_id ?? raw.patientId ?? patObj.userId ?? patObj.user_id;
+        const code = patObj.patient_code ?? patObj.patientCode ?? raw.patient_code ?? raw.patientCode ?? patObj.code;
+
+        if (!id && !code) return;
+
+        const firstName = patObj.first_name || patObj.firstName || '';
+        const lastName = patObj.last_name || patObj.lastName || '';
+        const combinedName = [firstName, lastName].filter(Boolean).join(' ').trim();
+        const directName = patObj.name || patObj.patient_name || patObj.patientName || patObj.full_name || raw.patient_name || raw.patientName || '';
+        const name = combinedName || directName || '';
+        const phone = patObj.phone || patObj.phone_number || patObj.phoneNumber || patObj.mobile || raw.patient_phone || raw.patientPhone || raw.phone || raw.mobile || '';
+
+        const idKey = id !== undefined && id !== null && String(id).trim() !== '' ? String(id).trim().toLowerCase() : '';
+        const codeKey = code ? String(code).trim().toLowerCase() : '';
+
+        // Find existing match by ID or Code
+        let matchedKey = '';
+        if (idKey && patientMap.has(idKey)) {
+          matchedKey = idKey;
+        } else if (codeKey && patientMap.has(codeKey)) {
+          matchedKey = codeKey;
+        } else {
+          for (const [k, item] of patientMap.entries()) {
+            const itemId = String(item.id ?? '').toLowerCase();
+            const itemCode = String(item.patient_code ?? '').toLowerCase();
+            if ((idKey && itemId === idKey) || (codeKey && itemCode === codeKey)) {
+              matchedKey = k;
+              break;
+            }
+          }
+        }
+
+        const candidate = {
+          ...patObj,
+          id: id ?? code,
+          patient_id: id,
+          patientId: id,
+          patient_code: code || (id ? String(id) : ''),
+          patientCode: code || (id ? String(id) : ''),
+          first_name: firstName,
+          last_name: lastName,
+          name: name,
+          phone: phone,
+          is_deleted: false,
+        };
+
+        if (matchedKey) {
+          const existing = patientMap.get(matchedKey);
+          const hasBetterName = candidate.name && candidate.name !== 'Unknown Patient' && !candidate.name.startsWith('Patient #');
+          const merged = {
+            ...existing,
+            ...candidate,
+            name: hasBetterName ? candidate.name : (existing.name || candidate.name),
+            first_name: candidate.first_name || existing.first_name,
+            last_name: candidate.last_name || existing.last_name,
+            phone: candidate.phone || existing.phone,
+            patient_code: candidate.patient_code || existing.patient_code,
+            id: existing.id ?? candidate.id,
+          };
+          patientMap.set(matchedKey, merged);
+        } else {
+          const newKey = idKey || codeKey;
+          patientMap.set(newKey, candidate);
+        }
+      };
+
+      // 1. Add all direct registered patients from listPatientsApi
+      patientsData.forEach(addOrMerge);
+
+      // 2. Add patients from completed and past appointments
+      if (Array.isArray(apptsData)) {
+        apptsData.forEach((app: any) => {
+          if (app.patient && typeof app.patient === 'object') {
+            addOrMerge(app.patient);
+          }
+          addOrMerge(app);
+        });
+      }
+
+      // 3. Add patients from past bills (invoices ledger)
+      if (Array.isArray(combinedBills)) {
+        combinedBills.forEach((bill: any) => {
+          if (bill.patient && typeof bill.patient === 'object') {
+            addOrMerge(bill.patient);
+          }
+          addOrMerge(bill);
+        });
+      }
+
+      // 4. Add existing allPatientsList
+      if (Array.isArray(allPatientsList)) {
+        allPatientsList.forEach(addOrMerge);
+      }
+
+      const mergedList = Array.from(patientMap.values());
+
+      setAllPatientsList(mergedList);
+      setPatientsList(mergedList);
+
+      // 5. Asynchronously fetch details for any patient who only had an ID and no name
+      const missingDetailsIds = mergedList
+        .filter((p) => (!p.name || p.name === 'Unknown Patient' || p.name.startsWith('Patient #')) && p.id && !failedPatientIdsRef.current.has(String(p.id)))
+        .map((p) => String(p.id))
+        .slice(0, 15);
+
+      if (missingDetailsIds.length > 0) {
+        Promise.allSettled(missingDetailsIds.map((id) => getPatientByIdApi(id))).then((results) => {
+          let updated = false;
+          results.forEach((res, i) => {
+            if (res.status === 'fulfilled' && res.value?.data) {
+              addOrMerge(res.value.data);
+              updated = true;
+            } else {
+              failedPatientIdsRef.current.add(missingDetailsIds[i]);
+            }
+          });
+          if (updated) {
+            const updatedList = Array.from(patientMap.values());
+            setAllPatientsList(updatedList);
+            setPatientsList(updatedList);
+          }
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error('Error fetching patients list:', err);
     } finally {
@@ -1031,6 +1169,10 @@ export const BillingPage: React.FC = () => {
           const existing = new Set(prev.map((p) => String(p.id)));
           return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
         });
+        setPatientsList((prev) => {
+          const existing = new Set(prev.map((p) => String(p.id)));
+          return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
+        });
       }
     })();
 
@@ -1139,14 +1281,19 @@ export const BillingPage: React.FC = () => {
           (p) => String(p.id) === String(newBillPatientId) || String(p.patient_code) === String(newBillPatientId)
         );
 
-        const params: any = { size: 1000 };
+        const params: any = { page: 1, size: 1000 };
         const numId = Number(newBillPatientId);
         if (!isNaN(numId)) {
           params.patient_id = numId;
         }
 
-        const res = await listAppointmentsApi(params);
-        const data = res?.data?.items ?? (res as any)?.items ?? (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+        let res = await listAppointmentsApi(params);
+        let data = res?.data?.items ?? (res as any)?.items ?? (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+
+        if ((!data || data.length === 0) && params.patient_id) {
+          const fallbackRes = await listAppointmentsApi({ page: 1, size: 1000 });
+          data = fallbackRes?.data?.items ?? (fallbackRes as any)?.items ?? (Array.isArray(fallbackRes?.data) ? fallbackRes.data : (Array.isArray(fallbackRes) ? fallbackRes : []));
+        }
 
         const completedAppts = data.filter((app: any) => {
           if (!isAppointmentCompleted(app)) return false;
@@ -1156,10 +1303,14 @@ export const BillingPage: React.FC = () => {
           const selId = String(selectedPatientObj?.id ?? newBillPatientId).toLowerCase().trim();
           const selCode = String(selectedPatientObj?.patient_code ?? selectedPatientObj?.patientCode ?? '').toLowerCase().trim();
 
+          const appDigits = appPatientId.replace(/\D/g, '') || appPatientCode.replace(/\D/g, '');
+          const selDigits = selId.replace(/\D/g, '') || selCode.replace(/\D/g, '');
+
           if (appPatientId || appPatientCode) {
             return (
               (appPatientId && (appPatientId === selId || appPatientId === selCode)) ||
-              (appPatientCode && (appPatientCode === selId || appPatientCode === selCode))
+              (appPatientCode && (appPatientCode === selId || appPatientCode === selCode)) ||
+              (appDigits && selDigits && appDigits === selDigits)
             );
           }
           return true;
@@ -2097,20 +2248,23 @@ export const BillingPage: React.FC = () => {
     }
   }, [fetchBills, fetchRevenueSummary, triggerToast]);
 
-  const handleExportBillings = useCallback(async () => {
+  const handleExportBillings = useCallback(async (format: 'excel' | 'pdf' = 'excel') => {
     if (exportingBillings) return;
     setExportingBillings(true);
     try {
-      const { blob, filename } = await exportBillingsApi({ format: 'excel' });
+      const { blob, filename } = await exportBillingsApi({ format });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', filename || 'billing_export.xlsx');
+      const downloadName = filename && (format === 'pdf' ? filename.endsWith('.pdf') : filename.endsWith('.xlsx'))
+        ? filename
+        : (format === 'pdf' ? 'billing_export.pdf' : 'billing_export.xlsx');
+      link.setAttribute('download', downloadName);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      triggerToast('Billings exported successfully', 'success');
+      triggerToast(`Billings exported successfully as ${format.toUpperCase()}`, 'success');
     } catch (err) {
       console.error('Failed to export billings:', err);
       showApiError(err, 'Failed to export billings.');
@@ -2340,19 +2494,41 @@ export const BillingPage: React.FC = () => {
                   )}
                   {t('billingPage.actions.bulkUpload', 'Bulk Upload')}
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={exportingBillings}
-                  onClick={handleExportBillings}
-                  className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
-                >
-                  {exportingBillings ? (
-                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
-                  ) : (
-                    <Download size={14} className="mr-1 shrink-0" />
-                  )}
-                  {t('billingPage.actions.export', 'Export')}
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      disabled={exportingBillings}
+                      className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center gap-1.5"
+                    >
+                      {exportingBillings ? (
+                        <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
+                      ) : (
+                        <Download size={14} className="mr-1 shrink-0" />
+                      )}
+                      <span>{t('billingPage.actions.export', 'Export')}</span>
+                      <ChevronDown size={13} className="text-neutral-400 ml-0.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg p-1 z-50">
+                    <DropdownMenuItem
+                      onClick={() => handleExportBillings('excel')}
+                      disabled={exportingBillings}
+                      className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+                      <span>Excel (.xlsx)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleExportBillings('pdf')}
+                      disabled={exportingBillings}
+                      className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <FileText size={15} className="text-rose-600 dark:text-rose-400" />
+                      <span>PDF (.pdf)</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             )}
             <button
