@@ -527,19 +527,10 @@ export function NurseCommunicationPage() {
           title={nt.communication.pageTitle}
           subtitle={nt.communication.pageSubtitle}
           action={
-            <div className="flex items-center gap-2">
-              <Button
-                onClick={() => setShowClinicalUpdateModal(true)}
-                className="h-9 px-3.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-cyan-600/20 flex items-center gap-1.5 cursor-pointer transition-all"
-              >
-                <PlusCircle size={15} />
-                <span>Record Clinical Update</span>
-              </Button>
-              <RefreshButton
-                onClick={handleFullRefresh}
-                loading={refreshing || loadingUpdates}
-              />
-            </div>
+            <RefreshButton
+              onClick={handleFullRefresh}
+              loading={refreshing || loadingUpdates}
+            />
           }
         />
 
@@ -775,30 +766,6 @@ export function NurseCommunicationPage() {
                   })
                 )}
               </div>
-            </div>
-
-            {/* Quick Action Banner: Record Patient Clinical Update */}
-            <div className="bg-gradient-to-r from-cyan-50/80 via-teal-50/50 to-white dark:from-slate-900 dark:via-cyan-950/20 dark:to-slate-900 border border-cyan-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-cyan-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <PlusCircle size={20} />
-                </div>
-                <div>
-                  <h5 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white">
-                    {nt.communication.recordClinicalUpdate || 'Record Patient Clinical Update'}
-                  </h5>
-                  <p className="text-[11px] text-neutral-500 dark:text-slate-400">
-                    Record routine clinical observations and bedside status notes
-                  </p>
-                </div>
-              </div>
-              <Button
-                onClick={() => setShowClinicalUpdateModal(true)}
-                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs py-2 px-4 rounded-xl shadow-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <PlusCircle size={14} />
-                <span>Open Update Form</span>
-              </Button>
             </div>
           </div>
 

@@ -89,8 +89,7 @@ export function NurseDashboard() {
     currentNurseId ||
     (currentUser as any)?.nurseId ||
     (currentUser as any)?.nurse_id ||
-    currentUser?.dbId ||
-    currentUser?.id
+    currentUser?.dbId
   );
 
   const [dashboardData, setDashboardData] = useState<NurseDashboardResponse | null>(null);

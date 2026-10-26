@@ -64,7 +64,7 @@ export interface AttendanceRecord {
   date: string;
   checkIn: string;
   checkOut?: string;
-  status: 'Present' | 'Late' | 'Absent';
+  status: 'Present' | 'Late' | 'Absent' | 'Early Departure' | 'Completed';
   notes?: string | null;
   nurseId?: number | string;
   source?: string;

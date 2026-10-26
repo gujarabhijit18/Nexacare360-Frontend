@@ -20,6 +20,10 @@ import {
   X,
   CalendarPlus,
   Search,
+  CalendarRange,
+  Clock3,
+  Briefcase,
+  AlertTriangle,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -48,8 +52,14 @@ import {
   listNurseHandoverNotesApi,
   createNurseHandoverNoteApi,
   createNurseShiftApi,
+  getStaffByIdApi,
+  getStaffScheduleApi,
+  listStaffApi,
+  listNursesApi,
   parseNurseId,
   type NurseShiftDetail,
+  type Staff,
+  type StaffScheduleSlot,
 } from '@/api/api';
 import { 
   useApiQuery, 
@@ -60,8 +70,110 @@ import {
   EmptyDataState 
 } from '@/shared/performance';
 
-
 import { useNurseTranslation } from '../i18n';
+
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+export const DAY_FULL_NAMES: Record<string, string> = {
+  Mon: 'Monday',
+  Tue: 'Tuesday',
+  Wed: 'Wednesday',
+  Thu: 'Thursday',
+  Fri: 'Friday',
+  Sat: 'Saturday',
+  Sun: 'Sunday',
+};
+
+export const DAY_TO_API: Record<string, number> = {
+  Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6,
+};
+
+export function formatShiftTime(timeValue?: string): string {
+  if (!timeValue) return '—';
+  const trimmed = String(timeValue).trim();
+  if (/^\d{1,2}:\d{2}\s*(AM|PM)$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  if (trimmed.includes('T')) {
+    try {
+      const date = new Date(trimmed);
+      if (!isNaN(date.getTime())) {
+        return new Intl.DateTimeFormat('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'UTC',
+        }).format(date);
+      }
+    } catch {
+      // fallback
+    }
+  }
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return trimmed;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const period = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
+}
+
+export function parseTimeToMinutes(t?: string | null): number | null {
+  if (!t) return null;
+  const trimmed = String(t).trim();
+  const ampmMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+  if (ampmMatch) {
+    let hours = parseInt(ampmMatch[1], 10);
+    const minutes = parseInt(ampmMatch[2], 10);
+    const ampm = ampmMatch[3]?.toUpperCase();
+    if (ampm === 'PM' && hours < 12) hours += 12;
+    if (ampm === 'AM' && hours === 12) hours = 0;
+    return hours * 60 + minutes;
+  }
+  return null;
+}
+
+export function AttendanceStatusBadge({ status }: { status?: string }) {
+  const s = String(status || '').toLowerCase().trim();
+  if (s === 'present' || s === 'on time' || s === 'completed') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        {status || 'Present'}
+      </span>
+    );
+  }
+  if (s === 'late') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+        Late
+      </span>
+    );
+  }
+  if (s.includes('early') || s.includes('departure')) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+        Early Departure
+      </span>
+    );
+  }
+  if (s === 'absent') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+        Absent
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+      <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+      {status || 'Scheduled'}
+    </span>
+  );
+}
 
 export function NurseShiftsPage() {
   const { nt } = useNurseTranslation();
@@ -78,16 +190,16 @@ export function NurseShiftsPage() {
   // Active Nurse Identification (parsed to valid integer for Swagger endpoints)
   const resolvedNurseId = useMemo(() => {
     return parseNurseId(
+      (currentUser as any)?.staff_id ||
+      (currentUser as any)?.staffId ||
       currentNurseId ||
       (currentUser as any)?.nurseId ||
       (currentUser as any)?.nurse_id ||
-      (currentUser as any)?.userCode ||
-      currentUser?.dbId ||
-      currentUser?.id
+      currentUser?.dbId
     );
   }, [currentNurseId, currentUser]);
 
-  const [activeNurseId, setActiveNurseId] = useState<number>(resolvedNurseId);
+  const [activeNurseId, setActiveNurseId] = useState<number>(resolvedNurseId || 1);
 
   // State for live API data
   const [loading, setLoading] = useState<boolean>(true);
@@ -96,6 +208,10 @@ export function NurseShiftsPage() {
 
   // Shift Details from GET /api/v1/nurses/{nurse_id}/shift_details
   const [currentShiftDetail, setCurrentShiftDetail] = useState<NurseShiftDetail | null>(null);
+
+  // Staff Details & Duty Staff Schedule from GET /api/v1/staff/{staff_id} and GET /api/v1/staff/{staff_id}/schedule
+  const [staffDetails, setStaffDetails] = useState<Staff | null>(null);
+  const [dutySchedule, setDutySchedule] = useState<StaffScheduleSlot[]>([]);
 
   // Lists - strictly fetched from backend
   const [shifts, setShifts] = useState<ShiftEntry[]>([]);
@@ -108,8 +224,8 @@ export function NurseShiftsPage() {
   const [attendanceFilter, setAttendanceFilter] = useState<string>('All');
   const [attendanceSearch, setAttendanceSearch] = useState<string>('');
 
-  // Active Tab state: 'shifts' | 'attendance' | 'handover'
-  const [activeTab, setActiveTab] = useState<'shifts' | 'attendance' | 'handover'>('shifts');
+  // Active Tab state: 'shifts' | 'duty-schedule' | 'attendance' | 'handover'
+  const [activeTab, setActiveTab] = useState<'shifts' | 'duty-schedule' | 'attendance' | 'handover'>('shifts');
 
   // Form states
   const [newNote, setNewNote] = useState({
@@ -176,21 +292,158 @@ export function NurseShiftsPage() {
     }
     setApiError(null);
 
-    const nurseId = parseNurseId(activeNurseId);
+    let nurseId = parseNurseId(activeNurseId);
 
     try {
-      // 1. Fetch Current Shift Details (Swagger: GET /api/v1/nurses/{nurse_id}/shift-details)
+      // 0. Query nurses directory to resolve active nurse ID
+      try {
+        const nurseRes = await listNursesApi({ size: 10 });
+        const nurseData: any = (nurseRes as any)?.data ?? nurseRes;
+        const nurseItems: any[] = Array.isArray(nurseData?.items)
+          ? nurseData.items
+          : Array.isArray(nurseData)
+          ? nurseData
+          : [];
+        if (nurseItems.length > 0) {
+          const matched = nurseItems.find(
+            (n: any) =>
+              (currentUser?.email && n.email && n.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+              (currentUser?.name && n.full_name && n.full_name.toLowerCase() === currentUser.name.toLowerCase()) ||
+              (currentUser?.id && n.user_id === Number(currentUser.id))
+          ) || nurseItems[0];
+          if (matched && matched.id && Number(matched.id) < 1000000) {
+            nurseId = Number(matched.id);
+            if (nurseId !== activeNurseId) {
+              setActiveNurseId(nurseId);
+              localStorage.setItem('nexacare_current_nurse_id', String(nurseId));
+            }
+          }
+        }
+      } catch (nurseListErr) {
+        console.warn('Nurse list lookup note:', nurseListErr);
+      }
+
+      // 1. Fetch Staff Member Details (Reference Endpoint: GET /api/v1/staff/{staff_id})
+      let staffProfile: Staff | null = null;
+      let dutyScheduleSlots: StaffScheduleSlot[] = [];
+      let resolvedStaffId = nurseId;
+
+      try {
+        const staffRes = await getStaffByIdApi(resolvedStaffId);
+        const rawStaff: any = (staffRes as any)?.data ?? staffRes;
+        if (rawStaff && (rawStaff.id || rawStaff.full_name)) {
+          staffProfile = rawStaff;
+          if (rawStaff.id) resolvedStaffId = Number(rawStaff.id);
+        }
+      } catch (err: any) {
+        // Fallback: search staff directory to match nurse by email, name, staff_code, or role
+        try {
+          const listRes = await listStaffApi({ size: 100 });
+          const listData: any = (listRes as any)?.data ?? listRes;
+          const items: Staff[] = Array.isArray(listData?.items)
+            ? listData.items
+            : Array.isArray(listData)
+            ? listData
+            : [];
+
+          const matched = items.find((s) => {
+            const emailMatch = currentUser?.email && s.email && s.email.toLowerCase() === currentUser.email.toLowerCase();
+            const nameMatch = currentUser?.name && s.full_name && s.full_name.toLowerCase() === currentUser.name.toLowerCase();
+            const codeMatch = currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode;
+            return emailMatch || nameMatch || codeMatch;
+          }) || items.find((s) => s.role_name && s.role_name.toLowerCase().includes('nurse'));
+
+          if (matched) {
+            resolvedStaffId = Number(matched.id);
+            try {
+              const staffRes = await getStaffByIdApi(matched.id);
+              staffProfile = (staffRes as any)?.data ?? staffRes ?? matched;
+            } catch {
+              staffProfile = matched;
+            }
+          }
+        } catch (listErr) {
+          console.warn('Staff directory lookup note:', listErr);
+        }
+      }
+
+      // 2. Fetch Duty Staff Schedule (GET /api/v1/staff/{staff_id}/schedule)
+      try {
+        const schedRes = await getStaffScheduleApi(resolvedStaffId);
+        const rawSched: any = (schedRes as any)?.data ?? schedRes;
+        const slotList: StaffScheduleSlot[] = Array.isArray(rawSched)
+          ? rawSched
+          : Array.isArray(rawSched?.items)
+          ? rawSched.items
+          : Array.isArray(rawSched?.data)
+          ? rawSched.data
+          : [];
+        dutyScheduleSlots = slotList;
+      } catch (schedErr) {
+        console.warn('Duty staff schedule fetch note:', schedErr);
+      }
+
+      if (staffProfile) {
+        setStaffDetails(staffProfile);
+        if (resolvedStaffId && resolvedStaffId < 1000000 && resolvedStaffId !== activeNurseId) {
+          setActiveNurseId(resolvedStaffId);
+          localStorage.setItem('nexacare_current_nurse_id', String(resolvedStaffId));
+        }
+      }
+      setDutySchedule(dutyScheduleSlots);
+
+      // 3. Fetch Current Shift Details (GET /api/v1/nurses/{nurse_id}/shift-details)
+      let shiftDetailsData: any = null;
       try {
         const detailsRes = await getNurseShiftDetailsApi(nurseId);
-        const shiftDetailsData: any = (detailsRes as any)?.data ?? detailsRes;
-        if (shiftDetailsData && (shiftDetailsData.shift_name || shiftDetailsData.status)) {
-          setCurrentShiftDetail(shiftDetailsData);
-        }
+        shiftDetailsData = (detailsRes as any)?.data ?? detailsRes;
       } catch (err: any) {
         console.warn('Nurse shift details endpoint returned fallback:', err?.message || err);
       }
 
-      // 2. Fetch Shift Schedule List (Swagger: GET /api/v1/nurses/{nurse_id}/shifts)
+      // Determine Assigned Shift Timing from duty schedule slots or staff details
+      const now = new Date();
+      const jsDay = now.getDay(); // 0 is Sun, 1 is Mon, 2 is Tue, ... 6 is Sat
+      const apiDay = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon, ..., 6=Sun
+      const todaySlot = dutyScheduleSlots.find(
+        (s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false
+      ) || dutyScheduleSlots.find((s) => s.is_active !== false);
+
+      const slotStartTime = todaySlot?.start_time;
+      const slotEndTime = todaySlot?.end_time;
+
+      const resolvedStartTime = slotStartTime || shiftDetailsData?.start_time || staffProfile?.start_time || '07:00:00';
+      const resolvedEndTime = slotEndTime || shiftDetailsData?.end_time || staffProfile?.end_time || '19:00:00';
+      const startFmt = formatShiftTime(resolvedStartTime);
+      const endFmt = formatShiftTime(resolvedEndTime);
+
+      const resolvedShiftName = shiftDetailsData?.shift_name ||
+        staffProfile?.shift_name ||
+        staffProfile?.shift ||
+        (slotStartTime
+          ? (parseInt(slotStartTime.split(':')[0], 10) < 13 ? 'Morning Shift' : 'Evening Shift')
+          : 'Day Shift');
+
+      const resolvedWard = shiftDetailsData?.ward ||
+        staffProfile?.department?.department_name ||
+        staffProfile?.department?.name ||
+        (staffProfile as any)?.department_name ||
+        (staffProfile?.department_id ? 'General & ICU Ward' : 'ICU & Emergency Ward');
+
+      setCurrentShiftDetail({
+        nurse_id: staffProfile?.id || resolvedStaffId,
+        nurse_name: staffProfile?.full_name || currentUser?.name || 'Nurse',
+        shift_name: resolvedShiftName,
+        start_time: startFmt,
+        end_time: endFmt,
+        status: 'Scheduled',
+        ward: resolvedWard,
+        department: resolvedWard,
+        notes: staffProfile?.staff_code ? `Staff Code: ${staffProfile.staff_code}` : (staffProfile?.role_name ? `Role: ${staffProfile.role_name}` : null),
+      });
+
+      // 4. Fetch Shift Schedule List (GET /api/v1/nurses/{nurse_id}/shifts)
+      let mappedShifts: ShiftEntry[] = [];
       try {
         const shiftsRes = await listNurseShiftsApi(nurseId, {
           page: 1,
@@ -211,45 +464,57 @@ export function NurseShiftsPage() {
           ? resData.data.data.items
           : [];
 
-        const formatShiftTime = (t?: string) => {
-          if (!t) return '';
-          const parts = String(t).trim().split(':');
-          if (parts.length >= 2) {
-            const h = parseInt(parts[0], 10);
-            const m = parts[1];
-            if (!isNaN(h)) {
-              const ampm = h >= 12 ? 'PM' : 'AM';
-              const displayH = h % 12 === 0 ? 12 : h % 12;
-              return `${String(displayH).padStart(2, '0')}:${m} ${ampm}`;
-            }
-          }
-          return t;
-        };
-
         if (shiftItems.length > 0) {
-          const mappedShifts: ShiftEntry[] = shiftItems.map((s, idx) => {
-            const startFmt = s.start_time ? formatShiftTime(s.start_time) : '07:00 AM';
-            const endFmt = s.end_time ? formatShiftTime(s.end_time) : '07:00 PM';
+          mappedShifts = shiftItems.map((s, idx) => {
+            const startStr = s.start_time ? formatShiftTime(s.start_time) : '07:00 AM';
+            const endStr = s.end_time ? formatShiftTime(s.end_time) : '07:00 PM';
             const shiftNameStr = s.shift_name || 'Shift';
-            const timingLabel = `${shiftNameStr} (${startFmt} - ${endFmt})`;
+            const timingLabel = `${shiftNameStr} (${startStr} - ${endStr})`;
 
             return {
               id: String(s.id || `SS-${idx + 1}`),
               date: s.shift_date || (s.created_at ? s.created_at.split('T')[0] : new Date().toISOString().split('T')[0]),
               shift: timingLabel,
-              ward: s.ward || s.notes || s.department || 'ICU & General Ward',
+              ward: s.ward || s.notes || s.department || resolvedWard,
               status: (s.status === 'Completed' ? 'Completed' : s.status === 'Absent' ? 'Absent' : 'Scheduled') as ShiftEntry['status'],
               notes: s.notes || null,
             };
           });
-          setShifts(mappedShifts);
-        } else {
-          setShifts([]);
         }
       } catch (err: any) {
         console.warn('Nurse shifts list API note:', err?.message || err);
-        setShifts(nurseShiftSchedule);
       }
+
+      // If nurse shifts endpoint returned empty, generate scheduled duty shifts from duty schedule slots
+      if (mappedShifts.length === 0 && dutyScheduleSlots.length > 0) {
+        const todayStr = now.toISOString().split('T')[0];
+        const currentMonday = new Date(now);
+        const dayDiff = jsDay === 0 ? -6 : 1 - jsDay;
+        currentMonday.setDate(now.getDate() + dayDiff);
+
+        mappedShifts = dutyScheduleSlots
+          .filter(s => s.is_active !== false)
+          .map((slot, idx) => {
+            const dayOffset = typeof slot.day_of_week === 'number' ? slot.day_of_week : idx;
+            const slotDate = new Date(currentMonday);
+            slotDate.setDate(currentMonday.getDate() + (dayOffset % 7));
+            const dateStr = slotDate.toISOString().split('T')[0];
+            const slotStart = formatShiftTime(slot.start_time);
+            const slotEnd = formatShiftTime(slot.end_time);
+
+            return {
+              id: String(slot.id || `DS-${idx + 1}`),
+              date: dateStr,
+              shift: `${resolvedShiftName} (${slotStart} - ${slotEnd})`,
+              ward: resolvedWard,
+              status: (dateStr < todayStr ? 'Completed' : 'Scheduled') as ShiftEntry['status'],
+              notes: `Assigned Duty Slot • Duration: ${slot.slot_duration_minutes || 60} mins`,
+            };
+          })
+          .sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      setShifts(mappedShifts.length > 0 ? mappedShifts : nurseShiftSchedule);
 
       // 3. Fetch Attendance Records via Swagger API GET /api/v1/nurses/{nurse_id}/attendance
       // OperationId: list_nurse_attendance_api_v1_nurses__nurse_id__attendance_get
@@ -291,7 +556,15 @@ export function NurseShiftsPage() {
             date: a.attendance_date || (a.created_at ? a.created_at.split('T')[0] : new Date().toISOString().split('T')[0]),
             checkIn: a.check_in_time ? formatTimeString(a.check_in_time)! : '07:00 AM',
             checkOut: formatTimeString(a.check_out_time),
-            status: (a.status === 'Late' ? 'Late' : a.status === 'Absent' ? 'Absent' : 'Present') as AttendanceRecord['status'],
+            status: (a.status === 'Late'
+              ? 'Late'
+              : a.status === 'Early Departure' || (a.status && a.status.toLowerCase().includes('early'))
+              ? 'Early Departure'
+              : a.status === 'Completed'
+              ? 'Completed'
+              : a.status === 'Absent'
+              ? 'Absent'
+              : 'Present') as AttendanceRecord['status'],
             notes: a.notes || null,
             nurseId: a.nurse_id || nurseId,
             source: 'Cloud Synced',
@@ -359,27 +632,148 @@ export function NurseShiftsPage() {
   const isCheckedIn = !!todayAttendance && !todayAttendance.checkOut;
   const isCompletedToday = !!todayAttendance && !!todayAttendance.checkOut;
 
-  // Dedicated Check-Out Handler via Swagger API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_out')
+  // Helper to resolve duty schedule timing for today
+  const todayDutyTiming = useMemo(() => {
+    const now = new Date();
+    const jsDay = now.getDay(); // 0 is Sun, 1 is Mon, ... 6 is Sat
+    const apiDay = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon, ... 6=Sun
+
+    const todaySlot = dutySchedule.find(
+      (s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false
+    ) || dutySchedule.find((s) => s.is_active !== false);
+
+    const rawStart = todaySlot?.start_time || currentShiftDetail?.start_time || staffDetails?.start_time || '07:00:00';
+    const rawEnd = todaySlot?.end_time || currentShiftDetail?.end_time || staffDetails?.end_time || '19:00:00';
+
+    const dutyStart = formatShiftTime(rawStart);
+    const dutyEnd = formatShiftTime(rawEnd);
+    const dutyStartMinutes = parseTimeToMinutes(rawStart) ?? parseTimeToMinutes(dutyStart);
+    const dutyEndMinutes = parseTimeToMinutes(rawEnd) ?? parseTimeToMinutes(dutyEnd);
+
+    const shiftName = currentShiftDetail?.shift_name || (dutyStartMinutes !== null && dutyStartMinutes < 720 ? 'Morning Shift' : 'Day Shift');
+
+    return {
+      shiftName,
+      dutyStart,
+      dutyEnd,
+      dutyStartMinutes,
+      dutyEndMinutes,
+      hasSchedule: !!(todaySlot || currentShiftDetail?.start_time || staffDetails?.start_time),
+      todaySlot,
+    };
+  }, [dutySchedule, currentShiftDetail, staffDetails]);
+
+  // Evaluate check-in against assigned duty schedule timing
+  const evaluateCheckIn = useCallback((customNotes?: string) => {
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const timeNow = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const timeNow24 = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
+
+    let status: 'Present' | 'Late' = 'Present';
+    let diffMinutes = 0;
+    let timingNote = '';
+
+    if (todayDutyTiming.dutyStartMinutes !== null) {
+      diffMinutes = currentMinutes - todayDutyTiming.dutyStartMinutes;
+      // > 15 mins grace period is marked as Late
+      if (diffMinutes > 15) {
+        status = 'Late';
+        timingNote = `Late check-in by ${diffMinutes}m (Scheduled: ${todayDutyTiming.dutyStart})`;
+      } else if (diffMinutes < -10) {
+        timingNote = `Early arrival by ${Math.abs(diffMinutes)}m (Scheduled: ${todayDutyTiming.dutyStart})`;
+      } else {
+        timingNote = `On-time check-in (Scheduled: ${todayDutyTiming.dutyStart})`;
+      }
+    } else {
+      timingNote = `Check-in recorded at ${timeNow}`;
+    }
+
+    const fullNotes = customNotes?.trim()
+      ? `${customNotes.trim()} [${timingNote}]`
+      : timingNote;
+
+    return {
+      timeNow,
+      timeNow24,
+      status,
+      diffMinutes,
+      timingNote,
+      fullNotes,
+    };
+  }, [todayDutyTiming]);
+
+  // Evaluate check-out against assigned duty schedule timing
+  const evaluateCheckOut = useCallback((customNotes?: string) => {
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const timeNow = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const timeNow24 = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
+
+    let status: 'Completed' | 'Early Departure' = 'Completed';
+    let diffMinutes = 0;
+    let timingNote = '';
+
+    if (todayDutyTiming.dutyEndMinutes !== null) {
+      diffMinutes = todayDutyTiming.dutyEndMinutes - currentMinutes;
+      // > 15 mins before scheduled shift end is marked as Early Departure
+      if (diffMinutes > 15) {
+        status = 'Early Departure';
+        timingNote = `Early departure by ${diffMinutes}m (Scheduled duty end: ${todayDutyTiming.dutyEnd})`;
+      } else {
+        status = 'Completed';
+        timingNote = `Shift completed on schedule (${todayDutyTiming.dutyEnd})`;
+      }
+    } else {
+      timingNote = `Duty shift concluded at ${timeNow}`;
+    }
+
+    const fullNotes = customNotes?.trim()
+      ? `${customNotes.trim()} [${timingNote}]`
+      : timingNote;
+
+    return {
+      timeNow,
+      timeNow24,
+      status,
+      diffMinutes,
+      timingNote,
+      fullNotes,
+    };
+  }, [todayDutyTiming]);
+
+  // Dedicated Check-Out Handler via API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_out')
   const handleCheckOut = async (customNotes?: string) => {
     if (!isCheckedIn) {
       toast.error('Check-out is only available after check-in.');
       return;
     }
     setIsMarkingAttendance(true);
-    const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const notesText = customNotes?.trim() || `Nurse check-out recorded at ${timeNow}`;
+    const evalResult = evaluateCheckOut(customNotes);
 
     try {
       const nurseId = parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
-        notes: notesText,
+        attendance_date: todayStr,
+        check_out_time: evalResult.timeNow24,
+        status: evalResult.status,
+        notes: evalResult.fullNotes,
       });
 
       // Sync AppContext
       markContextAttendance();
 
-      toast.success('Check-out recorded successfully!');
+      if (evalResult.status === 'Early Departure') {
+        toast.warning(
+          `Early check-out recorded at ${evalResult.timeNow} (${evalResult.diffMinutes} mins before scheduled ${todayDutyTiming.dutyEnd}).`
+        );
+      } else {
+        toast.success(
+          `Duty completed and checked out successfully at ${evalResult.timeNow}!`
+        );
+      }
+
       await fetchShiftData(true);
     } catch (err: any) {
       console.warn('Backend check-out API note, updating local state:', err);
@@ -387,64 +781,92 @@ export function NurseShiftsPage() {
       setAttendance(prev => {
         const existing = prev.find(a => a.date === todayStr);
         if (existing) {
-          return prev.map(a => a.date === todayStr ? { ...a, checkOut: timeNow, notes: notesText } : a);
+          return prev.map(a =>
+            a.date === todayStr
+              ? { ...a, checkOut: evalResult.timeNow, status: evalResult.status, notes: evalResult.fullNotes }
+              : a
+          );
         } else {
           return [{
             id: `AT-${Date.now()}`,
             date: todayStr,
             checkIn: '07:00 AM',
-            checkOut: timeNow,
-            status: 'Present' as const,
-            notes: notesText,
+            checkOut: evalResult.timeNow,
+            status: evalResult.status,
+            notes: evalResult.fullNotes,
             nurseId: activeNurseId,
-            source: 'Check-Out Recorded',
+            source: 'Duty Checked-Out',
           }, ...prev];
         }
       });
       markContextAttendance();
-      toast.success('Check-out recorded locally');
+      if (evalResult.status === 'Early Departure') {
+        toast.warning(`Early departure recorded (${evalResult.diffMinutes}m early)`);
+      } else {
+        toast.success(`Check-out recorded at ${evalResult.timeNow}`);
+      }
     } finally {
       setIsMarkingAttendance(false);
       setShowAttendanceModal(false);
     }
   };
 
-  // Dedicated Check-In Handler via Swagger API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_in')
+  // Dedicated Check-In Handler via API (POST /api/v1/nurses/{nurse_id}/attendance with action: 'check_in')
   const handleCheckIn = async (customNotes?: string) => {
     setIsMarkingAttendance(true);
-    const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const notesText = customNotes?.trim() || `Nurse check-in recorded at ${timeNow}`;
+    const evalResult = evaluateCheckIn(customNotes);
 
     try {
       const nurseId = parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_in',
-        notes: notesText,
+        attendance_date: todayStr,
+        check_in_time: evalResult.timeNow24,
+        status: evalResult.status,
+        notes: evalResult.fullNotes,
       });
 
       markContextAttendance();
-      toast.success('Check-in recorded successfully!');
+
+      if (evalResult.status === 'Late') {
+        toast.warning(
+          `Checked in at ${evalResult.timeNow}. Marked as Late (${evalResult.diffMinutes} mins after scheduled ${todayDutyTiming.dutyStart}).`
+        );
+      } else {
+        toast.success(
+          `Checked in on time at ${evalResult.timeNow} against scheduled ${todayDutyTiming.dutyStart} shift!`
+        );
+      }
+
       await fetchShiftData(true);
     } catch (err: any) {
       console.warn('Backend check-in API note, updating local state:', err);
       setAttendance(prev => {
         const existing = prev.find(a => a.date === todayStr);
         if (existing) {
-          return prev.map(a => a.date === todayStr ? { ...a, checkIn: timeNow, notes: notesText } : a);
+          return prev.map(a =>
+            a.date === todayStr
+              ? { ...a, checkIn: evalResult.timeNow, status: evalResult.status, notes: evalResult.fullNotes }
+              : a
+          );
         } else {
           return [{
             id: `AT-${Date.now()}`,
             date: todayStr,
-            checkIn: timeNow,
-            status: 'Present' as const,
-            notes: notesText,
+            checkIn: evalResult.timeNow,
+            status: evalResult.status,
+            notes: evalResult.fullNotes,
             nurseId: activeNurseId,
-            source: 'Check-In Recorded',
+            source: 'Duty Checked-In',
           }, ...prev];
         }
       });
       markContextAttendance();
-      toast.success('Check-in recorded locally');
+      if (evalResult.status === 'Late') {
+        toast.warning(`Check-in recorded: Marked as Late (${evalResult.diffMinutes}m late)`);
+      } else {
+        toast.success(`Check-in recorded at ${evalResult.timeNow}`);
+      }
     } finally {
       setIsMarkingAttendance(false);
       setShowAttendanceModal(false);
@@ -454,25 +876,27 @@ export function NurseShiftsPage() {
   // Dedicated Handler to Check-Out a specific row from the Attendance Table
   const handleCheckOutRow = async (record: AttendanceRecord) => {
     setIsMarkingAttendance(true);
-    const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const notesText = record.notes || `Duty concluded on ${record.date} at ${timeNow}`;
+    const evalResult = evaluateCheckOut(record.notes || undefined);
 
     try {
       const nurseId = parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
-        notes: notesText,
+        attendance_date: record.date,
+        check_out_time: evalResult.timeNow24,
+        status: evalResult.status,
+        notes: evalResult.fullNotes,
       });
 
       markContextAttendance();
-      toast.success(`Check-out recorded for ${record.date}!`);
+      toast.success(`Check-out recorded for ${record.date} at ${evalResult.timeNow}!`);
       await fetchShiftData(true);
     } catch (err: any) {
       console.warn('Backend row check-out API note, updating local state:', err);
       setAttendance(prev =>
         prev.map(a =>
           a.id === record.id || a.date === record.date
-            ? { ...a, checkOut: timeNow, notes: notesText }
+            ? { ...a, checkOut: evalResult.timeNow, status: evalResult.status, notes: evalResult.fullNotes }
             : a
         )
       );
@@ -483,7 +907,7 @@ export function NurseShiftsPage() {
     }
   };
 
-  // Handle Quick Attendance Toggle (Check In / Check Out via POST /api/v1/nurses/{nurse_id}/attendance)
+  // Handle Quick Attendance Toggle
   const handleToggleAttendance = async () => {
     if (isCheckedIn) {
       await handleCheckOut();
@@ -492,7 +916,7 @@ export function NurseShiftsPage() {
     }
   };
 
-  // Handle Detailed Attendance Submission via Modal (POST /api/v1/nurses/{nurse_id}/attendance)
+  // Handle Detailed Attendance Submission via Modal
   const handleRecordAttendanceSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (attendanceForm.action === 'check_out') {
@@ -645,12 +1069,12 @@ export function NurseShiftsPage() {
   });
 
   // Current Shift Display Values
-  const shiftTitle = currentShiftDetail?.shift_name || currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)';
+  const shiftTitle = currentShiftDetail?.shift_name || staffDetails?.shift_name || staffDetails?.shift || currentUser?.shift || 'Day Shift';
   const shiftTiming = currentShiftDetail?.start_time && currentShiftDetail?.end_time
-    ? `${currentShiftDetail.start_time.slice(0, 5)} - ${currentShiftDetail.end_time.slice(0, 5)}`
+    ? `${formatShiftTime(currentShiftDetail.start_time)} - ${formatShiftTime(currentShiftDetail.end_time)}`
     : '07:00 AM - 07:00 PM';
   const shiftStatus = currentShiftDetail?.status || (isCheckedIn ? 'In-Progress' : isCompletedToday ? 'Completed' : 'Scheduled');
-  const shiftWard = currentShiftDetail?.ward || currentShiftDetail?.department || 'ICU & Emergency Ward';
+  const shiftWard = currentShiftDetail?.ward || currentShiftDetail?.department || staffDetails?.department?.department_name || staffDetails?.department?.name || 'ICU & Emergency Ward';
 
   return (
     <ResponsiveLayout
@@ -695,7 +1119,7 @@ export function NurseShiftsPage() {
         }
       />
 
-      {/* Backend / API status feedback banner if any */}
+      {/* Feedback banner if any */}
       {apiError && (
         <div className="flex items-center gap-3 p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-300 text-xs">
           <AlertCircle size={18} className="shrink-0 text-amber-400" />
@@ -738,9 +1162,9 @@ export function NurseShiftsPage() {
 
             {/* Shift Details Inline */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-neutral-600 dark:text-neutral-400 font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <Clock size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
-                <span>{shiftTiming}</span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900 dark:text-white">
+                <Clock size={13} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>Shift Timing: {shiftTiming}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <MapPin size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
@@ -752,7 +1176,10 @@ export function NurseShiftsPage() {
               </span>
               <span className="inline-flex items-center gap-1.5 text-neutral-800 dark:text-neutral-200 font-semibold">
                 <Users size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
-                <span>Nurse ID: #{activeNurseId} ({currentUser?.name || 'Sayali Sutar'})</span>
+                <span>
+                  Staff ID: #{staffDetails?.id || activeNurseId} • {staffDetails?.full_name || currentUser?.name || 'Sayali Sutar'}
+                  {staffDetails?.staff_code ? ` (${staffDetails.staff_code})` : ''}
+                </span>
               </span>
             </div>
 
@@ -770,15 +1197,33 @@ export function NurseShiftsPage() {
           {/* Right: Attendance Status & Compact Actions */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-neutral-200/80 dark:border-neutral-800 lg:pl-4 shrink-0">
             <div className="text-left lg:text-right">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-neutral-400 dark:text-neutral-500 block">
-                {nt.shifts.todaysAttendance}
-              </span>
-              <span className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white mt-0.5 block">
+              <div className="flex items-center gap-1.5 justify-start lg:justify-end mb-1">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-neutral-400 dark:text-neutral-500">
+                  {nt.shifts.todaysAttendance}
+                </span>
+                <AttendanceStatusBadge
+                  status={
+                    isCheckedIn
+                      ? todayAttendance?.status || 'Present'
+                      : isCompletedToday
+                      ? todayAttendance?.status || 'Completed'
+                      : 'Scheduled'
+                  }
+                />
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white block">
                 {isCheckedIn
                   ? `Checked In at ${todayAttendance?.checkIn || '07:00 AM'}`
                   : isCompletedToday
-                  ? `Shift Completed (${todayAttendance?.checkIn} - ${todayAttendance?.checkOut})`
-                  : 'Not Checked In Yet'}
+                  ? `Duty Completed (${todayAttendance?.checkIn} - ${todayAttendance?.checkOut})`
+                  : `Scheduled (${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd})`}
+              </span>
+              <span className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 block">
+                {isCheckedIn && todayAttendance?.status === 'Late'
+                  ? 'Late Arrival Recorded'
+                  : isCompletedToday && todayAttendance?.status === 'Early Departure'
+                  ? 'Early Departure Recorded'
+                  : `Duty Window: ${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd}`}
               </span>
             </div>
 
@@ -794,7 +1239,7 @@ export function NurseShiftsPage() {
                     ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
                     : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
                 }
-                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in'}
+                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in against duty schedule'}
               >
                 {isMarkingAttendance && !isCheckedIn ? (
                   <RefreshCw size={13} className="animate-spin text-white" />
@@ -815,7 +1260,7 @@ export function NurseShiftsPage() {
                     ? 'border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 cursor-not-allowed opacity-60 whitespace-nowrap'
                     : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap'
                 }
-                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark Attendance Check-Out'}
+                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark Attendance Check-Out against duty schedule'}
               >
                 {isMarkingAttendance && isCheckedIn ? (
                   <RefreshCw size={13} className="animate-spin text-white" />
@@ -824,22 +1269,56 @@ export function NurseShiftsPage() {
                 )}
                 <span>Check Out</span>
               </Button>
+
+              {/* Detailed Attendance Modal Trigger */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setAttendanceForm({
+                    action: isCheckedIn ? 'check_out' : 'check_in',
+                    notes: '',
+                  });
+                  setShowAttendanceModal(true);
+                }}
+                className="border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold text-xs h-8 px-2.5 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Open Attendance Modal with Remarks"
+              >
+                <ClipboardCheck size={13} className="text-primary-600 dark:text-primary-400" />
+                <span className="hidden sm:inline">Record...</span>
+              </Button>
             </div>
           </div>
         </div>
       </div>
 
       {/* Metrics Row matching Patient Management BentoGrid */}
-      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+      <BentoGrid className="!grid !grid-cols-2 lg:!grid-cols-5 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+        <BentoCell>
+          <StatCard
+            title="Shift Timing"
+            value={shiftTiming}
+            hint={shiftTitle}
+            icon={Clock}
+            color="blue"
+            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
+              activeTab === 'duty-schedule' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/10' : ''
+            }`}
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveTab('duty-schedule')}
+          />
+        </BentoCell>
+
         <BentoCell>
           <StatCard
             title={nt.shifts.scheduledShifts}
             value={shifts.length}
             hint={nt.shifts.scheduledShiftsHint}
             icon={CalendarDays}
-            color="blue"
+            color="indigo"
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
-              activeTab === 'shifts' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/10' : ''
+              activeTab === 'shifts' ? 'ring-2 ring-indigo-500 shadow-md shadow-indigo-500/10' : ''
             }`}
             role="button"
             tabIndex={0}
@@ -913,6 +1392,24 @@ export function NurseShiftsPage() {
               activeTab === 'shifts' ? 'bg-white/20 text-white' : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
             }`}>
               {shifts.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('duty-schedule')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+              activeTab === 'duty-schedule'
+                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
+                : 'bg-neutral-100 dark:bg-neutral-800/70 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-neutral-800'
+            }`}
+          >
+            <CalendarRange size={16} className={activeTab === 'duty-schedule' ? 'text-white' : 'text-indigo-500'} />
+            <span>Duty Staff Schedule</span>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+              activeTab === 'duty-schedule' ? 'bg-white/20 text-white' : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
+            }`}>
+              {dutySchedule.length > 0 ? `${dutySchedule.length} slots` : 'Weekly'}
             </span>
           </button>
 
@@ -1075,7 +1572,154 @@ export function NurseShiftsPage() {
         </GlassCard>
       )}
 
-      {/* 2. Attendance Log Tab */}
+      {/* 2. Duty Staff Schedule Tab */}
+      {activeTab === 'duty-schedule' && (
+        <GlassCard className="p-5 space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800/60 shrink-0">
+                <CalendarRange size={18} className="stroke-[2.2]" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
+                    Duty Staff Schedule & Shift Timings
+                  </h4>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+                    Weekly Rotation
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Official shift timings, assigned duty slots, and active hospital unit rotations
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
+                <Clock3 size={14} className="text-indigo-500" />
+                Active Shift: <strong className="text-neutral-900 dark:text-white ml-0.5">{shiftTiming}</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* 7-Day Weekly Shift Timings Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
+            {DAYS.map((dayKey) => {
+              const apiDay = DAY_TO_API[dayKey];
+              const slotsForDay = dutySchedule.filter(
+                (s) => s.day_of_week === apiDay && s.is_active !== false
+              );
+              const nowDay = new Date().getDay();
+              const isToday = (nowDay === 0 ? 6 : nowDay - 1) === apiDay;
+
+              return (
+                <div
+                  key={dayKey}
+                  className={`rounded-xl p-3.5 border transition-all ${
+                    isToday
+                      ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-700/60 ring-2 ring-blue-500/20 shadow-xs'
+                      : slotsForDay.length > 0
+                      ? 'bg-neutral-50/80 dark:bg-neutral-850 border-neutral-200 dark:border-neutral-800'
+                      : 'bg-neutral-50/40 dark:bg-neutral-900/40 border-dashed border-neutral-200 dark:border-neutral-800/60 opacity-80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                      {DAY_FULL_NAMES[dayKey]}
+                    </span>
+                    {isToday && (
+                      <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
+                        Today
+                      </span>
+                    )}
+                  </div>
+
+                  {slotsForDay.length > 0 ? (
+                    <div className="space-y-2">
+                      {slotsForDay.map((slot) => (
+                        <div
+                          key={slot.id}
+                          className="bg-white dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200/80 dark:border-neutral-800 shadow-2xs"
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-400">
+                            <Clock size={12} className="shrink-0" />
+                            <span>
+                              {formatShiftTime(slot.start_time)} - {formatShiftTime(slot.end_time)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                            <span>{shiftTitle}</span>
+                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                              {slot.slot_duration_minutes ? `${Math.round(slot.slot_duration_minutes / 60)}h` : '8h'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-4 text-center">
+                      <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500 block">
+                        Off Duty / Rest
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Staff Member Assignment Details */}
+          <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 flex items-center gap-2">
+              <Briefcase size={14} className="text-indigo-500" />
+              Assigned Staff Details & Duty Profile
+            </h5>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
+              <div>
+                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff Name</span>
+                <span className="font-bold text-neutral-900 dark:text-white truncate block">
+                  {staffDetails?.full_name || currentUser?.name || 'Nurse'}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff ID / Code</span>
+                <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                  #{staffDetails?.id || activeNurseId} {staffDetails?.staff_code ? `(${staffDetails.staff_code})` : ''}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Department / Unit</span>
+                <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                  {staffDetails?.department?.department_name || staffDetails?.department?.name || shiftWard}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Role</span>
+                <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                  {staffDetails?.role_name || 'Staff Nurse'}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Assigned Shift</span>
+                <span className="font-semibold text-blue-600 dark:text-blue-400 block">
+                  {shiftTitle}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Shift Timing</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 block">
+                  {shiftTiming}
+                </span>
+              </div>
+            </div>
+          </div>
+        </GlassCard>
+      )}
+
+      {/* 3. Attendance Log Tab */}
       {activeTab === 'attendance' && (
         <GlassCard className="p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
@@ -1099,7 +1743,7 @@ export function NurseShiftsPage() {
               </div>
             </div>
 
-            {/* Action Buttons: Check In, Check Out, Refresh */}
+            {/* Action Buttons: Check In, Check Out, Record With Notes, Refresh */}
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
               <Button
                 variant={!isCheckedIn ? 'secondary' : 'outline'}
@@ -1111,7 +1755,7 @@ export function NurseShiftsPage() {
                     ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
                     : 'h-9 px-3.5 text-xs bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-emerald-500/50 transition-all cursor-pointer whitespace-nowrap'
                 }
-                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in'}
+                title={isCheckedIn ? 'Already checked in for today' : 'Mark attendance check-in against duty schedule'}
               >
                 {isMarkingAttendance && !isCheckedIn ? (
                   <RefreshCw size={14} className="animate-spin text-white" />
@@ -1131,7 +1775,7 @@ export function NurseShiftsPage() {
                     ? 'h-9 px-3.5 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 bg-neutral-100/60 dark:bg-neutral-800/40 font-semibold flex items-center gap-1.5 rounded-xl cursor-not-allowed opacity-60 whitespace-nowrap'
                     : 'h-9 px-3.5 text-xs bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold flex items-center gap-1.5 rounded-xl shadow-xs border border-rose-500/40 transition-all cursor-pointer whitespace-nowrap'
                 }
-                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark attendance check-out'}
+                title={!isCheckedIn ? 'Check-out is only available after checked in' : 'Mark attendance check-out against duty schedule'}
               >
                 {isMarkingAttendance && isCheckedIn ? (
                   <RefreshCw size={14} className="animate-spin text-white" />
@@ -1139,6 +1783,23 @@ export function NurseShiftsPage() {
                   <LogOut size={14} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
                 )}
                 <span>Check Out</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setAttendanceForm({
+                    action: isCheckedIn ? 'check_out' : 'check_in',
+                    notes: '',
+                  });
+                  setShowAttendanceModal(true);
+                }}
+                className="h-9 px-3 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold flex items-center gap-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
+                title="Record attendance with custom remarks"
+              >
+                <ClipboardCheck size={14} className="text-primary-600 dark:text-primary-400 stroke-[2.2]" />
+                <span className="hidden md:inline">Record Attendance...</span>
               </Button>
 
               <RefreshButton
@@ -1169,7 +1830,7 @@ export function NurseShiftsPage() {
                 onChange={(e) => setAttendanceFilter(e.target.value)}
                 className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-emerald-500 cursor-pointer shadow-xs transition-all"
               >
-                {['All', 'Present', 'Late', 'Absent'].map((opt) => (
+                {['All', 'Present', 'Completed', 'Late', 'Early Departure', 'Absent'].map((opt) => (
                   <option key={opt} value={opt}>
                     {opt === 'All' ? 'All Status' : opt}
                   </option>
@@ -1194,12 +1855,30 @@ export function NurseShiftsPage() {
                 ),
               },
               {
+                key: 'dutySchedule',
+                header: 'Duty Schedule',
+                render: () => (
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                    <Clock size={12} className="text-blue-500 shrink-0" />
+                    <span>{todayDutyTiming.dutyStart} - {todayDutyTiming.dutyEnd}</span>
+                  </div>
+                ),
+              },
+              {
                 key: 'in',
                 header: nt.shifts.thCheckIn,
                 render: (r: AttendanceRecord) => (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                    {r.checkIn}
-                  </span>
+                  <div className="flex flex-col items-start gap-0.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {r.checkIn}
+                    </span>
+                    {r.status === 'Late' && (
+                      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
+                        <AlertTriangle size={10} />
+                        Late Start
+                      </span>
+                    )}
+                  </div>
                 ),
               },
               {
@@ -1207,11 +1886,20 @@ export function NurseShiftsPage() {
                 header: nt.shifts.thCheckOut,
                 render: (r: AttendanceRecord) => (
                   r.checkOut ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                      {r.checkOut}
-                    </span>
+                    <div className="flex flex-col items-start gap-0.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                        {r.checkOut}
+                      </span>
+                      {r.status === 'Early Departure' && (
+                        <span className="text-[10px] font-bold text-orange-600 dark:text-orange-400 flex items-center gap-0.5">
+                          <AlertTriangle size={10} />
+                          Early Exit
+                        </span>
+                      )}
+                    </div>
                   ) : (
-                    <span className="text-xs text-amber-600 dark:text-amber-400 font-medium italic">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                       In Progress
                     </span>
                   )
@@ -1220,13 +1908,13 @@ export function NurseShiftsPage() {
               {
                 key: 'status',
                 header: nt.shifts.thStatus,
-                render: (r: AttendanceRecord) => <StatusBadge status={r.status} />,
+                render: (r: AttendanceRecord) => <AttendanceStatusBadge status={r.status} />,
               },
               {
                 key: 'notes',
-                header: nt.shifts.thNotes,
+                header: 'Timing & Notes',
                 render: (r: AttendanceRecord) => (
-                  <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[200px] block" title={r.notes || 'Normal attendance'}>
+                  <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[240px] block" title={r.notes || 'Normal attendance'}>
                     {r.notes || '—'}
                   </span>
                 ),
@@ -1250,8 +1938,8 @@ export function NurseShiftsPage() {
                       size="sm"
                       disabled={isMarkingAttendance}
                       onClick={() => handleCheckOutRow(r)}
-                      className="h-7 px-2.5 text-[11px] bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1 shadow-sm transition-all"
-                      title="Mark Attendance Check-Out"
+                      className="h-7 px-2.5 text-[11px] bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                      title="Mark Attendance Check-Out against duty schedule"
                     >
                       <LogOut size={12} />
                       <span>{nt.shifts.thCheckOut}</span>
@@ -1259,7 +1947,7 @@ export function NurseShiftsPage() {
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                       <CheckCircle2 size={13} />
-                      <span>Checked Out</span>
+                      <span>Completed</span>
                     </span>
                   )
                 ),
@@ -1423,7 +2111,7 @@ export function NurseShiftsPage() {
 
 
 
-      {/* Record Nurse Attendance Modal (POST /api/v1/nurses/{nurse_id}/attendance) */}
+      {/* Record Nurse Attendance Modal */}
       {showAttendanceModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
@@ -1434,10 +2122,10 @@ export function NurseShiftsPage() {
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-neutral-900 dark:text-white tracking-tight">
-                    Record Nurse Attendance
+                    Duty Attendance Tracking
                   </h3>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Record shift duty check-in or check-out attendance
+                    Track check-in/out timestamps against scheduled duty timing
                   </p>
                 </div>
               </div>
@@ -1451,6 +2139,28 @@ export function NurseShiftsPage() {
             </div>
 
             <form onSubmit={handleRecordAttendanceSubmit} className="space-y-4 pt-4">
+              {/* Duty Schedule Reference Card */}
+              <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/60 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                    <Clock size={16} />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
+                      Assigned Duty Schedule
+                    </span>
+                    <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                      {todayDutyTiming.shiftName}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-100/70 dark:bg-blue-900/50 px-2 py-0.5 rounded-md block">
+                    {todayDutyTiming.dutyStart} - {todayDutyTiming.dutyEnd}
+                  </span>
+                </div>
+              </div>
+
               {/* Action Selection: Check In vs Check Out */}
               <div>
                 <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-2">
@@ -1484,14 +2194,56 @@ export function NurseShiftsPage() {
                 </div>
               </div>
 
+              {/* Live Status Evaluation Preview */}
+              {(() => {
+                const previewEval = attendanceForm.action === 'check_in'
+                  ? evaluateCheckIn(attendanceForm.notes)
+                  : evaluateCheckOut(attendanceForm.notes);
+
+                const isWarning = previewEval.status === 'Late' || previewEval.status === 'Early Departure';
+
+                return (
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 transition-all ${
+                      isWarning
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200'
+                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                    }`}
+                  >
+                    {isWarning ? (
+                      <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[11px] uppercase tracking-wider">
+                          Evaluation against Duty Timing
+                        </span>
+                        <AttendanceStatusBadge status={previewEval.status} />
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed font-medium">
+                        {previewEval.timingNote}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Date & Current Time Summary */}
               <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/10">
                 <div>
-                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block font-semibold">Date</span>
-                  <span className="text-xs font-bold text-neutral-900 dark:text-white mt-0.5 block">{todayStr}</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block font-semibold">
+                    Attendance Date
+                  </span>
+                  <span className="text-xs font-bold text-neutral-900 dark:text-white mt-0.5 block">
+                    {todayStr}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block font-semibold">Recorded At</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block font-semibold">
+                    Current Timestamp
+                  </span>
                   <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
                     {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                   </span>
@@ -1501,7 +2253,7 @@ export function NurseShiftsPage() {
               {/* Optional Notes / Remarks */}
               <div>
                 <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1">
-                  Remarks / Notes (Optional)
+                  Duty Remarks / Notes (Optional)
                 </label>
                 <Input
                   className="bg-white dark:bg-neutral-900 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400"
@@ -1540,7 +2292,7 @@ export function NurseShiftsPage() {
                     <LogOut size={16} className="mr-2 text-white stroke-[2.2]" />
                   )}
                   <span className="font-bold tracking-wide text-white">
-                    {attendanceForm.action === 'check_in' ? 'Record Attendance (Check In)' : 'Record Attendance (Check Out)'}
+                    {attendanceForm.action === 'check_in' ? 'Check In & Start Duty' : 'Check Out & End Duty'}
                   </span>
                 </Button>
               </div>

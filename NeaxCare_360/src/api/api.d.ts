@@ -349,6 +349,7 @@ export declare const updateDoctorScheduleSlotApi: (
 export interface Department {
   department_id: number;
   department_name: string;
+  name?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -1010,8 +1011,10 @@ export declare const getReceptionDashboardStatsApi: (params?: {
   data?: {
     total_registered_patients?: number;
     today_scheduled_appointments?: number;
+    total_appointments?: number;
     checked_in_patients?: number;
     waiting_patients?: number;
+    pending_appointments?: number;
     completed_visits?: number;
     cancelled_appointments?: number;
     available_doctors?: number;
@@ -1807,6 +1810,7 @@ export declare const dispensePrescriptionApi: (
 export interface Department {
   department_id: number;
   department_name: string;
+  name?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -2442,6 +2446,11 @@ export interface NurseAttendanceResponse {
 export interface NurseAttendanceCreate {
   action: 'check_in' | 'check_out';
   notes?: string | null;
+  attendance_date?: string;
+  check_in_time?: string;
+  check_out_time?: string;
+  status?: string;
+  [key: string]: any;
 }
 
 export interface NurseHandoverNoteResponse {
@@ -2628,6 +2637,12 @@ export interface Staff {
   deleted_at: string | null;
   department?: Department | null;
   role?: any;
+  shift?: string;
+  shift_name?: string;
+  shift_timing?: string;
+  start_time?: string;
+  end_time?: string;
+  schedules?: StaffScheduleSlot[];
 }
 
 export interface StaffCreatePayload {

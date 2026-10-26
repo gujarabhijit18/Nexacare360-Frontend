@@ -41,10 +41,10 @@ export function CheckOutConfirmModal({ open, visit, onConfirm, onClose, submitti
           </p>
 
           {isBeforeTime && (
-            <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-700 dark:text-rose-300 font-medium">
-              <AlertCircle size={14} className="shrink-0 text-rose-500 dark:text-rose-400" />
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300 font-medium">
+              <AlertCircle size={14} className="shrink-0 text-amber-500 dark:text-amber-400" />
               <span>
-                Cannot check out appointment before its scheduled time ({visit?.appointmentTime || 'scheduled time'}).
+                Appointment cannot complete before scheduled time ({visit?.appointmentTime || 'scheduled time'}).
               </span>
             </div>
           )}

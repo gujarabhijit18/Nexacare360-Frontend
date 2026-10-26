@@ -1294,6 +1294,7 @@
       "totalPatients": "Registered Patients",
       "activeDoctors": "Active Doctors",
       "pendingBilling": "Pending Billing",
+      "pendingAppt": "Pending Appt",
       "queueWaiting": "Queue Waiting",
       "rescheduledAppts": "Rescheduled Appts"
     },

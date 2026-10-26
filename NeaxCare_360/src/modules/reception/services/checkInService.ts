@@ -690,7 +690,7 @@ export async function advanceVisitStatus(
 ): Promise<VisitAppointment> {
   if (newStatus === 'Checked Out') {
     if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
-      throw new Error(`Appointment cannot be checked out before its scheduled time (${visit.appointmentTime || 'scheduled time'}).`);
+      throw new Error(`Appointment cannot complete before scheduled time (${visit.appointmentTime || 'scheduled time'}).`);
     }
   }
 

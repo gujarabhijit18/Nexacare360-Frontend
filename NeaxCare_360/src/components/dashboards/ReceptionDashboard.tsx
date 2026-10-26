@@ -920,6 +920,15 @@ export function ReceptionDashboard() {
                   statsObj = statsObj.data;
                 }
                 setApiStats(statsObj);
+                const totalFromStats = Number(
+                  statsObj?.total_appointments ??
+                  statsObj?.total_all_appointments ??
+                  statsObj?.all_time_appointments ??
+                  0
+                );
+                if (totalFromStats > 0) {
+                  setTotalAppointmentsCount((prev) => Math.max(prev, totalFromStats));
+                }
               }
             }
           } catch (err: any) {
@@ -1417,26 +1426,44 @@ export function ReceptionDashboard() {
     ? apiStats.total_registered_patients
     : 0;
 
-  const totalAppointments = (apiStats && ((apiStats as any).total_all_appointments !== undefined || (apiStats as any).all_time_appointments !== undefined))
-    ? Number(((apiStats as any).total_all_appointments ?? (apiStats as any).all_time_appointments))
+  const totalAppointments = (apiStats && (
+    apiStats.total_appointments !== undefined ||
+    (apiStats as any).total_all_appointments !== undefined ||
+    (apiStats as any).all_time_appointments !== undefined
+  ))
+    ? Number(
+        apiStats.total_appointments ??
+        (apiStats as any).total_all_appointments ??
+        (apiStats as any).all_time_appointments
+      )
     : Math.max(totalAppointmentsCount, allApiAppointments.length, combinedAppointments.length, safeAppointments.length);
 
   const isTodayFiltered = dateFilterPreset === 'today' && selectedDate === todayStr;
 
   const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined && isTodayFiltered)
     ? apiStats.today_scheduled_appointments
-    : (apiStats && apiStats.total_appointments !== undefined)
-      ? apiStats.total_appointments
-      : (apiStats && (apiStats as any).scheduled_appointments !== undefined)
-        ? (apiStats as any).scheduled_appointments
+    : (apiStats && (apiStats as any).scheduled_appointments !== undefined)
+      ? (apiStats as any).scheduled_appointments
+      : (apiStats && (apiStats as any).today_scheduled_appointments !== undefined)
+        ? (apiStats as any).today_scheduled_appointments
         : dateAppointments.length;
 
   const checkedInCount = (apiStats && apiStats.checked_in_patients !== undefined)
     ? apiStats.checked_in_patients
     : (isTodayFiltered ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || (a.status as string) === 'Checked In' || a.status === 'Completed').length);
 
-  const waitingCount = (apiStats && apiStats.waiting_patients !== undefined)
-    ? apiStats.waiting_patients
+  const waitingCount = (apiStats && (
+    (apiStats as any).pending_appointments !== undefined ||
+    (apiStats as any).pending_appts !== undefined ||
+    (apiStats as any).pending_patients !== undefined ||
+    apiStats.waiting_patients !== undefined
+  ))
+    ? Number(
+        (apiStats as any).pending_appointments ??
+        (apiStats as any).pending_appts ??
+        (apiStats as any).pending_patients ??
+        apiStats.waiting_patients
+      )
     : (isTodayFiltered ? safeQueue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
 
   const completedCount = (apiStats && apiStats.completed_visits !== undefined)
@@ -1668,9 +1695,9 @@ export function ReceptionDashboard() {
           onClick={() => navigate(`/${role}/reception-check-in`, { state: { statusFilter: 'Checked In' } })}
         />
         <StatCard
-          title={t('status.waiting')}
+          title={t('receptionDashboard.stats.pendingAppt', 'Pending Appt')}
           value={`${waitingCount}`}
-          hint={t('status.waiting')}
+          hint={t('receptionDashboard.stats.pendingAppt', 'Pending Appt')}
           icon={Hourglass}
           color="amber"
           className="cursor-pointer transition-all hover:scale-[1.02]"
@@ -1858,7 +1885,7 @@ export function ReceptionDashboard() {
                         className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
                           }`}
                       >
-                        {t('common.all')} ({combinedAppointments.length})
+                        {t('common.all')} ({Math.max(totalAppointments, combinedAppointments.length)})
                       </button>
                     </div>
 

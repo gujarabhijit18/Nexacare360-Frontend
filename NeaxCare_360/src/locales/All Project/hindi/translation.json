@@ -1294,6 +1294,7 @@
       "totalPatients": "पंजीकृत मरीज",
       "activeDoctors": "सक्रिय डॉक्टर",
       "pendingBilling": "लंबित बिलिंग",
+      "pendingAppt": "लंबित अपॉइंटमेंट्स",
       "queueWaiting": "कतार प्रतीक्षा",
       "rescheduledAppts": "पुनर्निर्धारित अपॉइंटमेंट्स"
     },

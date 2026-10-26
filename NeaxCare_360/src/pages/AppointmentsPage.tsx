@@ -90,6 +90,7 @@ import {
   QueryErrorState,
   EmptyDataState
 } from '@/shared/performance';
+import { isAppointmentBeforeScheduledTime } from '@/modules/reception/services/checkInService';
 
 
 const APPOINTMENT_STATUS_I18N_KEY: Record<string, string> = {
@@ -1816,6 +1817,16 @@ export const AppointmentsPage: React.FC = () => {
 
   const handleCheckOutVisit = async (apptId: string) => {
     if (workflowAction) return;
+    const targetAppt = (selectedApptDetails && String(selectedApptDetails.id) === String(apptId))
+      ? selectedApptDetails
+      : appointmentsList.find((a: Appointment) => String(a.id) === String(apptId));
+    if (targetAppt && isAppointmentBeforeScheduledTime(targetAppt.date, targetAppt.time)) {
+      const timeSuffix = targetAppt.time ? ` (${targetAppt.time})` : '';
+      showStatus(`Appointment cannot complete before scheduled time${timeSuffix}.`, 'error', {
+        title: 'Check-Out Warning',
+      });
+      return;
+    }
     setWorkflowAction('check-out');
     try {
       const cleanId = String(apptId).replace(/^[^\d]+/, '');

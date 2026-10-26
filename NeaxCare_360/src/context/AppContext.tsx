@@ -565,11 +565,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         demoUsers[0].avatar,
       status: 'active',
       userCode: profile.user_code,
-      nurseId: profile.nurse_id || profile.user_code || (role === 'nurse' ? profile.id : undefined),
+      nurseId: profile.nurse_id || (Number(profile.id) < 1000000 ? profile.id : 1),
     };
 
     if (role === 'nurse') {
-      const nurseVal = profile.nurse_id || profile.user_code || profile.id;
+      const rawNurse = profile.nurse_id || profile.user_code;
+      const num = Number(String(rawNurse).replace(/\D/g, ''));
+      const nurseVal = !isNaN(num) && num > 0 && num < 1000000 ? num : (Number(profile.id) < 1000000 ? Number(profile.id) : 1);
       setCurrentNurseId(nurseVal);
       localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
     }
