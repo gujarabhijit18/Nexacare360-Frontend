@@ -249,7 +249,7 @@ export const AppointmentsPage: React.FC = () => {
   const canConfirmVisit = ['admin', 'doctor', 'receptionist', 'reception', 'staff'].includes(
     (currentUser?.role || activeRole || '').toLowerCase()
   );
-  const canRecommendAdmission = ['admin', 'doctor'].includes(
+  const canRecommendAdmission = ['admin', 'doctor', 'receptionist', 'reception', 'staff'].includes(
     (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
@@ -3894,8 +3894,10 @@ export const AppointmentsPage: React.FC = () => {
                       </button>
                     )}
 
-                    {getAppointmentStepIndex(selectedApptDetails.status) >= 4 && canRecommendAdmission &&
-                      isOutpatientAppointment && !selectedApptDetails.admissionRecommended && (
+                    {getAppointmentStepIndex(selectedApptDetails.status) >= 4 &&
+                      canRecommendAdmission &&
+                      isOutpatientAppointment &&
+                      !selectedApptDetails.admissionRecommended && (
                         <button
                           onClick={() => setShowAdmissionModal(true)}
                           disabled={workflowAction !== null}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -24,6 +25,7 @@ import {
 
 
 export function PharmacyPrescriptionsPage() {
+  const { t } = useTranslation();
   const { medicines, prescriptions, patients, doctors, getPrescription, loadAllData, loading } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
@@ -242,43 +244,43 @@ export function PharmacyPrescriptionsPage() {
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
-        title="Prescription Management"
-        subtitle="Validate and complete prescriptions with medicine mapping"
+        title={t('pharmacyPrescriptions.pageTitle', 'Prescription Management')}
+        subtitle={t('pharmacyPrescriptions.pageSubtitle', 'Validate and complete prescriptions with medicine mapping')}
         action={<RefreshButton onRefresh={() => loadAllData()} loading={loading} />}
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Prescriptions"
+          title={t('pharmacyPrescriptions.stats.total', 'Total Prescriptions')}
           value={prescriptions.length}
-          hint="Queue and history total"
+          hint={t('pharmacyPrescriptions.stats.totalHint', 'Queue and history total')}
           icon={ClipboardList}
           color="indigo"
           className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
           onClick={() => setStatusFilter('All')}
         />
         <StatCard
-          title="Approved"
+          title={t('pharmacyPrescriptions.stats.approved', 'Approved')}
           value={prescriptions.filter((p) => p.status === 'Approved').length}
-          hint="Ready for dispensing"
+          hint={t('pharmacyPrescriptions.stats.approvedHint', 'Ready for dispensing')}
           icon={CheckCircle}
           color="emerald"
           className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${statusFilter === 'Approved' ? 'ring-2 ring-emerald-500 shadow-md' : ''}`}
           onClick={() => setStatusFilter((prev) => (prev === 'Approved' ? 'All' : 'Approved'))}
         />
         <StatCard
-          title="Pending"
+          title={t('pharmacyPrescriptions.stats.pending', 'Pending')}
           value={prescriptions.filter((p) => p.status === 'Pending').length}
-          hint="Awaiting verification"
+          hint={t('pharmacyPrescriptions.stats.pendingHint', 'Awaiting verification')}
           icon={Clock}
           color="amber"
           className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${statusFilter === 'Pending' ? 'ring-2 ring-amber-500 shadow-md' : ''}`}
           onClick={() => setStatusFilter((prev) => (prev === 'Pending' ? 'All' : 'Pending'))}
         />
         <StatCard
-          title="Completed"
+          title={t('pharmacyPrescriptions.stats.completed', 'Completed')}
           value={prescriptions.filter((p) => p.status === 'Completed').length}
-          hint="Dispensed to patient"
+          hint={t('pharmacyPrescriptions.stats.completedHint', 'Dispensed to patient')}
           icon={ShoppingCart}
           color="blue"
           className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${statusFilter === 'Completed' ? 'ring-2 ring-blue-500 shadow-md' : ''}`}
@@ -289,8 +291,8 @@ export function PharmacyPrescriptionsPage() {
       <SearchFilterBar
         searchValue={search}
         onSearchChange={setSearch}
-        placeholder="Search prescription, patient, doctor..."
-        filterLabel="Status"
+        placeholder={t('pharmacyPrescriptions.filters.searchPlaceholder', 'Search prescription, patient, doctor...')}
+        filterLabel={t('pharmacyPrescriptions.filters.statusLabel', 'Status')}
         filterValue={statusFilter}
         filterOptions={['All', 'Approved', 'Pending', 'Completed']}
         onFilterChange={setStatusFilter}
@@ -300,10 +302,11 @@ export function PharmacyPrescriptionsPage() {
         rows={rows}
         pageSize={20}
         pageSizeOptions={[10, 20, 50, 100]}
+        emptyText={t('pharmacyPrescriptions.table.emptyText', 'No prescriptions found in queue.')}
         columns={[
           {
             key: 'id',
-            header: 'Prescription',
+            header: t('pharmacyPrescriptions.table.prescriptionId', 'Prescription'),
             render: (row) => (
               <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 shadow-sm">
                 {row.id}
@@ -312,23 +315,23 @@ export function PharmacyPrescriptionsPage() {
           },
           {
             key: 'patient',
-            header: 'Patient',
+            header: t('pharmacyPrescriptions.table.patient', 'Patient'),
             render: (row) => <span className="font-medium text-neutral-200">{getPatientDisplayName(row)}</span>,
           },
           {
             key: 'doctor',
-            header: 'Doctor',
+            header: t('pharmacyPrescriptions.table.prescribedBy', 'Doctor'),
             render: (row) => getDoctorDisplayName(row),
           },
-          { key: 'date', header: 'Date', render: (row) => row.date },
-          { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+          { key: 'date', header: t('pharmacyPrescriptions.table.date', 'Date'), render: (row) => row.date },
+          { key: 'status', header: t('pharmacyPrescriptions.table.status', 'Status'), render: (row) => <StatusBadge status={row.status} /> },
           {
             key: 'actions',
-            header: 'Actions',
+            header: t('pharmacyPrescriptions.table.actions', 'Actions'),
             render: (row) => (
               <ViewActionButton
                 onClick={() => handleViewDetails(row)}
-                title="View Details"
+                title={t('pharmacyPrescriptions.table.viewDetails', 'View Details')}
                 size={12}
               />
             ),
@@ -341,21 +344,23 @@ export function PharmacyPrescriptionsPage() {
           <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelected(null)} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-white">Prescription Details</h3>
+              <h3 className="text-sm font-bold text-white">{t('pharmacyPrescriptions.details.title', 'Prescription Details')}</h3>
               <button type="button" onClick={() => setSelected(null)} className="p-1 rounded hover:bg-white/5 text-neutral-300">
                 <X size={15} />
               </button>
             </div>
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3 text-neutral-300 bg-white/5 p-3 rounded-xl border border-white/5">
-                <p>Prescription Number: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-400 bg-indigo-500/20 border border-indigo-500/30">{selected.id}</span></p>
-                <p>Date: <span className="text-white">{selected.date}</span></p>
-                <p>Patient: <span className="text-white font-semibold">{getPatientDisplayName(selected)}</span></p>
-                <p>Doctor: <span className="text-white">{getDoctorDisplayName(selected)}</span></p>
+                <p>{t('pharmacyPrescriptions.table.prescriptionId', 'Prescription')}: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-400 bg-indigo-500/20 border border-indigo-500/30">{selected.id}</span></p>
+                <p>{t('pharmacyPrescriptions.table.date', 'Date')}: <span className="text-white">{selected.date}</span></p>
+                <p>{t('pharmacyPrescriptions.details.patientName', 'Patient')}: <span className="text-white font-semibold">{getPatientDisplayName(selected)}</span></p>
+                <p>{t('pharmacyPrescriptions.details.doctorName', 'Doctor')}: <span className="text-white">{getDoctorDisplayName(selected)}</span></p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-neutral-400 font-bold uppercase tracking-wider text-[10px]">Prescribed Medicines & Stock Validation</p>
+                <p className="text-neutral-400 font-bold uppercase tracking-wider text-[10px]">
+                  {t('pharmacyPrescriptions.details.medicinesHeader', 'Prescribed Medicines & Stock Validation')}
+                </p>
                 <div className="space-y-2">
                   {selected.medicines.map((medicineName) => {
                     const validation = getMedicineValidation(medicineName);
@@ -383,12 +388,12 @@ export function PharmacyPrescriptionsPage() {
               </div>
 
               <p className="text-neutral-400">
-                Notes: <span className="text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
+                {t('pharmacyPrescriptions.details.notes', 'Notes')}: <span className="text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
               </p>
 
               <div className="flex items-center justify-between pt-2 border-t border-white/5">
                 <div>
-                  <span className="text-neutral-450 mr-2 text-[10px] uppercase font-bold">Status:</span>
+                  <span className="text-neutral-450 mr-2 text-[10px] uppercase font-bold">{t('pharmacyPrescriptions.table.status', 'Status')}:</span>
                   <StatusBadge status={selected.status} />
                 </div>
                 {selected.status !== 'Completed' && (
@@ -401,7 +406,7 @@ export function PharmacyPrescriptionsPage() {
                     className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold text-xs shadow-md"
                   >
                     <ShoppingCart size={13} />
-                    Validate & Create Bill
+                    {t('pharmacyPrescriptions.table.validateAndBill', 'Validate & Create Bill')}
                   </button>
                 )}
               </div>

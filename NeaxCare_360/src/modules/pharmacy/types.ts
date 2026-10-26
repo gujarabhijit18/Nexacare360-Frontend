@@ -87,7 +87,7 @@ export interface Invoice {
   subtotal?: number;
   totalAmount: number;
   paidAmount?: number;
-  paymentMethod: 'Cash' | 'Card' | 'UPI';
+  paymentMethod: 'Cash' | 'Card' | 'UPI' | 'Net Banking' | 'Online' | string;
   paymentStatus: InvoiceStatus;
   date: string;
   discount?: number;

@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import {
   Plus,
   X,
+  Loader2,
   LayoutDashboard,
   History,
   TrendingUp,
@@ -55,6 +56,7 @@ import {
   getInventoryItemByIdApi,
   createInventoryItemApi,
   updateInventoryItemApi,
+  updatePharmacyMedicineApi,
   deleteInventoryItemApi,
   listVendorsApi,
   listDepartmentsApi,
@@ -98,6 +100,7 @@ import {
   SheetFooter,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -264,6 +267,8 @@ export function PharmacyInventoryPage() {
   const [whLocation, setWhLocation] = useState('');
   const [whCapacity, setWhCapacity] = useState(1000);
   const [whIsActive, setWhIsActive] = useState(true);
+  const [savingWh, setSavingWh] = useState(false);
+  const [whValidationError, setWhValidationError] = useState<string | null>(null);
 
   const [showViewWhModal, setShowViewWhModal] = useState(false);
   const [viewWhData, setViewWhData] = useState<any | null>(null);
@@ -319,6 +324,7 @@ export function PharmacyInventoryPage() {
   const [restockWarehouseId, setRestockWarehouseId] = useState<string | number>('1');
   const [restockNotes, setRestockNotes] = useState<string>('');
   const [submittingRestock, setSubmittingRestock] = useState<boolean>(false);
+  const [restockedOverrides, setRestockedOverrides] = useState<Map<string, number>>(new Map());
 
   // Direct backend API states for Reorder Alerts, Stock Summary, Consumption Reports, Dashboard Stats, Inventory Overview, and Expiry Alerts
   const [apiReorderAlerts, setApiReorderAlerts] = useState<any[]>([]);
@@ -1306,14 +1312,20 @@ export function PharmacyInventoryPage() {
   };
 
   const openRestockModal = (item: any) => {
-    setRestockItem(item);
     const currQty = Number(item.quantity ?? item.stock_quantity ?? item.current_quantity ?? item.stock ?? 0);
     const reorder = Number(item.reorder_level ?? item.reorderLevel ?? 10);
+    const normalizedItem = {
+      ...item,
+      quantity: currQty,
+      stock_quantity: currQty,
+      reorder_level: reorder,
+    };
+    setRestockItem(normalizedItem);
     const defaultAdd = Math.max(10, reorder ? Math.max(reorder * 2 - currQty, 20) : 50);
     setRestockAddQuantity(defaultAdd);
-    setRestockUnitCost(Number(item.unit_cost ?? item.unitPrice ?? 2.50));
+    setRestockUnitCost(Number(item.unit_cost ?? item.unit_price ?? item.price ?? item.unitPrice ?? 2.50));
     setRestockWarehouseId(item.warehouse_id || warehouses[0]?.id || 1);
-    setRestockNotes(`Monthly restock from vendor for ${item.name || item.item_name || 'item'}`);
+    setRestockNotes(`Inward restock from vendor for ${item.name || item.item_name || 'item'}`);
     setShowRestockModal(true);
   };
 
@@ -1330,17 +1342,23 @@ export function PharmacyInventoryPage() {
     const whId = Number(restockWarehouseId || restockItem.warehouse_id || warehouses[0]?.id || 1);
     const itemName = restockItem.name || restockItem.item_name || 'item';
     const notes = restockNotes.trim() || `Inward restock +${addQty} units for ${itemName}`;
+    const itemSku = restockItem.sku || `MED-${itemNumericId}`;
+    const itemCategory = restockItem.category || 'Pharmaceuticals';
+    const itemReorder = Number(restockItem.reorder_level ?? restockItem.reorderLevel ?? 20);
 
     try {
-      // 1. Direct PUT /api/v1/inventory/items/{id} to update the item's total stock & cost
-      const itemUpdatePayload = {
+      // 1. Dual Payload: satisfies both MedicineUpdate and InventoryItemUpdate schemas
+      const syncPayload = {
         name: itemName,
-        sku: restockItem.sku || `MED-${itemNumericId}`,
-        category: restockItem.category || 'Pharmaceuticals',
+        sku: itemSku,
+        category: itemCategory,
         quantity: newTotalQty,
+        stock_quantity: newTotalQty,
         unit: restockItem.unit || 'Units',
         unit_cost: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 45.50),
-        reorder_level: Number(restockItem.reorder_level ?? restockItem.reorderLevel ?? 20),
+        unit_price: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 45.50),
+        generic_name: restockItem.generic_name || restockItem.genericName || itemName,
+        reorder_level: itemReorder,
         warehouse_id: whId,
         expiry_date: restockItem.expiry_date || restockItem.expiryDate || '2027-12-31',
       };
@@ -1348,30 +1366,43 @@ export function PharmacyInventoryPage() {
       // 2. Primary Inward Stock Transaction: POST /api/v1/inventory/transactions
       const txPayload = {
         item_id: itemNumericId,
-        item_name: restockItem.name,
         warehouse_id: whId,
-        transaction_type: 'inward',
+        item_name: itemName,
+        transaction_type: 'INWARD',
+        type: 'INWARD',
         quantity: addQty,
         unit_cost: unitCost,
         notes: notes,
         reference_type: 'PURCHASE_ORDER',
       };
 
-      // Execute PUT (sync item quantity and cost) and POST (log transaction) in parallel
+      // Execute updates across endpoints in parallel
       await Promise.allSettled([
-        updateInventoryItemApi(itemNumericId, itemUpdatePayload),
+        updatePharmacyMedicineApi(itemNumericId, syncPayload),
+        updateInventoryItemApi(itemNumericId, syncPayload),
         createStockTransactionApi(txPayload)
       ]);
 
-      // 3. Immediately update local item state and transactions
+      // 3. Immediately update local restock overrides so alerts, KPI cards and badges reflect instantly
+      setRestockedOverrides((prev) => {
+        const next = new Map(prev);
+        next.set(String(itemNumericId), newTotalQty);
+        if (restockItem.id) next.set(String(restockItem.id), newTotalQty);
+        if (itemName) next.set(itemName.toLowerCase().trim(), newTotalQty);
+        if (itemSku) next.set(String(itemSku).toLowerCase().trim(), newTotalQty);
+        return next;
+      });
+
+      // 4. Update local inventory items state
       setInventoryItems((prev) =>
         prev.map((i) =>
           String(i.id) === String(restockItem.id) || String(i.id) === String(itemNumericId)
-            ? { ...i, quantity: newTotalQty, unit_cost: unitCost > 0 ? unitCost : i.unit_cost }
+            ? { ...i, quantity: newTotalQty, stock_quantity: newTotalQty, unit_cost: unitCost > 0 ? unitCost : i.unit_cost }
             : i
         )
       );
 
+      // 5. Append transaction entry to movements ledger
       const newTxEntry = {
         id: Date.now(),
         transaction_number: `STK-${new Date().toISOString().replace(/\D/g, '').slice(0, 8)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
@@ -1391,10 +1422,11 @@ export function PharmacyInventoryPage() {
       setShowRestockModal(false);
       setRestockItem(null);
 
-      // 4. Update matching medicine in context
+      // 6. Update context medicine so all pharmacy pages see the new stock
       const matchMed = medicines.find(
         (m) =>
           String(m.id) === String(restockItem.id) ||
+          String(m.dbId) === String(itemNumericId) ||
           String(m.id) === String(itemNumericId) ||
           String(m.name).toLowerCase().trim() === itemName.toLowerCase().trim()
       );
@@ -1403,9 +1435,14 @@ export function PharmacyInventoryPage() {
           ...matchMed,
           quantity: newTotalQty,
           price: unitCost > 0 ? unitCost : matchMed.price,
-          status: newTotalQty <= (matchMed.reorderLevel || 10) ? (newTotalQty <= 0 ? 'Out of Stock' : 'Low Stock') : 'In Stock',
-        }, true).catch(() => { });
+          status: newTotalQty <= itemReorder ? (newTotalQty <= 0 ? 'Out of Stock' : 'Low Stock') : 'In Stock',
+        }, false).catch(() => { });
       }
+
+      // 7. Background re-sync
+      loadInventoryItems();
+      loadStockSummary();
+      fetchLowStockAlerts();
 
       toast.success(`Restocked ${itemName} (+${addQty} units). Total stock: ${newTotalQty}`);
     } catch (err) {
@@ -1416,27 +1453,47 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  // Active low stock alerts dynamically computed from live medicines and context alerts
+  // Active low stock alerts dynamically computed from live medicines, context alerts, and recent restocks
   const activeLowStockAlerts: LowStockAlertItem[] = useMemo(() => {
-    // 1. Primary truth: Context low stock alerts (from /pharmacy/low-stock, 31 items)
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      return lowStockAlerts;
-    }
+    const getAdjustedStock = (itemId: number | string | undefined, name: string | undefined, sku: string | undefined, defaultQty: number) => {
+      if (itemId && restockedOverrides.has(String(itemId))) return restockedOverrides.get(String(itemId))!;
+      if (name && restockedOverrides.has(name.toLowerCase().trim())) return restockedOverrides.get(name.toLowerCase().trim())!;
+      if (sku && restockedOverrides.has(sku.toLowerCase().trim())) return restockedOverrides.get(sku.toLowerCase().trim())!;
 
-    // 2. Direct API reorder alerts (if lowStockAlerts not populated yet)
-    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
+      const matchMed = medicines.find(
+        (m) =>
+          (itemId && (String(m.id) === String(itemId) || String(m.dbId) === String(itemId))) ||
+          (name && m.name && m.name.toLowerCase().trim() === name.toLowerCase().trim()) ||
+          (sku && m.barcode && m.barcode.toLowerCase().trim() === sku.toLowerCase().trim())
+      );
+      if (matchMed && matchMed.quantity !== undefined && matchMed.quantity !== null) {
+        return Math.max(defaultQty, matchMed.quantity);
+      }
+      return defaultQty;
+    };
+
+    const processAlertList = (list: any[]): LowStockAlertItem[] => {
       const uniqueMap = new Map<string, LowStockAlertItem>();
-      apiReorderAlerts.forEach((it) => {
+      list.forEach((it) => {
         if (!it) return;
         const name = String(it.name ?? it.item_name ?? it.medicine_name ?? '').trim();
         if (!name) return;
         const itemId = Number(it.item_id ?? it.medicine_id ?? it.id ?? it.dbId ?? 0);
         const sku = String(it.sku ?? it.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
-        const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
-        const qty = Number(it.stock_quantity ?? it.current_quantity ?? it.current_stock ?? it.quantity ?? it.stock ?? 0);
+        const baseQty = Number(it.stock_quantity ?? it.current_quantity ?? it.current_stock ?? it.quantity ?? it.stock ?? 0);
         const reorder = Number(it.reorder_level ?? it.reorderLevel ?? it.min_stock ?? 10);
-        const isOutOfStock = qty <= 0 || (it.status && String(it.status).toLowerCase().includes('out'));
+
+        const currentQty = getAdjustedStock(itemId > 0 ? itemId : it.id, name, sku, baseQty);
+
+        // If restocked above safety reorder limit, dismiss from active low stock alerts
+        if (currentQty > reorder && currentQty > 0) {
+          return;
+        }
+
+        const isOutOfStock = currentQty <= 0 || (it.status && String(it.status).toLowerCase().includes('out'));
         const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
+        const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
+
         if (!uniqueMap.has(key)) {
           uniqueMap.set(key, {
             id: it.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
@@ -1445,8 +1502,8 @@ export function PharmacyInventoryPage() {
             name: name,
             item_name: name,
             sku: sku || `MED-${itemId > 0 ? itemId : uniqueMap.size + 1}`,
-            stock_quantity: qty,
-            current_quantity: qty,
+            stock_quantity: currentQty,
+            current_quantity: currentQty,
             reorder_level: reorder,
             status: status,
             category: it.category || 'Pharmaceuticals',
@@ -1456,53 +1513,25 @@ export function PharmacyInventoryPage() {
         }
       });
       return Array.from(uniqueMap.values());
+    };
+
+    // 1. Primary truth: Context low stock alerts
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      return processAlertList(lowStockAlerts);
+    }
+
+    // 2. Direct API reorder alerts
+    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
+      return processAlertList(apiReorderAlerts);
     }
 
     // 3. Fallback: Live medicines list matching low stock / out of stock criteria
-    const uniqueMap = new Map<string, LowStockAlertItem>();
-    const addAlert = (raw: any) => {
-      if (!raw) return;
-      const name = String(raw.name ?? raw.item_name ?? raw.medicine_name ?? '').trim();
-      if (!name) return;
-      const itemId = Number(raw.item_id ?? raw.medicine_id ?? raw.id ?? raw.dbId ?? 0);
-      const sku = String(raw.sku ?? raw.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
-      const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
-      const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
-      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
-      const isOutOfStock = qty <= 0 || (raw.status && String(raw.status).toLowerCase().includes('out'));
-      const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
-      if (!uniqueMap.has(key)) {
-        uniqueMap.set(key, {
-          id: raw.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
-          medicine_id: itemId > 0 ? itemId : undefined,
-          item_id: itemId > 0 ? itemId : undefined,
-          name: name,
-          item_name: name,
-          sku: sku || `MED-${itemId > 0 ? itemId : uniqueMap.size + 1}`,
-          stock_quantity: qty,
-          current_quantity: qty,
-          reorder_level: reorder,
-          status: status,
-          category: raw.category || 'Pharmaceuticals',
-          vendor_name: raw.vendor_name || raw.supplier_name || raw.supplier || raw.vendor || raw.manufacturer || 'Primary Distributor',
-          created_at: raw.created_at || new Date().toISOString(),
-        } as any);
-      }
-    };
-
     if (Array.isArray(medicines) && medicines.length > 0) {
-      medicines.forEach((m) => {
-        const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
-        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 10);
-        const isLow = qty <= reorder || m.status === 'Low Stock' || m.status === 'Out of Stock' || qty <= 0;
-        if (isLow) {
-          addAlert(m);
-        }
-      });
+      return processAlertList(medicines);
     }
 
-    return Array.from(uniqueMap.values());
-  }, [medicines, lowStockAlerts, apiReorderAlerts]);
+    return [];
+  }, [medicines, lowStockAlerts, apiReorderAlerts, restockedOverrides]);
 
   // Unified inventory list combining items from listInventoryItemsApi and activeLowStockAlerts
   const combinedInventoryItems = useMemo(() => {
@@ -3010,25 +3039,14 @@ export function PharmacyInventoryPage() {
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
           {/* Dashboard Control & Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-neutral-200 rounded-2xl p-3.5 shadow-2xs">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
-                <LayoutDashboard size={16} />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-neutral-900">Inventory Dashboard Overview</h3>
-                <p className="text-[11px] text-neutral-500">Live synchronized with warehouse ledger & reorder alerts (Swagger API)</p>
-              </div>
+          <div className="flex items-center gap-2.5 bg-white border border-neutral-200 rounded-2xl p-3.5 shadow-2xs">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+              <LayoutDashboard size={16} />
             </div>
-            <button
-              type="button"
-              onClick={handleRefreshOverview}
-              disabled={isRefreshing}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60"
-            >
-              <RefreshCw size={14} className={isRefreshing ? 'animate-spin text-indigo-600' : ''} />
-              <span>{isRefreshing ? 'Fetching Swagger APIs...' : 'Refresh Dashboard'}</span>
-            </button>
+            <div>
+              <h3 className="text-xs font-bold text-neutral-900">Inventory Dashboard Overview</h3>
+              <p className="text-[11px] text-neutral-500">Live synchronized with warehouse ledger & reorder alerts (Swagger API)</p>
+            </div>
           </div>
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API with live calculated fallbacks) */}
@@ -4527,6 +4545,7 @@ export function PharmacyInventoryPage() {
                 setWhLocation('');
                 setWhCapacity(1000);
                 setWhIsActive(true);
+                setWhValidationError(null);
                 setShowWhModal(true);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
@@ -4655,46 +4674,71 @@ export function PharmacyInventoryPage() {
       )}
 
 
-      {/* ADD & EDIT WAREHOUSE (Compact Right-Side Form) */}
-      {showWhModal && (
-        <>
-          <div
-            className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40 animate-in fade-in duration-200"
-            onClick={() => setShowWhModal(false)}
-          />
-          <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 w-[92%] sm:w-[460px] h-fit max-h-[calc(100vh-3rem)] rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-2xl flex flex-col overflow-hidden text-neutral-800 dark:text-neutral-100 animate-in slide-in-from-right duration-300">
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-500/20">
-                  <Building size={18} />
-                </div>
-                <div className="text-left">
-                  <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
-                    {whModalMode === 'add' ? 'Add New Warehouse' : 'Edit Warehouse Details'}
-                  </h3>
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    Enter storage facility details, location, and capacity
-                  </p>
-                </div>
+      {/* DRAWER / SHEET: ADD & EDIT WAREHOUSE */}
+      <Sheet
+        open={showWhModal}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowWhModal(false);
+            setWhName('');
+            setWhCode('');
+            setWhLocation('');
+            setWhCapacity(1000);
+            setWhIsActive(true);
+            setWhModalMode('add');
+            setSelectedWhId(null);
+            setWhValidationError(null);
+            setSavingWh(false);
+          }
+        }}
+      >
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+                <Building size={20} />
               </div>
-              <button
-                type="button"
-                onClick={() => setShowWhModal(false)}
-                className="p-1 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 cursor-pointer transition-colors"
-              >
-                <X size={16} />
-              </button>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  {whModalMode === 'edit' ? 'Edit Storage Warehouse' : 'Add New Warehouse'}
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {whModalMode === 'edit'
+                    ? 'Update storage facility details, location, and capacity'
+                    : 'Register a new storage depot for inventory items'}
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
-            {/* Form */}
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
+            {whValidationError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between">
+                <span>{whValidationError}</span>
+                <button
+                  type="button"
+                  onClick={() => setWhValidationError(null)}
+                  className="p-1 hover:bg-rose-100 dark:hover:bg-rose-800/50 rounded-lg cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
             <form
+              id="warehouse-form"
+              noValidate
+              autoComplete="off"
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!whName.trim()) {
+                  setWhValidationError('Warehouse name is required');
                   toast.error('Warehouse name is required');
                   return;
                 }
+                setSavingWh(true);
+                setWhValidationError(null);
                 const payload: any = {
                   name: whName.trim(),
                   code: (whCode.trim() || whName.trim().slice(0, 3)).toUpperCase(),
@@ -4716,10 +4760,14 @@ export function PharmacyInventoryPage() {
                   loadWarehouses();
                 } catch (err: any) {
                   console.error('Failed to save warehouse:', err);
-                  toast.error(err?.message || 'Failed to save warehouse');
+                  const msg = err?.message || 'Failed to save warehouse';
+                  setWhValidationError(msg);
+                  toast.error(msg);
+                } finally {
+                  setSavingWh(false);
                 }
               }}
-              className="p-6 space-y-4 text-xs font-medium"
+              className="space-y-4"
             >
               {/* Warehouse Name */}
               <div className="space-y-1">
@@ -4730,14 +4778,17 @@ export function PharmacyInventoryPage() {
                   type="text"
                   required
                   value={whName}
-                  onChange={(e) => setWhName(e.target.value)}
+                  onChange={(e) => {
+                    setWhName(e.target.value);
+                    if (whValidationError) setWhValidationError(null);
+                  }}
                   placeholder="e.g. Central Medical Depot"
                   className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all"
                 />
               </div>
 
               {/* Warehouse Code & Slot Capacity */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
                   <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Warehouse Code <span className="text-rose-500">*</span>
@@ -4761,7 +4812,7 @@ export function PharmacyInventoryPage() {
                     value={whCapacity}
                     onChange={(e) => setWhCapacity(Number(e.target.value))}
                     placeholder="1000"
-                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all font-mono"
                   />
                 </div>
               </div>
@@ -4782,7 +4833,7 @@ export function PharmacyInventoryPage() {
 
               {/* Status Toggle Card (Edit mode) */}
               {whModalMode === 'edit' && (
-                <div className="p-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
+                <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <input
                       type="checkbox"
@@ -4796,7 +4847,7 @@ export function PharmacyInventoryPage() {
                     </label>
                   </div>
                   <span
-                    className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                    className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${
                       whIsActive
                         ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
                         : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
@@ -4806,137 +4857,110 @@ export function PharmacyInventoryPage() {
                   </span>
                 </div>
               )}
-
-              {/* Action Buttons directly below fields */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setShowWhModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-xl shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
-                >
-                  <span>{whModalMode === 'add' ? 'Create Warehouse' : 'Save Changes'}</span>
-                </button>
-              </div>
             </form>
-          </div>
-        </>
-      )}
+          </SheetBody>
 
-      {/* VIEW WAREHOUSE DETAILS (Compact Right-Side Card) */}
-      {showViewWhModal && (
-        <>
-          <div
-            className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40 animate-in fade-in duration-200"
-            onClick={() => setShowViewWhModal(false)}
-          />
-          <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 w-[92%] sm:w-[460px] h-fit max-h-[calc(100vh-3rem)] rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-2xl flex flex-col overflow-hidden text-neutral-800 dark:text-neutral-100 animate-in slide-in-from-right duration-300">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/20">
-                  <Building size={18} />
-                </div>
-                <div className="text-left">
-                  <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
-                    Warehouse Details
-                  </h3>
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {viewWhData ? viewWhData.name : 'Storage facility overview'}
-                  </p>
-                </div>
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            <button
+              type="button"
+              onClick={() => setShowWhModal(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="warehouse-form"
+              disabled={savingWh}
+              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-xl shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:opacity-50"
+            >
+              {savingWh && <Loader2 size={14} className="animate-spin" />}
+              <span>{savingWh ? 'Saving...' : (whModalMode === 'edit' ? 'Save Changes' : 'Save Warehouse')}</span>
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* DRAWER / SHEET: VIEW WAREHOUSE DETAILS */}
+      <Sheet open={showViewWhModal} onOpenChange={(open) => { if (!open) setShowViewWhModal(false); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+                <Building size={20} />
               </div>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  Warehouse Details
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {viewWhData ? viewWhData.name : 'Storage facility overview'}
+                </SheetDescription>
+              </div>
+            </div>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
+            {viewWhData ? (
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField label="Warehouse Name" value={viewWhData.name} fullWidth />
+                  <DetailViewField label="Warehouse ID" value={`#${viewWhData.id}`} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewWhData.is_active !== false ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={viewWhData.is_active !== false}
+                  />
+                  <DetailViewField label="Warehouse Code" value={viewWhData.code || `WH-${viewWhData.id}`} variant="mono" />
+                  <DetailViewField
+                    label="Capacity"
+                    value={viewWhData.capacity != null ? `${Number(viewWhData.capacity).toLocaleString('en-IN')} slots` : '—'}
+                    variant="mono"
+                  />
+                  <DetailViewField label="Location" value={viewWhData.location || '—'} fullWidth />
+                  {viewWhData.created_at && (
+                    <DetailViewField label="Created At" value={formatDetailDate(viewWhData.created_at)} variant="mono" />
+                  )}
+                </DetailViewGrid>
+              </DetailViewBody>
+            ) : (
+              <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading warehouse details...</div>
+            )}
+          </SheetBody>
+
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            {viewWhData && (
               <button
                 type="button"
-                onClick={() => setShowViewWhModal(false)}
-                className="p-1 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 cursor-pointer transition-colors"
+                onClick={() => {
+                  const target = viewWhData;
+                  setShowViewWhModal(false);
+                  setSelectedWhId(target.id);
+                  setWhName(target.name || '');
+                  setWhCode(target.code || '');
+                  setWhCapacity(target.capacity || 1000);
+                  setWhLocation(target.location || '');
+                  setWhIsActive(target.is_active !== false);
+                  setWhModalMode('edit');
+                  setShowWhModal(true);
+                }}
+                className="px-4 py-2.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-xl transition-all cursor-pointer"
               >
-                <X size={16} />
+                Edit Warehouse
               </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs font-medium">
-              {viewWhData ? (
-                <>
-                  <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-white/[0.02] border border-neutral-200 dark:border-white/10 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] uppercase font-bold text-neutral-400">Warehouse Name</span>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          viewWhData.is_active !== false
-                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
-                            : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
-                        }`}
-                      >
-                        {viewWhData.is_active !== false ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-                    <div className="text-sm font-bold text-neutral-900 dark:text-white">{viewWhData.name}</div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.02] border border-neutral-200 dark:border-white/10 space-y-1">
-                      <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse ID</span>
-                      <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">#{viewWhData.id}</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.02] border border-neutral-200 dark:border-white/10 space-y-1">
-                      <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Code</span>
-                      <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs">{viewWhData.code || `WH-${viewWhData.id}`}</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.02] border border-neutral-200 dark:border-white/10 space-y-1">
-                      <span className="text-[10px] uppercase font-bold text-neutral-400 block">Slot Capacity</span>
-                      <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">
-                        {viewWhData.capacity != null ? `${Number(viewWhData.capacity).toLocaleString('en-IN')} slots` : '—'}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.02] border border-neutral-200 dark:border-white/10 space-y-1">
-                      <span className="text-[10px] uppercase font-bold text-neutral-400 block">Location</span>
-                      <span className="font-medium text-neutral-700 dark:text-neutral-300 text-xs">{viewWhData.location || '—'}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = viewWhData;
-                        setShowViewWhModal(false);
-                        setSelectedWhId(target.id);
-                        setWhName(target.name || '');
-                        setWhCode(target.code || '');
-                        setWhCapacity(target.capacity || 1000);
-                        setWhLocation(target.location || '');
-                        setWhIsActive(target.is_active !== false);
-                        setWhModalMode('edit');
-                        setShowWhModal(true);
-                      }}
-                      className="px-4 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 rounded-xl transition-all cursor-pointer"
-                    >
-                      Edit Warehouse
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowViewWhModal(false)}
-                      className="px-4 py-2 text-xs font-bold text-white bg-neutral-800 hover:bg-neutral-900 dark:bg-neutral-700 dark:hover:bg-neutral-600 rounded-xl transition-all cursor-pointer"
-                    >
-                      Close
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading warehouse details...</div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+            )}
+            <button
+              type="button"
+              onClick={() => setShowViewWhModal(false)}
+              className="px-4 py-2.5 text-xs font-bold text-white bg-neutral-800 hover:bg-neutral-900 dark:bg-neutral-700 dark:hover:bg-neutral-600 rounded-xl transition-all cursor-pointer"
+            >
+              Close
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* Log Stock Adjustment Modal */}
       {modalOpen && (
@@ -5737,7 +5761,9 @@ export function PharmacyInventoryPage() {
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
                     <span className="text-neutral-500">Current Stock: </span>
-                    <span className="font-mono font-bold text-amber-600">{restockItem.quantity ?? 0} {restockItem.unit || 'units'}</span>
+                    <span className="font-mono font-bold text-amber-600">
+                      {restockItem.quantity ?? restockItem.stock_quantity ?? restockItem.current_quantity ?? 0} {restockItem.unit || 'units'}
+                    </span>
                   </div>
                   <div className="text-right">
                     <span className="text-neutral-500">Reorder Alert: </span>
@@ -5774,7 +5800,7 @@ export function PharmacyInventoryPage() {
                 <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between text-xs">
                   <span className="text-amber-900 font-semibold">Projected New Total Stock:</span>
                   <strong className="font-mono text-sm font-extrabold text-emerald-700">
-                    {Number(restockItem.quantity || 0) + Number(restockAddQuantity || 0)} {restockItem.unit || 'units'}
+                    {Number(restockItem.quantity ?? restockItem.stock_quantity ?? restockItem.current_quantity ?? 0) + Number(restockAddQuantity || 0)} {restockItem.unit || 'units'}
                   </strong>
                 </div>
               </div>
@@ -5857,32 +5883,39 @@ export function PharmacyInventoryPage() {
         </>
       )}
 
-      {/* Add / Edit Stock Transaction Modal */}
-      {showTxModal && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[540px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
-                {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Create Stock Transaction'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowTxModal(false)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+      {/* DRAWER / SHEET: CREATE & EDIT STOCK TRANSACTION / MOVEMENT */}
+      <Sheet open={showTxModal} onOpenChange={(open) => { if (!open) setShowTxModal(false); }}>
+        <SheetContent className="max-w-[min(38rem,calc(100vw-0.75rem))] sm:max-w-lg md:max-w-xl">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                <ArrowDownUp size={20} />
+              </div>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Create Stock Transaction'}
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {txModalMode === 'edit'
+                    ? 'Update stock movement entry, quantities, and reference audit'
+                    : 'Record stock inward, outward, transfer, or audit adjustment'}
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
-            <form onSubmit={handleCreateOrUpdateTx} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Item *
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
+            <form id="stock-transaction-form" onSubmit={handleCreateOrUpdateTx} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Item <span className="text-rose-500">*</span>
+                  </label>
                   <select
                     value={txItemId}
                     onChange={(e) => setTxItemId(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     {inventoryItems.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -5890,13 +5923,16 @@ export function PharmacyInventoryPage() {
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Transaction Type *
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Transaction Type <span className="text-rose-500">*</span>
+                  </label>
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     <option value="INWARD">INWARD (+ Stock In)</option>
                     <option value="OUTWARD">OUTWARD (- Stock Out)</option>
@@ -5904,40 +5940,46 @@ export function PharmacyInventoryPage() {
                     <option value="TRANSFER">TRANSFER</option>
                     <option value="RETURN">RETURN</option>
                   </select>
-                </label>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Quantity *
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Quantity <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="number"
                     min={1}
                     value={txQuantity}
                     onChange={(e) => setTxQuantity(Number(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Unit Cost (Rs.)
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Unit Cost (Rs.)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
                     min={0}
                     value={txUnitCost}
                     onChange={(e) => setTxUnitCost(Number(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
-                </label>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Source Warehouse
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Source Warehouse
+                  </label>
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     {warehouses.length > 0 ? (
                       warehouses.map((w) => (
@@ -5949,13 +5991,15 @@ export function PharmacyInventoryPage() {
                       <option value="1">Medical store warehouse</option>
                     )}
                   </select>
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Target Warehouse (for Transfers)
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Target Warehouse (for Transfers)
+                  </label>
                   <select
                     value={txTargetWarehouseId}
                     onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     <option value="">None / N/A</option>
                     {warehouses.map((w) => (
@@ -5964,16 +6008,18 @@ export function PharmacyInventoryPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Reference Type
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Reference Type
+                  </label>
                   <select
                     value={txReferenceType}
                     onChange={(e) => setTxReferenceType(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
                     <option value="ADJUSTMENT">ADJUSTMENT</option>
@@ -5982,127 +6028,169 @@ export function PharmacyInventoryPage() {
                     <option value="DISPOSAL">DISPOSAL</option>
                     <option value="AUDIT">AUDIT</option>
                   </select>
-                </label>
-                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                  Reference ID
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Reference ID
+                  </label>
                   <input
                     type="number"
                     value={txReferenceId}
                     onChange={(e) => setTxReferenceId(e.target.value)}
                     placeholder="e.g. 1001"
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
-                </label>
+                </div>
               </div>
 
-              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
-                Notes / Audit Trail
+              <div className="space-y-1">
+                <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                  Notes / Audit Trail
+                </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={txNotes}
                   onChange={(e) => setTxNotes(e.target.value)}
                   placeholder="e.g. Received new stock of Paracetamol tablets from vendor"
-                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs"
+                  className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none resize-none transition-all"
                 />
-              </label>
+              </div>
 
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 py-3 text-xs font-bold text-white shadow-md cursor-pointer transition-all mt-2"
-              >
-                {txModalMode === 'edit' ? 'Update Stock Transaction' : 'Create Stock Transaction'}
-              </button>
+              {/* Calculated Value Preview Banner */}
+              <div className="p-3.5 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 flex items-center justify-between text-xs">
+                <span className="text-neutral-600 dark:text-neutral-300 font-medium">Calculated Movement Value:</span>
+                <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-sm">
+                  Rs. {(Number(txQuantity || 0) * Number(txUnitCost || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
             </form>
-          </div>
-        </>
-      )}
+          </SheetBody>
 
-      {/* View Stock Transaction Details Modal */}
-      {showViewTxModal && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
-            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Stock Transaction Details</h3>
-              <button
-                type="button"
-                onClick={() => setShowViewTxModal(false)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            <button
+              type="button"
+              onClick={() => setShowTxModal(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="stock-transaction-form"
+              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-[0.98] rounded-xl shadow-md shadow-purple-600/20 transition-all cursor-pointer"
+            >
+              <span>{txModalMode === 'edit' ? 'Update Stock Transaction' : 'Create Stock Transaction'}</span>
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* DRAWER / SHEET: VIEW STOCK TRANSACTION DETAILS */}
+      <Sheet open={showViewTxModal} onOpenChange={(open) => { if (!open) setShowViewTxModal(false); }}>
+        <SheetContent className="max-w-[min(34rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">
+                <Receipt size={20} />
+              </div>
+              <div className="text-left">
+                <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                  Stock Transaction Details
+                </SheetTitle>
+                <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {viewTxData ? (viewTxData.transaction_number || `#TX-${viewTxData.id}`) : 'Stock ledger movement profile'}
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
+          <SheetBody className="space-y-4 py-4 text-xs font-medium">
             {loadingViewTx ? (
               <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading transaction details...</div>
             ) : viewTxData ? (
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100 space-y-1">
+              <div className="space-y-3.5">
+                <div className="p-3.5 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-purple-600">Transaction Ref</span>
-                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 uppercase">
+                    <span className="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400">Transaction Ref</span>
+                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 uppercase">
                       {viewTxData.transaction_type || 'INWARD'}
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-neutral-900 font-mono">
+                  <div className="text-sm font-bold text-neutral-900 dark:text-white font-mono">
                     {viewTxData.transaction_number || `#TX-${viewTxData.id}`}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item ID</span>
-                    <span className="font-mono font-bold text-neutral-900 text-xs">{viewTxData.item_id}</span>
+                    <span className="font-mono font-bold text-neutral-900 dark:text-white text-xs">{viewTxData.item_id}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
-                    <span className="font-mono font-bold text-emerald-600 text-xs">{viewTxData.quantity}</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
-                    <span className="font-mono font-bold text-neutral-800 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                    <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
-                    <span className="font-mono font-bold text-purple-700 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                    <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse ID</span>
-                    <span className="font-mono font-semibold text-neutral-800 text-xs">{viewTxData.warehouse_id || 1}</span>
+                    <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.warehouse_id || 1}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
-                    <span className="font-semibold text-neutral-800 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
+                    <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
                   </div>
                 </div>
 
                 {viewTxData.notes && (
-                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 block">Notes / Audit Trail</span>
-                    <span className="text-neutral-700 text-xs">{viewTxData.notes}</span>
+                    <span className="text-neutral-700 dark:text-neutral-300 text-xs">{viewTxData.notes}</span>
                   </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowViewTxModal(false)}
-                  className="w-full rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 py-2.5 text-xs font-bold text-neutral-700 shadow-xs cursor-pointer transition-all mt-2"
-                >
-                  Close
-                </button>
               </div>
             ) : (
               <div className="text-center py-6 text-neutral-400 text-xs font-medium">Transaction data unavailable.</div>
             )}
-          </div>
-        </>
-      )}
+          </SheetBody>
+
+          <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+            {viewTxData && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewTxData;
+                  setShowViewTxModal(false);
+                  openEditTx(target);
+                }}
+                className="px-4 py-2.5 text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50 rounded-xl transition-all cursor-pointer"
+              >
+                Edit Transaction
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowViewTxModal(false)}
+              className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+            >
+              Close
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </ResponsiveLayout>
   );
 }

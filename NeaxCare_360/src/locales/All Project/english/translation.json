@@ -1154,13 +1154,24 @@
       "noPatients": "No patients awaiting admission",
       "noPatientsDesc": "The admission queue is currently empty."
     },
+    "forms": {
+      "auditTimeline": "Audit timeline and bed history",
+      "floor": "Floor",
+      "room": "Room",
+      "bed": "Bed"
+    },
     "activity": {
       "noActivity": "No Activity Found",
       "noActivityDesc": "No recent bed allocation activity recorded.",
       "title": "Recent Bed Activity",
+      "subtitle": "Audit timeline and bed history",
       "table": {
         "type": "Type",
         "message": "Message",
+        "floor": "Floor",
+        "room": "Room",
+        "bed": "Bed",
+        "patient": "Patient",
         "timestamp": "Timestamp"
       }
     },
@@ -1730,6 +1741,7 @@
       "consultationFeeLabel": "Consultation Fee (₹) *",
       "feeAutoLoaded": "fetched from doctor / appointment",
       "feeLockedHint": "Consultation fee is locked and cannot be edited.",
+      "doctorLockedHint": "Consulting doctor is locked from the appointment and cannot be edited.",
       "gstRate": "GST Rate (%)",
       "discountPercent": "Discount (%)",
       "discountRs": "Discount (₹)",
@@ -1810,7 +1822,15 @@
     "ipd": "IPD Treatment Chart",
     "discharge": "Discharge Management",
     "dischargeClearances": "Discharge & Clearances",
-    "consultation": "Doctor Consultation"
+    "consultation": "Doctor Consultation",
+    "pharmacyDashboard": "Pharmacy Dashboard",
+    "pharmacyMedicines": "Medicine Management",
+    "pharmacyInventory": "Inventory Management",
+    "pharmacyPrescriptions": "Prescriptions",
+    "pharmacyDispense": "Dispense & Returns",
+    "pharmacySuppliers": "Suppliers",
+    "pharmacyPurchases": "Purchase Management",
+    "pharmacyReports": "Reports"
   },
   "confirmVisitList": {
     "title": "Confirmed Visits",

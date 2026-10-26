@@ -6,6 +6,7 @@ import {
   UnreadNotificationCountResponse,
   PushSubscribePayload,
   PushUnsubscribePayload,
+  PushApiResponse,
   GetNotificationsParams,
   NotificationItem,
 } from '@/types/notification';
@@ -27,6 +28,10 @@ const createNotificationApi = () => {
     const token = getApiAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    const storedHospitalId = localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
+    if (storedHospitalId && !config.headers['X-Hospital-Id']) {
+      config.headers['X-Hospital-Id'] = storedHospitalId;
     }
     return config;
   });
@@ -79,15 +84,27 @@ export const markAllNotificationsAsReadApi = (): Promise<{ success: boolean; mes
   handleApiResponse(() => notificationApi.patch('/notifications/read-all'));
 
 export const subscribePushNotificationApi = (
-  payload: PushSubscribePayload
-): Promise<{ success: boolean; message: string; data: any }> =>
-  handleApiResponse(() =>
-    notificationApi.post('/notifications/push/subscribe', payload)
+  payload: PushSubscribePayload,
+  hospitalId?: number | string | null
+): Promise<PushApiResponse> => {
+  const headers: Record<string, string> = {};
+  if (hospitalId !== undefined && hospitalId !== null && String(hospitalId).trim() !== '') {
+    headers['X-Hospital-Id'] = String(hospitalId).trim();
+  }
+  return handleApiResponse(() =>
+    notificationApi.post('/notifications/push/subscribe', payload, { headers })
   );
+};
 
 export const unsubscribePushNotificationApi = (
-  payload: PushUnsubscribePayload
-): Promise<{ success: boolean; message: string; data: any }> =>
-  handleApiResponse(() =>
-    notificationApi.delete('/notifications/push/unsubscribe', { data: payload })
+  payload: PushUnsubscribePayload,
+  hospitalId?: number | string | null
+): Promise<PushApiResponse> => {
+  const headers: Record<string, string> = {};
+  if (hospitalId !== undefined && hospitalId !== null && String(hospitalId).trim() !== '') {
+    headers['X-Hospital-Id'] = String(hospitalId).trim();
+  }
+  return handleApiResponse(() =>
+    notificationApi.delete('/notifications/push/unsubscribe', { data: payload, headers })
   );
+};

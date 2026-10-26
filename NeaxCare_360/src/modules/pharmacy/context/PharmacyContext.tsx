@@ -296,7 +296,7 @@ async function fetchAllPaginatedItems(
 
     if ((total > items.length || totalPages > 1) && pageSize > 0) {
       const computedPages = totalPages > 1 ? totalPages : Math.ceil(total / pageSize);
-      const maxPagesToFetch = Math.min(computedPages, 50);
+      const maxPagesToFetch = Math.min(computedPages, 10);
       const pagePromises = [];
       for (let p = 2; p <= maxPagesToFetch; p++) {
         pagePromises.push(
@@ -334,7 +334,7 @@ async function fetchAllPaginatedItems(
       const allItems = [...items];
       const seenIds = new Set(items.map((i: any, idx: number) => getItemKey(i, idx)));
       const batchSize = pageSize || items.length;
-      while (p <= 50) {
+      while (p <= 5) {
         try {
           const nextRes = await apiCallWithTimeout(
             fetchFn({ ...baseParams, page: p, size: batchSize, limit: batchSize, per_page: batchSize }),
@@ -1882,6 +1882,61 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       // Load data based on current page
+      const currentPath = location.pathname.toLowerCase();
+      const isMedicinesOnlyPage =
+        currentPath.includes('pharmacy-medicines') ||
+        currentPath.endsWith('/medicines');
+
+      const isInventoryPage =
+        currentPath.includes('pharmacy-inventory') ||
+        currentPath.endsWith('/inventory');
+
+      const isPrescriptionsPage =
+        currentPath.includes('pharmacy-prescriptions') ||
+        currentPath.endsWith('/prescriptions');
+
+      const isBillingPage =
+        currentPath.includes('pharmacy-billing');
+
+      const isPurchasesPage =
+        currentPath.includes('pharmacy-purchases') ||
+        currentPath.endsWith('/purchases');
+
+      if (isMedicinesOnlyPage) {
+        // Fast path for Medicine Management: only medicines & stock/expiry alerts
+        await fetchMedicines();
+        await Promise.allSettled([
+          fetchExpiryAlerts(30, mappedMeds),
+          fetchLowStockAlerts(mappedMeds),
+        ]);
+        return;
+      }
+
+      if (isInventoryPage) {
+        // Inventory management page: medicines, suppliers, purchases, inventory overview, alerts
+        await Promise.all([
+          fetchMedicines(),
+          fetchSuppliers(),
+          fetchPurchases(),
+        ]);
+        await Promise.allSettled([
+          fetchExpiryAlerts(30, mappedMeds),
+          fetchLowStockAlerts(mappedMeds),
+          fetchInventoryOverview(),
+        ]);
+        return;
+      }
+
+      if (isPurchasesPage) {
+        // Purchases page: suppliers, medicines, purchases
+        await Promise.all([
+          fetchSuppliers(),
+          fetchMedicines(),
+          fetchPurchases(),
+        ]);
+        return;
+      }
+
       let loadedPats: any[] = [];
       const getPatsCached = async () => {
         if (loadedPats.length > 0) return loadedPats;
@@ -1903,6 +1958,24 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return loadedAppts;
       };
 
+      if (isPrescriptionsPage) {
+        // Prescriptions page: patients, doctors, appointments, medicines, prescriptions
+        const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
+        await fetchMedicines();
+        await fetchPrescriptions(pats, docs, appts);
+        return;
+      }
+
+      if (isBillingPage) {
+        // Billing page: patients, medicines, invoices, sales report
+        const pats = await getPatsCached();
+        await fetchMedicines();
+        const invoicesLoaded = await fetchInvoices(pats);
+        await fetchSalesReport(undefined, invoicesLoaded);
+        return;
+      }
+
+      // Default: Dashboard / Reports / Full overview
       const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
       // Fetch medicines first so that mappedMeds is populated for invoices, purchases, prescriptions
       await fetchMedicines();
@@ -1956,7 +2029,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       isActive: true,
     };
 
-    setLoading(true);
+    // Optimistically update state immediately so UI and counts respond instantly
+    setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
+    setTotalMedicinesCount((prev) => prev + 1);
+    addAddedItem('pharmacy_added_medicines', newMed);
+
+    clearApiCache('/pharmacy/medicines');
+    clearApiCache('/inventory/items');
+
     try {
       const payload = mapFrontendMedicineToPayload(med);
       console.log('POST /api/v1/pharmacy/medicines payload:', payload);
@@ -1964,29 +2044,27 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.log('POST /api/v1/pharmacy/medicines response:', res);
 
       const resAny: any = res;
-      let createdMed: Medicine = newMed;
       if (resAny) {
         const newMedData = (resAny.data?.data ?? resAny.data ?? resAny) as any;
         if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
           const mappedNewMed = mapBackendMedicine(newMedData);
           if (mappedNewMed.name) {
-            createdMed = {
+            const createdMed: Medicine = {
               ...newMed,
               ...mappedNewMed,
               id: mappedNewMed.id && mappedNewMed.id !== 'undefined' ? mappedNewMed.id : newMed.id,
             };
+            addAddedItem('pharmacy_added_medicines', createdMed);
+            setMedicines((prev) => [createdMed, ...prev.filter((m) => m.id !== createdMed.id && m.id !== newMed.id)]);
           }
         }
       }
 
-      addAddedItem('pharmacy_added_medicines', createdMed);
-      setMedicines((prev) => [createdMed, ...prev.filter((m) => m.id !== createdMed.id)]);
-
       if (med.quantity > 0) {
         const movement: InventoryMovement = {
           id: `MOV-${Date.now()}`,
-          medicineId: createdMed.id,
-          medicineName: createdMed.name,
+          medicineId: newMed.id,
+          medicineName: newMed.name,
           type: 'Stock In',
           quantity: med.quantity,
           date: new Date().toISOString().split('T')[0],
@@ -1995,12 +2073,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setStockMovements((prev) => [movement, ...prev]);
       }
     } catch (err: any) {
-      console.warn('API add medicine notice, storing locally:', err);
-      addAddedItem('pharmacy_added_medicines', newMed);
-      setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
+      console.warn('API add medicine notice, keeping optimistic medicine locally:', err);
     } finally {
-      setLoading(false);
-      fetchLowStockAlerts();
+      setTimeout(() => {
+        fetchLowStockAlerts().catch(() => {});
+      }, 50);
     }
   };
 
@@ -2165,7 +2242,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
     } finally {
       setLoading(false);
-      fetchLowStockAlerts();
+      clearApiCache('/pharmacy/medicines');
+      clearApiCache('/inventory/items');
+      setTimeout(() => {
+        fetchLowStockAlerts().catch(() => {});
+      }, 50);
     }
   };
 

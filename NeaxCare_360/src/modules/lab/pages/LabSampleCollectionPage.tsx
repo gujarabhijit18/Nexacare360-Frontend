@@ -64,6 +64,9 @@ export function LabSampleCollectionPage() {
   const [condition, setCondition] = useState<any>('Good');
   const [sampleType, setSampleType] = useState<any>('Blood');
   const [collectionNotes, setCollectionNotes] = useState('');
+  const [collectStatus, setCollectStatus] = useState('collected');
+  const [collectOrderId, setCollectOrderId] = useState<number | string>('');
+  const [collectionDateTime, setCollectionDateTime] = useState('');
   const [editStatus, setEditStatus] = useState('collected');
 
   const handleEditSample = (row: any) => {
@@ -391,11 +394,21 @@ export function LabSampleCollectionPage() {
 
       const sampleIdToCollect = selectedSample.dbId || selectedSample.id;
       if (hasApiAccessToken()) {
+         let isoDate = new Date().toISOString();
+         if (collectionDateTime) {
+           try {
+             isoDate = new Date(collectionDateTime).toISOString();
+           } catch {
+             isoDate = new Date().toISOString();
+           }
+         }
+         const cleanOrderIdNum = Number(collectOrderId) || resolvedOrderId || 0;
+
          const payload = {
-            test_order_id: resolvedOrderId || 0,
+            test_order_id: cleanOrderIdNum,
             sample_type: sampleType || 'Blood',
-            collection_date: new Date().toISOString(),
-            status: 'collected',
+            collection_date: isoDate,
+            status: collectStatus || 'collected',
             volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
             notes: collectionNotes.trim() ? collectionNotes.trim() : `Collected by: ${collectedBy || 'Staff'}, Condition: ${condition || 'Good'}`
          };
@@ -477,7 +490,13 @@ Status      : ${sample.status}
 
     const mappedExistingSamples = sampleItems.map((item: any) => {
       const matched = samples.find(s => String(s.dbId) === String(item.id) || s.id === item.sample_code || s.id === item.id);
-      if (matched && matched.patientName && !matched.patientName.includes('#')) return matched;
+      if (matched && matched.patientName && !matched.patientName.includes('#')) {
+        return {
+          ...matched,
+          hasRealSample: true,
+          isPendingOrder: false,
+        };
+      }
 
       // Resolve real Patient Name
       let resolvedPatientName = '';
@@ -706,7 +725,8 @@ Status      : ${sample.status}
                     statusLower === 'completed' ||
                     statusLower === 'sent_to_lab' ||
                     statusLower === 'processing' ||
-                    Boolean(row.collectionDate && row.collectionDate !== '—' && row.collectionDate !== '');
+                    Boolean(row.collectionDate && row.collectionDate !== '—' && row.collectionDate !== '') ||
+                    Boolean(row.hasRealSample);
 
                   return (
                     <div className="flex gap-2 items-center">
@@ -731,21 +751,20 @@ Status      : ${sample.status}
                         <Trash2 size={12} />
                       </button>
                       {isCollected ? (
-                        <button
-                          onClick={() => {
-                            setSelectedSample(row);
-                            setSampleType(row.sampleType || 'Blood');
-                            setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
-                            setCondition(row.condition || 'Good');
-                            setCollectionNotes((row as any).notes || '');
-                            setShowCollectModal(true);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600/50 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
-                          title="Collect Sample Again"
+                        <span
+                          title="Sample already collected. Use edit to update sample details."
+                          className="inline-flex cursor-not-allowed"
                         >
-                          <FlaskConical size={12} />
-                          Collect
-                        </button>
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-600/20 text-neutral-400 border border-neutral-600/30 text-[10px] font-bold pointer-events-none opacity-60 cursor-not-allowed"
+                            title="Sample already collected. Use edit to update sample details."
+                          >
+                            <FlaskConical size={12} />
+                            Collected
+                          </button>
+                        </span>
                       ) : (
                         <button
                           onClick={() => {
@@ -754,6 +773,13 @@ Status      : ${sample.status}
                             setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
                             setCondition(row.condition || 'Good');
                             setCollectionNotes((row as any).notes || '');
+                            const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
+                            setCollectStatus(statusLower === 'sent_to_lab' ? 'sent_to_lab' : statusLower === 'pending' || statusLower === 'pending_collection' ? 'pending' : 'collected');
+                            const cleanOrderId = row.testOrderId || (typeof row.dbId === 'number' ? row.dbId : undefined) || parseInt(String(row.orderId || row.id || '').replace(/\D/g, ''), 10) || '';
+                            setCollectOrderId(cleanOrderId);
+                            const now = new Date();
+                            const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                            setCollectionDateTime(localIso);
                             setShowCollectModal(true);
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
@@ -789,40 +815,78 @@ Status      : ${sample.status}
                 <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
                   <div className="text-[10px] text-neutral-400 font-semibold uppercase">Patient</div>
                   <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
-                  <div className="text-[10px] text-neutral-500">Order ID: {selectedSample.orderId}</div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Specimen Type</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={sampleType}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSampleType(val as any);
-                      if (isScanOrRay(val)) {
-                        setQuantity('1 Scan');
-                      } else if (quantity === '1 Scan') {
-                        setQuantity('5 mL');
-                      }
-                    }}
-                  >
-                    <option className="bg-[#0b0f19]" value="Blood">Blood</option>
-                    <option className="bg-[#0b0f19]" value="Urine">Urine</option>
-                    <option className="bg-[#0b0f19]" value="Stool">Stool</option>
-                    <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
-                    <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
-                    <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
-                    <option className="bg-[#0b0f19]" value="X-Ray">X-Ray (Film)</option>
-                    <option className="bg-[#0b0f19]" value="MRI">MRI Scan</option>
-                    <option className="bg-[#0b0f19]" value="CT Scan">CT Scan</option>
-                    <option className="bg-[#0b0f19]" value="Other">Other</option>
-                  </select>
+                  <div className="text-[10px] text-neutral-500">Order: {selectedSample.orderId}</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Quantity / Volume</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Test Order ID</label>
+                    <Input
+                      type="text"
+                      className="h-8 text-xs bg-white/5 border-white/10 text-cyan-400 font-mono"
+                      value={collectOrderId}
+                      onChange={(e) => setCollectOrderId(e.target.value)}
+                      placeholder="e.g. 1"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-neutral-400">Sample Type</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={sampleType}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSampleType(val as any);
+                        if (isScanOrRay(val)) {
+                          setQuantity('1 Scan');
+                        } else if (quantity === '1 Scan') {
+                          setQuantity('5 mL');
+                        }
+                      }}
+                    >
+                      <option className="bg-[#0b0f19]" value="Blood">Blood</option>
+                      <option className="bg-[#0b0f19]" value="Urine">Urine</option>
+                      <option className="bg-[#0b0f19]" value="Stool">Stool</option>
+                      <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
+                      <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
+                      <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
+                      <option className="bg-[#0b0f19]" value="X-Ray">X-Ray (Film)</option>
+                      <option className="bg-[#0b0f19]" value="MRI">MRI Scan</option>
+                      <option className="bg-[#0b0f19]" value="CT Scan">CT Scan</option>
+                      <option className="bg-[#0b0f19]" value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-neutral-400">Collection Date & Time</label>
+                    <Input
+                      type="datetime-local"
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      value={collectionDateTime}
+                      onChange={(e) => setCollectionDateTime(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-neutral-400">Status</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={collectStatus}
+                      onChange={(e) => setCollectStatus(e.target.value)}
+                    >
+                      <option className="bg-[#0b0f19]" value="pending">Pending Collection</option>
+                      <option className="bg-[#0b0f19]" value="collected">Collected</option>
+                      <option className="bg-[#0b0f19]" value="sent_to_lab">Sent to Lab</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-neutral-400">Volume</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
                       placeholder="E.g., 5 mL or 2 tubes"

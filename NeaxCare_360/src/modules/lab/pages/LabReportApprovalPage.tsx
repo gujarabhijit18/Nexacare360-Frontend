@@ -397,6 +397,15 @@ export function LabReportApprovalPage() {
                           >
                             <ShieldCheck size={12} className="mr-1.5" /> View
                           </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openActionModal(setShowDeleteModal, row)}
+                            className="border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-[10px] h-7 px-2.5 font-bold rounded-md shadow-sm cursor-pointer"
+                            aria-label="Delete"
+                          >
+                            <Trash2 size={12} className="mr-1" /> Delete
+                          </Button>
                           <button onClick={() => handlePrint(row)} className="hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors cursor-pointer" title="Print">
                             <Printer size={15} />
                           </button>

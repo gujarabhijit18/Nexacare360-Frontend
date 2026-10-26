@@ -1,5 +1,8 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -179,6 +182,7 @@ function parseMedicineIntId(id?: string | number, dbId?: number): number | undef
 }
 
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
+  const { t } = useTranslation();
   const {
     medicines,
     lowStockAlerts,
@@ -579,32 +583,47 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       // Yield briefly to let UI render spinner and close dropdown
       await new Promise((resolve) => setTimeout(resolve, 60));
 
-      // 1. Source list: prioritize the active table's filtered medicines, then full context medicines
-      let itemsToUse = (filtered && filtered.length > 0)
-        ? filtered
-        : (medicines && medicines.length > 0
-          ? medicines
-          : []);
-
-      // If local list was empty, try fetching live medicines from backend
-      if (itemsToUse.length === 0) {
-        clearApiCache('/pharmacy/medicines');
-        try {
-          const apiRes = await exportMedicinesApi({ format });
-          const rawList = Array.isArray(apiRes)
-            ? apiRes
-            : (Array.isArray((apiRes as any)?.items)
-              ? (apiRes as any).items
-              : (Array.isArray((apiRes as any)?.data)
-                ? (apiRes as any).data
-                : []));
-          if (rawList.length > 0) {
-            itemsToUse = rawList;
-          }
-        } catch (err) {
-          console.warn('[ExportMedicines] Backend fallback refetch warning:', err);
+      // 1. ALWAYS trigger backend export API so the call is recorded in the Network tab
+      let backendBlob: Blob | null = null;
+      let backendItems: any[] = [];
+      try {
+        const apiRes = await exportMedicinesApi({ format });
+        if (apiRes instanceof Blob && apiRes.size > 0 && !apiRes.type?.includes('json') && !apiRes.type?.includes('html')) {
+          backendBlob = apiRes;
+        } else if (Array.isArray(apiRes)) {
+          backendItems = apiRes;
+        } else if (apiRes && Array.isArray((apiRes as any).items)) {
+          backendItems = (apiRes as any).items;
+        } else if (apiRes && Array.isArray((apiRes as any).data)) {
+          backendItems = (apiRes as any).data;
         }
+      } catch (err) {
+        console.warn('[ExportMedicines] Backend export endpoint notice:', err);
       }
+
+      // If backend returned a valid binary export file, directly download it
+      if (backendBlob) {
+        const ext = format === 'pdf' ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
+        const url = window.URL.createObjectURL(backendBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `medicines_export_${todayStr}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        setSuccessMsg(`Medicines export (${a.download}) downloaded successfully!`);
+        return;
+      }
+
+      // 2. Source list: prioritize backend items if returned, otherwise filtered/medicines from context
+      let itemsToUse = (backendItems && backendItems.length > 0)
+        ? backendItems
+        : ((filtered && filtered.length > 0)
+          ? filtered
+          : (medicines && medicines.length > 0
+            ? medicines
+            : []));
 
       // 2. Map all items with comprehensive fields matching the table data & backend schema
       let medsToExport = itemsToUse.map((m: any, idx: number) => {
@@ -682,168 +701,119 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         return;
       }
 
-      // 4. Format PDF
+      // 4. Format PDF (Direct downloadable .pdf file)
       if (format === 'pdf') {
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-              <head>
-                <title>NexaCare 360 - Pharmacy Medicines Catalog</title>
-                <style>
-                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
-                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
-                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
-                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
-                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
-                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
-                  td { padding: 6px; border: 1px solid #e2e8f0; }
-                  tr:nth-child(even) { background: #f8fafc; }
-                </style>
-              </head>
-              <body>
-                <div class="header">
-                  <h1>NexaCare 360 - Pharmacy Medicines Master List</h1>
-                  <p>Generated on: ${new Date().toLocaleString()}</p>
-                  <p>Total Products: ${medsToExport.length}</p>
-                </div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Medicine Name</th>
-                      <th>SKU / Code</th>
-                      <th>Generic Name</th>
-                      <th>Batch</th>
-                      <th>Category</th>
-                      <th>Qty</th>
-                      <th>Unit</th>
-                      <th>Price</th>
-                      <th>Expiry</th>
-                      <th>Status</th>
-                      <th>Supplier</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${medsToExport.map((m, idx) => `
-                      <tr>
-                        <td>${idx + 1}</td>
-                        <td><strong>${m.name || '-'}</strong></td>
-                        <td><code style="font-size:10px;">${m.sku || '-'}</code></td>
-                        <td>${m.genericName || '-'}</td>
-                        <td>${m.batchNumber || '-'}</td>
-                        <td>${m.category || '-'}</td>
-                        <td>${m.quantity || 0}</td>
-                        <td>${m.unit || 'Strip'}</td>
-                        <td>Rs. ${m.price || 0}</td>
-                        <td>${m.expiryDate || '-'}</td>
-                        <td>${m.status || 'In Stock'}</td>
-                        <td>${m.supplier || '-'}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </body>
-            </html>
-          `);
-          printWindow.document.close();
-          setTimeout(() => {
-            try {
-              printWindow.focus();
-              printWindow.print();
-            } catch { }
-          }, 350);
-          setSuccessMsg('Medicines report print preview opened successfully!');
-          return;
-        } else {
-          // Fallback if browser blocks pop-up
-          const iframe = document.createElement('iframe');
-          iframe.style.position = 'fixed';
-          iframe.style.right = '0';
-          iframe.style.bottom = '0';
-          iframe.style.width = '0';
-          iframe.style.height = '0';
-          iframe.style.border = '0';
-          document.body.appendChild(iframe);
-          const doc = iframe.contentWindow?.document || iframe.contentDocument;
-          if (doc) {
-            doc.open();
-            doc.write(`
-              <!DOCTYPE html>
-              <html>
-                <head>
-                  <title>NexaCare 360 - Pharmacy Medicines Catalog</title>
-                  <style>
-                    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
-                    .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
-                    h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
-                    p { margin: 2px 0; font-size: 12px; color: #64748b; }
-                    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
-                    th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
-                    td { padding: 6px; border: 1px solid #e2e8f0; }
-                    tr:nth-child(even) { background: #f8fafc; }
-                  </style>
-                </head>
-                <body>
-                  <div class="header">
-                    <h1>NexaCare 360 - Pharmacy Medicines Master List</h1>
-                    <p>Generated on: ${new Date().toLocaleString()}</p>
-                    <p>Total Products: ${medsToExport.length}</p>
-                  </div>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>Medicine Name</th>
-                        <th>SKU / Code</th>
-                        <th>Generic Name</th>
-                        <th>Batch</th>
-                        <th>Category</th>
-                        <th>Qty</th>
-                        <th>Unit</th>
-                        <th>Price</th>
-                        <th>Expiry</th>
-                        <th>Status</th>
-                        <th>Supplier</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${medsToExport.map((m, idx) => `
-                        <tr>
-                          <td>${idx + 1}</td>
-                          <td><strong>${m.name || '-'}</strong></td>
-                          <td><code style="font-size:10px;">${m.sku || '-'}</code></td>
-                          <td>${m.genericName || '-'}</td>
-                          <td>${m.batchNumber || '-'}</td>
-                          <td>${m.category || '-'}</td>
-                          <td>${m.quantity || 0}</td>
-                          <td>${m.unit || 'Strip'}</td>
-                          <td>Rs. ${m.price || 0}</td>
-                          <td>${m.expiryDate || '-'}</td>
-                          <td>${m.status || 'In Stock'}</td>
-                          <td>${m.supplier || '-'}</td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-                </body>
-              </html>
-            `);
-            doc.close();
-            setTimeout(() => {
-              iframe.contentWindow?.focus();
-              iframe.contentWindow?.print();
-              setTimeout(() => {
-                try {
-                  document.body.removeChild(iframe);
-                } catch { }
-              }, 2000);
-            }, 400);
-            setSuccessMsg('Medicines report print preview opened successfully!');
-            return;
+        let pdfBlob: Blob | null = null;
+        try {
+          const timeoutPromise = new Promise<null>((res) => setTimeout(() => res(null), 1200));
+          const result = await Promise.race([exportMedicinesApi({ format: 'pdf' }), timeoutPromise]);
+          if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
+            pdfBlob = result;
           }
+        } catch (e) {
+          console.warn('Backend PDF export failed:', e);
         }
+
+        if (pdfBlob) {
+          const url = window.URL.createObjectURL(pdfBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `medicines_export_${todayStr}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          setSuccessMsg(`Medicines catalog PDF (medicines_export_${todayStr}.pdf) downloaded successfully!`);
+          return;
+        }
+
+        // Generate PDF document using jsPDF & autoTable and trigger immediate file download
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+        // Hospital Brand Header
+        doc.setFontSize(16);
+        doc.setTextColor(67, 56, 202); // #4338ca Indigo
+        doc.text('NexaCare 360 AI Healthcare OS - Pharmacy Management', 14, 15);
+
+        doc.setFontSize(11);
+        doc.setTextColor(30, 41, 59); // #1e293b Slate 800
+        doc.text('Pharmacy Medicines Master Catalog & Stock Inventory', 14, 22);
+
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139); // #64748b Slate 500
+        doc.text(
+          `Generated Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Registered Products: ${medsToExport.length}`,
+          14,
+          28
+        );
+
+        // Horizontal Divider
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.5);
+        doc.line(14, 31, 283, 31);
+
+        // Table
+        autoTable(doc, {
+          startY: 35,
+          head: [['#', 'Medicine Name', 'SKU / Code', 'Generic Name', 'Batch', 'Category', 'Qty', 'Unit', 'Price (Rs.)', 'Expiry Date', 'Status', 'Supplier / Mfg']],
+          body: medsToExport.map((m, idx) => [
+            idx + 1,
+            m.name || '-',
+            m.sku || '-',
+            m.genericName || '-',
+            m.batchNumber || '-',
+            m.category || '-',
+            Number(m.quantity || 0),
+            m.unit || 'Strip',
+            `Rs. ${Number(m.price || 0).toFixed(2)}`,
+            m.expiryDate || '-',
+            m.status || 'In Stock',
+            m.supplier || '-',
+          ]),
+          theme: 'striped',
+          headStyles: {
+            fillColor: [67, 56, 202],
+            textColor: [255, 255, 255],
+            fontStyle: 'bold',
+            fontSize: 8,
+            cellPadding: 2.5,
+          },
+          bodyStyles: {
+            fontSize: 7.5,
+            textColor: [30, 41, 59],
+            cellPadding: 2,
+          },
+          alternateRowStyles: {
+            fillColor: [248, 250, 252],
+          },
+          columnStyles: {
+            0: { cellWidth: 8, halign: 'center' },
+            1: { cellWidth: 38, fontStyle: 'bold' },
+            2: { cellWidth: 28 },
+            3: { cellWidth: 28 },
+            4: { cellWidth: 20 },
+            5: { cellWidth: 22 },
+            6: { cellWidth: 15, halign: 'right' },
+            7: { cellWidth: 14 },
+            8: { cellWidth: 18, halign: 'right' },
+            9: { cellWidth: 22, halign: 'center' },
+            10: { cellWidth: 20, halign: 'center' },
+            11: { cellWidth: 34 },
+          },
+          margin: { left: 14, right: 14 },
+          didDrawPage: (data) => {
+            const pageCount = (doc.internal as any).getNumberOfPages ? (doc.internal as any).getNumberOfPages() : ((doc as any).internal?.pages?.length ? (doc as any).internal.pages.length - 1 : 1);
+            doc.setFontSize(8);
+            doc.setTextColor(148, 163, 184);
+            doc.text(`Page ${data.pageNumber} of ${pageCount}`, doc.internal.pageSize.width - 25, doc.internal.pageSize.height - 8);
+            doc.text('NexaCare 360 AI Healthcare OS - Official Pharmacy Medicines Catalog Report', 14, doc.internal.pageSize.height - 8);
+          },
+        });
+
+        // Directly save and download the .pdf file
+        doc.save(`medicines_export_${todayStr}.pdf`);
+        setSuccessMsg(`Medicines catalog PDF (medicines_export_${todayStr}.pdf) downloaded successfully!`);
+        return;
       }
 
       // 5. Format EXCEL (.xlsx)
@@ -966,6 +936,15 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     }
   }, [pageError]);
 
+  useEffect(() => {
+    if (successMsg) {
+      const timer = setTimeout(() => {
+        setSuccessMsg(null);
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [successMsg]);
+
   const saveMedicine = async (medicine: Medicine) => {
     const next = { ...medicine, id: medicine.id || `MED-${Date.now()}` };
     setSaving(true);
@@ -973,10 +952,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     try {
       if (editing) {
         await updateMedicine(next);
+        setSuccessMsg(t('pharmacyMedicines.updateSuccess', 'Medicine updated successfully'));
       } else {
         await addMedicine(next);
+        setSuccessMsg(t('pharmacyMedicines.addSuccess', 'Medicine added successfully'));
       }
-      await loadAllData();
       setModalOpen(false);
       setEditing(null);
     } catch (err) {
@@ -1130,11 +1110,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       >
       {!hideHeader ? (
         <PageHeader
-          title="Medicine Management"
-          subtitle="Manage medicine catalog, stock and expiry status"
+          title={t('pharmacyMedicines.pageTitle', 'Medicine Management')}
+          subtitle={t('pharmacyMedicines.pageSubtitle', 'Manage medicine catalog, stock and expiry status')}
           action={
             <div className="flex items-center gap-2">
-              <RefreshButton />
+              <RefreshButton onRefresh={() => loadAllData({ force: true })} loading={loading} />
               <button
                 type="button"
                 onClick={() => {
@@ -1144,7 +1124,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-sm hover:from-indigo-600 cursor-pointer"
               >
                 <Plus size={14} />
-                Add Medicine
+                {t('pharmacyMedicines.addMedicine', 'Add Medicine')}
               </button>
             </div>
           }
@@ -1160,7 +1140,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650"
           >
             <Plus size={14} />
-            Add Medicine
+            {t('pharmacyMedicines.addMedicine', 'Add Medicine')}
           </button>
         </div>
       )}
@@ -1168,35 +1148,35 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       {/* Summary KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Medicines"
+          title={t('pharmacyMedicines.stats.total', 'Total Medicines')}
           value={totalMedsCount}
-          hint="Current catalog count"
+          hint={t('pharmacyMedicines.stats.totalHint', 'Current catalog count')}
           icon={Layers}
           color="indigo"
           className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
           onClick={() => setAlertFilter('All')}
         />
         <StatCard
-          title="In Stock"
+          title={t('pharmacyMedicines.stats.inStock', 'In Stock')}
           value={medicines.filter(m => m.status === 'In Stock').length}
-          hint="Available for dispensing"
+          hint={t('pharmacyMedicines.stats.inStockHint', 'Available for dispensing')}
           icon={CheckCircle}
           color="emerald"
           className="h-full"
         />
         <StatCard
-          title="Low Stock Alerts"
+          title={t('pharmacyMedicines.stats.lowStock', 'Low Stock Alerts')}
           value={lowStockCount}
-          hint="Needs reorder attention"
+          hint={t('pharmacyMedicines.stats.lowStockHint', 'Needs reorder attention')}
           icon={AlertTriangle}
           color="amber"
           className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Low Stock' ? 'ring-2 ring-amber-500 shadow-md' : ''}`}
           onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
         />
         <StatCard
-          title="Expired / Expiring Soon"
+          title={t('pharmacyMedicines.stats.expired', 'Expired / Expiring Soon')}
           value={expiryAlertCount}
-          hint="Check batch expiry dates"
+          hint={t('pharmacyMedicines.stats.expiredHint', 'Check batch expiry dates')}
           icon={Clock}
           color="rose"
           className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Expiry Alerts' ? 'ring-2 ring-rose-500 shadow-md' : ''}`}
@@ -1250,8 +1230,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       <SearchFilterBar
         searchValue={search}
         onSearchChange={setSearch}
-        placeholder="Search medicine, batch, supplier..."
-        filterLabel="Category"
+        placeholder={t('pharmacyMedicines.filters.searchPlaceholder', 'Search medicine, batch, supplier...')}
+        filterLabel={t('pharmacyMedicines.filters.categoryLabel', 'Category')}
         filterValue={categoryFilter}
         filterOptions={categoryOptions}
         onFilterChange={setCategoryFilter}
@@ -1262,14 +1242,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           onClick={handleDownloadMedicineTemplate}
           disabled={downloadingMedicineTemplate}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-200 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-500/30 hover:text-emerald-700 dark:hover:text-emerald-400 shrink-0 disabled:opacity-50"
-          title="Get the bulk upload template"
+          title={t('pharmacyMedicines.downloadTemplateTitle', 'Get the bulk upload template')}
         >
           {downloadingMedicineTemplate ? (
             <RefreshCw size={14} className="animate-spin text-emerald-600 dark:text-emerald-400" />
           ) : (
             <Download size={14} className="text-emerald-600 dark:text-emerald-400" />
           )}
-          <span>Download Template</span>
+          <span>{t('pharmacyMedicines.downloadTemplate', 'Download Template')}</span>
         </button>
 
         {/* 2. Upload Medicines Button */}
@@ -1286,14 +1266,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             onClick={handleTriggerMedicineFileUpload}
             disabled={uploadingMedicineFile}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0 disabled:opacity-50"
-            title="Upload filled template file"
+            title={t('pharmacyMedicines.uploadTitle', 'Upload filled template file')}
           >
             {uploadingMedicineFile ? (
               <RefreshCw size={14} className="animate-spin text-white" />
             ) : (
               <Upload size={14} className="text-white" />
             )}
-            <span>Upload Medicines</span>
+            <span>{t('pharmacyMedicines.uploadMedicines', 'Upload Medicines')}</span>
           </button>
         </div>
 
@@ -1304,14 +1284,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             onClick={() => setShowExportMedicineDropdown((prev) => !prev)}
             disabled={exportingMedicines}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-200 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-indigo-300 dark:hover:border-indigo-500/30 hover:text-indigo-700 dark:hover:text-indigo-400 shrink-0 disabled:opacity-50"
-            title="Export medicines list"
+            title={t('pharmacyMedicines.exportTitle', 'Export medicines list')}
           >
             {exportingMedicines ? (
               <RefreshCw size={14} className="animate-spin text-indigo-600 dark:text-indigo-400" />
             ) : (
               <Download size={14} className="text-indigo-600 dark:text-indigo-400" />
             )}
-            <span>Export Medicines</span>
+            <span>{t('pharmacyMedicines.exportMedicines', 'Export Medicines')}</span>
             <ChevronDown size={14} className="text-neutral-400 dark:text-neutral-500" />
           </button>
 
@@ -1330,7 +1310,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   }}
                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 font-bold text-neutral-700 dark:text-neutral-200 flex items-center justify-between cursor-pointer"
                 >
-                  <span>Export as Excel (.xlsx)</span>
+                  <span>{t('pharmacyMedicines.exportExcel', 'Export as Excel (.xlsx)')}</span>
                   <FileSpreadsheet size={14} className="text-emerald-600 dark:text-emerald-400" />
                 </button>
                 <button
@@ -1341,7 +1321,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   }}
                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 font-bold text-neutral-700 dark:text-neutral-200 flex items-center justify-between cursor-pointer"
                 >
-                  <span>Export / Print PDF (.pdf)</span>
+                  <span>{t('pharmacyMedicines.exportPdf', 'Export PDF (.pdf)')}</span>
                   <Receipt size={14} className="text-rose-600 dark:text-rose-400" />
                 </button>
               </div>
@@ -1352,7 +1332,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       {/* Quick Alert Filter Toggles */}
       <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0b0f19] p-3 rounded-xl border border-neutral-200 dark:border-white/10 shadow-2xs">
-        <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400 mr-1">Filter Alerts:</span>
+        <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400 mr-1">
+          {t('pharmacyMedicines.filters.filterAlerts', 'Filter Alerts:')}
+        </span>
         <button
           type="button"
           onClick={() => setAlertFilter('All')}
@@ -1361,7 +1343,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             : 'bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10'
             }`}
         >
-          All Medicines ({totalMedsCount})
+          {t('pharmacyMedicines.filters.allMedicines', 'All Medicines')} ({totalMedsCount})
         </button>
         <button
           type="button"
@@ -1372,7 +1354,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             }`}
         >
           <AlertTriangle size={13} />
-          Low Stock ({lowStockCount})
+          {t('pharmacyMedicines.filters.lowStock', 'Low Stock')} ({lowStockCount})
         </button>
         <button
           type="button"
@@ -1383,18 +1365,18 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             }`}
         >
           <Clock size={13} />
-          Expiry Alerts ({expiryAlertCount})
+          {t('pharmacyMedicines.filters.expiryAlerts', 'Expiry Alerts')} ({expiryAlertCount})
         </button>
       </div>
 
       <DataTable
         rows={filtered}
         pageSize={20}
-        emptyText={loading ? 'Loading medicines...' : 'No medicines found.'}
+        emptyText={loading ? t('common.loading', 'Loading medicines...') : t('pharmacyMedicines.table.emptyText', 'No medicines found in catalog.')}
         columns={[
           {
             key: 'medicine',
-            header: 'Medicine',
+            header: t('pharmacyMedicines.table.name', 'Medicine'),
             render: (row) => (
               <div>
                 <p className="font-semibold text-neutral-900 dark:text-white">{row.name}</p>
@@ -1404,13 +1386,13 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               </div>
             ),
           },
-          { key: 'batch', header: 'Batch', render: (row) => <span className="font-mono text-neutral-700 dark:text-neutral-300">{row.batchNumber}</span> },
-          { key: 'expiry', header: 'Expiry', render: (row) => <span className="font-mono text-neutral-700 dark:text-neutral-300">{row.expiryDate}</span> },
-          { key: 'price', header: 'Price', render: (row) => <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">Rs. {row.price}</span> },
-          { key: 'qty', header: 'Qty', render: (row) => <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">{row.quantity}</span> },
+          { key: 'batch', header: t('pharmacyMedicines.table.batch', 'Batch'), render: (row) => <span className="font-mono text-neutral-700 dark:text-neutral-300">{row.batchNumber}</span> },
+          { key: 'expiry', header: t('pharmacyMedicines.table.expiryDate', 'Expiry'), render: (row) => <span className="font-mono text-neutral-700 dark:text-neutral-300">{row.expiryDate}</span> },
+          { key: 'price', header: t('pharmacyMedicines.table.price', 'Price'), render: (row) => <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">Rs. {row.price}</span> },
+          { key: 'qty', header: t('pharmacyMedicines.table.stockQuantity', 'Qty'), render: (row) => <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">{row.quantity}</span> },
           {
             key: 'alerts',
-            header: 'Alerts / Status',
+            header: t('pharmacyMedicines.table.status', 'Alerts / Status'),
             render: (row) => {
               const { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder } = getMedicineAlertStatus(row, expiryAlerts);
 
@@ -1418,43 +1400,43 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <div className="flex flex-wrap items-center gap-1">
                   {isExpired && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-500/40">
-                      <Clock size={11} /> EXPIRED
+                      <Clock size={11} /> {t('pharmacyPrescriptions.medValidation.expired', 'EXPIRED')}
                     </span>
                   )}
                   {isExpiringSoon && !isExpired && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40">
-                      <Clock size={11} /> Expiring ({daysLeft !== null ? `${daysLeft}d` : 'Soon'})
+                      <Clock size={11} /> {t('pharmacyMedicines.filters.expiringSoon', 'Expiring')} ({daysLeft !== null ? `${daysLeft}d` : 'Soon'})
                     </span>
                   )}
                   {isOutOfStock && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-500/40">
-                      <AlertTriangle size={11} /> Out of Stock
+                      <AlertTriangle size={11} /> {t('pharmacyPrescriptions.medValidation.outOfStock', 'Out of Stock')}
                     </span>
                   )}
                   {isLowStock && !isOutOfStock && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 animate-pulse">
-                      <AlertTriangle size={11} /> Low Stock (Limit: {reorder})
+                      <AlertTriangle size={11} /> {t('pharmacyPrescriptions.medValidation.lowStock', 'Low Stock')} ({reorder})
                     </span>
                   )}
                   {!isExpired && !isExpiringSoon && !isLowStock && !isOutOfStock && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
-                      <CheckCircle size={11} /> In Stock
+                      <CheckCircle size={11} /> {t('pharmacyMedicines.stats.inStock', 'In Stock')}
                     </span>
                   )}
                 </div>
               );
             },
           },
-          { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-neutral-700 dark:text-neutral-300">{row.supplier}</span> },
+          { key: 'supplier', header: t('pharmacyPurchases.createOrder.supplier', 'Supplier'), render: (row) => <span className="text-neutral-700 dark:text-neutral-300">{row.supplier}</span> },
 
           {
             key: 'actions',
-            header: 'Actions',
+            header: t('pharmacyMedicines.table.actions', 'Actions'),
             render: (row) => (
               <div className="flex items-center gap-2">
                 <ViewActionButton
                   onClick={() => handleViewDetails(row)}
-                  title="View Details"
+                  title={t('pharmacyPrescriptions.table.viewDetails', 'View Details')}
                   size={13}
                 />
                 <button
@@ -1464,7 +1446,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                     setModalOpen(true);
                   }}
                   className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-all cursor-pointer"
-                  title="Edit Medicine"
+                  title={t('pharmacyMedicines.editTitle', 'Edit Medicine')}
                 >
                   <Pencil size={13} />
                 </button>
@@ -1472,7 +1454,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   type="button"
                   onClick={() => setDeleteTarget(row)}
                   className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 hover:bg-rose-100 dark:hover:bg-rose-500/20 transition-all cursor-pointer"
-                  title="Delete Medicine"
+                  title={t('pharmacyMedicines.deleteTitle', 'Delete Medicine')}
                 >
                   <Trash2 size={13} />
                 </button>

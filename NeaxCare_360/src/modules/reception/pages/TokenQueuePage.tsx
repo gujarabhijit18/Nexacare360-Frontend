@@ -1386,7 +1386,7 @@ export function TokenQueuePage() {
               {
                 key: 'srNo',
                 header: t('tokenQueuePage.table.srNo'),
-                className: 'w-14 min-w-[55px] whitespace-nowrap text-neutral-500 dark:text-neutral-400 font-bold',
+                className: 'w-px whitespace-nowrap !px-3 text-center text-neutral-500 dark:text-neutral-400 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700 dark:text-neutral-300">{rowIndex}</span>,
               },
               { key: 'token', header: t('tokenQueuePage.table.tokenNo'), className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-neutral-900 dark:text-white">{row.tokenNumber}</span> },

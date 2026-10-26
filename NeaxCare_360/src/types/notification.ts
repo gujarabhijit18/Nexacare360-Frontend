@@ -60,6 +60,15 @@ export interface PushUnsubscribePayload {
   endpoint: string;
 }
 
+export interface PushApiResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    message?: string;
+    [key: string]: any;
+  };
+}
+
 export interface GetNotificationsParams {
   page?: number;
   limit?: number;

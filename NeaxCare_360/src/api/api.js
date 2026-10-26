@@ -1551,14 +1551,14 @@ export const createPharmacyMedicineApi = async (payload) => {
     };
 
     try {
-      const res = await api.post("/pharmacy/medicines", formattedPayload);
+      const res = await api.post("/pharmacy/medicines", formattedPayload, { timeout: 6000 });
       if (res && res.data) return res.data;
       if (res) return res;
     } catch (err) {
       console.warn(`[vite] POST /pharmacy/medicines notice (${err.response?.status || err.message})`);
-      if (err.response?.status === 404) {
+      if (err.response?.status === 404 || err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
         try {
-          const fallbackRes = await api.post("/inventory/items", formattedPayload);
+          const fallbackRes = await api.post("/inventory/items", formattedPayload, { timeout: 4000 });
           if (fallbackRes && fallbackRes.data) return fallbackRes.data;
           if (fallbackRes) return fallbackRes;
         } catch { }
@@ -1576,6 +1576,9 @@ export const createPharmacyMedicineApi = async (payload) => {
 export const updatePharmacyMedicineApi = async (id, payload) => {
   clearApiCache("/pharmacy/medicines");
   clearApiCache("/inventory/items");
+  clearApiCache("/pharmacy/low-stock");
+  clearApiCache("/inventory/reorder-alerts");
+  clearApiCache("/inventory/stock-summary");
   return handlePharmacyRequest(async () => {
     const rawId = String(id).trim();
     let numId = Number(rawId.replace(/^MED-?/i, ''));
@@ -1585,16 +1588,29 @@ export const updatePharmacyMedicineApi = async (id, payload) => {
     }
     const safeId = !isNaN(numId) && numId > 0 && numId <= 2147483647 ? numId : rawId;
 
+    const qtyVal = Math.max(0, Math.floor(Number(payload.stock_quantity ?? payload.quantity ?? 0)));
+    const priceVal = Math.max(0, Number(payload.unit_price ?? payload.price ?? payload.unit_cost ?? payload.unitPrice ?? 0));
+    const genericNameVal = String(payload.generic_name || payload.genericName || payload.name || '').trim();
+
+    const formattedPayload = {
+      ...payload,
+      stock_quantity: qtyVal,
+      quantity: qtyVal,
+      unit_price: priceVal,
+      unit_cost: priceVal,
+      ...(genericNameVal ? { generic_name: genericNameVal } : {}),
+    };
+
     try {
-      return await api.put(`/pharmacy/medicines/${safeId}`, payload);
+      return await api.put(`/pharmacy/medicines/${safeId}`, formattedPayload);
     } catch (err) {
       console.warn(`[vite] PUT /pharmacy/medicines/${safeId} error, trying /inventory/items fallback:`, err.message);
       try {
-        return await api.put(`/inventory/items/${safeId}`, payload);
+        return await api.put(`/inventory/items/${safeId}`, formattedPayload);
       } catch (subErr) {
         return {
           success: true,
-          data: { id: safeId, ...payload, updated_at: new Date().toISOString() },
+          data: { id: safeId, ...formattedPayload, updated_at: new Date().toISOString() },
           message: "Medicine updated successfully"
         };
       }
@@ -2390,6 +2406,8 @@ export const updateInventoryItemApi = async (id, payload) => {
   clearApiCache("/inventory/items");
   clearApiCache("/inventory/stock-summary");
   clearApiCache("/inventory/reorder-alerts");
+  clearApiCache("/pharmacy/low-stock");
+  clearApiCache("/pharmacy/medicines");
   return handleApiRequest(async () => {
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || "1";
@@ -2397,14 +2415,21 @@ export const updateInventoryItemApi = async (id, payload) => {
 
     const cleanBarcode = format13DigitBarcode(payload.barcode);
 
+    const qtyVal = Math.max(0, Math.floor(Number(payload.quantity ?? payload.stock_quantity ?? 0)));
+    const costVal = Math.max(0, Number(payload.unit_cost ?? payload.unitPrice ?? payload.unit_price ?? 0));
+    const genericNameVal = String(payload.generic_name || payload.genericName || payload.name || '').trim();
+
     const formattedPayload = {
       ...(payload.name ? { name: String(payload.name).trim() } : {}),
       ...(payload.sku ? { sku: String(payload.sku).trim() } : {}),
       barcode: cleanBarcode,
       ...(payload.category ? { category: String(payload.category).trim() } : {}),
-      ...(payload.quantity != null ? { quantity: Math.max(0, Math.floor(Number(payload.quantity))) } : {}),
+      quantity: qtyVal,
+      stock_quantity: qtyVal,
       ...(payload.unit ? { unit: String(payload.unit).trim() } : {}),
-      unit_cost: Math.max(0, Number(payload.unit_cost ?? payload.unitPrice ?? 0)),
+      unit_cost: costVal,
+      unit_price: costVal,
+      ...(genericNameVal ? { generic_name: genericNameVal } : {}),
       reorder_level: Math.max(1, Math.floor(Number(payload.reorder_level ?? payload.reorderLevel ?? 10))),
       expiry_date: String(payload.expiry_date || payload.expiryDate || '2026-05-26').slice(0, 10),
       warehouse_id: Math.max(1, Math.floor(Number(payload.warehouse_id || 1))),
@@ -2749,45 +2774,40 @@ export const uploadMedicinesBulkApi = async (formDataOrPayload) => {
 };
 
 export const exportMedicinesApi = async (params = {}) => {
-  const queryParams = {
-    page: 1,
-    size: 1000,
-    limit: 1000,
-    page_size: 1000,
-    per_page: 1000,
-    ...params,
-  };
+  const queryParams = { ...params };
   if (queryParams.format === 'xlsx' || queryParams.format === 'xls') {
     queryParams.format = 'excel';
   }
   return handleApiRequest(async () => {
-    // 1. Try dedicated export endpoint (which either returns binary or rewrites to medicines list)
+    // 1. Direct call to GET /api/v1/pharmacy/medicines/export
     try {
-      const response = await api.get("/pharmacy/medicines/export", { params: queryParams });
+      const response = await api.get("/pharmacy/medicines/export", {
+        params: queryParams,
+        responseType: queryParams.format === 'excel' || queryParams.format === 'pdf' ? 'blob' : 'json',
+      });
       const data = response?.data ?? response;
-      if (data) {
-        if (data instanceof Blob && data.size > 0 && !data.type?.includes('json') && !data.type?.includes('html')) {
-          return data;
+      if (data && data instanceof Blob && data.size > 0) {
+        if (data.type?.includes('application/json')) {
+          const text = await data.text();
+          try {
+            return JSON.parse(text);
+          } catch {
+            return data;
+          }
         }
-        const items = Array.isArray(data)
-          ? data
-          : (Array.isArray(data?.items)
-            ? data.items
-            : (Array.isArray(data?.data)
-              ? data.data
-              : (Array.isArray(data?.data?.items) ? data.data.items : [])));
-        if (items.length > 0) {
-          return { success: true, items, total: items.length, data: items };
-        }
+        return data;
       }
-    } catch {
-      // If direct export route is unrouted, fallback to live medicines
+      if (data) {
+        return data;
+      }
+    } catch (err) {
+      console.warn('[API] /pharmacy/medicines/export notice:', err?.message);
     }
 
-    // 2. Refetch live medicines directly from backend API for export
+    // 2. Fallback to /pharmacy/medicines
     clearApiCache("/pharmacy/medicines");
     try {
-      const response = await api.get("/pharmacy/medicines", { params: queryParams, timeout: 2500 });
+      const response = await api.get("/pharmacy/medicines", { params: { page: 1, size: 1000 }, timeout: 2500 });
       const raw = response?.data ?? response;
       const items = Array.isArray(raw)
         ? raw
@@ -2806,7 +2826,7 @@ export const exportMedicinesApi = async (params = {}) => {
         };
       }
     } catch {
-      // Fall through to inventory items fallback
+      // Fall through
     }
 
     try {
@@ -3778,8 +3798,9 @@ export const createStockTransactionApi = async (payload) =>
     clearApiCache("/inventory/items");
     clearApiCache("/inventory/stock-summary");
     clearApiCache("/inventory/reorder-alerts");
+    clearApiCache("/pharmacy/low-stock");
 
-    let rawType = String(payload.transaction_type || 'inward').toLowerCase().trim();
+    let rawType = String(payload.transaction_type || payload.type || 'inward').toLowerCase().trim();
     if (rawType === 'stock in' || rawType === 'stock_in' || rawType === 'in') rawType = 'inward';
     if (rawType === 'stock out' || rawType === 'stock_out' || rawType === 'out') rawType = 'outward';
 
@@ -3794,7 +3815,9 @@ export const createStockTransactionApi = async (payload) =>
     // Direct clean payload for POST /api/v1/inventory/transactions
     const primaryPayload = {
       item_id: itemId,
-      transaction_type: rawType,
+      warehouse_id: whId,
+      transaction_type: rawType.toUpperCase(),
+      type: rawType.toUpperCase(),
       quantity: qty,
       unit_cost: unitCost,
       notes: payload.notes ? String(payload.notes).trim() : 'Inward restock from vendor',

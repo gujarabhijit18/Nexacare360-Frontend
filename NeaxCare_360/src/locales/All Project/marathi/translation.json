@@ -1154,13 +1154,24 @@
       "noPatients": "प्रवेशाच्या प्रतीक्षेत कोणतेही रुग्ण नाहीत",
       "noPatientsDesc": "प्रवेश रांग सध्या रिकामी आहे."
     },
+    "forms": {
+      "auditTimeline": "ऑडिट टाइमलाइन आणि बेड इतिहास",
+      "floor": "मजला",
+      "room": "खोली",
+      "bed": "बेड"
+    },
     "activity": {
       "noActivity": "कोणतीही अॅक्टिव्हिटी आढळली नाही",
       "noActivityDesc": "अलीकडील कोणतीही बेड वाटप अॅक्टिव्हिटी नोंदवली गेली नाही.",
       "title": "अलीकडील बेड अॅक्टिव्हिटी",
+      "subtitle": "ऑडिट टाइमलाइन आणि बेड इतिहास",
       "table": {
         "type": "प्रकार",
         "message": "संदेश",
+        "floor": "मजला",
+        "room": "खोली",
+        "bed": "बेड",
+        "patient": "रुग्ण",
         "timestamp": "वेळ"
       }
     },
@@ -1728,6 +1739,7 @@
       "consultationFeeLabel": "सल्लामसलत शुल्क (₹) *",
       "feeAutoLoaded": "डॉक्टर / भेटीवरून प्राप्त",
       "feeLockedHint": "सल्लामसलत शुल्क लॉक आहे आणि संपादित केले जाऊ शकत नाही.",
+      "doctorLockedHint": "सल्लागार डॉक्टर भेटीवरून लॉक आहेत आणि संपादित केले जाऊ शकत नाहीत.",
       "gstRate": "जीएसटी दर (%)",
       "discountPercent": "सूट (%)",
       "discountRs": "सूट (₹)",
@@ -1808,7 +1820,15 @@
     "ipd": "आयपीडी उपचार तक्ता",
     "discharge": "डिस्चार्ज व्यवस्थापन",
     "dischargeClearances": "डिस्चार्ज आणि मंजुरी",
-    "consultation": "डॉक्टर सल्लामसलत"
+    "consultation": "डॉक्टर सल्लामसलत",
+    "pharmacyDashboard": "फार्मसी डॅशबोर्ड",
+    "pharmacyMedicines": "औषध व्यवस्थापन",
+    "pharmacyInventory": "इन्व्हेंटरी व्यवस्थापन",
+    "pharmacyPrescriptions": "प्रिस्क्रिप्शन",
+    "pharmacyDispense": "वितरण आणि परतावा",
+    "pharmacySuppliers": "पुरवठादार",
+    "pharmacyPurchases": "खरेदी व्यवस्थापन",
+    "pharmacyReports": "अहवाल"
   },
   "confirmVisitList": {
     "title": "निश्चित केलेल्या भेटी",

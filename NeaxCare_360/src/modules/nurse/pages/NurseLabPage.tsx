@@ -3,6 +3,7 @@ import {
   FlaskConical,
   FileText,
   TestTube,
+  TestTube2,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -31,6 +32,9 @@ import {
   Send,
   Plus,
   UserCheck,
+  Search,
+  Inbox,
+  Loader2,
 } from 'lucide-react';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -39,6 +43,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
@@ -98,6 +103,9 @@ interface EnhancedTestOrder {
   patientCode?: string;
   testType: string;
   priority: 'routine' | 'urgent' | 'stat';
+  status?: string;
+  orderDate?: string;
+  createdAt?: string;
   sampleCollected: boolean;
   sampleId?: number | string;
   sampleCode?: string;
@@ -161,6 +169,21 @@ interface EnhancedLabReport {
   reportPath?: string | null;
 }
 
+function priorityBadgeClass(priority?: string) {
+  const p = (priority || 'normal').toLowerCase();
+  if (p.includes('critical') || p.includes('stat')) return 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400';
+  if (p.includes('urgent') || p.includes('high')) return 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400';
+  return 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20 text-blue-700 dark:text-blue-400';
+}
+
+function statusBadgeClass(status?: string) {
+  const s = (status || 'pending').toLowerCase();
+  if (s.includes('reject') || s.includes('declin') || s.includes('cancel')) return 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400';
+  if (s.includes('appr')) return 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400';
+  if (s.includes('complete')) return 'bg-purple-50 dark:bg-purple-500/10 border-purple-200 dark:border-purple-500/20 text-purple-700 dark:text-purple-400';
+  if (s.includes('progress') || s.includes('collect')) return 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20 text-blue-700 dark:text-blue-400';
+  return 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400';
+}
 export function NurseLabPage() {
   const { nt } = useNurseTranslation();
   const {
@@ -253,13 +276,15 @@ export function NurseLabPage() {
     );
   }, [loggedInNurseRecord, currentNurseId, currentUser]);
 
-  const nurseDisplayName = currentUser?.name || (currentUser as any)?.full_name || loggedInNurseRecord?.name || 'Sayali Sutar';
+  const nurseDisplayName = currentUser?.name || (currentUser as any)?.full_name || loggedInNurseRecord?.name || 'Nurse';
 
   const [tab, setTab] = useState<'requests' | 'reports'>('requests');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Nurse's assigned patients state - GET /api/v1/nurses/{nurse_id}/patients
   const [assignedPatients, setAssignedPatients] = useState<any[]>([]);
@@ -275,6 +300,7 @@ export function NurseLabPage() {
   // Lab Reports state - strictly fetched from GET /api/v1/lab/reports
   const [reports, setReports] = useState<EnhancedLabReport[]>([]);
   const [loadingReports, setLoadingReports] = useState(false);
+  const [reportScope, setReportScope] = useState<'all' | 'assigned'>('all');
 
   // Sample Detail Modal state - GET /api/v1/lab/samples/{sample_id}
   const [selectedSample, setSelectedSample] = useState<EnhancedLabSample | null>(null);
@@ -304,7 +330,7 @@ export function NurseLabPage() {
     patientId: '',
     testName: 'Complete Blood Count (CBC)',
     priority: 'routine' as 'routine' | 'urgent' | 'stat',
-    doctorName: 'Dr. Sarah Jenkins',
+    doctorName: '',
     notes: '',
   });
 
@@ -640,6 +666,9 @@ export function NurseLabPage() {
                 item.testType ||
                 'Laboratory Test',
               priority: (item.priority?.toLowerCase() || 'routine') as 'routine' | 'urgent' | 'stat',
+              status: item.status || (isSampleCollected ? 'In Progress' : 'Pending'),
+              orderDate: item.order_date || (item.created_at ? item.created_at.split('T')[0] : '2026-10-21'),
+              createdAt: item.created_at || item.order_date || new Date().toISOString(),
               sampleCollected: isSampleCollected,
               sampleId: linkedSample?.id || item.sample_id || item.sampleId,
               sampleCode: linkedSample?.sample_code,
@@ -686,6 +715,9 @@ export function NurseLabPage() {
                 patientCode: s.patient_code || pInfo.code || `ORD-${orderIdNum}`,
                 testType: s.test_name || s.test_type || 'Laboratory Test',
                 priority: 'routine',
+                status: s.status || 'In Progress',
+                orderDate: s.collection_date || (s.collected_at ? s.collected_at.split('T')[0] : '2026-10-21'),
+                createdAt: s.created_at || s.collected_at || new Date().toISOString(),
                 sampleCollected: true,
                 sampleCode: s.sample_code,
                 sampleStatus: s.status || 'collected',
@@ -985,14 +1017,23 @@ export function NurseLabPage() {
           };
         });
         setReports(mappedReports);
-        const assignedCount = mappedReports.filter(r => isPatientAssigned(r.patientId, r.patientCode, r.patientName)).length;
-        toast.success(`Loaded ${assignedCount} diagnostic report(s) for your assigned patients`);
+        const totalCount = mappedReports.length;
+        const approvedCount = mappedReports.filter(r => {
+          const s = (r.status || '').toLowerCase();
+          return s.includes('appr') || s.includes('verif') || s.includes('completed');
+        }).length;
+        const rejectedCount = mappedReports.filter(r => {
+          const s = (r.status || '').toLowerCase();
+          return s.includes('reject') || s.includes('declin') || s.includes('cancel');
+        }).length;
       } else {
         setReports([]);
+        toast.info('No diagnostic lab reports found from the API.');
       }
     } catch (err: any) {
       console.warn('Direct fetch lab reports note:', err?.message || err);
       setReports([]);
+      toast.info('No diagnostic lab reports available from the API.');
     } finally {
       setLoadingReports(false);
     }
@@ -1171,7 +1212,7 @@ export function NurseLabPage() {
       await handleRefresh(false);
     } catch (err: any) {
       console.error('Backend collect sample API note:', err);
-      toast.error(err?.response?.data?.detail || err?.message || 'Failed to collect sample. Please check Swagger API.');
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to collect sample. Please try again.');
     } finally {
       setCollectingRowId(null);
     }
@@ -1204,8 +1245,7 @@ export function NurseLabPage() {
       collection_date: isoDate,
       status: 'collected',
       volume: sampleForm.volume?.trim() || '5 ml',
-      notes: sampleForm.notes?.trim() || undefined,
-      collected_by: nurseId || undefined,
+      notes: sampleForm.notes?.trim() || '',
     };
 
     try {
@@ -1281,26 +1321,39 @@ export function NurseLabPage() {
            (order.sampleCode && s.sampleCode === order.sampleCode)
     );
 
-    const baseSample: EnhancedLabSample = linkedSample || {
-      id: order.sampleId || (order.sampleCode ? order.sampleCode : `SMP-${order.id}`),
-      sampleCode: order.sampleCode || `SMP-${order.id}`,
-      testOrderId: Number(order.id) || 0,
-      orderNumber: order.orderNumber,
-      patientId: order.patientId,
-      patientName: order.patientName,
-      patientCode: order.patientCode || `P-${order.patientId}`,
-      room: order.room,
-      testType: order.testType,
-      sampleType: order.sampleType && order.sampleType !== '—' ? order.sampleType : 'Blood (Venous / Whole Blood)',
-      collectedAt: order.collectedAt || new Date().toLocaleString(),
-      collectionDate: new Date().toISOString(),
-      collectedBy: nurseId ? `Nurse #${nurseId}` : 'Nurse Staff',
-      status: order.sampleStatus || (order.sampleCollected ? 'collected' : 'pending'),
-      volume: order.sampleVolume && order.sampleVolume !== '—' ? order.sampleVolume : '5 ml',
-      notes: order.sampleNotes || order.doctorInstruction || 'Routine specimen collection',
-      doctorName: order.doctorName,
-      createdAt: new Date().toISOString(),
-    };
+    let baseSample: EnhancedLabSample;
+    if (linkedSample) {
+      baseSample = {
+        ...linkedSample,
+        doctorName: (!linkedSample.doctorName || linkedSample.doctorName === '—') ? (order.doctorName || '—') : linkedSample.doctorName,
+        notes: (!linkedSample.notes || linkedSample.notes === '—' || linkedSample.notes === 'Routine specimen collection')
+          ? (order.doctorInstruction || order.sampleNotes || 'Routine specimen collection')
+          : linkedSample.notes,
+        testType: (!linkedSample.testType || linkedSample.testType === '—') ? order.testType : linkedSample.testType,
+        collectedAt: order.collectedAt || linkedSample.collectedAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }),
+      };
+    } else {
+      baseSample = {
+        id: order.sampleId || (order.sampleCode ? order.sampleCode : `SMP-${order.id}`),
+        sampleCode: order.sampleCode || `SMP-${order.id}`,
+        testOrderId: Number(order.id) || 0,
+        orderNumber: order.orderNumber,
+        patientId: order.patientId,
+        patientName: order.patientName,
+        patientCode: order.patientCode || `P-${order.patientId}`,
+        room: order.room,
+        testType: order.testType,
+        sampleType: order.sampleType && order.sampleType !== '—' ? order.sampleType : 'Blood (Venous / Whole Blood)',
+        collectedAt: order.collectedAt || ((order as any).collectionDate ? new Date((order as any).collectionDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })),
+        collectionDate: (order as any).collectionDate || new Date().toISOString(),
+        collectedBy: nurseId ? `Nurse #${nurseId}` : 'Nurse Staff',
+        status: order.sampleStatus || (order.sampleCollected ? 'collected' : 'pending'),
+        volume: order.sampleVolume && order.sampleVolume !== '—' ? order.sampleVolume : '5 ml',
+        notes: order.sampleNotes || order.doctorInstruction || 'Routine specimen collection',
+        doctorName: order.doctorName,
+        createdAt: new Date().toISOString(),
+      };
+    }
 
     setSelectedSample(baseSample);
     setIsSampleDetailModalOpen(true);
@@ -1455,15 +1508,12 @@ export function NurseLabPage() {
     }
   };
 
-  // Toggle sample collected status directly
+  // Sample collection is final and irreversible - undo retraction permanently removed
   const handleToggleSampleDirect = async (order: EnhancedTestOrder) => {
     if (!order.sampleCollected) {
       await handleDirectCollectSample(order);
     } else {
-      setOrders(prev =>
-        prev.map(o => (o.id === order.id ? { ...o, sampleCollected: false } : o))
-      );
-      toast.info(`Sample collection status retracted for ${order.patientName}`);
+      toast.error('Sample has already been collected and registered. Specimen collection cannot be undone.');
     }
   };
 
@@ -1472,10 +1522,18 @@ export function NurseLabPage() {
     return orders.filter(o => isPatientAssigned(o.patientId, o.patientCode, o.patientName));
   }, [orders, isPatientAssigned]);
 
-  // Filter reports strictly for patients assigned to the logged-in nurse (never display overall hospital patients' reports)
+  // Filter reports strictly for patients assigned to the logged-in nurse
   const assignedReports = useMemo(() => {
     return reports.filter(r => isPatientAssigned(r.patientId, r.patientCode, r.patientName));
   }, [reports, isPatientAssigned]);
+
+  // Pool of reports to display based on selected scope (defaults to all if no assigned reports)
+  const displayReportsPool = useMemo(() => {
+    if (reportScope === 'assigned' && assignedReports.length > 0) {
+      return assignedReports;
+    }
+    return reports.length > 0 ? reports : assignedReports;
+  }, [reportScope, assignedReports, reports]);
 
   // Lookup map to quickly access lab reports by test order ID
   const reportByOrderLookup = useMemo(() => {
@@ -1494,17 +1552,21 @@ export function NurseLabPage() {
   const statCount = assignedOrders.filter(o => o.priority === 'stat' || o.priority === 'urgent').length;
   const totalRequests = assignedOrders.length;
 
-  // Report KPI metrics
-  const totalReportsCount = assignedReports.length;
-  const completedReportsCount = assignedReports.filter(r => {
+  // Report KPI metrics - accurately computed from displayReportsPool
+  const totalReportsCount = displayReportsPool.length;
+  const approvedReportsCount = displayReportsPool.filter(r => {
     const s = (r.status || '').toLowerCase();
-    return s === 'completed' || s === 'approved' || s === 'verified';
+    return s.includes('appr') || s.includes('verif') || s.includes('completed');
   }).length;
-  const pendingReportsCount = assignedReports.filter(r => {
+  const rejectedReportsCount = displayReportsPool.filter(r => {
     const s = (r.status || '').toLowerCase();
-    return s === 'pending' || s === 'draft' || s === 'processing' || s === 'in_progress';
+    return s.includes('reject') || s.includes('declin') || s.includes('cancel');
   }).length;
-  const criticalReportsCount = assignedReports.filter(
+  const pendingReportsCount = displayReportsPool.filter(r => {
+    const s = (r.status || '').toLowerCase();
+    return s.includes('pend') || s.includes('draft') || s.includes('proc') || s.includes('prog');
+  }).length;
+  const criticalReportsCount = displayReportsPool.filter(
     r => r.critical ||
       (r.result && (r.result.toLowerCase().includes('critical') || r.result.toLowerCase().includes('abnormal'))) ||
       (r.remarks && (r.remarks.toLowerCase().includes('critical') || r.remarks.toLowerCase().includes('abnormal')))
@@ -1532,9 +1594,9 @@ export function NurseLabPage() {
     });
   }, [assignedOrders, search, filter]);
 
-  // Filtered reports with search
+  // Filtered reports with search & status filters (All, Approved, Rejected, Pending, Critical, Completed)
   const filteredReports = useMemo(() => {
-    return assignedReports.filter(r => {
+    return displayReportsPool.filter(r => {
       const q = search.toLowerCase().trim();
       const matchSearch =
         !q ||
@@ -1549,14 +1611,30 @@ export function NurseLabPage() {
       const statusLower = (r.status || '').toLowerCase();
       const matchFilter =
         filter === 'All' ||
+        (filter === 'Approved' && (statusLower.includes('appr') || statusLower.includes('verif') || statusLower.includes('completed'))) ||
+        (filter === 'Rejected' && (statusLower.includes('reject') || statusLower.includes('declin') || statusLower.includes('cancel'))) ||
         (filter === 'Critical' && (r.critical || statusLower.includes('crit'))) ||
         (filter === 'Completed' && (statusLower.includes('comp') || statusLower.includes('appr') || statusLower.includes('verif') || statusLower.includes('done') || statusLower.includes('ready'))) ||
-        (filter === 'Approved' && (statusLower.includes('appr') || statusLower.includes('verif'))) ||
         (filter === 'Pending' && (statusLower.includes('pend') || statusLower.includes('draft') || statusLower.includes('proc') || statusLower.includes('prog')));
 
       return matchSearch && matchFilter;
     });
-  }, [assignedReports, search, filter]);
+  }, [displayReportsPool, search, filter]);
+
+  // Pagination calculations for matching Lab UI format
+  const totalOrderItems = filteredOrders.length;
+  const totalOrderPages = Math.max(1, Math.ceil(totalOrderItems / pageSize));
+  const paginatedOrders = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredOrders.slice(start, start + pageSize);
+  }, [filteredOrders, currentPage, pageSize]);
+
+  const totalReportItems = filteredReports.length;
+  const totalReportPages = Math.max(1, Math.ceil(totalReportItems / pageSize));
+  const paginatedReports = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredReports.slice(start, start + pageSize);
+  }, [filteredReports, currentPage, pageSize]);
 
   return (
     <AppThemeProvider>
@@ -1645,6 +1723,7 @@ export function NurseLabPage() {
                 setTab('requests');
                 setFilter('All');
                 setSearch('');
+                setCurrentPage(1);
               }}
               className={cn(
                 'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
@@ -1674,6 +1753,7 @@ export function NurseLabPage() {
                 setTab('reports');
                 setFilter('All');
                 setSearch('');
+                setCurrentPage(1);
                 await fetchReportsList();
               }}
               className={cn(
@@ -1694,7 +1774,7 @@ export function NurseLabPage() {
                     : 'bg-neutral-200/90 dark:bg-slate-700 text-neutral-800 dark:text-slate-200'
                 )}
               >
-                {loadingReports ? '...' : assignedReports.length}
+                {loadingReports ? '...' : totalReportsCount}
               </span>
             </button>
           </div>
@@ -1795,174 +1875,169 @@ export function NurseLabPage() {
               </BentoCell>
             </BentoGrid>
 
-            {/* Search & Filter Bar */}
-            <SearchFilterBar
-              searchValue={search}
-              onSearchChange={setSearch}
-              placeholder="Search patient, code, test name, doctor or instruction..."
-              filterLabel="Filter"
-              filterValue={filter}
-              filterOptions={['All', 'Pending', 'Collected', 'STAT', 'Urgent']}
-              onFilterChange={setFilter}
-            />
-
-            {/* Orders Table */}
-            <DataTable
-              rows={filteredOrders}
-              emptyText={
-                loading
-                  ? 'Loading laboratory orders...'
-                  : 'No lab test requests found for your assigned patients.'
-              }
-              columns={[
-                {
-                  key: 'id',
-                  header: nt.lab.thOrderId,
-                  className: 'whitespace-nowrap min-w-[90px]',
-                  render: r => (
-                    <div>
-                      <span className="font-bold text-primary-600 dark:text-primary-400 font-mono text-xs block">
-                        {r.orderNumber || r.id}
-                      </span>
-                      <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
-                        ETA: {r.eta}
-                      </span>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'patient',
-                  header: nt.lab.thPatient,
-                  className: 'min-w-[160px]',
-                  render: r => (
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-neutral-900 dark:text-slate-100 text-xs">{r.patientName}</span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500 dark:text-slate-400 font-mono">
-                        <span>{r.patientCode}</span>
-                        <span>•</span>
-                        <span className="text-neutral-700 dark:text-slate-300 font-medium">{r.room}</span>
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'test',
-                  header: nt.lab.thTest,
-                  className: 'min-w-[180px]',
-                  render: r => (
-                    <div className="max-w-xs">
-                      <span className="font-semibold text-neutral-900 dark:text-slate-100 block text-xs">
-                        {r.testType}
-                      </span>
-                      {r.doctorName && r.doctorName !== '—' && (
-                        <div className="flex items-center gap-1 text-[11px] text-primary-700 dark:text-primary-400 font-medium mt-0.5">
-                          <Stethoscope size={11} />
-                          <span className="truncate">{r.doctorName}</span>
-                        </div>
-                      )}
-                      {r.doctorInstruction && r.doctorInstruction !== '—' && (
-                        <p className="text-[10px] text-neutral-500 dark:text-slate-400 italic truncate mt-0.5">
-                          "{r.doctorInstruction}"
-                        </p>
-                      )}
-                    </div>
-                  ),
-                },
-                {
-                  key: 'sampleType',
-                  header: nt.lab.thSpecimen,
-                  className: 'whitespace-nowrap min-w-[100px]',
-                  render: r => (
-                    <span className="text-xs text-neutral-700 dark:text-slate-300 bg-neutral-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-neutral-200 dark:border-slate-700 inline-block font-medium">
-                      {r.sampleType}
+            {/* Test Orders Table Container matching Lab UI */}
+            <div className="w-full transition-colors overflow-hidden rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-xs">
+              {/* Search & Filter Header */}
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 px-4 sm:px-5 py-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
+                  <Input
+                    className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-sm placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    placeholder="Search order, patient, test type..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </div>
+                {filter !== 'All' && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+                      Filter: <span className="font-bold text-neutral-800 dark:text-white">{filter}</span>
                     </span>
-                  ),
-                },
-                {
-                  key: 'priority',
-                  header: nt.lab.thPriority,
-                  className: 'whitespace-nowrap min-w-[80px]',
-                  render: r => <StatusBadge status={r.priority} />,
-                },
-                {
-                  key: 'sample',
-                  header: nt.lab.thStatus,
-                  className: 'whitespace-nowrap min-w-[150px]',
-                  render: r => (
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <StatusBadge status={r.sampleCollected ? 'Collected' : 'Pending'} />
-                        {r.sampleCode && (
-                          <span className="font-mono text-[10px] text-primary-700 dark:text-primary-300 bg-primary-50 dark:bg-primary-950/50 px-1.5 py-0.5 rounded border border-primary-200 dark:border-primary-800 font-semibold">
-                            {r.sampleCode}
-                          </span>
-                        )}
-                      </div>
-                      {r.sampleCollected && r.collectedAt && (
-                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block mt-0.5 font-mono font-medium">
-                          At {r.collectedAt}
+                    <button
+                      type="button"
+                      onClick={() => { setFilter('All'); setCurrentPage(1); }}
+                      className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold cursor-pointer underline"
+                    >
+                      Reset to All
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Orders Table */}
+              {loading ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 size={28} className="text-neutral-600 dark:text-neutral-300 animate-spin" />
+                </div>
+              ) : filteredOrders.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <div className="h-16 w-16 rounded-xl bg-neutral-50 dark:bg-slate-900/80 border border-neutral-100 dark:border-white/10 flex items-center justify-center mb-3">
+                    <Inbox size={28} className="text-neutral-400 dark:text-neutral-500" />
+                  </div>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">No lab test requests found</p>
+                </div>
+              ) : (
+                <DataTable
+                  rows={filteredOrders}
+                emptyText={
+                  loading
+                    ? 'Loading laboratory orders...'
+                    : 'No lab test requests found for your assigned patients.'
+                }
+                columns={[
+                  {
+                    key: 'id',
+                    header: 'ORDER ID',
+                    className: 'whitespace-nowrap min-w-[120px]',
+                    render: (r: EnhancedTestOrder) => (
+                      <div>
+                        <span className="font-bold text-primary-600 dark:text-primary-400 font-mono text-xs block">
+                          {r.orderNumber || r.id}
                         </span>
-                      )}
-                    </div>
-                  ),
-                },
-                {
-                  key: 'actions',
-                  header: nt.lab.thActions,
-                  className: 'whitespace-nowrap min-w-[210px]',
-                  render: r => {
-                    return (
+                        <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
+                          ETA: {r.eta || '—'}
+                        </span>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'patient',
+                    header: 'PATIENT DETAILS',
+                    className: 'min-w-[160px]',
+                    render: (r: EnhancedTestOrder) => (
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-neutral-900 dark:text-slate-100 text-xs">{r.patientName}</span>
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500 dark:text-slate-400 font-mono">
+                          <span>{r.patientCode || (r.patientId ? `PAT-${r.patientId}` : '—')}</span>
+                          {r.room && (
+                            <>
+                              <span>•</span>
+                              <span className="text-neutral-700 dark:text-slate-300 font-medium">{r.room}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'sampleType',
+                    header: 'SPECIMEN',
+                    className: 'whitespace-nowrap min-w-[100px]',
+                    render: (r: EnhancedTestOrder) => (
+                      <span className="text-xs text-neutral-700 dark:text-slate-300 bg-neutral-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-neutral-200 dark:border-slate-700 inline-block font-medium">
+                        {r.sampleType || 'Blood'}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'sampleId',
+                    header: 'SAMPLE ID',
+                    className: 'whitespace-nowrap min-w-[140px]',
+                    render: (r: EnhancedTestOrder) => (
+                      r.sampleCollected && (r.sampleCode || r.sampleId) ? (
+                        <span className="font-mono text-xs text-primary-700 dark:text-primary-300 bg-primary-50 dark:bg-primary-950/50 px-2 py-0.5 rounded border border-primary-200 dark:border-primary-800 font-semibold inline-block">
+                          {r.sampleCode || r.sampleId}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-neutral-400 font-mono">—</span>
+                      )
+                    ),
+                  },
+                  {
+                    key: 'priority',
+                    header: 'PRIORITY',
+                    className: 'whitespace-nowrap min-w-[90px]',
+                    render: (r: EnhancedTestOrder) => <StatusBadge status={r.priority} />,
+                  },
+                  {
+                    key: 'status',
+                    header: 'STATUS',
+                    className: 'whitespace-nowrap min-w-[110px]',
+                    render: (r: EnhancedTestOrder) => (
+                      <StatusBadge status={r.sampleCollected ? 'Collected' : 'Pending'} />
+                    ),
+                  },
+                  {
+                    key: 'actions',
+                    header: 'ACTIONS',
+                    className: 'whitespace-nowrap min-w-[180px]',
+                    render: (r: EnhancedTestOrder) => (
                       <div className="flex items-center gap-2 whitespace-nowrap">
                         {!r.sampleCollected ? (
                           <>
                             <button
                               type="button"
-                              disabled={Boolean(collectingRowId)}
-                              onClick={() => handleDirectCollectSample(r)}
-                              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 text-white font-bold text-xs h-8 px-3 whitespace-nowrap shrink-0 shadow-xs cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
-                              title="Click to trigger Swagger Collect Sample API (POST /api/v1/lab/samples)"
-                            >
-                              {collectingRowId === r.id ? (
-                                <>
-                                  <RefreshCw size={13} className="animate-spin text-white shrink-0" />
-                                  <span className="whitespace-nowrap leading-none">Collecting...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <TestTube size={13} className="text-white shrink-0" />
-                                  <span className="whitespace-nowrap leading-none">{nt.lab.collectSample}</span>
-                                </>
-                              )}
-                            </button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
                               onClick={() => handleOpenCollectModal(r)}
-                              className="text-xs text-neutral-600 dark:text-slate-300 hover:text-neutral-900 dark:hover:text-white border border-neutral-200 dark:border-slate-700 h-8 px-2 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
-                              title="Configure custom collection notes, specimen type, or volume"
+                              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs h-8 px-3 whitespace-nowrap shrink-0 shadow-xs cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
+                              title="Open Collect Sample form"
                             >
-                              <span>Details</span>
-                            </Button>
+                              <TestTube size={13} className="text-white shrink-0" />
+                              <span className="whitespace-nowrap leading-none">{nt.lab.collectSample}</span>
+                            </button>
                             <Button
                               size="sm"
                               variant="secondary"
                               onClick={() => handleTrackOrderSample(r)}
-                              className="text-xs text-primary-700 dark:text-primary-300 hover:text-primary-800 dark:hover:text-primary-200 border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-950/50 hover:bg-primary-100 dark:hover:bg-primary-900/60 h-8 px-2.5 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
-                              title="Track Specimen Status"
+                              className="text-xs text-primary-700 dark:text-primary-300 hover:text-primary-800 dark:hover:text-primary-200 border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-950/50 hover:bg-primary-100 dark:hover:bg-primary-900/60 h-8 px-2 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
+                              title="View & Track Order Details"
                             >
                               <Eye size={12} />
                               <span>Track</span>
                             </Button>
                           </>
                         ) : (
-                          <div className="flex items-center gap-1.5 whitespace-nowrap">
+                          <>
                             <Button
                               size="sm"
                               variant="secondary"
                               onClick={() => handleTrackOrderSample(r)}
                               className="text-xs text-primary-700 dark:text-primary-300 hover:text-primary-800 dark:hover:text-primary-200 border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-950/50 hover:bg-primary-100 dark:hover:bg-primary-900/60 h-8 px-2.5 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
+                              title="View & Track Sample Details"
                             >
                               <Eye size={12} />
                               <span>Track Sample</span>
@@ -1985,29 +2060,22 @@ export function NurseLabPage() {
                               }
                               return null;
                             })()}
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => handleToggleSampleDirect(r)}
-                              className="text-[11px] text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200 h-8 px-1.5 whitespace-nowrap shrink-0"
-                            >
-                              Undo
-                            </Button>
-                          </div>
+                          </>
                         )}
                       </div>
-                    );
+                    ),
                   },
-                },
-              ]}
-            />
+                ]}
+              />
+              )}
+            </div>
           </>
         )}
 
       {tab === 'reports' && (
         <>
-          {/* KPI Cards Grid for Diagnostic Reports matching Patient Management BentoGrid */}
-          <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+          {/* KPI Cards Grid for Diagnostic Reports featuring Approved & Rejected stats */}
+          <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-5 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
             <BentoCell>
               <StatCard
                 title={nt.lab.totalReports}
@@ -2027,18 +2095,36 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title={nt.lab.completedApproved}
-                value={completedReportsCount}
-                hint={nt.lab.completedApprovedHint}
+                title="Approved Reports"
+                value={approvedReportsCount}
+                hint="Verified & approved diagnostic reports"
                 icon={CheckCircle2}
                 color="emerald"
                 className={cn(
                   "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                  filter === 'Completed' && "ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20"
+                  filter === 'Approved' && "ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20"
                 )}
                 role="button"
                 tabIndex={0}
-                onClick={() => setFilter(filter === 'Completed' ? 'All' : 'Completed')}
+                onClick={() => setFilter(filter === 'Approved' ? 'All' : 'Approved')}
+              />
+            </BentoCell>
+
+            <BentoCell>
+              <StatCard
+                title="Rejected Reports"
+                value={rejectedReportsCount}
+                hint="Declined or rejected during review"
+                icon={AlertTriangle}
+                color="rose"
+                showAlertDot={rejectedReportsCount > 0}
+                className={cn(
+                  "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
+                  filter === 'Rejected' && "ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20"
+                )}
+                role="button"
+                tabIndex={0}
+                onClick={() => setFilter(filter === 'Rejected' ? 'All' : 'Rejected')}
               />
             </BentoCell>
 
@@ -2065,7 +2151,7 @@ export function NurseLabPage() {
                 title={nt.lab.criticalAbnormal}
                 value={criticalReportsCount}
                 hint={nt.lab.criticalAbnormalHint}
-                icon={AlertTriangle}
+                icon={ShieldAlert}
                 color="rose"
                 showAlertDot={criticalReportsCount > 0}
                 className={cn(
@@ -2079,135 +2165,384 @@ export function NurseLabPage() {
             </BentoCell>
           </BentoGrid>
 
-          {/* Search & Filter Bar */}
-          <SearchFilterBar
-            searchValue={search}
-            onSearchChange={setSearch}
-            placeholder="Search report ID, patient, test, findings or doctor..."
-            filterLabel={nt.common.status}
-            filterValue={filter}
-            filterOptions={['All', 'Completed', 'Approved', 'Pending', 'Critical']}
-            onFilterChange={setFilter}
-          />
+          {/* Quick Filter Toolbar & Scope Switch */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 p-2 bg-neutral-50 dark:bg-slate-900/60 rounded-xl border border-neutral-200/80 dark:border-slate-800">
+            {/* Quick Status Chips */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400 mr-1 hidden sm:inline">
+                Status:
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilter('All')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5",
+                  filter === 'All'
+                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 shadow-xs"
+                    : "bg-white dark:bg-slate-800 text-neutral-700 dark:text-slate-300 border border-neutral-200 dark:border-slate-700 hover:bg-neutral-100 dark:hover:bg-slate-700"
+                )}
+              >
+                <span>All</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-neutral-200/60 dark:bg-slate-700">
+                  {totalReportsCount}
+                </span>
+              </button>
 
-          {/* Reports Table - strictly from GET /api/v1/lab/reports */}
-          <DataTable
-            rows={filteredReports}
-            emptyText={
-              loading || loadingReports
-                ? 'Fetching diagnostic reports from API...'
-                : 'No lab reports found for your assigned patients.'
-            }
-            columns={[
-              {
-                key: 'reportNumber',
-                header: nt.lab.thReportNumber,
-                render: r => (
-                  <div>
-                    <span className="font-bold text-primary-600 dark:text-primary-400 font-mono text-xs block">
-                      {r.reportNumber}
-                    </span>
-                    <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
-                      Order #{r.testOrderId}
-                    </span>
-                  </div>
-                ),
-              },
-              {
-                key: 'patient',
-                header: nt.lab.thPatient,
-                render: r => (
-                  <div>
-                    <span className="font-bold text-neutral-900 dark:text-slate-100 block text-xs">{r.patientName}</span>
-                    <div className="flex items-center gap-1.5 text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
-                      <span>{r.patientCode}</span>
-                      <span>•</span>
-                      <span className="text-neutral-700 dark:text-slate-300 font-medium">{r.room}</span>
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'test',
-                header: nt.lab.thOrderedBy,
-                render: r => (
-                  <div>
-                    <span className="font-semibold text-neutral-900 dark:text-slate-100 block text-xs">{r.testType}</span>
-                    {r.orderedBy && r.orderedBy !== '—' && (
-                      <span className="text-[11px] text-neutral-600 dark:text-slate-400 font-medium block">
-                        {r.orderedBy.startsWith('Dr') ? r.orderedBy : `Dr. ${r.orderedBy}`}
-                      </span>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'date',
-                header: nt.lab.thDate,
-                render: r => (
-                  <span className="text-xs font-mono text-neutral-600 dark:text-slate-300 block">{r.date}</span>
-                ),
-              },
-              {
-                key: 'status',
-                header: nt.lab.thStatus,
-                render: r => <StatusBadge status={r.status} />,
-              },
-              {
-                key: 'result',
-                header: nt.lab.thResult,
-                render: r => (
-                  <div className="max-w-xs">
-                    <span
-                      className={`text-xs block truncate ${
-                        r.critical ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-neutral-800 dark:text-slate-200'
-                      }`}
-                      title={r.result}
-                    >
-                      {r.result || 'Pending verification'}
-                    </span>
-                    {r.critical && (
-                      <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold uppercase tracking-wider block">
-                        Critical Value Alert
-                      </span>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'actions',
-                header: nt.lab.thActions,
-                className: 'whitespace-nowrap min-w-[200px]',
-                render: r => (
-                  <div className="flex items-center gap-1.5 whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleViewReportDetail(r)}
-                      className="h-7 px-2.5 text-xs text-primary-700 dark:text-primary-300 hover:text-primary-800 dark:hover:text-primary-200 border border-primary-200 dark:border-primary-800/80 bg-primary-50 dark:bg-primary-950/60 hover:bg-primary-100 dark:hover:bg-primary-900/60 flex items-center gap-1.5 font-medium transition-colors"
-                    >
-                      <Eye size={13} />
-                      {nt.lab.btnViewDetails}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setSelectedReport(r);
-                        setIsReportModalOpen(true);
-                        setTimeout(() => window.print(), 300);
-                      }}
-                      className="h-7 px-2 text-xs text-neutral-600 dark:text-slate-300 hover:text-neutral-900 dark:hover:text-white border border-neutral-200 dark:border-slate-700 hover:bg-neutral-100 dark:hover:bg-slate-800 flex items-center gap-1"
-                      title="Print Diagnostic Report"
-                    >
-                      <Printer size={12} />
-                      Print
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
-          />
+              <button
+                type="button"
+                onClick={() => setFilter(filter === 'Approved' ? 'All' : 'Approved')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
+                  filter === 'Approved'
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
+                )}
+              >
+                <Check size={12} className="shrink-0" />
+                <span>Approved</span>
+                <span className={cn(
+                  "px-1.5 py-0.2 rounded-full text-[10px] font-mono",
+                  filter === 'Approved' ? "bg-emerald-700 text-white" : "bg-emerald-200/70 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
+                )}>
+                  {approvedReportsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFilter(filter === 'Rejected' ? 'All' : 'Rejected')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5",
+                  filter === 'Rejected'
+                    ? "bg-rose-600 text-white shadow-xs"
+                    : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100"
+                )}
+              >
+                <X size={12} className="shrink-0" />
+                <span>Rejected</span>
+                <span className={cn(
+                  "px-1.5 py-0.2 rounded-full text-[10px] font-mono",
+                  filter === 'Rejected' ? "bg-rose-700 text-white" : "bg-rose-200/70 dark:bg-rose-900 text-rose-800 dark:text-rose-200"
+                )}>
+                  {rejectedReportsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFilter(filter === 'Pending' ? 'All' : 'Pending')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5",
+                  filter === 'Pending'
+                    ? "bg-amber-600 text-white shadow-xs"
+                    : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100"
+                )}
+              >
+                <Clock size={12} className="shrink-0" />
+                <span>Pending</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-200/60 dark:bg-amber-900">
+                  {pendingReportsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFilter(filter === 'Critical' ? 'All' : 'Critical')}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5",
+                  filter === 'Critical'
+                    ? "bg-rose-700 text-white shadow-xs"
+                    : "bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50"
+                )}
+              >
+                <ShieldAlert size={12} className="shrink-0 text-rose-500" />
+                <span>Critical</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-rose-100 dark:bg-rose-950">
+                  {criticalReportsCount}
+                </span>
+              </button>
+            </div>
+
+            {/* Patient Scope Selector */}
+            {assignedReports.length > 0 && (
+              <div className="flex items-center gap-1 bg-white dark:bg-slate-800 p-0.5 rounded-lg border border-neutral-200 dark:border-slate-700 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setReportScope('all')}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer",
+                    reportScope === 'all'
+                      ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 shadow-2xs"
+                      : "text-neutral-600 dark:text-slate-400 hover:text-neutral-900"
+                  )}
+                >
+                  All Reports ({reports.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportScope('assigned')}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer",
+                    reportScope === 'assigned'
+                      ? "bg-blue-600 text-white shadow-2xs"
+                      : "text-neutral-600 dark:text-slate-400 hover:text-neutral-900"
+                  )}
+                >
+                  My Assigned ({assignedReports.length})
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Diagnostic Reports Table Container matching Lab UI */}
+          <div className="w-full transition-colors overflow-hidden rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-xs">
+            {/* Search & Filter Header with Status Dropdown matching UI */}
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
+              <div className="flex flex-wrap items-center gap-3 flex-1">
+                <div className="relative flex-1 min-w-[260px] max-w-md">
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
+                  <Input
+                    className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 h-9"
+                    placeholder="Search report ID, patient, test, findings or doctor..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label htmlFor="nurse-lab-status-filter" className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0">
+                    STATUS
+                  </label>
+                  <select
+                    id="nurse-lab-status-filter"
+                    value={filter}
+                    onChange={(e) => {
+                      setFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="All">All ({totalReportsCount})</option>
+                    <option value="Approved">Approved ({approvedReportsCount})</option>
+                    <option value="Rejected">Rejected ({rejectedReportsCount})</option>
+                    <option value="Pending">Pending ({pendingReportsCount})</option>
+                    <option value="Critical">Critical ({criticalReportsCount})</option>
+                  </select>
+                </div>
+              </div>
+
+              {filter !== 'All' && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+                    Filtered: <span className="font-bold text-neutral-800 dark:text-white">{filter}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setFilter('All'); setCurrentPage(1); }}
+                    className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold cursor-pointer underline"
+                  >
+                    Reset to All
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Reports Table */}
+            {(loading || loadingReports) ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 size={28} className="text-neutral-600 dark:text-neutral-300 animate-spin" />
+              </div>
+            ) : filteredReports.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <div className="h-16 w-16 rounded-xl bg-neutral-50 dark:bg-slate-900/80 border border-neutral-100 dark:border-white/10 flex items-center justify-center mb-3">
+                  <Inbox size={28} className="text-neutral-400 dark:text-neutral-500" />
+                </div>
+                <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                  {filter !== 'All' ? `No ${filter.toLowerCase()} lab reports found` : 'No lab reports found for your assigned patients.'}
+                </p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm">
+                  {filter !== 'All' 
+                    ? `Try selecting "All" or "Approved" to view all available diagnostic records.`
+                    : 'Fetch live lab reports from Swagger API (/api/v1/lab/reports).'}
+                </p>
+                {filter !== 'All' && (
+                  <button
+                    type="button"
+                    onClick={() => { setFilter('All'); setSearch(''); }}
+                    className="mt-3 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition-colors cursor-pointer"
+                  >
+                    Show All Reports
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="w-full overflow-x-auto bg-white dark:bg-[#0b0f19]">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                        <th className="py-3 px-4 w-12 text-center">#</th>
+                        <th className="py-3 px-4">REPORT #</th>
+                        <th className="py-3 px-4">PATIENT DETAILS</th>
+                        <th className="py-3 px-4">INVESTIGATION & DOCTOR</th>
+                        <th className="py-3 px-4">DATE</th>
+                        <th className="py-3 px-4 text-center">STATUS</th>
+                        <th className="py-3 px-4">RESULT / FINDINGS</th>
+                        <th className="py-3 px-4 text-right">ACTIONS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-200 dark:divide-white/10 text-neutral-700 dark:text-neutral-200 font-medium">
+                      {paginatedReports.map((report, index) => {
+                        const statusLower = (report.status || '').toLowerCase();
+                        let displayStatus = 'Pending';
+                        if (statusLower.includes('reject') || statusLower.includes('declin') || statusLower.includes('cancel')) {
+                          displayStatus = 'Rejected';
+                        } else if (statusLower.includes('appr') || statusLower.includes('verif')) {
+                          displayStatus = 'Approved';
+                        } else if (statusLower.includes('comp') || statusLower.includes('done') || statusLower.includes('ready')) {
+                          displayStatus = 'Completed';
+                        } else if (statusLower.includes('prog') || statusLower.includes('proc')) {
+                          displayStatus = 'In Progress';
+                        }
+
+                        const displayPriority = report.critical ? 'Urgent' : 'Normal';
+
+                        return (
+                          <tr
+                            key={report.id}
+                            className="hover:bg-neutral-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                          >
+                            <td className="py-3 px-4 text-center text-xs text-neutral-400 dark:text-neutral-500 font-mono">
+                              {(currentPage - 1) * pageSize + index + 1}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div>
+                                <span className="font-bold text-blue-600 dark:text-blue-400 font-mono text-xs block">
+                                  {report.reportNumber}
+                                </span>
+                                <span className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
+                                  Order #{report.testOrderId}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div>
+                                <span className="font-bold text-neutral-900 dark:text-white block text-xs">
+                                  {report.patientName}
+                                </span>
+                                <div className="flex items-center gap-1.5 text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
+                                  <span>{report.patientCode || `P-${report.patientId}`}</span>
+                                  {report.room && report.room !== '—' && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-neutral-700 dark:text-slate-300 font-medium">{report.room}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <TestTube2 size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
+                                  <span className="text-neutral-900 dark:text-white font-semibold text-xs">{report.testType}</span>
+                                </div>
+                                <span className="text-[11px] text-neutral-500 dark:text-slate-400 font-medium block mt-0.5">
+                                  {report.orderedBy ? (report.orderedBy.startsWith('Dr') ? report.orderedBy : `Dr. ${report.orderedBy}`) : 'Attending Doctor'}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-neutral-600 dark:text-slate-300">
+                              {report.date || (report.createdAt ? report.createdAt.split('T')[0] : '2026-10-21')}
+                            </td>
+                            <td className="py-3 px-4 text-center whitespace-nowrap">
+                              {displayStatus === 'Approved' ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                  <CheckCircle2 size={12} className="shrink-0 text-emerald-600" />
+                                  <span>Approved</span>
+                                </span>
+                              ) : displayStatus === 'Rejected' ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                  <X size={12} className="shrink-0 text-rose-600" />
+                                  <span>Rejected</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                  <Clock size={12} className="shrink-0 text-amber-600" />
+                                  <span>{displayStatus}</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 max-w-xs">
+                              <span
+                                className={`text-xs block truncate ${
+                                  report.critical ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-neutral-700 dark:text-slate-300'
+                                }`}
+                                title={report.result}
+                              >
+                                {report.result || 'Verified Diagnostic Report'}
+                              </span>
+                              {report.critical && (
+                                <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold uppercase tracking-wider block">
+                                  Critical Value Alert
+                                </span>
+                              )}
+                              {displayStatus === 'Rejected' && report.remarks && (
+                                <span className="text-[10px] text-rose-500 dark:text-rose-400 italic block truncate" title={report.remarks}>
+                                  Note: {report.remarks}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewReportDetail(report)}
+                                  className="h-7 px-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1"
+                                  title="View report details"
+                                >
+                                  <Eye size={13} />
+                                  <span>View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedReport(report);
+                                    setIsReportModalOpen(true);
+                                    setTimeout(() => window.print(), 300);
+                                  }}
+                                  className="h-7 px-2 rounded-lg border border-neutral-200 dark:border-slate-700 hover:bg-neutral-100 dark:hover:bg-slate-800 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer"
+                                  title="Print Diagnostic Report"
+                                >
+                                  <Printer size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  page={currentPage}
+                  totalPages={totalReportPages}
+                  totalItems={totalReportItems}
+                  pageSize={pageSize}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  alwaysShow
+                  onPageChange={setCurrentPage}
+                  onPageSizeChange={(newSize) => {
+                    setPageSize(newSize);
+                    setCurrentPage(1);
+                  }}
+                />
+              </>
+            )}
+          </div>
         </>
       )}
 
@@ -2429,6 +2764,7 @@ export function NurseLabPage() {
                 />
               </div>
 
+
               {/* Form Actions */}
               <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200">
                 <Button
@@ -2544,12 +2880,45 @@ export function NurseLabPage() {
                     </div>
                     <div>
                       <span className="text-neutral-500 block text-[10px] font-semibold">COLLECTED AT:</span>
-                      <span className="font-mono text-neutral-800 text-xs font-medium">{selectedSample.collectedAt}</span>
+                      <span className="font-mono text-neutral-800 text-xs font-semibold">
+                        {selectedSample.collectedAt
+                          ? (selectedSample.collectedAt.toLowerCase().startsWith('at ')
+                              ? selectedSample.collectedAt
+                              : `At ${selectedSample.collectedAt}`)
+                          : 'Pending Collection'}
+                      </span>
                     </div>
                     <div>
                       <span className="text-neutral-500 block text-[10px] font-semibold">COLLECTED BY:</span>
                       <span className="text-neutral-800 font-semibold text-xs">{selectedSample.collectedBy}</span>
                     </div>
+                  </div>
+                </div>
+
+                {/* Test & Clinical Instructions Details */}
+                <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-neutral-800 uppercase tracking-wide flex items-center gap-1.5">
+                      <Stethoscope size={14} className="text-primary-600" />
+                      Test & Clinical Instructions
+                    </span>
+                    {selectedSample.doctorName && selectedSample.doctorName !== '—' && (
+                      <span className="text-[11px] font-semibold text-primary-700">
+                        Ordered by: {selectedSample.doctorName}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs space-y-1">
+                    <div>
+                      <span className="text-neutral-500 text-[11px] font-medium">Test Name: </span>
+                      <span className="font-semibold text-neutral-900">{selectedSample.testType}</span>
+                    </div>
+                    {selectedSample.notes && selectedSample.notes !== '—' && (
+                      <div>
+                        <span className="text-neutral-500 text-[11px] font-medium">Doctor Instructions / Notes: </span>
+                        <span className="italic text-neutral-700">"{selectedSample.notes}"</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2717,43 +3086,62 @@ export function NurseLabPage() {
                   Loading diagnostic report details...
                 </span>
               </div>
-            ) : (
+            ) : (() => {
+              const isReportRejected = Boolean(
+                selectedReport.status &&
+                (selectedReport.status.toLowerCase().includes('reject') ||
+                 selectedReport.status.toLowerCase().includes('declin') ||
+                 selectedReport.status.toLowerCase().includes('cancel'))
+              );
+              return (
               <div className="space-y-4 py-4">
                 {/* Patient & Test Overview Banner */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-800/60 border border-neutral-200 dark:border-slate-700 text-xs">
                   <div>
-                    <span className="text-[11px] text-neutral-500 block">Assigned Patient</span>
-                    <span className="font-bold text-neutral-900 block text-sm">
+                    <span className="text-[11px] text-neutral-500 dark:text-slate-400 block">Patient</span>
+                    <span className="font-bold text-neutral-900 dark:text-slate-100 block text-sm">
                       {selectedReport.patientName}
                     </span>
-                    <span className="text-[10px] text-neutral-500 font-mono">
+                    <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
                       {selectedReport.patientCode}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-neutral-500 block">Ward / Bed</span>
-                    <span className="font-semibold text-neutral-800 block">
+                    <span className="text-[11px] text-neutral-500 dark:text-slate-400 block">Ward / Bed</span>
+                    <span className="font-semibold text-neutral-800 dark:text-slate-200 block">
                       {selectedReport.room || '—'}
                     </span>
-                    <span className="text-[10px] text-neutral-500 font-mono">
+                    <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
                       Nurse #{nurseId}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-neutral-500 block">Investigation</span>
-                    <span className="font-semibold text-primary-700 block">
+                    <span className="text-[11px] text-neutral-500 dark:text-slate-400 block">Investigation</span>
+                    <span className="font-semibold text-primary-700 dark:text-primary-400 block">
                       {selectedReport.testType}
                     </span>
                     {selectedReport.orderedBy && selectedReport.orderedBy !== '—' && (
-                      <span className="text-[10px] text-neutral-600 font-medium block">
+                      <span className="text-[10px] text-neutral-600 dark:text-slate-400 font-medium block">
                         {selectedReport.orderedBy.startsWith('Dr') ? selectedReport.orderedBy : `Dr. ${selectedReport.orderedBy}`}
                       </span>
                     )}
                   </div>
                   <div>
-                    <span className="text-[11px] text-neutral-500 block">Report Status</span>
+                    <span className="text-[11px] text-neutral-500 dark:text-slate-400 block">Report Status</span>
                     <div className="mt-0.5">
-                      <StatusBadge status={selectedReport.status} />
+                      {isReportRejected ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-400">
+                          <X size={12} className="shrink-0" />
+                          <span>Rejected</span>
+                        </span>
+                      ) : (selectedReport.status?.toLowerCase().includes('appr') || selectedReport.status?.toLowerCase().includes('verif') || selectedReport.status?.toLowerCase().includes('completed')) ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400">
+                          <Check size={12} className="shrink-0" />
+                          <span>Approved</span>
+                        </span>
+                      ) : (
+                        <StatusBadge status={selectedReport.status} />
+                      )}
                     </div>
                     {selectedReport.critical && (
                       <span className="text-[10px] text-rose-600 font-bold block mt-1">
@@ -2763,22 +3151,41 @@ export function NurseLabPage() {
                   </div>
                 </div>
 
+                {/* Rejection Alert Banner if report was rejected */}
+                {isReportRejected && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-3">
+                    <div className="p-1.5 rounded-lg bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 shrink-0 mt-0.5">
+                      <AlertTriangle size={18} />
+                    </div>
+                    <div className="space-y-0.5 flex-1">
+                      <h4 className="text-xs font-bold text-rose-900 dark:text-rose-200 uppercase tracking-wide">
+                        Diagnostic Report Rejected
+                      </h4>
+                      <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
+                        {selectedReport.remarks || selectedReport.doctorRemarks || selectedReport.technicianRemarks || 'This laboratory report was rejected during clinical verification and was returned for re-sampling or order review.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Diagnostic Findings / Summary */}
-                <div className="p-4 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-2">
+                <div className="p-4 rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50/70 dark:bg-slate-800/40 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-neutral-800 flex items-center gap-1.5 uppercase tracking-wide">
-                      <ClipboardList size={14} className="text-primary-600" />
+                    <span className="text-xs font-bold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5 uppercase tracking-wide">
+                      <ClipboardList size={14} className="text-primary-600 dark:text-primary-400" />
                       Summary & Diagnostic Findings
                     </span>
-                    <span className="text-[11px] font-mono text-neutral-500">
+                    <span className="text-[11px] font-mono text-neutral-500 dark:text-slate-400">
                       Generated: {selectedReport.generatedAt || selectedReport.date}
                     </span>
                   </div>
                   <div
                     className={`p-3 rounded-lg text-xs leading-relaxed ${
-                      selectedReport.critical
-                        ? 'bg-rose-50 border border-rose-200 text-rose-900'
-                        : 'bg-white border border-neutral-200 text-neutral-800'
+                      isReportRejected
+                        ? 'bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-900 dark:text-rose-200'
+                        : selectedReport.critical
+                        ? 'bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-900 dark:text-rose-200'
+                        : 'bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-slate-200'
                     }`}
                   >
                     <p className="font-medium whitespace-pre-wrap">{selectedReport.result}</p>
@@ -2787,41 +3194,41 @@ export function NurseLabPage() {
 
                 {/* Remarks & Clinical Notes */}
                 {selectedReport.remarks && (
-                  <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-1.5 text-xs">
-                    <span className="font-semibold text-amber-800 flex items-center gap-1.5">
+                  <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50/70 dark:bg-slate-800/40 space-y-1.5 text-xs">
+                    <span className="font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1.5">
                       <Info size={13} className="text-amber-600" />
                       General Remarks & Observations
                     </span>
-                    <p className="text-neutral-700 text-xs italic pl-5">
+                    <p className="text-neutral-700 dark:text-slate-300 text-xs italic pl-5">
                       "{selectedReport.remarks}"
                     </p>
                   </div>
                 )}
 
-                {/* Verification & Approval Sign-offs */}
+                {/* Verification & Review Sign-offs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   {/* Technician Verification */}
-                  <div className="p-3 rounded-xl border border-neutral-200 bg-neutral-50 space-y-1">
-                    <div className="flex items-center gap-1.5 text-emerald-700 font-semibold">
+                  <div className="p-3 rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800/60 space-y-1">
+                    <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-semibold">
                       <ShieldCheck size={14} />
                       <span>Technician Verification</span>
                     </div>
-                    <div className="text-[11px] text-neutral-700 space-y-0.5 pl-5">
+                    <div className="text-[11px] text-neutral-700 dark:text-slate-300 space-y-0.5 pl-5">
                       <p>
                         Verified By:{' '}
-                        <span className="font-mono text-neutral-900 font-semibold">
+                        <span className="font-mono text-neutral-900 dark:text-slate-100 font-semibold">
                           {selectedReport.technicianVerifiedBy
                             ? `Lab Tech #${selectedReport.technicianVerifiedBy}`
                             : '—'}
                         </span>
                       </p>
-                      <p className="text-neutral-500 text-[10px] font-mono">
+                      <p className="text-neutral-500 dark:text-slate-400 text-[10px] font-mono">
                         {selectedReport.technicianVerifiedAt
                           ? `At: ${new Date(selectedReport.technicianVerifiedAt).toLocaleString()}`
                           : '—'}
                       </p>
                       {selectedReport.technicianRemarks && (
-                        <p className="text-neutral-600 text-[10px] italic">
+                        <p className="text-neutral-600 dark:text-slate-400 text-[10px] italic">
                           "{selectedReport.technicianRemarks}"
                         </p>
                       )}
@@ -2829,15 +3236,15 @@ export function NurseLabPage() {
                   </div>
 
                   {/* Doctor Verification */}
-                  <div className="p-3 rounded-xl border border-neutral-200 bg-neutral-50 space-y-1">
-                    <div className="flex items-center gap-1.5 text-primary-700 font-semibold">
+                  <div className="p-3 rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800/60 space-y-1">
+                    <div className="flex items-center gap-1.5 text-primary-700 dark:text-primary-400 font-semibold">
                       <Stethoscope size={14} />
                       <span>Doctor Verification</span>
                     </div>
-                    <div className="text-[11px] text-neutral-700 space-y-0.5 pl-5">
+                    <div className="text-[11px] text-neutral-700 dark:text-slate-300 space-y-0.5 pl-5">
                       <p>
                         Verified By:{' '}
-                        <span className="font-mono text-neutral-900 font-semibold">
+                        <span className="font-mono text-neutral-900 dark:text-slate-100 font-semibold">
                           {selectedReport.doctorVerifiedBy
                             ? `Physician #${selectedReport.doctorVerifiedBy}`
                             : (selectedReport.orderedBy && selectedReport.orderedBy !== '—'
@@ -2845,13 +3252,13 @@ export function NurseLabPage() {
                                 : '—')}
                         </span>
                       </p>
-                      <p className="text-neutral-500 text-[10px] font-mono">
+                      <p className="text-neutral-500 dark:text-slate-400 text-[10px] font-mono">
                         {selectedReport.doctorVerifiedAt
                           ? `At: ${new Date(selectedReport.doctorVerifiedAt).toLocaleString()}`
                           : '—'}
                       </p>
                       {selectedReport.doctorRemarks && (
-                        <p className="text-neutral-600 text-[10px] italic">
+                        <p className="text-neutral-600 dark:text-slate-400 text-[10px] italic">
                           "{selectedReport.doctorRemarks}"
                         </p>
                       )}
@@ -2860,27 +3267,56 @@ export function NurseLabPage() {
                 </div>
 
                 {/* Final Sign-off Details */}
-                <div className="flex flex-wrap items-center justify-between p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-[11px] text-neutral-600 font-mono">
-                  <span>
-                    Approved By:{' '}
-                    <strong className="text-neutral-900">
-                      {selectedReport.approvedBy ? `Staff #${selectedReport.approvedBy}` : '—'}
-                    </strong>
-                  </span>
-                  <span>
-                    Approval Time:{' '}
-                    <strong className="text-neutral-900">
-                      {selectedReport.approvedAt
-                        ? new Date(selectedReport.approvedAt).toLocaleDateString()
-                        : selectedReport.date}
-                    </strong>
-                  </span>
+                <div className="flex flex-wrap items-center justify-between p-3 rounded-xl bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 text-[11px] text-neutral-600 dark:text-slate-300 font-mono">
+                  {isReportRejected ? (
+                    <>
+                      <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-400 font-bold">
+                        <X size={13} />
+                        Status: <span>Rejected</span>
+                      </span>
+                      <span>
+                        Reviewed By:{' '}
+                        <strong className="text-neutral-900 dark:text-white">
+                          {selectedReport.approvedBy ? `Staff #${selectedReport.approvedBy}` : 'Clinical Supervisor'}
+                        </strong>
+                      </span>
+                      <span>
+                        Review Date:{' '}
+                        <strong className="text-neutral-900 dark:text-white">
+                          {selectedReport.approvedAt
+                            ? new Date(selectedReport.approvedAt).toLocaleDateString()
+                            : selectedReport.date}
+                        </strong>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-bold">
+                        <Check size={13} />
+                        Status: <span>Approved</span>
+                      </span>
+                      <span>
+                        Approved By:{' '}
+                        <strong className="text-neutral-900 dark:text-white">
+                          {selectedReport.approvedBy ? `Staff #${selectedReport.approvedBy}` : 'Pathology Supervisor'}
+                        </strong>
+                      </span>
+                      <span>
+                        Approval Time:{' '}
+                        <strong className="text-neutral-900 dark:text-white">
+                          {selectedReport.approvedAt
+                            ? new Date(selectedReport.approvedAt).toLocaleDateString()
+                            : selectedReport.date}
+                        </strong>
+                      </span>
+                    </>
+                  )}
                   {selectedReport.reportPath && (
                     <a
                       href={selectedReport.reportPath}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary-600 hover:text-primary-700 hover:underline flex items-center gap-1 font-semibold"
+                      className="text-primary-600 dark:text-primary-400 hover:text-primary-700 hover:underline flex items-center gap-1 font-semibold"
                     >
                       <ExternalLink size={11} />
                       Download Raw Report
@@ -2888,7 +3324,8 @@ export function NurseLabPage() {
                   )}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Modal Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-neutral-200">

@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Beaker, ShieldCheck, X, FileUp, Loader2, Eye, Pencil, Plus, CheckCircle2 } from 'lucide-react';
-import { GlassCard } from '@/components/cards/GlassCard';
+import { Search, Beaker, ShieldCheck, X, FileUp, Loader2, Eye, Pencil, Plus, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { AISmartTable } from '@/components/ai/AISmartTable';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   Sheet,
   SheetContent,
@@ -15,22 +14,22 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
-import { 
-  hasApiAccessToken, 
-  listLabResultsApi, 
+import {
+  hasApiAccessToken,
+  listLabResultsApi,
   listLabSamplesApi,
-  getLabResultByIdApi, 
-  enterLabResultApi, 
-  updateLabResultApi 
+  getLabResultByIdApi,
+  enterLabResultApi,
+  updateLabResultApi
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageTitleBlock } from '@/components/ui/typography';
-import { 
+import {
   TableLoadingSkeleton,
-  EmptyDataState 
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -41,6 +40,12 @@ export function LabTestProcessingPage() {
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [liveSamples, setLiveSamples] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery]);
 
   // Modals & Action Modes: 'enter' (POST) | 'view' (GET) | 'update' (PUT)
   const [showResultForm, setShowResultForm] = useState(false);
@@ -104,14 +109,14 @@ export function LabTestProcessingPage() {
     const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
       ? order.dbId
       : (typeof order?.id === 'number' && !isNaN(order.id)
-          ? order.id
-          : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
+        ? order.id
+        : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
 
     const orderSampleCode = order.sampleCode || order.sample_code || (typeof order.sampleId === 'string' ? order.sampleId : '');
 
     // 1. Check live API samples by test_order_id, sample_code, or ID
     if (liveSamples.length > 0) {
-      const match = liveSamples.find(s => 
+      const match = liveSamples.find(s =>
         s && (
           (orderDbId !== undefined && Number(s.test_order_id) === Number(orderDbId)) ||
           (order.id && (String(s.test_order_id) === String(order.id) || s.order_number === order.id)) ||
@@ -136,7 +141,7 @@ export function LabTestProcessingPage() {
 
     // 2. Check context samples by testOrderId or orderId or sampleCode
     if (samples && samples.length > 0) {
-      const ctxMatch = samples.find(s => 
+      const ctxMatch = samples.find(s =>
         s && (
           (orderDbId !== undefined && s.testOrderId && Number(s.testOrderId) === Number(orderDbId)) ||
           (order.id && s.orderId === order.id) ||
@@ -149,8 +154,8 @@ export function LabTestProcessingPage() {
         const rawDbId = typeof ctxMatch.dbId === 'number' && !isNaN(ctxMatch.dbId)
           ? ctxMatch.dbId
           : (typeof ctxMatch.id === 'number' && !isNaN(ctxMatch.id)
-              ? ctxMatch.id
-              : (/^\d+$/.test(String(ctxMatch.dbId || '')) ? Number(ctxMatch.dbId) : undefined));
+            ? ctxMatch.id
+            : (/^\d+$/.test(String(ctxMatch.dbId || '')) ? Number(ctxMatch.dbId) : undefined));
         const code = (typeof ctxMatch.id === 'string' && ctxMatch.id) || (ctxMatch as any).sampleCode || (rawDbId ? `SAM-${rawDbId}` : '');
         return {
           ...ctxMatch,
@@ -189,8 +194,8 @@ export function LabTestProcessingPage() {
       const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
         ? order.dbId
         : (typeof order?.id === 'number' && !isNaN(order.id)
-            ? order.id
-            : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
+          ? order.id
+          : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
       const orderSampleCode = order.sampleCode || order.sample_code || (typeof order.sampleId === 'string' ? order.sampleId : '');
       try {
         const res = orderDbId
@@ -231,8 +236,8 @@ export function LabTestProcessingPage() {
     const dbId = typeof sample?.dbId === 'number' && !isNaN(sample.dbId)
       ? sample.dbId
       : (typeof sample?.id === 'number' && !isNaN(sample.id)
-          ? sample.id
-          : (/^\d+$/.test(String(sample?.dbId || '')) ? Number(sample.dbId) : undefined));
+        ? sample.id
+        : (/^\d+$/.test(String(sample?.dbId || '')) ? Number(sample.dbId) : undefined));
     const code = sample?.sample_code || sample?.code || (typeof sample?.id === 'string' ? sample.id : '') || (dbId ? `SAM-${dbId}` : '');
     return {
       dbId,
@@ -298,8 +303,8 @@ export function LabTestProcessingPage() {
     const orderDbId = typeof order?.dbId === 'number' && !isNaN(order.dbId)
       ? order.dbId
       : (typeof order?.id === 'number' && !isNaN(order.id)
-          ? order.id
-          : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
+        ? order.id
+        : (/^\d+$/.test(String(order?.id || '')) ? Number(order.id) : undefined));
 
     try {
       if (orderDbId) {
@@ -324,7 +329,7 @@ export function LabTestProcessingPage() {
       const allRes = await listLabResultsApi({ page: 1, size: 500 });
       const allItems = (allRes as any)?.data?.items ?? (allRes as any)?.data ?? (allRes as any)?.items;
       if (Array.isArray(allItems)) {
-        const found = allItems.find((r: any) => 
+        const found = allItems.find((r: any) =>
           (orderDbId && (Number(r.test_order_id) === Number(orderDbId) || Number(r.order_id) === Number(orderDbId))) ||
           (order.id && String(r.test_order_id) === String(order.id))
         );
@@ -547,8 +552,8 @@ export function LabTestProcessingPage() {
       const orderDbId = typeof selectedOrder.dbId === 'number' && !isNaN(selectedOrder.dbId)
         ? selectedOrder.dbId
         : (typeof selectedOrder.id === 'number' && !isNaN(selectedOrder.id)
-            ? selectedOrder.id
-            : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
+          ? selectedOrder.id
+          : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
 
       let cleanSampleId: number | null = null;
       if (typeof sampleDbId === 'number' && !isNaN(sampleDbId) && sampleDbId > 0) {
@@ -578,7 +583,7 @@ export function LabTestProcessingPage() {
           cleanSampleId = digits ? parseInt(digits[0], 10) : 1;
         }
       }
-      
+
       if (formMode === 'update' && selectedResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
@@ -646,8 +651,8 @@ export function LabTestProcessingPage() {
       const orderDbId = typeof selectedOrder.dbId === 'number' && !isNaN(selectedOrder.dbId)
         ? selectedOrder.dbId
         : (typeof selectedOrder.id === 'number' && !isNaN(selectedOrder.id)
-            ? selectedOrder.id
-            : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
+          ? selectedOrder.id
+          : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
 
       let cleanSampleId: number | null = null;
       if (typeof sampleDbId === 'number' && !isNaN(sampleDbId) && sampleDbId > 0) {
@@ -759,11 +764,17 @@ export function LabTestProcessingPage() {
     });
   }, [allOrders, liveSamples, samples]);
 
+  const totalPages = Math.max(1, Math.ceil(allOrdersWithSr.length / pageSize));
+  const paginatedOrders = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return allOrdersWithSr.slice(start, start + pageSize);
+  }, [allOrdersWithSr, page, pageSize]);
+
   const getPriorityBadgeClass = (priority: string) => {
     switch (priority) {
-      case 'Critical': return 'bg-rose-500/10 text-rose-500 border border-rose-500/20';
-      case 'Urgent': return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-      default: return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
+      case 'Critical': return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20';
+      case 'Urgent': return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20';
+      default: return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20';
     }
   };
 
@@ -772,26 +783,26 @@ export function LabTestProcessingPage() {
       case 'Pending':
       case 'Pending Collection':
       case 'Draft':
-        return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
+        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20';
       case 'Processing':
       case 'In Progress':
       case 'Sent to Lab':
       case 'Collected':
       case 'Pending Approval':
-        return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
+        return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20';
       case 'Completed':
       case 'Approved':
-        return 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+        return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
       case 'Rejected':
       case 'Failed':
-        return 'bg-rose-500/10 text-rose-500 border border-rose-500/20';
+        return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20';
       default:
-        return 'bg-neutral-800 text-neutral-300 border border-neutral-700';
+        return 'bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-white/10';
     }
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-900 dark:text-white" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <PageTitleBlock
           title="Test Processing"
@@ -800,94 +811,132 @@ export function LabTestProcessingPage() {
         <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSamples(); }} />
       </div>
 
-      <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+      <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col transition-colors">
         {/* Search & Filter */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-2 border-b border-white/5">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 p-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
             <Input
-              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
+              className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg shadow-sm h-9 focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500"
               placeholder="Search by Sample ID, patient, order..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
+          <div className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+            Total: <span className="font-semibold text-neutral-800 dark:text-white">{allOrdersWithSr.length}</span> {allOrdersWithSr.length === 1 ? 'test' : 'tests'}
+          </div>
         </div>
 
         {/* Table Content */}
-        <div className="overflow-hidden">
+        <div className="min-h-[360px]">
           {loading && allOrders.length === 0 ? (
-            <TableLoadingSkeleton rows={5} columns={7} />
+            <div className="p-5"><TableLoadingSkeleton rows={5} columns={8} /></div>
           ) : allOrders.length === 0 ? (
             <EmptyDataState
-              icon={<Beaker className="h-8 w-8 text-muted-foreground" />}
+              icon={<Beaker className="h-8 w-8 text-neutral-400 dark:text-neutral-500" />}
               title="No tests available"
               description={searchQuery ? "No tests match your search." : "There are currently no tests available for processing."}
             />
           ) : (
-            <AISmartTable
-              title=""
-              columns={[
-                { key: 'srNo', label: 'Sr. No' },
-                { 
-                  key: 'sampleCode', 
-                  label: 'Sample ID',
-                  render: (row) => (
-                    <span className="font-mono text-cyan-300 font-bold text-[11px] px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/20 inline-block">
-                      {row.sampleCode && row.sampleCode !== '—' ? (
-                        row.sampleCode
-                      ) : (
-                        <span className="text-neutral-500 font-normal">Pending</span>
-                      )}
-                    </span>
-                  )
-                },
-                { key: 'id', label: 'Order ID' },
-                { key: 'patientName', label: 'Patient Name' },
-                { key: 'testType', label: 'Test Type' },
-                { key: 'priority', label: 'Priority', render: (row) => <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${getPriorityBadgeClass(row.priority)}`}>{row.priority}</span> },
-                { key: 'status', label: 'Status', render: (row) => <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${getStatusBadgeClass(row.status)}`}>{row.status}</span> },
-                {
-                  key: 'actions',
-                  label: 'Actions',
-                  render: (row) => (
-                    <div className="flex items-center gap-1.5 whitespace-nowrap">
-                      {/* Button 1: Enter Result (POST /api/v1/lab/results) */}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEnter(row)}
-                        className="p-1.5 rounded-lg border border-white/10 hover:bg-white/10 text-emerald-400 hover:text-emerald-300 transition-all cursor-pointer"
-                        title="Enter Test Result (POST /api/v1/lab/results)"
-                      >
-                        <Plus size={13} />
-                      </button>
+            <div className="overflow-x-auto min-w-0 bg-white dark:bg-[#0b0f19]">
+              <table className="w-full min-w-[760px] table-auto text-left border-collapse">
+                <thead>
+                  <tr className="bg-neutral-50 dark:bg-slate-900/60 border-b border-neutral-200 dark:border-white/10 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    <th className="px-4 py-3 text-center w-16">Sr. No</th>
+                    <th className="px-4 py-3">Sample ID</th>
+                    <th className="px-4 py-3">Order ID</th>
+                    <th className="px-4 py-3">Patient Name</th>
+                    <th className="px-4 py-3">Test Type</th>
+                    <th className="px-4 py-3 text-center">Priority</th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 dark:divide-white/5 text-xs text-neutral-700 dark:text-neutral-300">
+                  {paginatedOrders.map((row, index) => (
+                    <tr
+                      key={row.dbId ?? row.id ?? row.srNo}
+                      className="hover:bg-neutral-50/60 dark:hover:bg-slate-800/40 transition-colors bg-white dark:bg-[#0b0f19]"
+                    >
+                      <td className="px-4 py-3 text-center font-medium text-neutral-500 dark:text-neutral-400">
+                        {(page - 1) * pageSize + index + 1}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="font-mono text-cyan-700 dark:text-cyan-300 font-bold text-[11px] px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/20 inline-block">
+                          {row.sampleCode && row.sampleCode !== '—' ? (
+                            row.sampleCode
+                          ) : (
+                            <span className="text-neutral-400 dark:text-neutral-500 font-normal">Pending</span>
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap font-medium">
+                        {row.id}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-neutral-900 dark:text-white whitespace-nowrap">
+                        {row.patientName}
+                      </td>
+                      <td className="px-4 py-3 text-neutral-700 dark:text-neutral-300">
+                        {row.testType}
+                      </td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${getPriorityBadgeClass(row.priority)}`}>
+                          {row.priority}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold ${getStatusBadgeClass(row.status)}`}>
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* Button 1: Enter Result */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEnter(row)}
+                            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-all cursor-pointer"
+                            title="Enter Test Result (POST /api/v1/lab/results)"
+                          >
+                            <Plus size={13} />
+                          </button>
 
-                      {/* Button 2: View Result (GET /api/v1/lab/results/{id}) */}
-                      <ViewActionButton
-                        onClick={() => handleOpenView(row)}
-                        title="View Test Result (GET /api/v1/lab/results/{id})"
-                        size={13}
-                        variant="dark"
-                      />
+                          {/* Button 2: View Result */}
+                          <ViewActionButton
+                            onClick={() => handleOpenView(row)}
+                            title="View Test Result (GET /api/v1/lab/results/{id})"
+                            size={13}
+                          />
 
-                      {/* Button 3: Update Result (PUT /api/v1/lab/results/{id}) */}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenUpdate(row)}
-                        className="p-1.5 rounded-lg border border-white/10 hover:bg-white/10 text-cyan-400 hover:text-cyan-300 transition-all cursor-pointer"
-                        title="Update Test Result (PUT /api/v1/lab/results/{id})"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                    </div>
-                  )
-                }
-              ]}
-              data={allOrdersWithSr}
-            />
+                          {/* Button 3: Update Result */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenUpdate(row)}
+                            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
+                            title="Update Test Result (PUT /api/v1/lab/results/{id})"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
-      </GlassCard>
+
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={allOrdersWithSr.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
 
       {/* Results Record Sheet Form (Opens from the right side) */}
       <Sheet open={showResultForm && !!selectedOrder} onOpenChange={(val) => { if (!val) setShowResultForm(false); }}>
@@ -1014,13 +1063,12 @@ export function LabTestProcessingPage() {
                         </div>
                         <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5 flex items-center justify-between">
                           <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">Abnormal Indicator</span>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${
-                            abnormalFlag === 'Critical'
-                              ? 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20'
-                              : abnormalFlag === 'Abnormal'
+                          <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${abnormalFlag === 'Critical'
+                            ? 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20'
+                            : abnormalFlag === 'Abnormal'
                               ? 'bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20'
                               : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                          }`}>
+                            }`}>
                             {abnormalFlag}
                           </span>
                         </div>
@@ -1055,24 +1103,12 @@ export function LabTestProcessingPage() {
                         )}
                       </div>
                     ) : (
-                      <div className="p-6 text-center bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl space-y-3">
-                        <div className="w-10 h-10 rounded-full bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 flex items-center justify-center mx-auto">
-                          <Beaker size={20} />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-semibold text-neutral-900 dark:text-white">No Results Recorded Yet</h4>
-                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Diagnostic results have not been recorded for this test order.</p>
-                        </div>
-                        {selectedOrder?.status !== 'Approved' && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleOpenEnter(selectedOrder)}
-                            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
-                          >
-                            <Plus size={11} className="mr-1.5" />
-                            Enter Test Result Now
-                          </Button>
-                        )}
+                      <div className="p-6 text-center bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl space-y-2">
+                        <AlertCircle size={28} className="mx-auto text-amber-500 opacity-60" />
+                        <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">No Results Recorded Yet</p>
+                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400 max-w-xs mx-auto">
+                          Diagnostic results have not been saved for this order yet.
+                        </p>
                       </div>
                     )}
                   </div>
@@ -1234,27 +1270,15 @@ export function LabTestProcessingPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 cursor-pointer">
                   Close
                 </Button>
-                {formMode === 'view' ? (
-                  selectedOrder?.status !== 'Approved' && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => handleOpenUpdate(selectedOrder)}
-                      className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold cursor-pointer"
-                    >
-                      <Pencil size={11} className="mr-1.5" />
-                      Update Results
-                    </Button>
-                  )
-                ) : (
+                {formMode !== 'view' && (
                   <div className="flex gap-2">
                     {selectedOrder?.status !== 'Approved' && (
-                      <Button 
+                      <Button
                         type="button"
-                        variant="outline" 
-                        size="sm" 
-                        onClick={handleSaveResult} 
-                        disabled={isSubmitting} 
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSaveResult}
+                        disabled={isSubmitting}
                         className="text-cyan-600 dark:text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/5 cursor-pointer"
                       >
                         {isSubmitting ? (

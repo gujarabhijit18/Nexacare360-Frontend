@@ -332,8 +332,8 @@ export function NurseVitalsPage() {
                 ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               date: r.recorded_at
-                ? new Date(r.recorded_at).toLocaleDateString([], { month: 'short', day: 'numeric' })
-                : new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
+                ? new Date(r.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
               heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
               bloodPressure: r.blood_pressure || r.bloodPressure || '—',
               oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
@@ -691,7 +691,7 @@ export function NurseVitalsPage() {
         nurseId: activeNurseId,
         patientId: currentPatient.id,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
+        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
         heartRate: pulseNum,
         bloodPressure: bpTrimmed,
         oxygenLevel: spo2Num,
@@ -731,8 +731,8 @@ export function NurseVitalsPage() {
                 ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               date: r.recorded_at
-                ? new Date(r.recorded_at).toLocaleDateString([], { month: 'short', day: 'numeric' })
-                : new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }),
+                ? new Date(r.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
               heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
               bloodPressure: r.blood_pressure || r.bloodPressure || '—',
               oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
@@ -1209,19 +1209,20 @@ export function NurseVitalsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs font-mono mt-0.5 flex-wrap">
-                        <span className="font-bold text-blue-700 dark:text-blue-400">{p.patientCode} • ID #{p.dbId}</span>
-                        {p.gender && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 font-medium">
-                            {p.gender}
-                          </span>
-                        )}
-                        {p.bloodGroup && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
-                            {p.bloodGroup}
-                          </span>
-                        )}
-                      </div>
+                      {(p.gender || p.bloodGroup) && (
+                        <div className="flex items-center gap-1.5 text-xs font-mono mt-0.5 flex-wrap">
+                          {p.gender && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 font-medium">
+                              {p.gender}
+                            </span>
+                          )}
+                          {p.bloodGroup && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
+                              {p.bloodGroup}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ),
                 },
@@ -1374,7 +1375,11 @@ export function NurseVitalsPage() {
                     return (
                       <div>
                         <div className="text-xs font-medium text-neutral-900 dark:text-slate-100 font-mono">{latest.time}</div>
-                        <div className="text-[10px] text-neutral-500 dark:text-slate-400">{latest.date || 'Today'}</div>
+                        <div className="text-[10px] text-neutral-500 dark:text-slate-400">
+                          {latest.recordedAt
+                            ? new Date(latest.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                            : (latest.date || 'Today')}
+                        </div>
                       </div>
                     );
                   },
@@ -1534,7 +1539,11 @@ export function NurseVitalsPage() {
                   render: r => (
                     <div>
                       <div className="text-xs font-medium text-neutral-900 dark:text-slate-100">{r.time}</div>
-                      <div className="text-[10px] text-neutral-500 dark:text-slate-400">{r.date}</div>
+                      <div className="text-[10px] text-neutral-500 dark:text-slate-400">
+                        {r.recordedAt
+                          ? new Date(r.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                          : r.date}
+                      </div>
                     </div>
                   ),
                 },

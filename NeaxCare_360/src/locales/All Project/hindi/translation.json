@@ -1154,13 +1154,24 @@
       "noPatients": "प्रवेश की प्रतीक्षा में कोई मरीज नहीं",
       "noPatientsDesc": "प्रवेश कतार वर्तमान में खाली है।"
     },
+    "forms": {
+      "auditTimeline": "ऑडिट टाइमलाइन और बेड इतिहास",
+      "floor": "फ्लोर",
+      "room": "कमरा",
+      "bed": "बेड"
+    },
     "activity": {
       "noActivity": "कोई गतिविधि नहीं मिली",
       "noActivityDesc": "हाल की कोई बेड आवंटन गतिविधि दर्ज नहीं की गई है।",
       "title": "हाल की बेड गतिविधि",
+      "subtitle": "ऑडिट टाइमलाइन और बेड इतिहास",
       "table": {
         "type": "प्रकार",
         "message": "संदेश",
+        "floor": "फ्लोर",
+        "room": "कमरा",
+        "bed": "बेड",
+        "patient": "मरीज",
         "timestamp": "समय"
       }
     },
@@ -1728,6 +1739,7 @@
       "consultationFeeLabel": "परामर्श शुल्क (₹) *",
       "feeAutoLoaded": "डॉक्टर / अपॉइंटमेंट से प्राप्त",
       "feeLockedHint": "परामर्श शुल्क लॉक है और संपादित नहीं किया जा सकता।",
+      "doctorLockedHint": "परामर्श डॉक्टर अपॉइंटमेंट से लॉक है और संपादित नहीं किया जा सकता।",
       "gstRate": "जीएसटी दर (%)",
       "discountPercent": "छूट (%)",
       "discountRs": "छूट (₹)",
@@ -1808,7 +1820,15 @@
     "ipd": "IPD उपचार चार्ट",
     "discharge": "डिस्चार्ज प्रबंधन",
     "dischargeClearances": "डिस्चार्ज और क्लीयरेंस",
-    "consultation": "डॉक्टर परामर्श"
+    "consultation": "डॉक्टर परामर्श",
+    "pharmacyDashboard": "फार्मेसी डैशबोर्ड",
+    "pharmacyMedicines": "दवा प्रबंधन",
+    "pharmacyInventory": "इन्वेंटरी प्रबंधन",
+    "pharmacyPrescriptions": "प्रिस्क्रिप्शन",
+    "pharmacyDispense": "वितरण और वापसी",
+    "pharmacySuppliers": "आपूर्तिकर्ता",
+    "pharmacyPurchases": "खरीद प्रबंधन",
+    "pharmacyReports": "रिपोर्ट्स"
   },
   "confirmVisitList": {
     "title": "पुष्ट की गई विज़िट",

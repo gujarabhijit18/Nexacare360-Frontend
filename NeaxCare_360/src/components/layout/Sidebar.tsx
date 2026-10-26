@@ -275,7 +275,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       const next = !prev;
       try {
         localStorage.setItem('nexacare_sidebar_collapsed', String(next));
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -289,7 +289,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         const parsed = JSON.parse(saved);
         if (parsed.displayName) return parsed.displayName;
       }
-    } catch {}
+    } catch { }
     return currentUser?.name || '';
   });
 
@@ -354,19 +354,16 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
   return (
     <aside
-      className={`${mobile ? 'h-full' : 'h-[100dvh]'} flex flex-col shrink-0 min-w-0 z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${
-        mobile ? 'pb-4' : 'sticky top-0'
-      } ${
-        isDark
+      className={`${mobile ? 'h-full' : 'h-[100dvh]'} flex flex-col shrink-0 min-w-0 z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${mobile ? 'pb-4' : 'sticky top-0'
+        } ${isDark
           ? 'bg-[#0b0f19] border-r border-white/10 shadow-2xl'
           : 'bg-white border-r border-neutral-200 shadow-sm'
-      }`}
+        }`}
     >
       {/* Header — Brand Logo & Collapse Toggle */}
       <div
-        className={`shrink-0 h-16 px-4 flex items-center justify-between border-b transition-colors ${
-          isDark ? 'border-white/10 bg-[#0b0f19]/80 backdrop-blur-md' : 'border-neutral-100 bg-white/80 backdrop-blur-md'
-        }`}
+        className={`shrink-0 h-16 px-4 flex items-center justify-between border-b transition-colors ${isDark ? 'border-white/10 bg-[#0b0f19]/80 backdrop-blur-md' : 'border-neutral-100 bg-white/80 backdrop-blur-md'
+          }`}
       >
         <div className={`flex items-center gap-3 min-w-0 ${isCollapsedState ? 'justify-center w-full' : ''}`}>
           <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-md shadow-indigo-500/20 shrink-0 flex items-center justify-center">
@@ -391,11 +388,10 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             type="button"
             onClick={toggleCollapse}
             title="Collapse Sidebar"
-            className={`shrink-0 p-2 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer ${
-              isDark
+            className={`shrink-0 p-2 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer ${isDark
                 ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
                 : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-            }`}
+              }`}
           >
             <ChevronLeft size={16} />
           </button>
@@ -409,11 +405,10 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             type="button"
             onClick={toggleCollapse}
             title="Expand Sidebar"
-            className={`p-2 rounded-xl border transition-all hover:scale-110 active:scale-95 cursor-pointer ${
-              isDark
+            className={`p-2 rounded-xl border transition-all hover:scale-110 active:scale-95 cursor-pointer ${isDark
                 ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
                 : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-            }`}
+              }`}
           >
             <ChevronRight size={16} />
           </button>
@@ -442,17 +437,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                   type="button"
                   title={isCollapsedState ? getPageLabel(id) : undefined}
                   onClick={() => go(id)}
-                  className={`w-full relative flex items-center rounded-xl font-semibold transition-all duration-200 cursor-pointer ${
-                    isCollapsedState ? 'justify-center p-3' : 'px-3.5 py-2.5 gap-3 text-xs'
-                  } ${
-                    isActive
+                  className={`w-full relative flex items-center rounded-xl font-semibold transition-all duration-200 cursor-pointer ${isCollapsedState ? 'justify-center p-3' : 'px-3.5 py-2.5 gap-3 text-xs'
+                    } ${isActive
                       ? isDark
                         ? 'bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-600/30'
                         : 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-600/20'
                       : isDark
-                      ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-100'
-                      : 'text-neutral-600 hover:bg-neutral-100/80 hover:text-neutral-900'
-                  }`}
+                        ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-100'
+                        : 'text-neutral-600 hover:bg-neutral-100/80 hover:text-neutral-900'
+                    }`}
                 >
                   {/* Left Active Indicator Bar for Expanded Mode */}
                   {isActive && !isCollapsedState && (
@@ -479,11 +472,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               type="button"
               onClick={() => setAiModulesExpanded(!aiModulesExpanded)}
               title={isCollapsedState ? 'AI Healthcare Modules' : undefined}
-              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${
-                isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
-              } ${
-                isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
-              }`}
+              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
+                } ${isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
+                }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -516,17 +507,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
                       }}
-                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                        isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
-                      } ${
-                        isActive
+                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
+                        } ${isActive
                           ? isDark
                             ? 'bg-emerald-500/20 text-emerald-300 font-bold border-l-2 border-emerald-400'
                             : 'bg-emerald-50 text-emerald-800 font-bold border-l-2 border-emerald-600'
                           : isDark
-                          ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
-                          : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
-                      }`}
+                            ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
+                            : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
+                        }`}
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
                       {!isCollapsedState && (
@@ -547,11 +536,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               type="button"
               onClick={() => setCmsExpanded(!cmsExpanded)}
               title={isCollapsedState ? 'Clinical Monitoring System' : undefined}
-              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${
-                isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
-              } ${
-                isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
-              }`}
+              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
+                } ${isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
+                }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
@@ -581,17 +568,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
                       }}
-                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                        isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
-                      } ${
-                        isActive
+                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
+                        } ${isActive
                           ? isDark
                             ? 'bg-cyan-500/20 text-cyan-300 font-bold border-l-2 border-cyan-400'
                             : 'bg-cyan-50 text-cyan-900 font-bold border-l-2 border-cyan-600'
                           : isDark
-                          ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
-                          : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
-                      }`}
+                            ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
+                            : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
+                        }`}
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
                       {!isCollapsedState && (
@@ -610,9 +595,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       <div className={`shrink-0 p-3 border-t ${isDark ? 'border-white/10 bg-[#0b0f19]' : 'border-neutral-100 bg-white'}`}>
         {!isCollapsedState ? (
           <div
-            className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
-              isDark ? 'border-white/10 bg-white/5 hover:bg-white/10' : 'border-neutral-200/80 bg-neutral-50/80 hover:bg-neutral-100/60'
-            }`}
+            className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${isDark ? 'border-white/10 bg-white/5 hover:bg-white/10' : 'border-neutral-200/80 bg-neutral-50/80 hover:bg-neutral-100/60'
+              }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="relative shrink-0">
@@ -630,7 +614,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
               </div>
               <div className="text-left overflow-hidden min-w-0 flex-1">
-                <h4 
+                <h4
                   className="font-bold text-xs truncate leading-tight"
                   style={{ color: isDark ? '#ffffff' : '#090d16' }}
                 >
