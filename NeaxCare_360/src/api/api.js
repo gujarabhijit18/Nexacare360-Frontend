@@ -2166,18 +2166,42 @@ export const getDailyReportApi = async (params = {}) => {
 
   let parsedParams = {};
   if (typeof params === 'string') {
-    parsedParams = { target_date: params, date: params, start_date: params, end_date: params };
+    parsedParams = { filter: 'custom', filter_type: 'custom', target_date: params, date: params, start_date: params, end_date: params };
   } else if (params && typeof params === 'object') {
-    const targetDate = params.target_date || params.date || params.start_date || todayStr;
-    parsedParams = {
-      target_date: targetDate,
-      date: targetDate,
-      start_date: targetDate,
-      end_date: targetDate,
-      ...params,
-    };
+    if (params.filter && params.filter !== 'custom') {
+      parsedParams = {
+        filter: params.filter,
+        filter_type: params.filter_type || params.filter,
+        ...params,
+      };
+      if (!params.start_date) delete parsedParams.start_date;
+      if (!params.end_date) delete parsedParams.end_date;
+      if (!params.target_date) delete parsedParams.target_date;
+      if (!params.date) delete parsedParams.date;
+    } else if (params.filter === 'custom') {
+      const sDate = params.start_date || params.target_date || params.date || todayStr;
+      const eDate = params.end_date || sDate;
+      parsedParams = {
+        filter: 'custom',
+        filter_type: params.filter_type || 'custom',
+        start_date: sDate,
+        end_date: eDate,
+        target_date: sDate,
+        date: sDate,
+        ...params,
+      };
+    } else {
+      const targetDate = params.target_date || params.date || params.start_date || todayStr;
+      parsedParams = {
+        target_date: targetDate,
+        date: targetDate,
+        start_date: targetDate,
+        end_date: targetDate,
+        ...params,
+      };
+    }
   } else {
-    parsedParams = { target_date: todayStr, date: todayStr, start_date: todayStr, end_date: todayStr };
+    parsedParams = { filter: 'today', filter_type: 'today' };
   }
 
   return handleApiRequest(async () => {
@@ -5761,7 +5785,7 @@ export const exportExpensesApi = async (params = {}) => {
       blob: response.data,
       filename:
         extractFilenameFromDisposition(response.headers) ||
-        "expenses_export.xlsx",
+        (params?.format === 'pdf' ? 'expenses_export.pdf' : 'expenses_export.xlsx'),
     };
   } catch (error) {
     throw await parseBlobApiError(error);

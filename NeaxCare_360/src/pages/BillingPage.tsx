@@ -630,8 +630,12 @@ export const BillingPage: React.FC = () => {
   // Reports States
   const [reportsTab, setReportsTab] = useState<'daily' | 'monthly' | 'yearly' | 'pending' | 'revenue_summary'>('daily');
   const [dailyDate, setDailyDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dailyFilter, setDailyFilter] = useState<'today' | 'yesterday' | 'last_30_days' | 'last_3_months' | 'quarterly' | 'yearly' | 'custom'>('today');
+  const [dailyStartDate, setDailyStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dailyEndDate, setDailyEndDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [monthlyMonth, setMonthlyMonth] = useState<number>(() => new Date().getMonth() + 1);
   const [monthlyYear, setMonthlyYear] = useState<number>(() => new Date().getFullYear());
+  const [yearlyYear, setYearlyYear] = useState<number>(() => new Date().getFullYear());
   const [dailyReport, setDailyReport] = useState<any>(null);
   const [monthlyReport, setMonthlyReport] = useState<any>(null);
   const [yearlyReport, setYearlyReport] = useState<any>(null);
@@ -641,6 +645,51 @@ export const BillingPage: React.FC = () => {
   const [pendingTotalPages, setPendingTotalPages] = useState<number>(1);
   const [pendingTotalItems, setPendingTotalItems] = useState<number>(0);
   const [loadingReports, setLoadingReports] = useState(false);
+
+  // Dynamically compute available years from bills, pending payments, report periods, and dynamic current range
+  const availableYears = useMemo(() => {
+    const yearsSet = new Set<number>();
+    const currentYear = new Date().getFullYear();
+
+    // Sensible dynamic window around current year
+    for (let y = currentYear - 5; y <= currentYear + 3; y++) {
+      yearsSet.add(y);
+    }
+
+    // Extract any years from loaded bills
+    bills.forEach((b: any) => {
+      const dateStr = b.created_at || b.invoice_date || b.created || b.date;
+      if (dateStr) {
+        const y = new Date(dateStr).getFullYear();
+        if (!isNaN(y) && y >= 2000 && y <= 2100) {
+          yearsSet.add(y);
+        }
+      }
+    });
+
+    // Extract from pending payments if available
+    if (Array.isArray(pendingPayments)) {
+      pendingPayments.forEach((p: any) => {
+        const dateStr = p.created_at || p.invoice_date || p.due_date || p.date;
+        if (dateStr) {
+          const y = new Date(dateStr).getFullYear();
+          if (!isNaN(y) && y >= 2000 && y <= 2100) {
+            yearsSet.add(y);
+          }
+        }
+      });
+    }
+
+    // Include yearlyReport period if returned
+    if (yearlyReport?.period) {
+      const py = parseInt(String(yearlyReport.period), 10);
+      if (!isNaN(py) && py >= 2000 && py <= 2100) {
+        yearsSet.add(py);
+      }
+    }
+
+    return Array.from(yearsSet).sort((a, b) => a - b);
+  }, [bills, pendingPayments, yearlyReport?.period]);
 
   // Selection Detail States
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
@@ -1050,7 +1099,7 @@ export const BillingPage: React.FC = () => {
           }
         } else if (dashboardTimeFilter === 'yearly') {
           try {
-            const yearlyRes = await getYearlyReportApi();
+            const yearlyRes = await getYearlyReportApi({ year: yearlyYear });
             const data = yearlyRes?.data ?? yearlyRes;
             const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
             setYearlyReport(inner);
@@ -1060,13 +1109,24 @@ export const BillingPage: React.FC = () => {
         }
       } else {
         // Financial Reports Tab
-        try {
-          const dailyRes = await getDailyReportApi({ target_date: dailyDate });
-          const data = dailyRes?.data ?? dailyRes;
-          const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
-          setDailyReport(inner);
-        } catch (e) {
-          console.warn('Daily report fetch error:', e);
+        if (reportsTab === 'daily') {
+          try {
+            const dailyParams: any = {
+              filter: dailyFilter,
+              filter_type: dailyFilter,
+            };
+            if (dailyFilter === 'custom') {
+              dailyParams.start_date = dailyStartDate;
+              dailyParams.end_date = dailyEndDate;
+              dailyParams.target_date = dailyStartDate;
+            }
+            const dailyRes = await getDailyReportApi(dailyParams);
+            const data = dailyRes?.data ?? dailyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setDailyReport(inner);
+          } catch (e) {
+            console.warn('Daily report fetch error:', e);
+          }
         }
 
         if (reportsTab === 'monthly') {
@@ -1078,8 +1138,10 @@ export const BillingPage: React.FC = () => {
           }
         } else if (reportsTab === 'yearly') {
           try {
-            const res = await getYearlyReportApi();
-            setYearlyReport(res?.data ?? res);
+            const res = await getYearlyReportApi({ year: yearlyYear });
+            const data = res?.data ?? res;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setYearlyReport(inner);
           } catch (e) {
             console.warn('Yearly report fetch error:', e);
           }
@@ -1115,7 +1177,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingReports(false);
     }
-  }, [activeTab, dashboardTimeFilter, reportsTab, dailyDate, monthlyMonth, monthlyYear, pendingPage, pendingPageSize]);
+  }, [activeTab, dashboardTimeFilter, reportsTab, dailyFilter, dailyStartDate, dailyEndDate, dailyDate, monthlyMonth, monthlyYear, yearlyYear, pendingPage, pendingPageSize]);
 
   // Initial and reactive loads
   useEffect(() => {
@@ -2630,7 +2692,23 @@ export const BillingPage: React.FC = () => {
                         onChange={(e) => setMonthlyYear(Number(e.target.value))}
                         className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                       >
-                        {YEARS_LIST.map((y) => (
+                        {availableYears.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {dashboardTimeFilter === 'yearly' && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.year', 'Year')}</span>
+                      <select
+                        value={yearlyYear}
+                        onChange={(e) => setYearlyYear(Number(e.target.value))}
+                        className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                      >
+                        {availableYears.map((y) => (
                           <option key={y} value={y}>
                             {y}
                           </option>
@@ -3290,14 +3368,45 @@ export const BillingPage: React.FC = () => {
                             <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.dailySummaryTitle')}</h4>
                             <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.dailySummaryDesc')}</p>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.reports.targetDate')}</span>
-                            <input
-                              type="date"
-                              value={dailyDate}
-                              onChange={(e) => setDailyDate(e.target.value)}
-                              className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
-                            />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-widest">{t('billingPage.filterLabel', 'Filter:')}</span>
+                            <select
+                              value={dailyFilter}
+                              onChange={(e) => setDailyFilter(e.target.value as any)}
+                              className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                            >
+                              <option value="today">{t('billingPage.filterRanges.today', 'Today')}</option>
+                              <option value="yesterday">{t('billingPage.filterRanges.yesterday', 'Yesterday')}</option>
+                              <option value="last_30_days">{t('billingPage.filterRanges.last_30_days', 'Last 30 Days')}</option>
+                              <option value="last_3_months">{t('billingPage.filterRanges.last_3_months', 'Last 3 Months')}</option>
+                              <option value="quarterly">{t('billingPage.filterRanges.quarterly', 'Quarterly')}</option>
+                              <option value="yearly">{t('billingPage.filterRanges.yearly', 'Yearly')}</option>
+                              <option value="custom">{t('billingPage.filterRanges.custom', 'Custom Range')}</option>
+                            </select>
+
+                            {dailyFilter === 'custom' && (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="date"
+                                  value={dailyStartDate}
+                                  onChange={(e) => {
+                                    setDailyStartDate(e.target.value);
+                                    if (dailyEndDate < e.target.value) {
+                                      setDailyEndDate(e.target.value);
+                                    }
+                                  }}
+                                  className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                                />
+                                <span className="text-xs text-neutral-400">—</span>
+                                <input
+                                  type="date"
+                                  value={dailyEndDate}
+                                  min={dailyStartDate}
+                                  onChange={(e) => setDailyEndDate(e.target.value)}
+                                  className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -3395,7 +3504,7 @@ export const BillingPage: React.FC = () => {
                               onChange={(e) => setMonthlyYear(Number(e.target.value))}
                               className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                             >
-                              {YEARS_LIST.map((y) => (
+                              {availableYears.map((y) => (
                                 <option key={y} value={y}>
                                   {y}
                                 </option>
@@ -3471,9 +3580,25 @@ export const BillingPage: React.FC = () => {
                     {/* YEARLY REVENUE */}
                     {reportsTab === 'yearly' && (
                       <div className="space-y-6">
-                        <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.yearlyTitle')}</h4>
-                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.yearlyDesc')}</p>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div>
+                            <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.yearlyTitle')}</h4>
+                            <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.yearlyDesc')}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.year', 'Year')}</span>
+                            <select
+                              value={yearlyYear}
+                              onChange={(e) => setYearlyYear(Number(e.target.value))}
+                              className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                            >
+                              {availableYears.map((y) => (
+                                <option key={y} value={y}>
+                                  {y}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
