@@ -1832,47 +1832,45 @@ export function PatientsPage() {
     [allPatientsForCount, allPatients, patients],
   );
 
-  const isDoctorRole = activeRole === 'doctor' || currentUser?.role === 'doctor' || (currentUser as any)?.role_name === 'doctor';
-
   const totalPatients = useMemo(() => {
-    if (!isDoctorRole && typeof totalPatientsCount === 'number') {
+    if (typeof totalPatientsCount === 'number') {
       return totalPatientsCount;
     }
-    return (typeof totalPatientsCount === 'number' ? totalPatientsCount : countSourcePatients.length) || 0;
-  }, [isDoctorRole, totalPatientsCount, countSourcePatients]);
+    return (countSourcePatients.length) || 0;
+  }, [totalPatientsCount, countSourcePatients]);
 
   const activeCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiActiveCount === 'number') {
+    if (typeof apiActiveCount === 'number') {
       return apiActiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active').length;
     }
-    return typeof apiActiveCount === 'number' ? apiActiveCount : 0;
-  }, [isDoctorRole, apiActiveCount, countSourcePatients]);
+    return 0;
+  }, [apiActiveCount, countSourcePatients]);
 
   const inactiveCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiInactiveCount === 'number') {
+    if (typeof apiInactiveCount === 'number') {
       return apiInactiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() !== 'active').length;
     }
-    return typeof apiInactiveCount === 'number' ? apiInactiveCount : 0;
-  }, [isDoctorRole, apiInactiveCount, countSourcePatients]);
+    return 0;
+  }, [apiInactiveCount, countSourcePatients]);
 
   const thisMonthCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiThisMonthCount === 'number') {
+    if (typeof apiThisMonthCount === 'number') {
       return apiThisMonthCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(isThisMonthPatient).length;
     }
-    return typeof apiThisMonthCount === 'number' ? apiThisMonthCount : 0;
-  }, [isDoctorRole, apiThisMonthCount, countSourcePatients]);
+    return 0;
+  }, [apiThisMonthCount, countSourcePatients]);
 
   const cityCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiCityCount === 'number') {
+    if (typeof apiCityCount === 'number') {
       return apiCityCount;
     }
     if (countSourcePatients.length > 0) {
@@ -1884,48 +1882,48 @@ export function PatientsPage() {
       );
       return set.size;
     }
-    return typeof apiCityCount === 'number' ? apiCityCount : 0;
-  }, [isDoctorRole, apiCityCount, countSourcePatients]);
+    return 0;
+  }, [apiCityCount, countSourcePatients]);
 
   const todayDischargeCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiTodayDischargeCount === 'number') {
+    if (typeof apiTodayDischargeCount === 'number') {
       return apiTodayDischargeCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
     }
-    return typeof apiTodayDischargeCount === 'number' ? apiTodayDischargeCount : 0;
-  }, [isDoctorRole, apiTodayDischargeCount, countSourcePatients, todayStr]);
+    return 0;
+  }, [apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiIpdCount === 'number') {
+    if (typeof apiIpdCount === 'number') {
       return apiIpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(hasActiveBedAllocation).length;
     }
-    return typeof apiIpdCount === 'number' ? apiIpdCount : 0;
-  }, [isDoctorRole, apiIpdCount, countSourcePatients]);
+    return 0;
+  }, [apiIpdCount, countSourcePatients]);
 
   const opdCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiOpdCount === 'number') {
+    if (typeof apiOpdCount === 'number') {
       return apiOpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p)).length;
     }
-    return typeof apiOpdCount === 'number' ? apiOpdCount : 0;
-  }, [isDoctorRole, apiOpdCount, countSourcePatients]);
+    return 0;
+  }, [apiOpdCount, countSourcePatients]);
 
   const newTodayCount = useMemo(() => {
-    if (!isDoctorRole && typeof apiNewTodayCount === 'number') {
+    if (typeof apiNewTodayCount === 'number') {
       return apiNewTodayCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => isNewTodayPatient(p, todayStr)).length;
     }
-    return typeof apiNewTodayCount === 'number' ? apiNewTodayCount : 0;
-  }, [isDoctorRole, apiNewTodayCount, countSourcePatients, todayStr]);
+    return 0;
+  }, [apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 

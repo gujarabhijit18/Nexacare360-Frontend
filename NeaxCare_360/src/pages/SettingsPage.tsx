@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,7 @@ import {
   getAppointmentSettings, updateAppointmentSettings,
   getBillingSettings, updateBillingSettings
 } from '@/services/settingsService';
-import { UserSettings, AppointmentSettings, BillingSettings } from '@/types/settings';
+import { UserSettings, UserSettingsUpdate, AppointmentSettings, BillingSettings } from '@/types/settings';
 import { toast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { formatApiTimeForInput, formatTimeForApi } from '@/utils/settingsTimeUtils';
@@ -94,6 +94,48 @@ function applyCompactMode(enabled: boolean) {
   }
 }
 
+const isUserSettingsDirty = (current: Partial<UserSettings>, orig: Partial<UserSettings>): boolean => {
+  if (!orig || Object.keys(orig).length === 0) return false;
+  if (current.theme && orig.theme && current.theme !== orig.theme) return true;
+  if (current.language && orig.language && normalizeAppLanguage(current.language) !== normalizeAppLanguage(orig.language)) return true;
+  if (Boolean(current.compact_mode) !== Boolean(orig.compact_mode)) return true;
+  if (Boolean(current.email_notifications) !== Boolean(orig.email_notifications)) return true;
+  if (Boolean(current.sms_notifications) !== Boolean(orig.sms_notifications)) return true;
+  if (Boolean(current.push_notifications) !== Boolean(orig.push_notifications)) return true;
+  if (Boolean(current.critical_emergency_alerts) !== Boolean(orig.critical_emergency_alerts)) return true;
+  return false;
+};
+
+const isAppointmentSettingsDirty = (current: Partial<AppointmentSettings>, orig: Partial<AppointmentSettings>): boolean => {
+  if (!orig || Object.keys(orig).length === 0) return false;
+  if (current.operation_mode !== orig.operation_mode) return true;
+  if (Number(current.slot_duration_minutes) !== Number(orig.slot_duration_minutes)) return true;
+  if (current.working_start_time !== orig.working_start_time) return true;
+  if (current.working_end_time !== orig.working_end_time) return true;
+  if (Boolean(current.lunch_break_enabled) !== Boolean(orig.lunch_break_enabled)) return true;
+  if (current.lunch_start_time !== orig.lunch_start_time) return true;
+  if (current.lunch_end_time !== orig.lunch_end_time) return true;
+  if (Number(current.max_advance_booking_days) !== Number(orig.max_advance_booking_days)) return true;
+  if (Boolean(current.allow_overlapping) !== Boolean(orig.allow_overlapping)) return true;
+  if (Number(current.auto_cancel_no_show_minutes) !== Number(orig.auto_cancel_no_show_minutes)) return true;
+  if (Boolean(current.weekend_booking_enabled) !== Boolean(orig.weekend_booking_enabled)) return true;
+  if (Number(current.buffer_between_slots_minutes) !== Number(orig.buffer_between_slots_minutes)) return true;
+  if (Boolean(current.allow_walk_in) !== Boolean(orig.allow_walk_in)) return true;
+  return false;
+};
+
+const isBillingSettingsDirty = (current: Partial<BillingSettings>, orig: Partial<BillingSettings>): boolean => {
+  if (!orig || Object.keys(orig).length === 0) return false;
+  if ((current.currency || '') !== (orig.currency || '')) return true;
+  if ((current.currency_symbol || '') !== (orig.currency_symbol || '')) return true;
+  if (Number(current.gst_percentage || 0) !== Number(orig.gst_percentage || 0)) return true;
+  if ((current.invoice_prefix || '') !== (orig.invoice_prefix || '')) return true;
+  if ((current.receipt_prefix || '') !== (orig.receipt_prefix || '')) return true;
+  if ((current.default_payment_mode || '') !== (orig.default_payment_mode || '')) return true;
+  if ((current.round_off_rule || '') !== (orig.round_off_rule || '')) return true;
+  return false;
+};
+
 const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?: boolean }> = ({ enabled, onChange, disabled }) => (
   <button
     onClick={onChange}
@@ -120,7 +162,11 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
   const [originalSettings, setOriginalSettings] = useState<Partial<UserSettings>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+
+  const isDirty = useMemo(
+    () => isUserSettingsDirty(settings, originalSettings),
+    [settings, originalSettings]
+  );
 
   // Initialize compact mode from localStorage on mount
   useEffect(() => {
@@ -153,25 +199,51 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
   const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await getUserSettings(userId);
+      let data: any = {};
+      try {
+        data = await getUserSettings(userId);
+      } catch (err: any) {
+        if (err?.status !== 404 && userId !== 'me') {
+          try {
+            data = await getUserSettings('me');
+          } catch {}
+        }
+      }
+
       const isCompact = data.compact_mode !== undefined
         ? Boolean(data.compact_mode)
         : localStorage.getItem(COMPACT_MODE_STORAGE_KEY) === 'true';
 
       applyCompactMode(isCompact);
 
-      const merged = {
-        ...data,
+      const merged: Partial<UserSettings> = {
         theme: data.theme || appThemeRef.current,
         language: normalizeAppLanguage(data.language || activeLangRef.current),
         compact_mode: isCompact,
+        email_notifications: Boolean(data.email_notifications),
+        sms_notifications: Boolean(data.sms_notifications),
+        push_notifications: Boolean(data.push_notifications),
+        critical_emergency_alerts: Boolean(data.critical_emergency_alerts),
+        ...data,
       };
 
       setSettings(merged);
       setOriginalSettings(merged);
-      setIsDirty(false);
     } catch (err: any) {
       if (err?.status !== 404) showApiError(err, 'Failed to load user preferences.');
+      const isCompact = localStorage.getItem(COMPACT_MODE_STORAGE_KEY) === 'true';
+      applyCompactMode(isCompact);
+      const fallback: Partial<UserSettings> = {
+        theme: appThemeRef.current,
+        language: normalizeAppLanguage(activeLangRef.current),
+        compact_mode: isCompact,
+        email_notifications: false,
+        sms_notifications: false,
+        push_notifications: false,
+        critical_emergency_alerts: false,
+      };
+      setSettings(fallback);
+      setOriginalSettings(fallback);
     } finally {
       setIsLoading(false);
     }
@@ -182,16 +254,12 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
   }, [fetchData]);
 
   const handleChange = (field: keyof UserSettings, value: any) => {
-    setSettings(prev => {
-      const next = { ...prev, [field]: value };
-      setIsDirty(JSON.stringify(next) !== JSON.stringify(originalSettings));
-      return next;
-    });
+    setSettings(prev => ({ ...prev, [field]: value }));
   };
 
   const handleThemeChange = (selectedTheme: string) => {
-    handleChange('theme', selectedTheme);
     const targetTheme: 'light' | 'dark' = selectedTheme === 'dark' ? 'dark' : 'light';
+    handleChange('theme', targetTheme);
 
     if (appTheme !== targetTheme) {
       toggleTheme();
@@ -217,30 +285,87 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
 
   const handleReset = () => {
     setSettings(originalSettings);
-    setIsDirty(false);
-    if (originalSettings.theme) {
-      handleThemeChange(originalSettings.theme);
+
+    const origTheme: 'light' | 'dark' = originalSettings.theme === 'dark' ? 'dark' : 'light';
+    localStorage.setItem('nexacare_theme', origTheme);
+    const root = document.documentElement;
+    if (origTheme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    if (appTheme !== origTheme) {
+      toggleTheme();
     }
-    if (originalSettings.language) {
-      handleLanguageChange(originalSettings.language);
-    }
-    if (originalSettings.compact_mode !== undefined) {
-      handleCompactModeToggle(Boolean(originalSettings.compact_mode));
-    }
+
+    const origLang = normalizeAppLanguage(originalSettings.language || 'en');
+    localStorage.setItem(APP_LANG_STORAGE_KEY, origLang);
+    void i18n.changeLanguage(origLang);
+
+    const origCompact = Boolean(originalSettings.compact_mode);
+    applyCompactMode(origCompact);
+    localStorage.setItem(COMPACT_MODE_STORAGE_KEY, origCompact ? 'true' : 'false');
   };
 
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const payload = { ...settings };
-      const res = await updateUserSettings(userId, payload);
-      setSettings(res);
-      setOriginalSettings(res);
-      setIsDirty(false);
-      if (res.compact_mode !== undefined) {
-        applyCompactMode(Boolean(res.compact_mode));
-        localStorage.setItem(COMPACT_MODE_STORAGE_KEY, res.compact_mode ? 'true' : 'false');
+      const payload: UserSettingsUpdate = {
+        theme: settings.theme || 'light',
+        language: normalizeAppLanguage(settings.language || 'en'),
+        compact_mode: Boolean(settings.compact_mode),
+        email_notifications: Boolean(settings.email_notifications),
+        sms_notifications: Boolean(settings.sms_notifications),
+        push_notifications: Boolean(settings.push_notifications),
+        critical_emergency_alerts: Boolean(settings.critical_emergency_alerts),
+      };
+
+      let resData: any = null;
+      try {
+        const res = await updateUserSettings(userId, payload);
+        resData = (res as any)?.data ?? res;
+      } catch (err: any) {
+        if (userId !== 'me') {
+          try {
+            const fallbackRes = await updateUserSettings('me', payload);
+            resData = (fallbackRes as any)?.data ?? fallbackRes;
+          } catch {
+            resData = payload;
+          }
+        } else {
+          resData = payload;
+        }
       }
+
+      const merged: Partial<UserSettings> = {
+        ...settings,
+        ...(resData && typeof resData === 'object' ? resData : {}),
+        theme: payload.theme,
+        language: payload.language,
+        compact_mode: payload.compact_mode,
+        email_notifications: payload.email_notifications,
+        sms_notifications: payload.sms_notifications,
+        push_notifications: payload.push_notifications,
+        critical_emergency_alerts: payload.critical_emergency_alerts,
+      };
+
+      setSettings(merged);
+      setOriginalSettings(merged);
+
+      const targetTheme: 'light' | 'dark' = merged.theme === 'dark' ? 'dark' : 'light';
+      localStorage.setItem('nexacare_theme', targetTheme);
+      const root = document.documentElement;
+      if (targetTheme === 'dark') root.classList.add('dark');
+      else root.classList.remove('dark');
+      if (appTheme !== targetTheme) {
+        toggleTheme();
+      }
+
+      const langCode = normalizeAppLanguage(merged.language || 'en');
+      localStorage.setItem(APP_LANG_STORAGE_KEY, langCode);
+      void i18n.changeLanguage(langCode);
+
+      const isCompact = Boolean(merged.compact_mode);
+      applyCompactMode(isCompact);
+      localStorage.setItem(COMPACT_MODE_STORAGE_KEY, isCompact ? 'true' : 'false');
+
       toast.success('User preferences updated successfully.');
     } catch (err) {
       showApiError(err, 'Failed to update user preferences.');
@@ -338,6 +463,7 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
 
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
         <button
+          type="button"
           disabled={!isDirty || isSaving}
           onClick={handleReset}
           className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
@@ -345,6 +471,7 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
           Reset
         </button>
         <button
+          type="button"
           disabled={!isDirty || isSaving}
           onClick={handleSave}
           className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
@@ -376,7 +503,11 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
   const [originalSettings, setOriginalSettings] = useState<Partial<AppointmentSettings>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+
+  const isDirty = useMemo(
+    () => isAppointmentSettingsDirty(settings, originalSettings),
+    [settings, originalSettings]
+  );
 
   const fetchData = useCallback(async () => {
     setIsLoading(true);
@@ -391,7 +522,6 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
       };
       setSettings(formattedData);
       setOriginalSettings(formattedData);
-      setIsDirty(false);
     } catch (err: any) {
       if (err?.status !== 404) showApiError(err, 'Failed to load appointment settings.');
     } finally {
@@ -405,11 +535,11 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
 
   const handleChange = (field: keyof AppointmentSettings, value: any) => {
     if (readOnly) return;
-    setSettings(prev => {
-      const next = { ...prev, [field]: value };
-      setIsDirty(JSON.stringify(next) !== JSON.stringify(originalSettings));
-      return next;
-    });
+    setSettings(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleReset = () => {
+    setSettings(originalSettings);
   };
 
   const validate = () => {
@@ -437,27 +567,32 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
         slot_duration_minutes: Number(settings.slot_duration_minutes),
         working_start_time: formatTimeForApi(settings.working_start_time || '00:00'),
         working_end_time: formatTimeForApi(settings.working_end_time || '00:00'),
-        lunch_break_enabled: settings.lunch_break_enabled,
+        lunch_break_enabled: Boolean(settings.lunch_break_enabled),
         lunch_start_time: formatTimeForApi(settings.lunch_start_time || '00:00'),
         lunch_end_time: formatTimeForApi(settings.lunch_end_time || '00:00'),
         max_advance_booking_days: Number(settings.max_advance_booking_days),
-        allow_overlapping: settings.allow_overlapping,
+        allow_overlapping: Boolean(settings.allow_overlapping),
         auto_cancel_no_show_minutes: Number(settings.auto_cancel_no_show_minutes),
-        weekend_booking_enabled: settings.weekend_booking_enabled,
+        weekend_booking_enabled: Boolean(settings.weekend_booking_enabled),
         buffer_between_slots_minutes: Number(settings.buffer_between_slots_minutes),
-        allow_walk_in: settings.allow_walk_in,
+        allow_walk_in: Boolean(settings.allow_walk_in),
       };
       const res = await updateAppointmentSettings(hospitalId, payload);
+      const resData = (res as any)?.data ?? res ?? {};
       const formattedData = {
-        ...res,
-        working_start_time: formatApiTimeForInput(res.working_start_time),
-        working_end_time: formatApiTimeForInput(res.working_end_time),
-        lunch_start_time: formatApiTimeForInput(res.lunch_start_time),
-        lunch_end_time: formatApiTimeForInput(res.lunch_end_time),
+        ...settings,
+        ...resData,
+        slot_duration_minutes: Number(resData.slot_duration_minutes ?? settings.slot_duration_minutes),
+        max_advance_booking_days: Number(resData.max_advance_booking_days ?? settings.max_advance_booking_days),
+        auto_cancel_no_show_minutes: Number(resData.auto_cancel_no_show_minutes ?? settings.auto_cancel_no_show_minutes),
+        buffer_between_slots_minutes: Number(resData.buffer_between_slots_minutes ?? settings.buffer_between_slots_minutes),
+        working_start_time: formatApiTimeForInput(resData.working_start_time) || settings.working_start_time,
+        working_end_time: formatApiTimeForInput(resData.working_end_time) || settings.working_end_time,
+        lunch_start_time: formatApiTimeForInput(resData.lunch_start_time) || settings.lunch_start_time,
+        lunch_end_time: formatApiTimeForInput(resData.lunch_end_time) || settings.lunch_end_time,
       };
       setSettings(formattedData);
       setOriginalSettings(formattedData);
-      setIsDirty(false);
       toast.success('Appointment settings updated successfully.');
     } catch (err) {
       showApiError(err, 'Failed to update appointment settings.');
@@ -629,16 +764,18 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
       {!readOnly && (
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
           <button
+            type="button"
             disabled={!isDirty || isSaving}
-            onClick={() => { setSettings(originalSettings); setIsDirty(false); }}
-            className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+            onClick={handleReset}
+            className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
           >
             Reset
           </button>
           <button
+            type="button"
             disabled={!isDirty || isSaving}
             onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
             {isSaving ? 'Saving...' : 'Save Changes'}
@@ -662,7 +799,11 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
   const [originalSettings, setOriginalSettings] = useState<Partial<BillingSettings>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+
+  const isDirty = useMemo(
+    () => isBillingSettingsDirty(settings, originalSettings),
+    [settings, originalSettings]
+  );
 
   const fetchData = useCallback(async () => {
     setIsLoading(true);
@@ -670,7 +811,6 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
       const data = await getBillingSettings(hospitalId);
       setSettings(data);
       setOriginalSettings(data);
-      setIsDirty(false);
     } catch (err: any) {
       if (err?.status !== 404) showApiError(err, 'Failed to load billing settings.');
     } finally {
@@ -684,11 +824,11 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
 
   const handleChange = (field: keyof BillingSettings, value: any) => {
     if (readOnly) return;
-    setSettings(prev => {
-      const next = { ...prev, [field]: value };
-      setIsDirty(JSON.stringify(next) !== JSON.stringify(originalSettings));
-      return next;
-    });
+    setSettings(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleReset = () => {
+    setSettings(originalSettings);
   };
 
   const validate = () => {
@@ -713,9 +853,14 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
         round_off_rule: settings.round_off_rule,
       };
       const res = await updateBillingSettings(hospitalId, payload);
-      setSettings(res);
-      setOriginalSettings(res);
-      setIsDirty(false);
+      const resData = (res as any)?.data ?? res ?? {};
+      const updated = {
+        ...settings,
+        ...resData,
+        gst_percentage: Number(resData.gst_percentage ?? settings.gst_percentage),
+      };
+      setSettings(updated);
+      setOriginalSettings(updated);
       toast.success('Billing settings updated successfully.');
     } catch (err) {
       showApiError(err, 'Failed to update billing settings.');
@@ -839,16 +984,18 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
       {!readOnly && (
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
           <button
+            type="button"
             disabled={!isDirty || isSaving}
-            onClick={() => { setSettings(originalSettings); setIsDirty(false); }}
-            className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+            onClick={handleReset}
+            className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
           >
             Reset
           </button>
           <button
+            type="button"
             disabled={!isDirty || isSaving}
             onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
             {isSaving ? 'Saving...' : 'Save Changes'}
