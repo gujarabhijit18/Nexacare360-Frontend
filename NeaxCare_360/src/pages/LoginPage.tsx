@@ -82,21 +82,38 @@ function isNotActivatedError(err: unknown): boolean {
   return message.includes('not activated') || message.includes('verify otp');
 }
 
-function mapApiRoleName(roleName: string): UserRole {
+export function mapOrgRoleToUserRole(roleName: string): UserRole | null {
+  if (!roleName) return null;
   const normalized = roleName.trim().toLowerCase().replace(/[\s_-]+/g, '');
+
+  if (normalized === 'patient' || normalized === 'patients') {
+    return null;
+  }
+
   const aliasMap: Record<string, UserRole> = {
     admin: 'admin',
     hospitaladmin: 'admin',
+    administrator: 'admin',
     doctor: 'doctor',
+    physician: 'doctor',
     nurse: 'nurse',
     reception: 'reception',
     receptionist: 'reception',
+    frontdesk: 'reception',
     accountant: 'accountant',
+    accounting: 'accountant',
+    billing: 'accountant',
     pharmacy: 'pharmacy',
     pharmacist: 'pharmacy',
     lab: 'lab',
     laboratory: 'lab',
     labtechnician: 'lab',
+    pathology: 'lab',
+    pathologist: 'lab',
+    housekeeping: 'housekeeping',
+    cleaning: 'housekeeping',
+    radiology: 'radiology',
+    radiologist: 'radiology',
   };
 
   if (aliasMap[normalized]) return aliasMap[normalized];
@@ -104,8 +121,17 @@ function mapApiRoleName(roleName: string): UserRole {
   const roleEntry = Object.entries(ROLE_LABELS).find(
     ([, label]) => label.toLowerCase().replace(/\s+/g, '') === normalized
   );
-  return (roleEntry?.[0] ?? 'admin') as UserRole;
+  if (roleEntry) return roleEntry[0] as UserRole;
+
+  return null;
 }
+
+export function getOrgDashboardRoute(role: UserRole): string {
+  if (role === 'housekeeping') return '/housekeeping/housekeeping';
+  if (role === 'radiology') return '/radiology/radiology-orders';
+  return `/${role}/dashboard`;
+}
+
 
 export function LoginPage() {
   const { login, loginWithApiUser, currentUser, theme, toggleTheme } = useApp();
@@ -262,7 +288,11 @@ export function LoginPage() {
   };
 
   if (currentUser) {
-    return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
+    if (currentUser.role === ('patient' as any)) {
+      return <Navigate to="/patient/dashboard" replace />;
+    }
+    const dashboardRoute = getOrgDashboardRoute(currentUser.role);
+    return <Navigate to={dashboardRoute} replace />;
   }
 
   const clearMessages = () => {
@@ -433,23 +463,19 @@ export function LoginPage() {
     }
   };
 
-  const performLogin = async () => {
-    let payload: any = {};
+  const performLogin = async (otpOverride?: string) => {
+    const payload: Record<string, string> = {
+      login_type: 'ORGANIZATION',
+    };
     if (loginMethod === 'email-password') {
-      payload = {
-        email: email.trim(),
-        password: password,
-      };
+      payload.email = email.trim();
+      payload.password = password;
     } else if (loginMethod === 'email-otp') {
-      payload = {
-        email: email.trim(),
-        otp: otp.trim(),
-      };
+      payload.email = email.trim();
+      payload.otp = (otpOverride ?? otp).trim();
     } else if (loginMethod === 'phone-otp') {
-      payload = {
-        phone: phone.trim().replace(/\D/g, ''),
-        otp: otp.trim(),
-      };
+      payload.phone = phone.trim().replace(/\D/g, '');
+      payload.otp = (otpOverride ?? otp).trim();
     }
     return await loginApi(payload);
   };
@@ -536,7 +562,172 @@ export function LoginPage() {
     }
   };
 
+  const processLoginSuccess = async (response: any, currentEmail: string, currentPhone: string) => {
+    if (!response || !response.success) {
+      setError(response?.message || 'Login failed.');
+      return false;
+    }
+
+    const accessToken = response?.data?.access_token || response?.access_token;
+    const refreshToken = response?.data?.refresh_token || response?.refresh_token;
+
+    if (!accessToken) {
+      setError('Access token was not provided by the server.');
+      return false;
+    }
+
+    // Check account status if user object is returned
+    if (response?.data?.user?.is_active === false) {
+      setError('Your account is currently inactive. Please contact the administrator.');
+      return false;
+    }
+
+    // Resolve authenticated role prioritizing canonical fields
+    let rawRole: string | null = null;
+    const roleCandidates = [
+      response?.data?.role,
+      response?.data?.user?.role_name,
+      response?.data?.user?.role,
+      response?.role,
+      response?.user?.role_name,
+      response?.user?.role,
+    ];
+
+    for (const cand of roleCandidates) {
+      if (typeof cand === 'string' && cand.trim()) {
+        rawRole = cand.trim();
+        break;
+      }
+    }
+
+    let profileData = response?.data?.user;
+
+    // Fetch user profile if needed
+    if (!profileData || !rawRole) {
+      try {
+        const meRes = await getMeApi(accessToken);
+        const meData = (meRes?.data || meRes) as any;
+        if (meData) {
+          profileData = profileData ? { ...profileData, ...meData } : meData;
+          if (!rawRole) {
+            rawRole = meData.role_name || meData.role || null;
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to retrieve profile via getMeApi:', err);
+      }
+    }
+
+    // Decode token fallback if role is still unresolved
+    if (!rawRole) {
+      try {
+        const base64Url = accessToken.split('.')[1];
+        if (base64Url) {
+          const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+          const jsonPayload = decodeURIComponent(
+            window
+              .atob(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          );
+          const decoded = JSON.parse(jsonPayload);
+          rawRole = decoded?.role || decoded?.role_name || null;
+        }
+      } catch (jwtErr) {
+        console.error('Error decoding JWT token:', jwtErr);
+      }
+    }
+
+    // Local staff directory lookup fallback
+    if (!rawRole) {
+      const normEmail = currentEmail.toLowerCase();
+      const normPhone = currentPhone.replace(/\D/g, '');
+      try {
+        const localStaffRaw = localStorage.getItem('nexacare_local_doctors_staff');
+        if (localStaffRaw) {
+          const staffList = JSON.parse(localStaffRaw);
+          const matchingStaff = staffList.find(
+            (s: any) =>
+              (s.email && s.email.toLowerCase() === normEmail) ||
+              (s.phone && s.phone.replace(/\D/g, '') === normPhone)
+          );
+          if (matchingStaff?.role) {
+            rawRole = matchingStaff.role;
+          }
+        }
+      } catch (e) {
+        console.warn('Error reading local staff directory:', e);
+      }
+    }
+
+    if (!rawRole) {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      setError('Unable to determine user role from authentication response. Access denied.');
+      return false;
+    }
+
+    const normalizedRole = rawRole.trim().toLowerCase().replace(/[\s_-]+/g, '');
+
+    // Requirement 8: If backend returns a patient role for organization login request, do not grant access
+    if (normalizedRole === 'patient' || normalizedRole === 'patients') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      setError('Access denied. Patient accounts cannot access the organization portal. Please use the Patient Login page.');
+      return false;
+    }
+
+    // Requirement 9: Map to supported organization role or reject safely
+    const mappedOrgRole = mapOrgRoleToUserRole(rawRole);
+    if (!mappedOrgRole) {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      setError(`Access denied. The role '${rawRole}' is unsupported or does not have access to an organization dashboard.`);
+      return false;
+    }
+
+    // Valid Organization Role -> Persist tokens
+    localStorage.setItem('access_token', accessToken);
+    if (refreshToken) {
+      localStorage.setItem('refresh_token', refreshToken);
+    }
+
+    setSuccessMessage(response?.message || 'Login successful');
+
+    const userId = profileData?.id ? String(profileData.id) : 'api-user';
+    const userEmail = profileData?.email || currentEmail || `${currentPhone}@nexacare.ai`;
+    const userFullName = profileData?.full_name || (currentEmail ? currentEmail.split('@')[0] : `Staff ${currentPhone}`);
+
+    const appProfile = {
+      id: userId,
+      email: userEmail,
+      full_name: userFullName,
+      role_name: rawRole,
+      profile_image: profileData?.profile_image || null,
+      user_code: profileData?.user_code,
+      nurse_id: profileData?.nurse_id,
+    };
+
+    const sessionOk = loginWithApiUser(appProfile);
+    if (sessionOk) {
+      if (rememberMe && currentEmail) {
+        localStorage.setItem('nexacare_remember_email', currentEmail);
+      } else if (!rememberMe) {
+        localStorage.removeItem('nexacare_remember_email');
+      }
+
+      const dashboardRoute = getOrgDashboardRoute(mappedOrgRole);
+      navigate(dashboardRoute);
+      return true;
+    } else {
+      setError('Failed to establish session.');
+      return false;
+    }
+  };
+
   const triggerAutoLogin = async (targetOtp: string) => {
+    if (loading) return;
     setLoading(true);
     clearMessages();
 
@@ -546,17 +737,15 @@ export function LoginPage() {
     try {
       let response;
       try {
-        let payload: any = {};
+        const payload: Record<string, string> = {
+          login_type: 'ORGANIZATION',
+        };
         if (loginMethod === 'email-otp') {
-          payload = {
-            email: trimmedEmail,
-            otp: targetOtp.trim(),
-          };
+          payload.email = trimmedEmail;
+          payload.otp = targetOtp.trim();
         } else if (loginMethod === 'phone-otp') {
-          payload = {
-            phone: trimmedPhone,
-            otp: targetOtp.trim(),
-          };
+          payload.phone = trimmedPhone.replace(/\D/g, '');
+          payload.otp = targetOtp.trim();
         }
         response = await loginApi(payload);
       } catch (loginErr) {
@@ -565,23 +754,21 @@ export function LoginPage() {
             otp: targetOtp.trim(),
           };
           if (loginMethod === 'phone-otp') {
-            payload.phone = trimmedPhone;
+            payload.phone = trimmedPhone.replace(/\D/g, '');
           } else {
             payload.email = trimmedEmail;
           }
           const actResponse = (await activateAccountApi(payload)) as { success?: boolean; message?: string };
           if (actResponse?.success) {
-            let retryPayload: any = {};
+            const retryPayload: Record<string, string> = {
+              login_type: 'ORGANIZATION',
+            };
             if (loginMethod === 'email-otp') {
-              retryPayload = {
-                email: trimmedEmail,
-                otp: targetOtp.trim(),
-              };
+              retryPayload.email = trimmedEmail;
+              retryPayload.otp = targetOtp.trim();
             } else if (loginMethod === 'phone-otp') {
-              retryPayload = {
-                phone: trimmedPhone,
-                otp: targetOtp.trim(),
-              };
+              retryPayload.phone = trimmedPhone.replace(/\D/g, '');
+              retryPayload.otp = targetOtp.trim();
             }
             response = await loginApi(retryPayload);
           } else {
@@ -594,119 +781,7 @@ export function LoginPage() {
         }
       }
 
-      if (response?.success) {
-        const accessToken = response?.data?.access_token;
-        const refreshToken = response?.data?.refresh_token;
-
-        if (accessToken) localStorage.setItem('access_token', accessToken);
-        if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
-
-        setSuccessMessage(response?.message || 'Login successful');
-
-        if (accessToken) {
-          let profileResponse;
-          try {
-            profileResponse = await getMeApi(accessToken);
-          } catch (profileErr) {
-            console.warn('Failed to retrieve profile from API, using fallback:', profileErr);
-            let userId = 'api-user';
-            try {
-              const base64Url = accessToken.split('.')[1];
-              const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-              const jsonPayload = decodeURIComponent(
-                window
-                  .atob(base64)
-                  .split('')
-                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                  .join('')
-              );
-              const decoded = JSON.parse(jsonPayload);
-              if (decoded && decoded.sub) {
-                userId = String(decoded.sub);
-              }
-            } catch (jwtErr) {
-              console.error('Error decoding JWT token:', jwtErr);
-            }
-
-            const normEmail = trimmedEmail.toLowerCase();
-            let guessedRole = 'Hospital Admin';
-
-            let foundInStaff = false;
-            try {
-              const localStaffRaw = localStorage.getItem('nexacare_local_doctors_staff');
-              if (localStaffRaw) {
-                const staffList = JSON.parse(localStaffRaw);
-                const matchingStaff = staffList.find(
-                  (s: any) =>
-                    (s.email && s.email.toLowerCase() === normEmail) ||
-                    (s.phone && s.phone.replace(/\D/g, '') === trimmedPhone.replace(/\D/g, ''))
-                );
-                if (matchingStaff) {
-                  guessedRole = matchingStaff.role;
-                  foundInStaff = true;
-                }
-              }
-            } catch (e) {
-              console.warn('Error reading local staff directory:', e);
-            }
-
-            if (!foundInStaff) {
-              if (normEmail.includes('hospitaladmin') || normEmail.includes('admin')) {
-                guessedRole = 'Hospital Admin';
-              } else if (normEmail.includes('doctor')) {
-                guessedRole = 'Doctor';
-              } else if (normEmail.includes('nurse') || normEmail === 'pranot.patil@gmail.com' || normEmail.includes('pranot.patil')) {
-                guessedRole = 'Nurse';
-              } else if (normEmail.includes('reception')) {
-                guessedRole = 'Receptionist';
-              } else if (normEmail.includes('accountant')) {
-                guessedRole = 'Accountant';
-              } else if (normEmail.includes('pharmacy') || normEmail.includes('pharmacist')) {
-                guessedRole = 'Pharmacist';
-              } else if (normEmail.includes('lab') || normEmail.includes('laboratory') || normEmail.includes('technician')) {
-                guessedRole = 'Lab Technician';
-              }
-            }
-
-            const localPart = trimmedEmail ? trimmedEmail.split('@')[0] : (trimmedPhone || 'User');
-            const guessedName = trimmedEmail
-              ? localPart
-                .split(/[\._\-]+/)
-                .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-                .join(' ')
-              : `User ${trimmedPhone}`;
-
-            profileResponse = {
-              success: true,
-              data: {
-                id: userId,
-                email: trimmedEmail || `${trimmedPhone}@example.com`,
-                full_name: guessedName,
-                role_name: guessedRole,
-                profile_image: null,
-              },
-            };
-          }
-
-          if (profileResponse?.success && profileResponse?.data) {
-            const sessionOk = loginWithApiUser(profileResponse.data);
-            if (sessionOk) {
-              if (rememberMe && trimmedEmail) {
-                localStorage.setItem('nexacare_remember_email', trimmedEmail);
-              }
-              const role = mapApiRoleName(profileResponse.data.role_name);
-              navigate(`/${role}/dashboard`);
-              return;
-            }
-          } else {
-            setError(profileResponse?.message || 'Failed to retrieve profile data.');
-          }
-        } else {
-          setError('Access token was not provided.');
-        }
-      } else {
-        setError(response?.message || 'Login failed.');
-      }
+      await processLoginSuccess(response, trimmedEmail, trimmedPhone);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -716,6 +791,7 @@ export function LoginPage() {
 
   const handleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (loading) return;
     setLoading(true);
     clearMessages();
 
@@ -808,7 +884,7 @@ export function LoginPage() {
             const matchingUser = demoUsers.find(u => u.email.toLowerCase() === trimmedEmail.toLowerCase());
             if (matchingUser) {
               const role = matchingUser.role;
-              navigate(`/${role}/dashboard`);
+              navigate(getOrgDashboardRoute(role));
             } else {
               navigate(`/admin/dashboard`);
             }
@@ -850,121 +926,9 @@ export function LoginPage() {
         }
       }
 
-      if (response?.success) {
-        const accessToken = response?.data?.access_token;
-        const refreshToken = response?.data?.refresh_token;
-
-        if (accessToken) localStorage.setItem('access_token', accessToken);
-        if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
-
-        setSuccessMessage(response?.message || 'Login successful');
-
-        if (accessToken) {
-          let profileResponse;
-          try {
-            profileResponse = await getMeApi(accessToken);
-          } catch (profileErr) {
-            console.warn('Failed to retrieve profile from API, using fallback:', profileErr);
-            let userId = 'api-user';
-            try {
-              const base64Url = accessToken.split('.')[1];
-              const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-              const jsonPayload = decodeURIComponent(
-                window
-                  .atob(base64)
-                  .split('')
-                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                  .join('')
-              );
-              const decoded = JSON.parse(jsonPayload);
-              if (decoded && decoded.sub) {
-                userId = String(decoded.sub);
-              }
-            } catch (jwtErr) {
-              console.error('Error decoding JWT token:', jwtErr);
-            }
-
-            const normEmail = trimmedEmail.toLowerCase();
-            let guessedRole = 'Hospital Admin';
-
-            let foundInStaff = false;
-            try {
-              const localStaffRaw = localStorage.getItem('nexacare_local_doctors_staff');
-              if (localStaffRaw) {
-                const staffList = JSON.parse(localStaffRaw);
-                const matchingStaff = staffList.find(
-                  (s: any) =>
-                    (s.email && s.email.toLowerCase() === normEmail) ||
-                    (s.phone && s.phone.replace(/\D/g, '') === trimmedPhone.replace(/\D/g, ''))
-                );
-                if (matchingStaff) {
-                  guessedRole = matchingStaff.role;
-                  foundInStaff = true;
-                }
-              }
-            } catch (e) {
-              console.warn('Error reading local staff directory:', e);
-            }
-
-            if (!foundInStaff) {
-              if (normEmail.includes('hospitaladmin') || normEmail.includes('admin')) {
-                guessedRole = 'Hospital Admin';
-              } else if (normEmail.includes('doctor')) {
-                guessedRole = 'Doctor';
-              } else if (normEmail.includes('nurse') || normEmail === 'pranot.patil@gmail.com' || normEmail.includes('pranot.patil')) {
-                guessedRole = 'Nurse';
-              } else if (normEmail.includes('reception')) {
-                guessedRole = 'Receptionist';
-              } else if (normEmail.includes('accountant')) {
-                guessedRole = 'Accountant';
-              } else if (normEmail.includes('pharmacy') || normEmail.includes('pharmacist')) {
-                guessedRole = 'Pharmacist';
-              } else if (normEmail.includes('lab') || normEmail.includes('laboratory') || normEmail.includes('technician')) {
-                guessedRole = 'Lab Technician';
-              }
-            }
-
-            const localPart = trimmedEmail ? trimmedEmail.split('@')[0] : (trimmedPhone || 'User');
-            const guessedName = trimmedEmail
-              ? localPart
-                .split(/[\._\-]+/)
-                .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-                .join(' ')
-              : `User ${trimmedPhone}`;
-
-            profileResponse = {
-              success: true,
-              data: {
-                id: userId,
-                email: trimmedEmail || `${trimmedPhone}@example.com`,
-                full_name: guessedName,
-                role_name: guessedRole,
-                profile_image: null,
-              },
-            };
-          }
-
-          if (profileResponse?.success && profileResponse?.data) {
-            const sessionOk = loginWithApiUser(profileResponse.data);
-            if (sessionOk) {
-              if (rememberMe && trimmedEmail) {
-                localStorage.setItem('nexacare_remember_email', trimmedEmail);
-              }
-              const role = mapApiRoleName(profileResponse.data.role_name);
-              navigate(`/${role}/dashboard`);
-              return;
-            }
-          } else {
-            setError(profileResponse?.message || 'Failed to retrieve profile data.');
-          }
-        } else {
-          setError('Access token was not provided.');
-        }
-      } else {
-        setError(response?.message || 'Login failed.');
-      }
+      await processLoginSuccess(response, trimmedEmail, trimmedPhone);
     } catch (err) {
-      setError(getLoginErrorMessage(err));
+      setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }

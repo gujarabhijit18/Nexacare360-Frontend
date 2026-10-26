@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UserProfile } from '../../../types/profile';
-import { User, Mail, Phone, Calendar, MapPin, Camera, Trash2 } from 'lucide-react';
+import { User, Mail, Phone, Calendar, MapPin, Camera, Trash2, Check, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { 
   useApiQuery, 
@@ -197,20 +197,21 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/5">
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-neutral-200 dark:border-white/10">
         <button
           type="button"
           onClick={onCancel}
           disabled={isSaving}
-          className="px-4 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-sm font-semibold transition-colors disabled:opacity-50"
+          className="px-4 py-2 rounded-xl bg-white hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 text-sm font-semibold border border-neutral-300 dark:border-white/10 shadow-xs hover:shadow-sm transition-all disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={isSaving}
-          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center gap-2"
+          className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98]"
         >
+          {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
           {isSaving ? 'Saving...' : 'Save Changes'}
         </button>
       </div>
