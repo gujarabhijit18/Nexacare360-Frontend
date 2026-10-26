@@ -210,16 +210,31 @@ export function LabReportsPage() {
   testsRef.current = tests;
 
   const getTranslatedStatusLabel = useCallback((st: string) => {
-    const lower = (st || '').toLowerCase();
+    const raw = (st || '').trim();
+    const lower = raw.toLowerCase().replace(/[\s-]+/g, '_');
     switch (lower) {
-      case 'ordered': return t('labReportsPage.statusOptions.ordered');
-      case 'pending': return t('labReportsPage.statusOptions.pending');
-      case 'collected': return t('labReportsPage.statusOptions.collected');
-      case 'completed': return t('labReportsPage.statusOptions.completed');
-      case 'cancelled': return t('labReportsPage.statusOptions.cancelled');
-      case 'active': return t('labReportsPage.statusOptions.active');
-      case 'inactive': return t('labReportsPage.statusOptions.inactive');
-      default: return st;
+      case 'ordered':
+        return t('labReportsPage.statusOptions.ordered', 'Ordered');
+      case 'pending':
+        return t('labReportsPage.statusOptions.pending', 'Pending');
+      case 'collected':
+      case 'sample_collected':
+        return 'Sample Collected';
+      case 'in_progress':
+      case 'inprogress':
+      case 'processing':
+        return 'In Progress';
+      case 'completed':
+        return t('labReportsPage.statusOptions.completed', 'Completed');
+      case 'cancelled':
+      case 'canceled':
+        return t('labReportsPage.statusOptions.cancelled', 'Cancelled');
+      case 'active':
+        return t('labReportsPage.statusOptions.active', 'Active');
+      case 'inactive':
+        return t('labReportsPage.statusOptions.inactive', 'Inactive');
+      default:
+        return raw ? raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : raw;
     }
   }, [t]);
 
@@ -1293,7 +1308,8 @@ export function LabReportsPage() {
             notes: order.notes,
             id: order.lab_test_id || order.id,
             order_id: order.id,
-            status: order.status,
+            status: order.status || (order as any).order_status || testObj.status,
+            order_status: order.status || (order as any).order_status || testObj.status,
             order_number: order.order_number,
           };
         }).filter(Boolean);
@@ -1733,13 +1749,81 @@ export function LabReportsPage() {
                   )
                 },
                 {
-                  key: 'is_active',
+                  key: 'priority',
+                  label: t('labReportsPage.table.priority'),
+                  render: (row: any) => {
+                    const pr = String(row.priority || 'normal').toLowerCase().trim();
+                    let variant: 'success' | 'warning' | 'destructive' | 'secondary' = 'secondary';
+                    let colorClass = 'text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 bg-neutral-100 dark:bg-white/5';
+
+                    if (pr === 'urgent') {
+                      variant = 'destructive';
+                      colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10 font-semibold';
+                    } else if (pr === 'high') {
+                      variant = 'warning';
+                      colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10 font-semibold';
+                    } else if (pr === 'low') {
+                      variant = 'secondary';
+                      colorClass = 'text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5';
+                    }
+
+                    return (
+                      <Badge variant={variant} className={`capitalize ${colorClass}`}>
+                        {getTranslatedPriorityLabel(row.priority || 'normal')}
+                      </Badge>
+                    );
+                  }
+                },
+                {
+                  key: 'status',
                   label: t('labReportsPage.table.status'),
-                  render: (row: LabTest) => (
-                    <Badge variant={row.is_active ? 'success' : 'secondary'}>
-                      {row.is_active ? t('labReportsPage.statusOptions.active') : t('labReportsPage.statusOptions.inactive')}
-                    </Badge>
-                  )
+                  render: (row: any) => {
+                    const rawStatus = row.status ?? row.order_status;
+                    const statusStr = String(rawStatus || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+
+                    let variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'default' = 'secondary';
+                    let label = '';
+                    let colorClass = '';
+
+                    if (statusStr === 'completed') {
+                      variant = 'success';
+                      colorClass = 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
+                      label = t('labReportsPage.statusOptions.completed', 'Completed');
+                    } else if (statusStr === 'collected' || statusStr === 'sample_collected') {
+                      variant = 'warning';
+                      colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10';
+                      label = 'Sample Collected';
+                    } else if (statusStr === 'in_progress' || statusStr === 'inprogress' || statusStr === 'processing') {
+                      variant = 'default';
+                      colorClass = 'text-cyan-700 dark:text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
+                      label = 'In Progress';
+                    } else if (statusStr === 'pending') {
+                      variant = 'default';
+                      colorClass = 'text-blue-700 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
+                      label = t('labReportsPage.statusOptions.pending', 'Pending');
+                    } else if (statusStr === 'ordered') {
+                      variant = 'secondary';
+                      colorClass = 'text-blue-600 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
+                      label = t('labReportsPage.statusOptions.ordered', 'Ordered');
+                    } else if (statusStr === 'cancelled' || statusStr === 'canceled') {
+                      variant = 'destructive';
+                      colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10';
+                      label = t('labReportsPage.statusOptions.cancelled', 'Cancelled');
+                    } else if (rawStatus) {
+                      variant = 'secondary';
+                      label = getTranslatedStatusLabel(rawStatus);
+                    } else {
+                      variant = row.is_active ? 'success' : 'secondary';
+                      colorClass = row.is_active ? 'text-emerald-700 dark:text-emerald-300' : '';
+                      label = row.is_active ? t('labReportsPage.statusOptions.active', 'Active') : t('labReportsPage.statusOptions.inactive', 'Inactive');
+                    }
+
+                    return (
+                      <Badge variant={variant} className={colorClass}>
+                        {label}
+                      </Badge>
+                    );
+                  }
                 },
                 {
                   key: 'actions',
@@ -1901,12 +1985,29 @@ export function LabReportsPage() {
                   key: 'status',
                   label: t('labReportsPage.table.status'),
                   render: (row: TestOrder) => {
-                    let variant: 'success' | 'warning' | 'destructive' | 'secondary' = 'secondary';
-                    if (row.status === 'completed') variant = 'success';
-                    if (row.status === 'collected') variant = 'warning';
-                    if (row.status === 'cancelled') variant = 'destructive';
+                    const statusStr = String(row.status || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+                    let variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'default' = 'secondary';
+                    let colorClass = '';
+
+                    if (statusStr === 'completed') {
+                      variant = 'success';
+                      colorClass = 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
+                    } else if (statusStr === 'collected' || statusStr === 'sample_collected') {
+                      variant = 'warning';
+                      colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10';
+                    } else if (statusStr === 'in_progress' || statusStr === 'inprogress' || statusStr === 'pending' || statusStr === 'processing') {
+                      variant = 'default';
+                      colorClass = 'text-cyan-700 dark:text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
+                    } else if (statusStr === 'cancelled' || statusStr === 'canceled') {
+                      variant = 'destructive';
+                      colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10';
+                    } else if (statusStr === 'ordered') {
+                      variant = 'secondary';
+                      colorClass = 'text-blue-600 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
+                    }
+
                     return (
-                      <Badge variant={variant} className="capitalize">
+                      <Badge variant={variant} className={colorClass}>
                         {getTranslatedStatusLabel(row.status)}
                       </Badge>
                     );
@@ -2101,9 +2202,9 @@ export function LabReportsPage() {
 
                   <DetailViewField
                     label="Status"
-                    value={selectedTest.status ? selectedTest.status.toUpperCase() : (selectedTest.is_active ? 'Active' : 'Inactive')}
+                    value={selectedTest.status ? getTranslatedStatusLabel(selectedTest.status) : (selectedTest.is_active ? 'Active' : 'Inactive')}
                     variant="badge"
-                    badgeActive={selectedTest.status === 'ordered' || selectedTest.status === 'completed' || !!selectedTest.is_active}
+                    badgeActive={selectedTest.status === 'completed' || selectedTest.status === 'ordered' || !!selectedTest.is_active}
                   />
                   <DetailViewField
                     label="Priority"
