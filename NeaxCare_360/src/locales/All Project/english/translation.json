@@ -27,6 +27,7 @@
     "required": "*",
     "refresh": "Refresh",
     "refreshing": "Refreshing...",
+    "clearFilters": "Clear Filters""refreshing": "Refreshing...",
     "clearFilters": "Clear Filters"
   },
   "languages": {
@@ -1843,6 +1844,7 @@
     "pharmacySuppliers": "Suppliers",
     "pharmacyPurchases": "Purchase Management",
     "pharmacyReports": "Reports",
+    "mainMenu": "Main Menu""pharmacyReports": "Reports",
     "mainMenu": "Main Menu"
   },
   "confirmVisitList": {
@@ -2556,7 +2558,7 @@
   },
   "pharmacyBilling": {
     "title": "Billing & Pharmacy Dispense",
-    "subtitle": "Generate medicine invoices & dispense prescriptions",
+    "subtitle": "Generate medicine invoices & dispense prescriptions synchronized with Swagger API",
     "fetchDispenseApi": "Fetch Dispense API",
     "dispenseQueue": "Dispense Queue",
     "downloadInvoice": "Download Pharmacy Invoice",

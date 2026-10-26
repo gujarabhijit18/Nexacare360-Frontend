@@ -13,19 +13,20 @@ import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../c
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Medicine, MedicineStatus } from '../types';
 import { translatePharmacyCategory } from '../i18n';
+import { translatePharmacyCategory } from '../i18n';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -1029,106 +1030,111 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       label: cat === 'All' ? t('pharmacyCategories.all', 'All') : translatePharmacyCategory(cat, t),
     }));
   }, [medicines, t]);
+  return Array.from(set).map((cat) => ({
+    value: cat,
+    label: cat === 'All' ? t('pharmacyCategories.all', 'All') : translatePharmacyCategory(cat, t),
+  }));
+}, [medicines, t]);
 
-  const filtered = useMemo(
-    () =>
-      medicines.filter((m) => {
-        const matchesSearch =
-          !search.trim() ||
-          m.name.toLowerCase().includes(search.toLowerCase()) ||
-          (m.batchNumber || '').toLowerCase().includes(search.toLowerCase()) ||
-          (m.supplier || '').toLowerCase().includes(search.toLowerCase());
-        const matchesCategory =
-          categoryFilter === 'All' ||
-          (m.category || '').toLowerCase() === categoryFilter.toLowerCase();
+const filtered = useMemo(
+  () =>
+    medicines.filter((m) => {
+      const matchesSearch =
+        !search.trim() ||
+        m.name.toLowerCase().includes(search.toLowerCase()) ||
+        (m.batchNumber || '').toLowerCase().includes(search.toLowerCase()) ||
+        (m.supplier || '').toLowerCase().includes(search.toLowerCase());
+      const matchesCategory =
+        categoryFilter === 'All' ||
+        (m.category || '').toLowerCase() === categoryFilter.toLowerCase();
 
-        const { isLowStock, isOutOfStock, isExpired, isExpiringSoon } = getMedicineAlertStatus(m, expiryAlerts);
+      const { isLowStock, isOutOfStock, isExpired, isExpiringSoon } = getMedicineAlertStatus(m, expiryAlerts);
 
-        let matchesAlert = true;
-        if (alertFilter === 'Low Stock') {
-          if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-            const lowStockIds = new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)));
-            const lowStockSkus = new Set(lowStockAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
-            matchesAlert =
-              lowStockIds.has(String(m.id)) ||
-              (m.dbId != null && lowStockIds.has(String(m.dbId))) ||
-              (m.barcode && lowStockSkus.has(m.barcode.toLowerCase().trim())) ||
-              (m.sku && lowStockSkus.has(m.sku.toLowerCase().trim())) ||
-              isLowStock ||
-              isOutOfStock;
-          } else {
-            matchesAlert = isLowStock || isOutOfStock;
-          }
-        } else if (alertFilter === 'Expiry Alerts') {
-          if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-            const expiryIds = new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)));
-            const expirySkus = new Set(expiryAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
-            const expiryBatches = new Set(expiryAlerts.map(a => String(a.batch_number || (a as any).batchNumber || '').toLowerCase().trim()).filter(Boolean));
-            matchesAlert = Boolean(
-              expiryIds.has(String(m.dbId || m.id)) ||
-              (m.sku && expirySkus.has(m.sku.toLowerCase().trim())) ||
-              (m.barcode && expirySkus.has(m.barcode.toLowerCase().trim())) ||
-              (m.batchNumber && m.batchNumber !== '-' && expiryBatches.has(m.batchNumber.toLowerCase().trim()))
-            );
-          } else {
-            matchesAlert = Boolean(!hasApiAccessToken() && (isExpired || isExpiringSoon));
-          }
+      let matchesAlert = true;
+      if (alertFilter === 'Low Stock') {
+        if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+          const lowStockIds = new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)));
+          const lowStockSkus = new Set(lowStockAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
+          matchesAlert =
+            lowStockIds.has(String(m.id)) ||
+            (m.dbId != null && lowStockIds.has(String(m.dbId))) ||
+            (m.barcode && lowStockSkus.has(m.barcode.toLowerCase().trim())) ||
+            (m.sku && lowStockSkus.has(m.sku.toLowerCase().trim())) ||
+            isLowStock ||
+            isOutOfStock;
+        } else {
+          matchesAlert = isLowStock || isOutOfStock;
         }
+      } else if (alertFilter === 'Expiry Alerts') {
+        if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+          const expiryIds = new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)));
+          const expirySkus = new Set(expiryAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
+          const expiryBatches = new Set(expiryAlerts.map(a => String(a.batch_number || (a as any).batchNumber || '').toLowerCase().trim()).filter(Boolean));
+          matchesAlert = Boolean(
+            expiryIds.has(String(m.dbId || m.id)) ||
+            (m.sku && expirySkus.has(m.sku.toLowerCase().trim())) ||
+            (m.barcode && expirySkus.has(m.barcode.toLowerCase().trim())) ||
+            (m.batchNumber && m.batchNumber !== '-' && expiryBatches.has(m.batchNumber.toLowerCase().trim()))
+          );
+        } else {
+          matchesAlert = Boolean(!hasApiAccessToken() && (isExpired || isExpiringSoon));
+        }
+      }
 
-        return matchesSearch && matchesCategory && matchesAlert;
-      }),
-    [medicines, search, categoryFilter, alertFilter, lowStockAlerts, expiryAlerts]
-  );
+      return matchesSearch && matchesCategory && matchesAlert;
+    }),
+  [medicines, search, categoryFilter, alertFilter, lowStockAlerts, expiryAlerts]
+);
 
-  const totalMedsCount = useMemo(() => {
-    if (typeof totalMedicinesCount === 'number' && totalMedicinesCount > 0) {
-      return totalMedicinesCount;
-    }
-    return medicines.length;
-  }, [totalMedicinesCount, medicines]);
+const totalMedsCount = useMemo(() => {
+  if (typeof totalMedicinesCount === 'number' && totalMedicinesCount > 0) {
+    return totalMedicinesCount;
+  }
+  return medicines.length;
+}, [totalMedicinesCount, medicines]);
 
-  const lowStockCount = useMemo(() => {
-    if (typeof contextLowStockCount === 'number' && contextLowStockCount > 0) {
-      return contextLowStockCount;
-    }
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      return lowStockAlerts.length;
-    }
-    const liveCount = medicines.filter((m) => {
-      const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m, expiryAlerts);
-      return isLowStock || isOutOfStock;
+const lowStockCount = useMemo(() => {
+  if (typeof contextLowStockCount === 'number' && contextLowStockCount > 0) {
+    return contextLowStockCount;
+  }
+  if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+    return lowStockAlerts.length;
+  }
+  const liveCount = medicines.filter((m) => {
+    const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m, expiryAlerts);
+    return isLowStock || isOutOfStock;
+  }).length;
+  if (liveCount > 0) {
+    return liveCount;
+  }
+  return typeof contextLowStockCount === 'number' ? contextLowStockCount : 0;
+}, [contextLowStockCount, lowStockAlerts, medicines]);
+
+const expiryAlertCount = useMemo(() => {
+  if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+    return contextExpiryCount;
+  }
+  if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+    return expiryAlerts.length;
+  }
+  if (!hasApiAccessToken()) {
+    return medicines.filter((m) => {
+      const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m, expiryAlerts);
+      return isExpired || isExpiringSoon;
     }).length;
-    if (liveCount > 0) {
-      return liveCount;
-    }
-    return typeof contextLowStockCount === 'number' ? contextLowStockCount : 0;
-  }, [contextLowStockCount, lowStockAlerts, medicines]);
+  }
+  return 0;
+}, [contextExpiryCount, expiryAlerts, medicines]);
 
-  const expiryAlertCount = useMemo(() => {
-    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
-      return contextExpiryCount;
-    }
-    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-      return expiryAlerts.length;
-    }
-    if (!hasApiAccessToken()) {
-      return medicines.filter((m) => {
-        const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m, expiryAlerts);
-        return isExpired || isExpiringSoon;
-      }).length;
-    }
-    return 0;
-  }, [contextExpiryCount, expiryAlerts, medicines]);
-
-  return (
-    <AppThemeProvider>
-      <ResponsiveLayout
-        className="space-y-6"
-        fullWidth
-        padding="none"
-        noOverflow
-        style={{ fontFamily: AppTheme.typography.fontFamily.primary }}
-      >
+return (
+  <AppThemeProvider>
+    <ResponsiveLayout
+      className="space-y-6"
+      fullWidth
+      padding="none"
+      noOverflow
+      style={{ fontFamily: AppTheme.typography.fontFamily.primary }}
+    >
       {!hideHeader ? (
         <PageHeader
           title={t('pharmacyMedicines.pageTitle', 'Medicine Management')}
@@ -1403,6 +1409,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <p className="font-semibold text-neutral-900 dark:text-white">{row.name}</p>
                 <p className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
                   {translatePharmacyCategory(row.category, t)} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
+                  {translatePharmacyCategory(row.category, t)} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
                 </p>
               </div>
             ),
@@ -1498,7 +1505,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setDeleteTarget(null)} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-6 shadow-2xl text-neutral-800 dark:text-neutral-200">
             <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('pharmacyMedicines.deleteConfirmTitle', 'Delete Medicine')}</h3>
+            <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('pharmacyMedicines.deleteConfirmTitle', 'Delete Medicine')}</h3>
             <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-2">
+              {t('pharmacyMedicines.deleteConfirmText', 'Are you sure you want to delete')} <span className="font-bold text-neutral-900 dark:text-white">{deleteTarget.name}</span>?
               {t('pharmacyMedicines.deleteConfirmText', 'Are you sure you want to delete')} <span className="font-bold text-neutral-900 dark:text-white">{deleteTarget.name}</span>?
             </p>
             <div className="flex justify-end gap-2 mt-5">
@@ -1508,6 +1517,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 className="px-3.5 py-2 rounded-xl border border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-300 text-xs font-semibold cursor-pointer"
               >
                 {t('common.cancel', 'Cancel')}
+                {t('common.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1516,6 +1526,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
                 {deleting && <Loader2 size={13} className="animate-spin" />}
+                {deleting ? t('pharmacyMedicines.modal.deleting', 'Deleting...') : t('pharmacyMedicines.modal.delete', 'Delete')}
                 {deleting ? t('pharmacyMedicines.modal.deleting', 'Deleting...') : t('pharmacyMedicines.modal.delete', 'Delete')}
               </button>
             </div>
@@ -1530,6 +1541,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-neutral-100 dark:border-white/10">
               <h3 className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
                 {t('pharmacyMedicines.modal.viewTitle', 'Medicine Details')}
+                {t('pharmacyMedicines.modal.viewTitle', 'Medicine Details')}
               </h3>
               <button type="button" onClick={() => setViewing(null)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer">
                 <X size={16} />
@@ -1540,7 +1552,10 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <DetailViewGrid>
                 <DetailViewField label={t('pharmacyMedicines.modal.medicineName', 'Medicine Name')} value={viewing.name} fullWidth />
                 <DetailViewField label={t('pharmacyMedicines.modal.genericName', 'Generic Name')} value={viewing.genericName} />
+                <DetailViewField label={t('pharmacyMedicines.modal.medicineName', 'Medicine Name')} value={viewing.name} fullWidth />
+                <DetailViewField label={t('pharmacyMedicines.modal.genericName', 'Generic Name')} value={viewing.genericName} />
                 <DetailViewField
+                  label={t('pharmacyMedicines.modal.skuCode', 'SKU Code')}
                   label={t('pharmacyMedicines.modal.skuCode', 'SKU Code')}
                   value={viewing.sku || (viewing.barcode && viewing.barcode.startsWith('MED-') ? viewing.barcode : `MED-${viewing.dbId || viewing.id}`)}
                   variant="highlight"
@@ -1549,25 +1564,30 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <DetailViewField label={t('pharmacyMedicines.modal.batchNumber', 'Batch Number')} value={viewing.batchNumber} variant="mono" />
                 <DetailViewField label={t('pharmacyMedicines.modal.category', 'Category')} value={translatePharmacyCategory(viewing.category, t)} />
                 <DetailViewField label={t('pharmacyMedicines.modal.unit', 'Unit')} value={viewing.unit || 'Strip'} />
+                <DetailViewField label={t('pharmacyMedicines.modal.barcode', 'Barcode')} value={viewing.barcode} variant="mono" />
+                <DetailViewField label={t('pharmacyMedicines.modal.batchNumber', 'Batch Number')} value={viewing.batchNumber} variant="mono" />
+                <DetailViewField label={t('pharmacyMedicines.modal.category', 'Category')} value={translatePharmacyCategory(viewing.category, t)} />
+                <DetailViewField label={t('pharmacyMedicines.modal.unit', 'Unit')} value={viewing.unit || 'Strip'} />
                 <DetailViewField
+                  label={t('pharmacyMedicines.modal.stockQuantity', 'Stock Quantity')}
                   label={t('pharmacyMedicines.modal.stockQuantity', 'Stock Quantity')}
                   value={`${viewing.quantity} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField label={t('pharmacyMedicines.modal.unitPrice', 'Unit Price')} value={`Rs. ${viewing.price}`} />
+                <DetailViewField label={t('pharmacyMedicines.modal.unitPrice', 'Unit Price')} value={`Rs. ${viewing.price}`} />
                 <DetailViewField
+                  label={t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level')}
                   label={t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level')}
                   value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField
                   label={t('pharmacyMedicines.modal.expiryDate', 'Expiry Date')}
+                  label={t('pharmacyMedicines.modal.expiryDate', 'Expiry Date')}
                   value={formatDetailDate(viewing.expiryDate)}
                   variant="mono"
                 />
                 <DetailViewField label={t('pharmacyMedicines.modal.manufacturer', 'Manufacturer')} value={viewing.supplier} />
-                <DetailViewField
-                  label={t('pharmacyMedicines.modal.availableQuantity', 'Available Quantity')}
-                  value={`${viewing.available_quantity ?? viewing.availableQuantity ?? Math.max(0, (viewing.quantity ?? 0) - (viewing.reserved_quantity ?? viewing.reservedQuantity ?? 0))} ${viewing.unit || 'Unit'}s`}
-                />
+                <DetailViewField label={t('pharmacyMedicines.modal.manufacturer', 'Manufacturer')} value={viewing.supplier} />
                 <DetailViewField
                   label={t('pharmacyMedicines.modal.description', 'Description')}
                   value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
@@ -1799,9 +1819,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           </div>
         </>
       )}
-      </ResponsiveLayout>
-    </AppThemeProvider>
-  );
+    </ResponsiveLayout>
+  </AppThemeProvider>
+);
 }
 
 export { AppTheme, AppThemeProvider };

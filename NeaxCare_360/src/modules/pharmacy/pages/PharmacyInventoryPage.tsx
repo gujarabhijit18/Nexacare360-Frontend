@@ -101,13 +101,13 @@ import {
   SheetCloseButton,
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 /** Robust unwrapper for FastAPI/Swagger API response envelopes matching { success, data: { ... } } or nested structures */
@@ -423,6 +423,8 @@ export function PharmacyInventoryPage() {
           reorder_level: m.reorderLevel || 10,
           warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
           warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
+          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
+          warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
           status: m.status,
           created_at: new Date().toISOString(),
         }));
@@ -438,6 +440,8 @@ export function PharmacyInventoryPage() {
         quantity: m.quantity,
         unit_cost: (m as any).pricePerUnit || (m as any).unitPrice || m.price || 10.0,
         reorder_level: m.reorderLevel || 10,
+        warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
+        warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
         warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
         warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
         status: m.status,
@@ -1372,12 +1376,12 @@ export function PharmacyInventoryPage() {
                   </thead>
                   <tbody>
                     ${itemsToExport.map((item, idx) => {
-            const qty = Number(item.quantity || 0);
-            const reorder = Number(item.reorder_level || 10);
-            const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
-            const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
-            const cost = Number(item.unit_cost || 0);
-            return `
+          const qty = Number(item.quantity || 0);
+          const reorder = Number(item.reorder_level || 10);
+          const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
+          const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
+          const cost = Number(item.unit_cost || 0);
+          return `
                         <tr>
                           <td>${idx + 1}</td>
                           <td>${item.sku || '-'}</td>
@@ -1390,7 +1394,7 @@ export function PharmacyInventoryPage() {
                           <td class="${statusClass}">${statusLabel}</td>
                         </tr>
                       `;
-          }).join('')}
+        }).join('')}
                   </tbody>
                 </table>
               </body>
@@ -1581,9 +1585,9 @@ export function PharmacyInventoryPage() {
       setInventoryItems((prev) =>
         prev.map((i) =>
           String(i.id) === String(restockItem.id) ||
-          String(i.id) === String(realInventoryItemId) ||
-          (realMedicineId && (String(i.medicine_id) === String(realMedicineId) || String((i as any).medicineId) === String(realMedicineId))) ||
-          (i.name && itemName && String(i.name).toLowerCase().trim() === String(itemName).toLowerCase().trim())
+            String(i.id) === String(realInventoryItemId) ||
+            (realMedicineId && (String(i.medicine_id) === String(realMedicineId) || String((i as any).medicineId) === String(realMedicineId))) ||
+            (i.name && itemName && String(i.name).toLowerCase().trim() === String(itemName).toLowerCase().trim())
             ? { ...i, quantity: newTotalQty, stock_quantity: newTotalQty, unit_cost: unitCost > 0 ? unitCost : i.unit_cost }
             : i
         )
@@ -1880,13 +1884,64 @@ export function PharmacyInventoryPage() {
       setLoadingWarehouses(false);
     }
   };
+
+  const loadTransactions = async () => {
+    setLoadingTx(true);
+    try {
+      const res: any = await listStockTransactionsApi({ page: 1, size: 1000 });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+      if (items.length > 0) {
+        setTransactions(items);
+      } else {
+        const mappedFromMovements = (stockMovements || []).map((m: any, idx: number) => ({
+          id: m.id || idx + 1,
+          item_id: m.medicineId || 1,
+          item_name: m.medicineName || `Item #${m.medicineId}`,
+          transaction_type: (m.type === 'Stock Out' ? 'OUTWARD' : 'INWARD'),
+          quantity: m.quantity || 10,
+          unit_cost: 45.50,
+          warehouse_id: 1,
+          reference_type: m.reference || 'ADJUSTMENT',
+          notes: m.reference || 'Stock movement log',
+          created_at: m.date || new Date().toISOString(),
+        }));
+        setTransactions(mappedFromMovements);
+      }
+    } catch (err) {
+      console.warn('Failed to load stock transactions:', err);
+      const mappedFromMovements = (stockMovements || []).map((m: any, idx: number) => ({
+        id: m.id || idx + 1,
+        item_id: m.medicineId || 1,
+        item_name: m.medicineName || `Item #${m.medicineId}`,
+        transaction_type: (m.type === 'Stock Out' ? 'OUTWARD' : 'INWARD'),
+        quantity: m.quantity || 10,
+        unit_cost: 45.50,
+        warehouse_id: 1,
+        reference_type: m.reference || 'ADJUSTMENT',
+        notes: m.reference || 'Stock movement log',
+        created_at: m.date || new Date().toISOString(),
+      }));
+      setTransactions(mappedFromMovements);
+    } finally {
+      setLoadingTx(false);
+    }
+  };
+
   const openViewTx = async (id: number | string, fallbackRow?: any) => {
     setLoadingViewTx(true);
     try {
       const res: any = await getStockTransactionByIdApi(id);
       const data = res?.data ?? res;
       const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
+      const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       if (data && typeof data === 'object' && (data.id || data.item_id)) {
+        setViewTxData({
+          ...found,
+          ...data,
+          item_name: data.item_name || data.itemName || data.item?.name || found?.item_name,
+          warehouse_name: data.warehouse_name || data.warehouseName || data.warehouse?.name || found?.warehouse_name,
+        });
         setViewTxData({
           ...found,
           ...data,
@@ -1899,6 +1954,7 @@ export function PharmacyInventoryPage() {
       setShowViewTxModal(true);
     } catch (err) {
       console.error('Failed to view transaction:', err);
+      const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       setViewTxData(found || null);
       setShowViewTxModal(true);
@@ -1958,12 +2014,70 @@ export function PharmacyInventoryPage() {
     return null;
   };
 
+  const getWarehouseForItem = (itemId: string | number) => {
+    if (!itemId && itemId !== 0) return null;
+    // 1. Look in inventoryItems
+    const foundItem = inventoryItems.find((i) => String(i.id) === String(itemId));
+    // 2. Look in medicines
+    const foundMed = medicines.find((m) => String(m.id) === String(itemId) || String(m.dbId) === String(itemId));
+    // 3. Look in transactions ledger for any prior movement for this item
+    const foundTx = transactions.find((t) => String(t.item_id) === String(itemId) && (t.warehouse_id || t.warehouse_name));
+
+    const candidateId =
+      foundItem?.warehouse_id ??
+      foundItem?.warehouseId ??
+      foundItem?.warehouse?.id ??
+      (foundMed as any)?.warehouse_id ??
+      (foundMed as any)?.warehouseId ??
+      (foundMed as any)?.warehouse?.id ??
+      foundTx?.warehouse_id;
+
+    const candidateName =
+      foundItem?.warehouse_name ??
+      foundItem?.warehouseName ??
+      foundItem?.warehouse?.name ??
+      (foundMed as any)?.warehouse_name ??
+      (foundMed as any)?.warehouseName ??
+      (foundMed as any)?.warehouse?.name ??
+      (foundMed as any)?.warehouse ??
+      foundTx?.warehouse_name;
+
+    // Check if candidateId matches any warehouse in warehouses list
+    let matchedWh = warehouses.find((w) => String(w.id) === String(candidateId));
+
+    // If candidateName exists, match against warehouse name (case-insensitive)
+    if (!matchedWh && candidateName) {
+      matchedWh = warehouses.find((w) => String(w.name || '').trim().toLowerCase() === String(candidateName).trim().toLowerCase());
+    }
+
+    if (matchedWh) {
+      return { id: matchedWh.id, name: matchedWh.name };
+    }
+
+    if (candidateId != null && candidateId !== '') {
+      return { id: candidateId, name: candidateName || `Warehouse #${candidateId}` };
+    }
+
+    if (candidateName) {
+      return { id: candidateName, name: candidateName };
+    }
+
+    return null;
+  };
+
   const resetTxForm = () => {
+    const firstItem = inventoryItems[0] || medicines[0];
+    const initialItemId = firstItem ? (firstItem.id || firstItem.dbId || 1) : 1;
+    setTxItemId(initialItemId);
     const firstItem = inventoryItems[0] || medicines[0];
     const initialItemId = firstItem ? (firstItem.id || firstItem.dbId || 1) : 1;
     setTxItemId(initialItemId);
     setTxType('INWARD');
     setTxQuantity(100);
+    const initialCost = Number(firstItem?.unit_cost ?? firstItem?.unitPrice ?? (firstItem as any)?.price ?? 45.50);
+    setTxUnitCost(initialCost > 0 ? initialCost : 45.50);
+    const autoWh = getWarehouseForItem(initialItemId);
+    setTxWarehouseId(autoWh?.id != null && autoWh.id !== '' ? autoWh.id : (warehouses[0]?.id || 1));
     const initialCost = Number(firstItem?.unit_cost ?? firstItem?.unitPrice ?? (firstItem as any)?.price ?? 45.50);
     setTxUnitCost(initialCost > 0 ? initialCost : 45.50);
     const autoWh = getWarehouseForItem(initialItemId);
@@ -1980,9 +2094,13 @@ export function PharmacyInventoryPage() {
     setSelectedTxId(tx.id);
     const targetItemId = tx.item_id || inventoryItems[0]?.id || 1;
     setTxItemId(targetItemId);
+    const targetItemId = tx.item_id || inventoryItems[0]?.id || 1;
+    setTxItemId(targetItemId);
     setTxType(tx.transaction_type || 'INWARD');
     setTxQuantity(tx.quantity ?? 100);
     setTxUnitCost(tx.unit_cost ?? 45.50);
+    const fallbackWh = getWarehouseForItem(targetItemId);
+    setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || 1);
     const fallbackWh = getWarehouseForItem(targetItemId);
     setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || 1);
     setTxTargetWarehouseId(tx.target_warehouse_id || '');
@@ -1998,13 +2116,19 @@ export function PharmacyInventoryPage() {
       medicines.find((m) => String(m.id) === String(txItemId) || String(m.dbId) === String(txItemId));
     const resolvedWh = warehouses.find((w) => String(w.id) === String(txWarehouseId)) || getWarehouseForItem(txItemId);
 
+    const resolvedItem = inventoryItems.find((i) => String(i.id) === String(txItemId)) ||
+      medicines.find((m) => String(m.id) === String(txItemId) || String(m.dbId) === String(txItemId));
+    const resolvedWh = warehouses.find((w) => String(w.id) === String(txWarehouseId)) || getWarehouseForItem(txItemId);
+
     const payload = {
       item_id: Number(txItemId || inventoryItems[0]?.id || 1),
+      item_name: resolvedItem?.name || `Item #${txItemId}`,
       item_name: resolvedItem?.name || `Item #${txItemId}`,
       transaction_type: txType,
       quantity: Math.max(1, Math.floor(Number(txQuantity || 1))),
       unit_cost: Math.max(0, Number(txUnitCost || 0)),
       warehouse_id: Number(txWarehouseId || warehouses[0]?.id || 1),
+      warehouse_name: resolvedWh?.name || `Warehouse #${txWarehouseId}`,
       warehouse_name: resolvedWh?.name || `Warehouse #${txWarehouseId}`,
       ...(txTargetWarehouseId ? { target_warehouse_id: Number(txTargetWarehouseId) } : {}),
       reference_type: txReferenceType,
@@ -3618,11 +3742,10 @@ export function PharmacyInventoryPage() {
               hint="Units received from vendors"
               icon={ArrowUpRight}
               color="purple"
-              className={`cursor-pointer transition-all h-full ${
-                inventorySubView === 'movements' && txTypeFilter === 'INWARD'
+              className={`cursor-pointer transition-all h-full ${inventorySubView === 'movements' && txTypeFilter === 'INWARD'
                   ? 'ring-2 ring-purple-500/50 border-purple-500 bg-purple-50/50'
                   : ''
-              }`}
+                }`}
               onClick={() => {
                 setInventorySubView('movements');
                 setTxTypeFilter('INWARD');
@@ -3639,11 +3762,10 @@ export function PharmacyInventoryPage() {
               hint="Units dispensed / issued"
               icon={ArrowDownLeft}
               color="rose"
-              className={`cursor-pointer transition-all h-full ${
-                inventorySubView === 'movements' && txTypeFilter === 'OUTWARD'
+              className={`cursor-pointer transition-all h-full ${inventorySubView === 'movements' && txTypeFilter === 'OUTWARD'
                   ? 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50'
                   : ''
-              }`}
+                }`}
               onClick={() => {
                 setInventorySubView('movements');
                 setTxTypeFilter('OUTWARD');
@@ -3657,11 +3779,10 @@ export function PharmacyInventoryPage() {
               icon={AlertTriangle}
               color="amber"
               showAlertDot={(itemsSummary?.reorder_alerts !== undefined ? itemsSummary.reorder_alerts : activeLowStockAlerts.length) > 0}
-              className={`cursor-pointer transition-all h-full ${
-                inventorySubView === 'alerts'
+              className={`cursor-pointer transition-all h-full ${inventorySubView === 'alerts'
                   ? 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50'
                   : ''
-              }`}
+                }`}
               onClick={() => {
                 setInventorySubView('alerts');
                 refetchLowStockData();
@@ -3681,20 +3802,18 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('items');
                   setShowLowStockOnly(false);
                 }}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                  inventorySubView === 'items'
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${inventorySubView === 'items'
                     ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-                }`}
+                  }`}
               >
                 <Package size={15} />
                 <span>Current Stock Catalog</span>
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
-                    inventorySubView === 'items'
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${inventorySubView === 'items'
                       ? 'bg-white/20 text-white'
                       : 'bg-teal-50 text-teal-700 border border-teal-200'
-                  }`}
+                    }`}
                 >
                   {itemsSummary?.total ?? (combinedInventoryItems.length || inventoryItems.length)}
                 </span>
@@ -3709,20 +3828,18 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('movements');
                   setSelectedItemTxFilter(null);
                 }}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                  inventorySubView === 'movements' || inventorySubView === 'transactions'
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${inventorySubView === 'movements' || inventorySubView === 'transactions'
                     ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-                }`}
+                  }`}
               >
                 <ArrowUpRight size={15} />
                 <span>Stock Movement Ledger</span>
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
-                    inventorySubView === 'movements' || inventorySubView === 'transactions'
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${inventorySubView === 'movements' || inventorySubView === 'transactions'
                       ? 'bg-white/20 text-white'
                       : 'bg-purple-50 text-purple-700 border border-purple-200'
-                  }`}
+                    }`}
                 >
                   {transactions.length}
                 </span>
@@ -3737,22 +3854,20 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('alerts');
                   refetchLowStockData();
                 }}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                  inventorySubView === 'alerts'
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${inventorySubView === 'alerts'
                     ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-500/30'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-                }`}
+                  }`}
               >
                 <AlertTriangle size={15} />
                 <span>Low Stock & Reorder Alerts</span>
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
-                    inventorySubView === 'alerts'
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${inventorySubView === 'alerts'
                       ? 'bg-white/25 text-white'
                       : (itemsSummary?.reorder_alerts !== undefined ? itemsSummary.reorder_alerts : activeLowStockAlerts.length) > 0
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-neutral-100 text-neutral-600'
-                  }`}
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                        : 'bg-neutral-100 text-neutral-600'
+                    }`}
                 >
                   {itemsSummary?.reorder_alerts !== undefined ? itemsSummary.reorder_alerts : activeLowStockAlerts.length}
                 </span>
@@ -4300,9 +4415,11 @@ export function PharmacyInventoryPage() {
                         render: (row: any) => {
                           const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
                           const foundMed = medicines.find((m) => String(m.id) === String(row.item_id));
+                          const foundMed = medicines.find((m) => String(m.id) === String(row.item_id));
                           return (
                             <div className="space-y-0.5">
                               <span className="font-semibold text-neutral-900 block text-xs">
+                                {foundItem?.name || foundMed?.name || row.item_name || `Item #${row.item_id}`}
                                 {foundItem?.name || foundMed?.name || row.item_name || `Item #${row.item_id}`}
                               </span>
                               <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {row.item_id}</span>
@@ -4374,6 +4491,7 @@ export function PharmacyInventoryPage() {
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
+                              onClick={() => openViewTx(row.id, row)}
                               onClick={() => openViewTx(row.id, row)}
                               title="View Details"
                               className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-indigo-600 shadow-2xs cursor-pointer"
@@ -4473,9 +4591,8 @@ export function PharmacyInventoryPage() {
                       render: (row: any) => {
                         const qty = Number(row.stock_quantity ?? row.current_quantity ?? row.quantity ?? 0);
                         return (
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${
-                            qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
-                          }`}>
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
+                            }`}>
                             <AlertTriangle size={11} />
                             {qty} units
                           </span>
@@ -5051,11 +5168,10 @@ export function PharmacyInventoryPage() {
                     </label>
                   </div>
                   <span
-                    className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${
-                      whIsActive
+                    className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${whIsActive
                         ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
                         : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
-                    }`}
+                      }`}
                   >
                     {whIsActive ? 'Active' : 'Inactive'}
                   </span>
@@ -6134,8 +6250,45 @@ export function PharmacyInventoryPage() {
                         }
                       }
                     }}
+                    onChange={(e) => {
+                      const selectedId = e.target.value;
+                      setTxItemId(selectedId);
+                      const autoWh = getWarehouseForItem(selectedId);
+                      if (autoWh?.id != null && autoWh.id !== '') {
+                        setTxWarehouseId(autoWh.id);
+                      }
+                      const found = inventoryItems.find((i) => String(i.id) === String(selectedId)) ||
+                        medicines.find((m) => String(m.id) === String(selectedId) || String(m.dbId) === String(selectedId));
+                      if (found) {
+                        const cost = Number(found.unit_cost ?? found.unitPrice ?? (found as any).price ?? 0);
+                        if (cost > 0) {
+                          setTxUnitCost(cost);
+                        }
+                      }
+                    }}
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
+                    {(() => {
+                      const existingIds = new Set(inventoryItems.map((i) => String(i.id)));
+                      const extraMeds = medicines.filter((m) => !existingIds.has(String(m.dbId || m.id)));
+                      const allOptions = [
+                        ...inventoryItems,
+                        ...extraMeds.map((m) => ({
+                          id: m.dbId || m.id,
+                          name: m.name,
+                          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId,
+                          unit_cost: (m as any).unit_price || m.price,
+                        })),
+                      ];
+                      return allOptions.map((item) => {
+                        const wh = getWarehouseForItem(item.id);
+                        return (
+                          <option key={item.id} value={item.id}>
+                            {item.name} (ID: {item.id}){wh?.name ? ` — [${wh.name}]` : ''}
+                          </option>
+                        );
+                      });
+                    })()}
                     {(() => {
                       const existingIds = new Set(inventoryItems.map((i) => String(i.id)));
                       const extraMeds = medicines.filter((m) => !existingIds.has(String(m.dbId || m.id)));
@@ -6224,6 +6377,22 @@ export function PharmacyInventoryPage() {
                       return null;
                     })()}
                   </div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                      Source Warehouse
+                    </label>
+                    {(() => {
+                      const wh = getWarehouseForItem(txItemId);
+                      if (wh?.name) {
+                        return (
+                          <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold flex items-center gap-1">
+                            ✓ Auto-fetched
+                          </span>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
@@ -6237,6 +6406,11 @@ export function PharmacyInventoryPage() {
                       ))
                     ) : (
                       <option value="1">Medical store warehouse</option>
+                    )}
+                    {txWarehouseId && !warehouses.some((w) => String(w.id) === String(txWarehouseId)) && (
+                      <option value={txWarehouseId}>
+                        {getWarehouseForItem(txItemId)?.name || `Warehouse #${txWarehouseId}`}
+                      </option>
                     )}
                     {txWarehouseId && !warehouses.some((w) => String(w.id) === String(txWarehouseId)) && (
                       <option value={txWarehouseId}>
@@ -6452,18 +6626,125 @@ export function PharmacyInventoryPage() {
                           <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
                         </div>
                       </div>
+                      {(() => {
+                        const itemId = viewTxData.item_id || viewTxData.itemId;
+                        const foundItem = inventoryItems.find((i: any) => String(i.id) === String(itemId));
+                        const foundMed = medicines.find((m: any) => String(m.id) === String(itemId));
+                        const foundTx = transactions.find((t: any) => String(t.id) === String(viewTxData.id) || String(t.item_id) === String(itemId));
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
-                          <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
-                          <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
-                        </div>
-                      </div>
+                        const resolvedItemName =
+                          (viewTxData.item_name && viewTxData.item_name !== 'N/A' && viewTxData.item_name) ||
+                          (viewTxData.itemName && viewTxData.itemName !== 'N/A' && viewTxData.itemName) ||
+                          (viewTxData.item && typeof viewTxData.item === 'object' && viewTxData.item.name) ||
+                          foundItem?.name ||
+                          foundMed?.name ||
+                          foundTx?.item_name ||
+                          (itemId ? `Item #${itemId}` : 'Unassigned Item');
 
+                        const resolvedWarehouse = (() => {
+                          const wId = viewTxData.warehouse_id || viewTxData.warehouseId;
+                          const targetWhId = viewTxData.target_warehouse_id || viewTxData.targetWarehouseId;
+
+                          const getWarehouseTitle = (id: any) => {
+                            if (!id && id !== 0) return '';
+                            const found = warehouses.find((w: any) => String(w.id) === String(id));
+                            if (found?.name) return found.name;
+                            const warehouseFallbackMap: Record<string, string> = {
+                              '1': 'Medical store warehouse',
+                              '2': 'Emergency Pharmacy Depot',
+                              '3': 'Laboratory warehouse',
+                              '4': 'Surgical Supplies Depot',
+                              '5': 'Inventory Warehouse',
+                              '6': 'Main Pharmacy Warehouse',
+                              '25': 'Central Medical Warehouse',
+                              '26': 'Cold WearHouse West',
+                            };
+                            return warehouseFallbackMap[String(id)] || `Warehouse #${id}`;
+                          };
+
+                          const foundTxWh = transactions.find((t: any) => String(t.id) === String(viewTxData.id) || String(t.warehouse_id) === String(wId));
+
+                          let sourceName =
+                            (viewTxData.warehouse_name && viewTxData.warehouse_name !== 'N/A' && viewTxData.warehouse_name) ||
+                            (viewTxData.warehouseName && viewTxData.warehouseName !== 'N/A' && viewTxData.warehouseName) ||
+                            (viewTxData.warehouse && typeof viewTxData.warehouse === 'object' && viewTxData.warehouse.name) ||
+                            foundTxWh?.warehouse_name ||
+                            getWarehouseTitle(wId) ||
+                            'Medical store warehouse';
+
+                          let display = sourceName;
+                          if (viewTxData.transaction_type === 'TRANSFER' && targetWhId) {
+                            const targetName = getWarehouseTitle(targetWhId);
+                            display = `${sourceName} → ${targetName}`;
+                          }
+
+                          const foundWh = warehouses.find((w: any) => String(w.id) === String(wId));
+                          return {
+                            name: display,
+                            id: wId,
+                            code: foundWh?.code,
+                          };
+                        })();
+
+                        return (
+                          <>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item Name</span>
+                                <span className="font-bold text-neutral-900 dark:text-white text-xs block leading-snug break-words" title={resolvedItemName}>
+                                  {resolvedItemName}
+                                </span>
+                                {itemId && (
+                                  <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {itemId}</span>
+                                )}
+                              </div>
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
+                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
+                                <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                              </div>
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
+                                <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
+                                <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                              </div>
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
+                                <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Name</span>
+                                <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs block leading-snug break-words" title={resolvedWarehouse.name}>
+                                  {resolvedWarehouse.name}
+                                </span>
+                                {resolvedWarehouse.id && (
+                                  <span className="text-[10px] text-neutral-400 font-mono block">
+                                    Warehouse ID: {resolvedWarehouse.id}{resolvedWarehouse.code ? ` • ${resolvedWarehouse.code}` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
+                                <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
+                              </div>
+                            </div>
+                          </>
+                        );
+                      })()}
                       <div className="grid grid-cols-2 gap-3">
                         <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                           <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Name</span>

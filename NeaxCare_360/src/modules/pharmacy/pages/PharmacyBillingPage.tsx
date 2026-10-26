@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw, Search, Filter, RotateCcw, Calendar, Pill, Check, Copy, MessageSquare, ClipboardList, Send, ArrowRight, ShieldCheck, Tag } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -8,19 +9,20 @@ import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, getPrescriptionApi, listPrescriptionsApi, listInvoicesApi, createInvoiceApi } from '@/api/api';
+import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, getPrescriptionApi, listPrescriptionsApi, listInvoicesApi, createInvoiceApi } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 function generatePharmacyInvoicePdf(
@@ -275,6 +277,7 @@ function getMedicineExpiryDetails(medicine: any): {
 
 export function PharmacyBillingPage() {
   const { t } = useTranslation();
+  const { t } = useTranslation();
   const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription, loadAllData } = usePharmacy();
   const location = useLocation();
   const { toast } = useToast();
@@ -463,7 +466,7 @@ export function PharmacyBillingPage() {
         const itemsList = (item.items || []).map((it: any) => {
           const med = medicines.find(
             (m: any) => String(m.id) === String(it.medicine_id) ||
-                        String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+              String(m.id).replace(/\D/g, '') === String(it.medicine_id)
           );
           const qty = Number(it.quantity ?? 1);
           const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
@@ -593,6 +596,7 @@ export function PharmacyBillingPage() {
       const itemsList = targetInvoice.items && targetInvoice.items.length > 0 ? targetInvoice.items : (() => {
         const parts = (targetInvoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);
         if (parts.length === 0) {
+          return [{ medicineId: 'M-1', medicineName: 'Pharmacy Medication', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
           return [{ medicineId: 'M-1', medicineName: 'Pharmacy Medication', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
         }
         return parts.map((part, idx) => {
@@ -798,6 +802,9 @@ export function PharmacyBillingPage() {
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
   const [discountAmount, setDiscountAmount] = useState<number | ''>(0);
   const [invoiceNotes, setInvoiceNotes] = useState('');
+  const [isFetchingInvoices, setIsFetchingInvoices] = useState(false);
+  const [showRequestBodyInspector, setShowRequestBodyInspector] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
 
   const taxWarning =
     taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
@@ -870,6 +877,65 @@ export function PharmacyBillingPage() {
     }
   };
 
+  // Live Billing API Request Body (matches POST /api/v1/pharmacy/invoices)
+  const billingApiPayload = useMemo(() => {
+    let realPatientId = 1;
+    const match = patientName.match(/#([A-Za-z0-9-]+)/);
+    if (match) {
+      const parsed = Number(match[1].replace(/\D/g, ''));
+      if (!isNaN(parsed) && parsed > 0) realPatientId = parsed;
+    }
+    const cleanItems = items
+      .filter((it) => it.medicineId && !(it as any).isNotAvailable)
+      .map((it) => ({
+        medicine_id: Number(String(it.medicineId).replace(/\D/g, '')) || 1,
+        quantity: Math.max(1, Math.floor(it.quantity || 1)),
+        unit_price: Number(it.unitPrice || 0),
+      }));
+
+    const statusApi = String(paymentStatus).toLowerCase() === 'paid' ? 'paid' : String(paymentStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+
+    return {
+      patient_id: realPatientId,
+      prescription_id: selectedPrescriptionId ? Number(String(selectedPrescriptionId).replace(/\D/g, '')) || undefined : undefined,
+      payment_mode: paymentMethod,
+      payment_method: paymentMethod,
+      subtotal: Number(subtotal.toFixed(2)),
+      discount_amount: Number(calculatedDiscountAmount.toFixed(2)),
+      discount_percentage: Number(discountPercent || 0),
+      tax_percentage: Number(taxPercent || 0),
+      tax_amount: Number(calculatedTaxAmount.toFixed(2)),
+      total_amount: Number(total.toFixed(2)),
+      paid_amount: Number(total.toFixed(2)),
+      status: statusApi,
+      payment_status: statusApi,
+      notes: invoiceNotes || undefined,
+      items: cleanItems,
+    };
+  }, [patientName, selectedPrescriptionId, paymentMethod, subtotal, calculatedDiscountAmount, discountPercent, taxPercent, calculatedTaxAmount, total, paymentStatus, invoiceNotes, items]);
+
+  const handleCopyPayload = () => {
+    navigator.clipboard.writeText(JSON.stringify(billingApiPayload, null, 2));
+    setCopiedPayload(true);
+    toast.success('Billing API Request Body JSON copied to clipboard!');
+    setTimeout(() => setCopiedPayload(false), 2500);
+  };
+
+  // Fetch live invoices from API (GET /api/v1/pharmacy/invoices)
+  const handleFetchInvoices = async () => {
+    setIsFetchingInvoices(true);
+    try {
+      if (loadAllData) {
+        await loadAllData();
+      }
+      toast.success('Successfully fetched latest pharmacy invoices from API!');
+    } catch (err) {
+      showApiError(err, 'Failed to fetch invoices from API');
+    } finally {
+      setIsFetchingInvoices(false);
+    }
+  };
+
   // Select prescription and populate items & patient details
   const handleSelectPrescription = (presId: string) => {
     setSelectedPrescriptionId(presId);
@@ -881,6 +947,7 @@ export function PharmacyBillingPage() {
     if (!presId) {
       setPatientName('');
       setItems([]);
+      setInvoiceNotes('');
       setInvoiceNotes('');
       return;
     }
@@ -897,6 +964,9 @@ export function PharmacyBillingPage() {
       : pres.patientName;
     setPatientName(prefilledPatientName);
 
+    // Prefill notes from prescription instructions
+    const presNotes = pres.notes || (pres as any).instructions || `Prescription #${pres.id} for ${pres.patientName}`;
+    setInvoiceNotes(presNotes);
     // Prefill notes from prescription instructions
     const presNotes = pres.notes || (pres as any).instructions || `Prescription #${pres.id} for ${pres.patientName}`;
     setInvoiceNotes(presNotes);
@@ -979,29 +1049,49 @@ export function PharmacyBillingPage() {
     } else {
       toast.success(`Prescription #${pres.id} medicines and patient loaded successfully!`);
     }
-  };
+    toast.success(`Prescription #${pres.id} medicines and patient loaded successfully!`);
+  }
+};
 
 
-  return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <PageHeader
-        title={t('pharmacyBilling.title', 'Pharmacy Billing & Invoicing')}
-        subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <RefreshButton onRefresh={() => loadAllData()} />
-            <button
-              type="button"
-              onClick={() => setShowDownloadModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 cursor-pointer"
-            >
-              <Download size={14} />
-              {t('pharmacyBilling.actions.downloadInvoice', 'Download Pharmacy Invoice')}
-            </button>
-          </div>
-        }
-      />
+return (
+  <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
+    <PageHeader
+      title={t('pharmacyBilling.title', 'Pharmacy Billing & Invoicing')}
+      subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
+      title={t('pharmacyBilling.title', 'Pharmacy Billing & Invoicing')}
+      subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleFetchInvoices}
+            disabled={isFetchingInvoices}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            title="Fetch latest pharmacy billing & invoices from API (GET /api/v1/pharmacy/invoices)"
+          >
+            <RefreshCw size={13} className={isFetchingInvoices ? 'animate-spin' : ''} />
+            {isFetchingInvoices ? t('common.loading', 'Fetching Billing API...') : t('pharmacyBilling.actions.fetchBillingApi', 'Fetch Billing API')}
+          </button>
+          <RefreshButton onRefresh={() => loadAllData()} />
+          <button
+            type="button"
+            onClick={() => setShowDownloadModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 cursor-pointer"
+          >
+            <Download size={14} />
+            {t('pharmacyBilling.actions.downloadInvoice', 'Download Pharmacy Invoice')}
+            {t('pharmacyBilling.actions.downloadInvoice', 'Download Pharmacy Invoice')}
+          </button>
+        </div>
+      }
+    />
 
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <StatCard title={t('pharmacyBilling.stats.totalInvoices', 'Total Invoices')} value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
+      <StatCard title={t('pharmacyBilling.stats.totalRevenue', 'Total Revenue')} value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
+      <StatCard title={t('pharmacyBilling.stats.paidInvoices', 'Paid Invoices')} value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
+      <StatCard title={t('pharmacyBilling.stats.pendingPayment', 'Pending Payment')} value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title={t('pharmacyBilling.stats.totalInvoices', 'Total Invoices')} value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
         <StatCard title={t('pharmacyBilling.stats.totalRevenue', 'Total Revenue')} value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
@@ -1020,8 +1110,10 @@ export function PharmacyBillingPage() {
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-neutral-900 tracking-wide">
                   {selectedPrescriptionId ? 'Prescription Invoice & Pharmacy Billing' : 'Create Pharmacy Invoice'}
+                  {selectedPrescriptionId ? 'Prescription Invoice & Pharmacy Billing' : 'Create Pharmacy Invoice'}
                 </h3>
                 {selectedPrescriptionId && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200 font-mono">
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200 font-mono">
                     Rx #{selectedPrescriptionId}
                   </span>
@@ -1029,183 +1121,210 @@ export function PharmacyBillingPage() {
               </div>
               <p className="text-[11px] text-neutral-500">
                 Select prescription or patient, add medicines, and generate pharmacy invoice.
+                Select prescription or patient, add medicines, and generate pharmacy invoice.
               </p>
             </div>
-          </div>
-        </div>
-
-        {validationError && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2.5 shadow-sm animate-in fade-in duration-200">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={14} className="shrink-0 text-rose-500" />
-              <span className="font-bold text-rose-900">{validationError}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setValidationError(null)}
-              className="p-1 hover:bg-rose-100 rounded-lg text-rose-500 transition-all shrink-0 cursor-pointer"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
 
-        {/* SECTION 1: Prescription & Patient Source */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
-              <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">1</span>
-              Prescription & Patient Details
-            </span>
-            {selectedPrescriptionId && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleSelectPrescription('')}
-                className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                onClick={() => setShowRequestBodyInspector(!showRequestBodyInspector)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-2xs ${showRequestBodyInspector
+                    ? 'bg-neutral-900 text-neutral-100 border-neutral-900'
+                    : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                  }`}
+                title="Toggle live Billing API JSON request body preview"
               >
-                Clear Prescription Selection
+                <Code size={13} />
+                {showRequestBodyInspector ? 'Hide Request Body' : 'Inspect Request Body'}
               </button>
-            )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Prescription (Optional)
-              </label>
-              <select
-                value={selectedPrescriptionId}
-                onChange={(e) => handleSelectPrescription(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-              >
-                <option value="">-- Direct Sale (No Prescription) --</option>
-                {prescriptions.map((pres) => (
-                  <option key={pres.id} value={pres.id}>
-                    Prescription #{pres.id} - {pres.patientName} ({Array.isArray(pres.medicines) ? pres.medicines.join(', ') : pres.medicines || 'Medicines'})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name <span className="text-rose-500">*</span></label>
-              <select
-                value={patientName}
-                onChange={(e) => setPatientName(e.target.value)}
-                disabled={!!selectedPrescriptionId}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-60 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-all shadow-xs"
-              >
-                <option value="">Select Patient</option>
-                {patients.map((p: any) => {
-                  const fullName = p.name || `${p.first_name} ${p.last_name}`;
-                  const value = `${fullName} (#${p.id})`;
-                  return (
-                    <option key={p.id} value={value}>
-                      {fullName}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Billing Type</label>
-              <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 flex items-center justify-between shadow-xs">
-                <span>{selectedPrescriptionId ? 'Prescription Billing' : 'Direct Over-the-Counter'}</span>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-indigo-100 text-indigo-800' : 'bg-neutral-100 text-neutral-700'}`}>
-                  {selectedPrescriptionId ? 'Prescription' : 'Direct OTC'}
-                </span>
+          {validationError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2.5 shadow-sm animate-in fade-in duration-200">
+              <div className="flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0 text-rose-500" />
+                <span className="font-bold text-rose-900">{validationError}</span>
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Prescribing Doctor</label>
-              <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-neutral-100/70 text-xs font-medium text-neutral-600 truncate shadow-xs">
-                {selectedPrescriptionId
-                  ? prescriptions.find((p) => String(p.id) === String(selectedPrescriptionId))?.doctorName || 'Prescribed by Physician'
-                  : 'N/A (Direct Billing)'}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Section 2: Medicine Items List */}
-        <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-700">Medicine Items</span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                {items.length} {items.length === 1 ? 'item' : 'items'}
-              </span>
-            </div>
-            <button
-              type="button"
-              disabled={medicines.length === 0}
-              onClick={() => {
-                if (medicines.length > 0) {
-                  setItems((prev) => [
-                    ...prev,
-                    {
-                      medicineId: medicines[0].id,
-                      medicineName: medicines[0].name,
-                      unitPrice: medicines[0].price,
-                      quantity: 1,
-                    },
-                  ]);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-40"
-            >
-              <Plus size={14} />
-              Add Medicine
-            </button>
-          </div>
-
-          {items.length > 0 && (
-            <div className="hidden sm:grid grid-cols-12 gap-3 px-3 py-1 text-[10px] font-bold uppercase text-neutral-500 tracking-wider">
-              <div className="col-span-5">Medicine</div>
-              <div className="col-span-3 text-right">Unit Price</div>
-              <div className="col-span-2 text-center">Quantity</div>
-              <div className="col-span-1 text-right">Total</div>
-              <div className="col-span-1 text-right">Remove</div>
+              <button
+                type="button"
+                onClick={() => setValidationError(null)}
+                className="p-1 hover:bg-rose-100 rounded-lg text-rose-500 transition-all shrink-0 cursor-pointer"
+              >
+                <X size={14} />
+              </button>
             </div>
           )}
 
+          {/* SECTION 1: Prescription & Patient Source */}
           <div className="space-y-2">
-            {items.map((item, index) => {
-              const currentMed = medicines.find((m) => m.id === item.medicineId);
-              const expiryInfo = getMedicineExpiryDetails(currentMed);
-              const isExpired = expiryInfo.isExpired;
-              const isExpiringSoon = expiryInfo.isExpiringSoon && !isExpired;
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">1</span>
+                Prescription & Patient Details
+              </span>
+              {selectedPrescriptionId && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectPrescription('')}
+                  className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                >
+                  Clear Prescription Selection
+                </button>
+              )}
+            </div>
 
-              const isMissingOrOutOfStock = !item.medicineId || (item as any).isNotAvailable || (currentMed && currentMed.quantity <= 0);
-              const isNotFoundInSystem = !currentMed && !item.medicineId;
-              const errorMsg = (item as any).availabilityError || (isNotFoundInSystem ? `Medicine '${item.medicineName}' is not in system or not available` : (currentMed && currentMed.quantity <= 0 ? `Medicine '${currentMed.name}' is out of stock` : null));
-
-              return (
-                <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
-                  <div
-                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${
-                      isExpired
-                        ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
-                        : isExpiringSoon
-                        ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
-                        : isMissingOrOutOfStock
-                        ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
-                        : 'bg-white border-neutral-200 hover:border-neutral-300 shadow-xs'
-                    }`}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Prescription (Optional)
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                    Prescription (Optional)
+                  </label>
+                  <select
+                    value={selectedPrescriptionId}
+                    onChange={(e) => handleSelectPrescription(e.target.value)}
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
                   >
-                    <div className="sm:col-span-5">
-                      <select
-                        value={item.medicineId}
-                        onChange={(e) => {
-                          const medId = e.target.value;
-                          const med = medicines.find((m) => m.id === medId);
-                          if (!med) return;
-                          setItems((prev) =>
-                            prev.map((row, rowIndex) =>
-                              rowIndex === index
-                                ? {
+                    <option value="">-- Direct Sale (No Prescription) --</option>
+                    {prescriptions.map((pres) => (
+                      <option key={pres.id} value={pres.id}>
+                        Prescription #{pres.id} - {pres.patientName} ({Array.isArray(pres.medicines) ? pres.medicines.join(', ') : pres.medicines || 'Medicines'})
+                      </option>
+                    ))}
+                    {prescriptions.map((pres) => (
+                      <option key={pres.id} value={pres.id}>
+                        Prescription #{pres.id} - {pres.patientName} ({Array.isArray(pres.medicines) ? pres.medicines.join(', ') : pres.medicines || 'Medicines'})
+                      </option>
+                    ))}
+                  </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name <span className="text-rose-500">*</span></label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name <span className="text-rose-500">*</span></label>
+                <select
+                  value={patientName}
+                  onChange={(e) => setPatientName(e.target.value)}
+                  disabled={!!selectedPrescriptionId}
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-60 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-all shadow-xs"
+                >
+                  <option value="">Select Patient</option>
+                  {patients.map((p: any) => {
+                    const fullName = p.name || `${p.first_name} ${p.last_name}`;
+                    const value = `${fullName} (#${p.id})`;
+                    return (
+                      <option key={p.id} value={value}>
+                        {fullName}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Billing Type</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Billing Type</label>
+                <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 flex items-center justify-between shadow-xs">
+                  <span>{selectedPrescriptionId ? 'Prescription Billing' : 'Direct Over-the-Counter'}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-indigo-100 text-indigo-800' : 'bg-neutral-100 text-neutral-700'}`}>
+                    {selectedPrescriptionId ? 'Prescription' : 'Direct OTC'}
+                    <span>{selectedPrescriptionId ? 'Prescription Billing' : 'Direct Over-the-Counter'}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-indigo-100 text-indigo-800' : 'bg-neutral-100 text-neutral-700'}`}>
+                      {selectedPrescriptionId ? 'Prescription' : 'Direct OTC'}
+                    </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Prescribing Doctor</label>
+                <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-neutral-100/70 text-xs font-medium text-neutral-600 truncate shadow-xs">
+                  {selectedPrescriptionId
+                    ? prescriptions.find((p) => String(p.id) === String(selectedPrescriptionId))?.doctorName || 'Prescribed by Physician'
+                    : 'N/A (Direct Billing)'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Medicine Items List */}
+          <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-700">Medicine Items</span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  {items.length} {items.length === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={medicines.length === 0}
+                onClick={() => {
+                  if (medicines.length > 0) {
+                    setItems((prev) => [
+                      ...prev,
+                      {
+                        medicineId: medicines[0].id,
+                        medicineName: medicines[0].name,
+                        unitPrice: medicines[0].price,
+                        quantity: 1,
+                      },
+                    ]);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-40"
+              >
+                <Plus size={14} />
+                Add Medicine
+              </button>
+            </div>
+
+            {items.length > 0 && (
+              <div className="hidden sm:grid grid-cols-12 gap-3 px-3 py-1 text-[10px] font-bold uppercase text-neutral-500 tracking-wider">
+                <div className="col-span-5">Medicine</div>
+                <div className="col-span-3 text-right">Unit Price</div>
+                <div className="col-span-2 text-center">Quantity</div>
+                <div className="col-span-1 text-right">Total</div>
+                <div className="col-span-1 text-right">Remove</div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {items.map((item, index) => {
+                const currentMed = medicines.find((m) => m.id === item.medicineId);
+                const expiryInfo = getMedicineExpiryDetails(currentMed);
+                const isExpired = expiryInfo.isExpired;
+                const isExpiringSoon = expiryInfo.isExpiringSoon && !isExpired;
+
+                const isMissingOrOutOfStock = !item.medicineId || (item as any).isNotAvailable || (currentMed && currentMed.quantity <= 0);
+                const isNotFoundInSystem = !currentMed && !item.medicineId;
+                const errorMsg = (item as any).availabilityError || (isNotFoundInSystem ? `Medicine '${item.medicineName}' is not in system or not available` : (currentMed && currentMed.quantity <= 0 ? `Medicine '${currentMed.name}' is out of stock` : null));
+
+                return (
+                  <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
+                    <div
+                      className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${isExpired
+                          ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
+                          : isExpiringSoon
+                            ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
+                            : isMissingOrOutOfStock
+                              ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
+                              : 'bg-white border-neutral-200 hover:border-neutral-300 shadow-xs'
+                        }`}
+                    >
+                      <div className="sm:col-span-5">
+                        <select
+                          value={item.medicineId}
+                          onChange={(e) => {
+                            const medId = e.target.value;
+                            const med = medicines.find((m) => m.id === medId);
+                            if (!med) return;
+                            setItems((prev) =>
+                              prev.map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? {
                                     ...row,
                                     medicineId: med.id,
                                     medicineName: med.name,
@@ -1213,1156 +1332,1202 @@ export function PharmacyBillingPage() {
                                     isNotAvailable: false,
                                     availabilityError: undefined,
                                   }
-                                : row
-                            )
-                          );
-                        }}
-                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${
-                          isExpired
-                            ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
-                            : isExpiringSoon
-                            ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
-                            : isMissingOrOutOfStock
-                            ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
-                            : 'border border-neutral-200 bg-neutral-50/50 text-neutral-800 focus:border-indigo-500'
-                        }`}
-                      >
-                        <option value="" className="text-rose-700 font-bold">
-                          {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}
-                        </option>
-                        {medicines.map((medicine) => {
-                          const mExp = getMedicineExpiryDetails(medicine);
-                          let expiryTag = '';
-                          if (mExp.isExpired) {
-                            expiryTag = ` [⚠️ EXPIRED: Expired on ${mExp.formattedExpiryDate || 'past date'}]`;
-                          } else if (mExp.isExpiringSoon) {
-                            expiryTag = ` [⚠️ EXPIRES SOON: Exp: ${mExp.formattedExpiryDate || ''}${mExp.daysLeft !== null ? ` in ${mExp.daysLeft}d` : ''}]`;
-                          }
-
-                          return (
-                            <option
-                              key={medicine.id}
-                              value={medicine.id}
-                              className={mExp.isExpired ? 'text-rose-700 font-bold bg-rose-50' : mExp.isExpiringSoon ? 'text-amber-800 font-bold bg-amber-50' : 'text-neutral-800 font-medium'}
-                            >
-                              {medicine.name} (Available: {medicine.quantity}){medicine.quantity <= 0 ? ' [OUT OF STOCK]' : ''}{expiryTag}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-
-                    <div className="sm:col-span-3 flex items-center">
-                      <div className="relative w-full">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400">Rs.</span>
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={item.unitPrice}
-                          onChange={(e) =>
-                            setItems((prev) =>
-                              prev.map((row, rowIndex) =>
-                                rowIndex === index
-                                  ? { ...row, unitPrice: Math.max(0, Number(e.target.value)) }
-                                  : row
-                              )
-                            )
-                          }
-                          className="w-full text-right rounded-xl border border-neutral-200 bg-white pl-7 pr-2.5 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="sm:col-span-2 flex items-center justify-center">
-                      <input
-                        type="number"
-                        min={1}
-                        value={item.quantity}
-                        onChange={(e) =>
-                          setItems((prev) =>
-                            prev.map((row, rowIndex) =>
-                              rowIndex === index ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
-                            )
-                          )
-                        }
-                        className="w-full text-center rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-1 flex items-center justify-between sm:justify-end gap-1.5 px-1">
-                      <span className="text-[10px] text-neutral-500 sm:hidden">Total:</span>
-                      <span className="text-xs font-extrabold font-mono text-emerald-700">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</span>
-                    </div>
-
-                    <div className="sm:col-span-1 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== index))}
-                        className="p-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer shadow-2xs"
-                        title="Remove medicine item"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* EXPIRED RED ERROR BANNER */}
-                  {isExpired && (
-                    <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
-                      <AlertOctagon size={16} className="shrink-0 text-rose-600 mt-0.5" />
-                      <div>
-                        <strong className="font-bold text-rose-950 block">⚠️ MEDICINE EXPIRED — CANNOT BE BILLED</strong>
-                        <span>
-                          Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> expired on{' '}
-                          <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'past expiry date'}</strong>
-                          {expiryInfo.daysLeft !== null && ` (${Math.abs(expiryInfo.daysLeft)} days ago)`}. Expired medicines cannot be billed. Please select an active unexpired medicine or remove this item.
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* EXPIRING SOON AMBER WARNING BANNER */}
-                  {isExpiringSoon && (
-                    <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-amber-900 bg-amber-100 border border-amber-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
-                      <AlertTriangle size={16} className="shrink-0 text-amber-700 mt-0.5" />
-                      <div>
-                        <strong className="font-bold text-amber-950 block">⚠️ MEDICINE EXPIRING SOON WARNING</strong>
-                        <span>
-                          Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> will expire soon on{' '}
-                          <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'near date'}</strong>
-                          {expiryInfo.daysLeft !== null && ` (in ${expiryInfo.daysLeft} day${expiryInfo.daysLeft === 1 ? '' : 's'})`}. Please check batch details before dispensing.
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Missing/Out-of-Stock Error */}
-                  {!isExpired && errorMsg && (
-                    <div className="flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-xs animate-in fade-in duration-150">
-                      <AlertCircle size={16} className="shrink-0 text-rose-600" />
-                      <span className="font-bold text-rose-900">{errorMsg}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {items.length === 0 && (
-              <div className="text-center py-6 text-xs text-neutral-500 italic bg-white rounded-xl border border-neutral-200">
-                No medicine items added yet. Click "+ Add Medicine" above to add items.
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* SECTION 3: Payment Terms */}
-        <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
-              <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">3</span>
-              Payment Terms
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Field 1: payment_mode */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Payment Mode <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as any)}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-              >
-                <option value="Cash">Cash</option>
-                <option value="Card">Card</option>
-                <option value="UPI">UPI</option>
-                <option value="Net Banking">Net Banking</option>
-                <option value="Online">Online</option>
-              </select>
-            </div>
-
-            {/* Field 2: payment_status */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Payment Status
-              </label>
-              <select
-                value={paymentStatus}
-                onChange={(e) => setPaymentStatus(e.target.value as InvoiceStatus)}
-                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-              >
-                {INVOICE_PAYMENT_STATUS_OPTIONS.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Field 3: discount_percentage & discount_amount (Bi-directionally Synced) */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Discount (% & ₹)
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    placeholder="0%"
-                    value={discountPercent}
-                    onChange={(e) => handleDiscountPercentChange(e.target.value)}
-                    className={`w-full rounded-xl border bg-white pl-2.5 pr-6 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none ${
-                      discountWarning ? 'border-rose-500' : 'border-neutral-200 focus:border-indigo-500'
-                    }`}
-                  />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">%</span>
-                </div>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="₹0"
-                    value={discountAmount}
-                    onChange={(e) => handleDiscountAmountChange(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white pl-5 pr-2 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none focus:border-indigo-500"
-                  />
-                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">₹</span>
-                </div>
-              </div>
-              {discountWarning && <span className="text-[9px] text-rose-600 font-semibold block">{discountWarning}</span>}
-            </div>
-
-            {/* Field 4: tax_percentage */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Tax % (Max 100%)
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={taxPercent}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === '') {
-                      setTaxPercent('');
-                    } else {
-                      const num = Number(val);
-                      setTaxPercent(Math.min(100, Math.max(0, num)));
-                    }
-                  }}
-                  className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none ${
-                    taxWarning ? 'border-rose-500' : 'border-neutral-200 focus:border-indigo-500'
-                  }`}
-                />
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">%</span>
-              </div>
-              {taxWarning && <span className="text-[9px] text-rose-600 font-semibold block">{taxWarning}</span>}
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 4: Pharmacist Billing Remarks & Notes */}
-        <div className="space-y-2 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
-              <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">4</span>
-              Pharmacist Billing Remarks & Notes
-            </span>
-            <span className="text-[10px] text-neutral-400 font-medium">(Optional)</span>
-          </div>
-          <div className="space-y-2">
-            <textarea
-              rows={2}
-              value={invoiceNotes}
-              onChange={(e) => setInvoiceNotes(e.target.value)}
-              placeholder="e.g. Payment verified, full course dosage explained to patient..."
-              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
-            />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] text-neutral-400 font-medium">Quick notes:</span>
-              {[
-                'Payment received in full',
-                'Patient advised to take after food',
-                'Prescription verified with doctor',
-                'Generic substitution explained',
-              ].map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => setInvoiceNotes(invoiceNotes ? `${invoiceNotes}. ${chip}` : chip)}
-                  className="px-2 py-0.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-[10px] text-neutral-600 transition-all cursor-pointer"
-                >
-                  + {chip}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Calculation Summary Ribbon & Submit Button */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-neutral-50/90 p-4 rounded-xl border border-neutral-200/80 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs">
-            <div>
-              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Subtotal</span>
-              <span className="text-sm font-bold font-mono text-neutral-900">Rs. {subtotal.toFixed(2)}</span>
-            </div>
-            <div className="text-neutral-300 font-bold hidden sm:inline">−</div>
-            <div>
-              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Discount</span>
-              <span className="text-sm font-bold font-mono text-amber-600">
-                Rs. {calculatedDiscountAmount.toFixed(2)}{' '}
-                <span className="text-[11px] font-medium text-neutral-400">({discountPercent || 0}%)</span>
-              </span>
-            </div>
-            <div className="text-neutral-300 font-bold hidden sm:inline">+</div>
-            <div>
-              <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Tax</span>
-              <span className="text-sm font-bold font-mono text-neutral-800">
-                Rs. {((subtotal * Number(taxPercent || 0)) / 100).toFixed(2)}{' '}
-                <span className="text-[11px] font-medium text-neutral-400">({taxPercent || 0}%)</span>
-              </span>
-            </div>
-            <div className="h-8 w-px bg-neutral-200 hidden md:block" />
-            <div className="bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 rounded-xl">
-              <span className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">Final Amount</span>
-              <span className="text-base font-black font-mono text-emerald-700">Rs. {total.toFixed(2)}</span>
-            </div>
-          </div>
-
-          <div className="w-full lg:w-auto flex justify-end shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (!patientName.trim()) {
-                  setValidationError('Please select or enter a Patient Name.');
-                  return;
-                }
-                if (items.length === 0) {
-                  setValidationError('Please add at least one medicine item.');
-                  return;
-                }
-                const invalidItem = items.find((i) => !i.medicineId || (i as any).isNotAvailable);
-                if (invalidItem) {
-                  setValidationError(`Cannot generate invoice: Medicine '${invalidItem.medicineName}' is not in system or not available in stock. Please select an available medicine or remove the item.`);
-                  return;
-                }
-                const expiredItem = items.find((i) => {
-                  const med = medicines.find((m) => m.id === i.medicineId);
-                  return getMedicineExpiryDetails(med).isExpired;
-                });
-                if (expiredItem) {
-                  setValidationError(`Cannot generate invoice: Medicine '${expiredItem.medicineName}' has EXPIRED and cannot be billed. Please select an unexpired medicine or remove the item.`);
-                  return;
-                }
-                if (taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)) {
-                  setValidationError('Tax percentage must be between 0% and 100%.');
-                  return;
-                }
-                if (discountPercent !== '' && (Number(discountPercent) < 0 || Number(discountPercent) > 100)) {
-                  setValidationError('Discount percentage must be between 0% and 100%.');
-                  return;
-                }
-                setValidationError(null);
-
-                (async () => {
-                  try {
-                    const discountVal = Number(calculatedDiscountAmount || 0);
-
-                    // 1. Create and record pharmacy invoice via Billing API
-                    await addInvoice(
-                      {
-                        patientName,
-                        medicines: items.map((i) => `${i.medicineName} (${i.quantity})`).join(', '),
-                        totalAmount: total,
-                        paymentMethod,
-                        paymentStatus,
-                        discount: discountVal,
-                        discountPercent: Number(discountPercent || 0),
-                        taxPercent: Number(taxPercent || 0),
-                        notes: invoiceNotes || undefined,
-                      },
-                      items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),
-                      selectedPrescriptionId || undefined
-                    );
-
-                    if (loadAllData) {
-                      await loadAllData();
-                    }
-
-                    toast.success('Pharmacy invoice created and billed successfully!');
-                    setShowPreview(true);
-                    setSelectedPrescriptionId('');
-                    setPatientName('');
-                    setItems([]);
-                    setTaxPercent(0);
-                    setDiscountPercent(0);
-                    setDiscountAmount(0);
-                    setInvoiceNotes('');
-                  } catch (err: any) {
-                    console.error('Failed to generate pharmacy invoice:', err);
-                    setValidationError(getApiErrorMessage(err) || 'Failed to complete transaction. Please check details.');
-                  }
-                })();
-              }}
-              className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-950/15 hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Receipt size={15} />
-              Generate & Save Invoice
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-neutral-200 shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
-            <Receipt size={18} />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-neutral-900 tracking-wide flex items-center gap-2">
-              Pharmacy Invoices List
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold font-mono bg-indigo-100 text-indigo-800 border border-indigo-200">
-                {filteredInvoices.length} Invoices {hasActiveFilters ? 'Filtered' : 'Fetched'}
-              </span>
-            </h3>
-            <p className="text-[11px] text-neutral-500">All generated pharmacy billing records fetched directly from backend API</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => loadAllData()}
-          className="px-3 py-1.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
-        >
-          <RefreshCw size={13} />
-          Refresh List
-        </button>
-      </div>
-
-      {/* Pharmacy Invoices Filter Bar (Swagger API query parameters: patient_name, status, date) */}
-      <div className="bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-600 px-1">
-            <Filter size={14} className="text-indigo-600" />
-            <span>Filters:</span>
-          </div>
-
-          {/* Patient Name Search */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search by patient name..."
-              value={filterPatientName}
-              onChange={(e) => setFilterPatientName(e.target.value)}
-              className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs text-neutral-800 placeholder-neutral-400 transition-all font-medium shadow-2xs"
-            />
-            {filterPatientName && (
-              <button
-                type="button"
-                onClick={() => setFilterPatientName('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-                title="Clear patient name filter"
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
-
-          {/* Status Dropdown Filter */}
-          <div className="min-w-[140px]">
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs font-medium text-neutral-800 transition-all cursor-pointer shadow-2xs"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="PAID">Paid</option>
-              <option value="PENDING">Pending</option>
-              <option value="CANCELLED">Cancelled / Refunded</option>
-            </select>
-          </div>
-
-          {/* Date Picker Filter */}
-          <div className="relative min-w-[150px]">
-            <input
-              type="date"
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs font-medium text-neutral-800 transition-all cursor-pointer shadow-2xs"
-              title="Filter by invoice date"
-            />
-          </div>
-        </div>
-
-        {/* Reset / Clear Filters */}
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={handleClearFilters}
-            className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs shrink-0"
-          >
-            <RotateCcw size={13} />
-            Clear Filters
-          </button>
-        )}
-      </div>
-
-      <DataTable
-        rows={filteredInvoices}
-        pageSize={10}
-        columns={[
-          {
-            key: 'id',
-            header: 'Invoice',
-            render: (row) => (
-              <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 shadow-xs">
-                {row.id}
-              </span>
-            ),
-          },
-          {
-            key: 'patient',
-            header: 'Patient',
-            render: (row) => {
-              const rawName = row.patientName ? String(row.patientName).replace(/\s*\(?#\d+\)?/g, '').trim() : '';
-              const displayName = rawName || row.patientName || 'Walk-in Patient';
-              return (
-                <span className="font-bold text-neutral-900">
-                  {displayName}
-                </span>
-              );
-            },
-          },
-          { key: 'medicines', header: 'Medicines', render: (row) => <span className="font-semibold text-neutral-800 max-w-[220px] truncate block" title={row.medicines}>{row.medicines || 'N/A'}</span> },
-          { key: 'amount', header: 'Amount', render: (row) => <span className="font-mono font-bold text-emerald-700">Rs. {row.totalAmount}</span> },
-          { key: 'discount', header: 'Discount', render: (row) => <span className="font-mono font-semibold text-neutral-700">{row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0'}</span> },
-          {
-            key: 'method',
-            header: 'Method',
-            render: (row) => {
-              const method = row.paymentMethod || (row as any).payment_method || 'Cash';
-              return (
-                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold text-neutral-800 bg-neutral-100 border border-neutral-200 shadow-2xs font-mono">
-                  {method}
-                </span>
-              );
-            },
-          },
-          { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
-          { key: 'date', header: 'Date', render: (row) => <span className="font-mono font-semibold text-neutral-700">{row.date}</span> },
-          {
-            key: 'actions',
-            header: 'Actions',
-            className: 'text-right',
-            render: (row) => (
-              <div className="flex items-center justify-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleViewParticularDetails(row)}
-                  className="p-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                  title="View Particular Invoice Details"
-                >
-                  <Eye size={13} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDownloadInvoice(row)}
-                  disabled={downloadingId === row.id}
-                  className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 disabled:opacity-40 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                  title="Download Invoice PDF"
-                >
-                  {downloadingId === row.id ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Download size={13} />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleStartEdit(row)}
-                  className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                  title="Edit Invoice"
-                >
-                  <Edit2 size={13} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDeleteInvoice(row)}
-                  className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                  title="Delete Invoice"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ),
-          },
-        ]}
-      />
-
-      {/* Edit Invoice Modal */}
-      {editingInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xl text-neutral-800">
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-neutral-900">Edit Pharmacy Invoice</h3>
-                <p className="text-[11px] text-neutral-500">Update invoice details and medicine itemization</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingInvoice(null)}
-                className="text-neutral-400 hover:text-neutral-600 p-1 rounded-lg cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Invoice ID</label>
-                  <input
-                    type="text"
-                    disabled
-                    value={editingInvoice.id}
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2 text-neutral-600 font-mono font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Patient Name</label>
-                  <input
-                    type="text"
-                    value={editPatientName}
-                    onChange={(e) => setEditPatientName(e.target.value)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Payment Status</label>
-                  <select
-                    value={editPaymentStatus}
-                    onChange={(e) => setEditPaymentStatus(e.target.value as any)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  >
-                    <option value="Paid">Paid</option>
-                    <option value="Pending">Pending</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Payment Method</label>
-                  <select
-                    value={editPaymentMethod}
-                    onChange={(e) => setEditPaymentMethod(e.target.value as any)}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Card">Card</option>
-                    <option value="UPI">UPI</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Medicine Items Editor in Edit Modal */}
-              <div className="space-y-2.5 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200/80">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600">Medicine Items Breakdown</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (medicines.length > 0) {
-                        setEditItems((prev) => [
-                          ...prev,
-                          {
-                            medicineId: medicines[0].id,
-                            medicineName: medicines[0].name,
-                            unitPrice: medicines[0].price,
-                            quantity: 1,
-                          },
-                        ]);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold border border-indigo-200 cursor-pointer"
-                  >
-                    <Plus size={12} /> Add Item
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {editItems.map((item, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-neutral-200 text-xs">
-                      <div className="col-span-5">
-                        <select
-                          value={item.medicineId}
-                          onChange={(e) => {
-                            const med = medicines.find((m) => m.id === e.target.value);
-                            if (!med) return;
-                            setEditItems((prev) =>
-                              prev.map((row, rowIndex) =>
-                                rowIndex === idx
-                                  ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
                                   : row
                               )
                             );
                           }}
-                          className="w-full rounded-md border border-neutral-200 px-2 py-1 text-xs text-neutral-800"
+                          className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${isExpired
+                              ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
+                              : isExpiringSoon
+                                ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
+                                : isMissingOrOutOfStock
+                                  ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
+                                  : 'border border-neutral-200 bg-neutral-50/50 text-neutral-800 focus:border-indigo-500'
+                            }`}
                         >
-                          {medicines.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
+                          <option value="" className="text-rose-700 font-bold">
+                            {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}
+                          </option>
+                          {medicines.map((medicine) => {
+                            const mExp = getMedicineExpiryDetails(medicine);
+                            let expiryTag = '';
+                            if (mExp.isExpired) {
+                              expiryTag = ` [⚠️ EXPIRED: Expired on ${mExp.formattedExpiryDate || 'past date'}]`;
+                            } else if (mExp.isExpiringSoon) {
+                              expiryTag = ` [⚠️ EXPIRES SOON: Exp: ${mExp.formattedExpiryDate || ''}${mExp.daysLeft !== null ? ` in ${mExp.daysLeft}d` : ''}]`;
+                            }
+
+                            return (
+                              <option
+                                key={medicine.id}
+                                value={medicine.id}
+                                className={mExp.isExpired ? 'text-rose-700 font-bold bg-rose-50' : mExp.isExpiringSoon ? 'text-amber-800 font-bold bg-amber-50' : 'text-neutral-800 font-medium'}
+                              >
+                                {medicine.name} (Available: {medicine.quantity}){medicine.quantity <= 0 ? ' [OUT OF STOCK]' : ''}{expiryTag}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
-                      <div className="col-span-3">
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={item.unitPrice}
-                          onChange={(e) =>
-                            setEditItems((prev) =>
-                              prev.map((row, rowIndex) =>
-                                rowIndex === idx ? { ...row, unitPrice: Number(e.target.value) } : row
+                      <div className="sm:col-span-3 flex items-center">
+                        <div className="relative w-full">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400">Rs.</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.unitPrice}
+                            onChange={(e) =>
+                              setItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, unitPrice: Math.max(0, Number(e.target.value)) }
+                                    : row
+                                )
                               )
-                            )
-                          }
-                          placeholder="Price"
-                          className="w-full text-right rounded-md border border-neutral-200 px-2 py-1 text-xs font-mono"
-                        />
+                            }
+                            className="w-full text-right rounded-xl border border-neutral-200 bg-white pl-7 pr-2.5 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
+                          />
+                        </div>
                       </div>
 
-                      <div className="col-span-2">
+                      <div className="sm:col-span-2 flex items-center justify-center">
                         <input
                           type="number"
                           min={1}
                           value={item.quantity}
                           onChange={(e) =>
-                            setEditItems((prev) =>
+                            setItems((prev) =>
                               prev.map((row, rowIndex) =>
-                                rowIndex === idx ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
+                                rowIndex === index ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
                               )
                             )
                           }
-                          className="w-full text-center rounded-md border border-neutral-200 px-2 py-1 text-xs font-mono"
+                          className="w-full text-center rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                         />
                       </div>
 
-                      <div className="col-span-2 text-right">
+                      <div className="sm:col-span-1 flex items-center justify-between sm:justify-end gap-1.5 px-1">
+                        <span className="text-[10px] text-neutral-500 sm:hidden">Total:</span>
+                        <span className="text-xs font-extrabold font-mono text-emerald-700">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</span>
+                      </div>
+
+                      <div className="sm:col-span-1 flex justify-end">
                         <button
                           type="button"
-                          onClick={() => setEditItems((prev) => prev.filter((_, rowIndex) => rowIndex !== idx))}
-                          className="p-1 rounded text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== index))}
+                          className="p-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer shadow-2xs"
+                          title="Remove medicine item"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
-                  ))}
+
+                    {/* EXPIRED RED ERROR BANNER */}
+                    {isExpired && (
+                      <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
+                        <AlertOctagon size={16} className="shrink-0 text-rose-600 mt-0.5" />
+                        <div>
+                          <strong className="font-bold text-rose-950 block">⚠️ MEDICINE EXPIRED — CANNOT BE BILLED</strong>
+                          <strong className="font-bold text-rose-950 block">⚠️ MEDICINE EXPIRED — CANNOT BE BILLED</strong>
+                          <span>
+                            Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> expired on{' '}
+                            <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'past expiry date'}</strong>
+                            {expiryInfo.daysLeft !== null && ` (${Math.abs(expiryInfo.daysLeft)} days ago)`}. Expired medicines cannot be billed. Please select an active unexpired medicine or remove this item.
+                            {expiryInfo.daysLeft !== null && ` (${Math.abs(expiryInfo.daysLeft)} days ago)`}. Expired medicines cannot be billed. Please select an active unexpired medicine or remove this item.
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* EXPIRING SOON AMBER WARNING BANNER */}
+                    {isExpiringSoon && (
+                      <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-amber-900 bg-amber-100 border border-amber-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
+                        <AlertTriangle size={16} className="shrink-0 text-amber-700 mt-0.5" />
+                        <div>
+                          <strong className="font-bold text-amber-950 block">⚠️ MEDICINE EXPIRING SOON WARNING</strong>
+                          <span>
+                            Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> will expire soon on{' '}
+                            <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'near date'}</strong>
+                            {expiryInfo.daysLeft !== null && ` (in ${expiryInfo.daysLeft} day${expiryInfo.daysLeft === 1 ? '' : 's'})`}. Please check batch details before dispensing.
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Missing/Out-of-Stock Error */}
+                    {!isExpired && errorMsg && (
+                      <div className="flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-xs animate-in fade-in duration-150">
+                        <AlertCircle size={16} className="shrink-0 text-rose-600" />
+                        <span className="font-bold text-rose-900">{errorMsg}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {items.length === 0 && (
+                <div className="text-center py-6 text-xs text-neutral-500 italic bg-white rounded-xl border border-neutral-200">
+                  No medicine items added yet. Click "+ Add Medicine" above to add items.
                 </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Discount (Rs., Max Subtotal)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editDiscount}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '') {
-                        setEditDiscount('');
-                      } else {
-                        const num = Math.max(0, Number(val));
-                        const subtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
-                        setEditDiscount(subtotal > 0 ? Math.min(subtotal, num) : Math.min(100, num));
-                      }
-                    }}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Tax % (Max 100%)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={editTaxPercent}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '') {
-                        setEditTaxPercent('');
-                      } else {
-                        const num = Number(val);
-                        setEditTaxPercent(Math.min(100, Math.max(0, num)));
-                      }
-                    }}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Total Amount (Rs.)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editTotalAmount}
-                    onChange={(e) => setEditTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono font-bold text-emerald-700"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
-              <button
-                type="button"
-                onClick={() => setEditingInvoice(null)}
-                className="px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 hover:bg-neutral-50 text-xs font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!editingInvoice) return;
-                  try {
-                    const medicinesStr = editItems.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
-                    const calculatedSubtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
-                    const taxVal = (calculatedSubtotal * Number(editTaxPercent || 0)) / 100;
-                    const discountVal = Number(editDiscount || 0);
-                    const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
-
-                    await updateInvoice(
-                      editingInvoice.id,
-                      {
-                        patientName: editPatientName,
-                        totalAmount: finalTotal,
-                        discount: discountVal,
-                        taxPercent: Number(editTaxPercent || 0),
-                        paymentStatus: editPaymentStatus as any,
-                        paymentMethod: editPaymentMethod as any,
-                        medicines: medicinesStr,
-                        items: editItems,
-                      },
-                      editItems
-                    );
-                    toast.success(`Invoice ${editingInvoice.id} updated successfully`);
-                    setEditingInvoice(null);
-                  } catch (err) {
-                    showApiError(err, 'Failed to update invoice');
-                  }
-                }}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
-              >
-                Save Changes
-              </button>
+              )}
             </div>
           </div>
-        </div>
-      )}
 
-      <InvoiceModal
-        open={showPreview}
-        patientName={patientName}
-        items={items}
-        taxPercent={Number(taxPercent)}
-        discountPercent={Number(discountPercent)}
-        onClose={() => setShowPreview(false)}
-        onDownload={() => {
-          if (invoices.length > 0) {
-            handleDownloadInvoice(invoices[0]);
-          } else {
-            handleDownloadInvoice({
-              id: `INV-TEMP-${Date.now()}`,
-              patientName,
-              medicines: items.map((it) => `${it.medicineName} (${it.quantity})`).join(', '),
-              totalAmount: total,
-              paymentMethod,
-              paymentStatus,
-              date: new Date().toISOString().split('T')[0],
-              discount: (subtotal * Number(discountPercent)) / 100,
-              taxPercent: Number(taxPercent),
-              items,
-            });
-          }
-        }}
-      />
+          {/* SECTION 3: Payment Terms */}
+          {/* SECTION 3: Payment Terms */}
+          <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">3</span>
+                Payment Terms
+                Payment Terms
+              </span>
+            </div>
 
-      {/* Download Invoice Selection Modal */}
-      <Sheet open={showDownloadModal} onOpenChange={(val) => { if (!val) setShowDownloadModal(false); }}>
-        <SheetContent className="bg-[#0b0f19] border-white/10">
-          <SheetHeader className="border-white/10">
-            <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Download Pharmacy Invoice</SheetTitle>
-            <SheetCloseButton className="text-neutral-300 hover:bg-white/5" />
-          </SheetHeader>
-          <SheetBody>
-            <div className="space-y-4 text-xs text-neutral-300">
-              <p className="text-neutral-400">Select a recent invoice or enter a custom invoice number to download.</p>
-              
-              <div className="space-y-2">
-                <label className="text-neutral-400 block font-bold">Recent Invoices</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Field 1: payment_mode */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Payment Mode <span className="text-rose-500">*</span>
+                </label>
                 <select
-                  value={downloadInvoiceId}
-                  onChange={(e) => setDownloadInvoiceId(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as any)}
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
                 >
-                  <option value="">Select an invoice...</option>
-                  {invoices.map((inv) => (
-                    <option key={inv.id} value={inv.id}>
-                      {inv.id} - {inv.patientName} (Rs. {inv.totalAmount})
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Net Banking">Net Banking</option>
+                  <option value="Online">Online</option>
+                </select>
+              </div>
+
+              {/* Field 2: payment_status */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Payment Status
+                </label>
+                <select
+                  value={paymentStatus}
+                  onChange={(e) => setPaymentStatus(e.target.value as InvoiceStatus)}
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+                >
+                  {INVOICE_PAYMENT_STATUS_OPTIONS.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-neutral-400 block font-bold">Invoice Number / ID</label>
-                <input
-                  type="text"
-                  placeholder="e.g. INV-5601"
-                  value={downloadInvoiceId}
-                  onChange={(e) => setDownloadInvoiceId(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                />
+              {/* Field 3: discount_percentage & discount_amount (Bi-directionally Synced) */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Discount (% & ₹)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      placeholder="0%"
+                      value={discountPercent}
+                      onChange={(e) => handleDiscountPercentChange(e.target.value)}
+                      className={`w-full rounded-xl border bg-white pl-2.5 pr-6 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none ${discountWarning ? 'border-rose-500' : 'border-neutral-200 focus:border-indigo-500'
+                        }`}
+                    />
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">%</span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="₹0"
+                      value={discountAmount}
+                      onChange={(e) => handleDiscountAmountChange(e.target.value)}
+                      className="w-full rounded-xl border border-neutral-200 bg-white pl-5 pr-2 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none focus:border-indigo-500"
+                    />
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">₹</span>
+                  </div>
+                </div>
+                {discountWarning && <span className="text-[9px] text-rose-600 font-semibold block">{discountWarning}</span>}
               </div>
 
-              <div className="flex gap-2 pt-2">
+              {/* Field 4: tax_percentage */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Tax % (Max 100%)
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={taxPercent}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        setTaxPercent('');
+                      } else {
+                        const num = Number(val);
+                        setTaxPercent(Math.min(100, Math.max(0, num)));
+                      }
+                    }}
+                    className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs font-bold text-neutral-800 focus:outline-none ${taxWarning ? 'border-rose-500' : 'border-neutral-200 focus:border-indigo-500'
+                      }`}
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">%</span>
+                </div>
+                {taxWarning && <span className="text-[9px] text-rose-600 font-semibold block">{taxWarning}</span>}
+              </div>
+            </div>
+          </div>
+
+          {/* SECTION 4: Pharmacist Billing Remarks & Notes */}
+          {/* SECTION 4: Pharmacist Billing Remarks & Notes */}
+          <div className="space-y-2 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+                <span className="w-4 h-4 rounded-full bg-neutral-200 text-neutral-700 text-[10px] flex items-center justify-center font-bold">4</span>
+                Pharmacist Billing Remarks & Notes
+                Pharmacist Billing Remarks & Notes
+              </span>
+              <span className="text-[10px] text-neutral-400 font-medium">(Optional)</span>
+            </div>
+            <div className="space-y-2">
+              <textarea
+                rows={2}
+                value={invoiceNotes}
+                onChange={(e) => setInvoiceNotes(e.target.value)}
+                placeholder="e.g. Payment verified, full course dosage explained to patient..."
+                value={invoiceNotes}
+                onChange={(e) => setInvoiceNotes(e.target.value)}
+                placeholder="e.g. Payment verified, full course dosage explained to patient..."
+                className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] text-neutral-400 font-medium">Quick notes:</span>
+                {[
+                  'Payment received in full',
+                  'Payment received in full',
+                  'Patient advised to take after food',
+                  'Prescription verified with doctor',
+                  'Generic substitution explained',
+                  'Generic substitution explained',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setInvoiceNotes(invoiceNotes ? `${invoiceNotes}. ${chip}` : chip)}
+                    onClick={() => setInvoiceNotes(invoiceNotes ? `${invoiceNotes}. ${chip}` : chip)}
+                    className="px-2 py-0.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-[10px] text-neutral-600 transition-all cursor-pointer"
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* SECTION 5: Billing API Request Body Inspector (Live Preview) */}
+          {showRequestBodyInspector && (
+            <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 text-neutral-100 space-y-3 shadow-md animate-in fade-in duration-150">
+              <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
+                    POST
+                  </span>
+                  <span className="text-xs font-mono text-neutral-300">
+                    /api/v1/pharmacy/invoices
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowDownloadModal(false)}
-                  className="flex-1 rounded-xl border border-white/10 hover:bg-white/5 text-neutral-300 px-3 py-2 text-xs font-semibold"
+                  onClick={handleCopyPayload}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-bold transition-all cursor-pointer"
+                >
+                  {copiedPayload ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                  {copiedPayload ? 'Copied!' : 'Copy JSON'}
+                </button>
+              </div>
+              <pre className="text-xs font-mono text-emerald-300 bg-neutral-900/90 p-3 rounded-lg overflow-x-auto border border-neutral-800">
+                {JSON.stringify(billingApiPayload, null, 2)}
+              </pre>
+              <p className="text-[10px] text-neutral-400">
+                * Matches Pharmacy Invoices API schema. Transmitted via <span className="text-neutral-200 font-mono">POST /api/v1/pharmacy/invoices</span> on submit.
+              </p>
+            </div>
+          )}
+
+          {/* SECTION 6: Calculation Summary Ribbon & Submit Button */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-neutral-50/90 p-4 rounded-xl border border-neutral-200/80 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs">
+              <div>
+                <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Subtotal</span>
+                <span className="text-sm font-bold font-mono text-neutral-900">Rs. {subtotal.toFixed(2)}</span>
+              </div>
+              <div className="text-neutral-300 font-bold hidden sm:inline">−</div>
+              <div>
+                <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Discount</span>
+                <span className="text-sm font-bold font-mono text-amber-600">
+                  Rs. {calculatedDiscountAmount.toFixed(2)}{' '}
+                  <span className="text-[11px] font-medium text-neutral-400">({discountPercent || 0}%)</span>
+                </span>
+              </div>
+              <div className="text-neutral-300 font-bold hidden sm:inline">+</div>
+              <div>
+                <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">Tax</span>
+                <span className="text-sm font-bold font-mono text-neutral-800">
+                  Rs. {((subtotal * Number(taxPercent || 0)) / 100).toFixed(2)}{' '}
+                  <span className="text-[11px] font-medium text-neutral-400">({taxPercent || 0}%)</span>
+                </span>
+              </div>
+              <div className="h-8 w-px bg-neutral-200 hidden md:block" />
+              <div className="bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 rounded-xl">
+                <span className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">Final Amount</span>
+                <span className="text-base font-black font-mono text-emerald-700">Rs. {total.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="w-full lg:w-auto flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!patientName.trim()) {
+                    setValidationError('Please select or enter a Patient Name.');
+                    return;
+                  }
+                  if (items.length === 0) {
+                    setValidationError('Please add at least one medicine item.');
+                    return;
+                  }
+                  const invalidItem = items.find((i) => !i.medicineId || (i as any).isNotAvailable);
+                  if (invalidItem) {
+                    setValidationError(`Cannot generate invoice: Medicine '${invalidItem.medicineName}' is not in system or not available in stock. Please select an available medicine or remove the item.`);
+                    return;
+                  }
+                  const expiredItem = items.find((i) => {
+                    const med = medicines.find((m) => m.id === i.medicineId);
+                    return getMedicineExpiryDetails(med).isExpired;
+                  });
+                  if (expiredItem) {
+                    setValidationError(`Cannot generate invoice: Medicine '${expiredItem.medicineName}' has EXPIRED and cannot be billed. Please select an unexpired medicine or remove the item.`);
+                    return;
+                  }
+                  if (taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)) {
+                    setValidationError('Tax percentage must be between 0% and 100%.');
+                    return;
+                  }
+                  if (discountPercent !== '' && (Number(discountPercent) < 0 || Number(discountPercent) > 100)) {
+                    setValidationError('Discount percentage must be between 0% and 100%.');
+                    return;
+                  }
+                  setValidationError(null);
+
+                  (async () => {
+                    try {
+                      const discountVal = Number(calculatedDiscountAmount || 0);
+
+                      // 1. Create and record pharmacy invoice via Billing API
+                      // 1. Create and record pharmacy invoice via Billing API
+                      await addInvoice(
+                        {
+                          patientName,
+                          medicines: items.map((i) => `${i.medicineName} (${i.quantity})`).join(', '),
+                          totalAmount: total,
+                          paymentMethod,
+                          paymentStatus,
+                          discount: discountVal,
+                          discountPercent: Number(discountPercent || 0),
+                          taxPercent: Number(taxPercent || 0),
+                          notes: invoiceNotes || undefined,
+                          notes: invoiceNotes || undefined,
+                        },
+                        items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),
+                        selectedPrescriptionId || undefined
+                      );
+
+                      if (loadAllData) {
+                        await loadAllData();
+                      }
+
+                      toast.success('Pharmacy invoice created and billed successfully!');
+                      toast.success('Pharmacy invoice created and billed successfully!');
+                      setShowPreview(true);
+                      setSelectedPrescriptionId('');
+                      setPatientName('');
+                      setItems([]);
+                      setTaxPercent(0);
+                      setDiscountPercent(0);
+                      setDiscountAmount(0);
+                      setInvoiceNotes('');
+                      setInvoiceNotes('');
+                    } catch (err: any) {
+                      console.error('Failed to generate pharmacy invoice:', err);
+                      console.error('Failed to generate pharmacy invoice:', err);
+                      setValidationError(getApiErrorMessage(err) || 'Failed to complete transaction. Please check details.');
+                    }
+                  })();
+                }}
+                className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-950/15 hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Receipt size={15} />
+                Generate & Save Invoice
+                <Receipt size={15} />
+                Generate & Save Invoice
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-neutral-200 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+              <Receipt size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-neutral-900 tracking-wide flex items-center gap-2">
+                Pharmacy Invoices List
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold font-mono bg-indigo-100 text-indigo-800 border border-indigo-200">
+                  {filteredInvoices.length} Invoices {hasActiveFilters ? 'Filtered' : 'Fetched'}
+                </span>
+              </h3>
+              <p className="text-[11px] text-neutral-500">All generated pharmacy billing records fetched directly from backend API</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadAllData()}
+            className="px-3 py-1.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <RefreshCw size={13} />
+            Refresh List
+          </button>
+        </div>
+
+        {/* Pharmacy Invoices Filter Bar (Swagger API query parameters: patient_name, status, date) */}
+        <div className="bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-600 px-1">
+              <Filter size={14} className="text-indigo-600" />
+              <span>Filters:</span>
+            </div>
+
+            {/* Patient Name Search */}
+            <div className="relative flex-1 min-w-[180px]">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search by patient name..."
+                value={filterPatientName}
+                onChange={(e) => setFilterPatientName(e.target.value)}
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs text-neutral-800 placeholder-neutral-400 transition-all font-medium shadow-2xs"
+              />
+              {filterPatientName && (
+                <button
+                  type="button"
+                  onClick={() => setFilterPatientName('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                  title="Clear patient name filter"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {/* Status Dropdown Filter */}
+            <div className="min-w-[140px]">
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs font-medium text-neutral-800 transition-all cursor-pointer shadow-2xs"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="PAID">Paid</option>
+                <option value="PENDING">Pending</option>
+                <option value="CANCELLED">Cancelled / Refunded</option>
+              </select>
+            </div>
+
+            {/* Date Picker Filter */}
+            <div className="relative min-w-[150px]">
+              <input
+                type="date"
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-xl border border-neutral-200 bg-neutral-50/50 focus:bg-white focus:border-indigo-500 focus:outline-none text-xs font-medium text-neutral-800 transition-all cursor-pointer shadow-2xs"
+                title="Filter by invoice date"
+              />
+            </div>
+          </div>
+
+          {/* Reset / Clear Filters */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs shrink-0"
+            >
+              <RotateCcw size={13} />
+              Clear Filters
+            </button>
+          )}
+        </div>
+
+        <DataTable
+          rows={filteredInvoices}
+          pageSize={10}
+          columns={[
+            {
+              key: 'id',
+              header: 'Invoice',
+              render: (row) => (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 shadow-xs">
+                  {row.id}
+                </span>
+              ),
+            },
+            {
+              key: 'patient',
+              header: 'Patient',
+              render: (row) => {
+                const rawName = row.patientName ? String(row.patientName).replace(/\s*\(?#\d+\)?/g, '').trim() : '';
+                const displayName = rawName || row.patientName || 'Walk-in Patient';
+                return (
+                  <span className="font-bold text-neutral-900">
+                    {displayName}
+                  </span>
+                );
+              },
+            },
+            { key: 'medicines', header: 'Medicines', render: (row) => <span className="font-semibold text-neutral-800 max-w-[220px] truncate block" title={row.medicines}>{row.medicines || 'N/A'}</span> },
+            { key: 'amount', header: 'Amount', render: (row) => <span className="font-mono font-bold text-emerald-700">Rs. {row.totalAmount}</span> },
+            { key: 'discount', header: 'Discount', render: (row) => <span className="font-mono font-semibold text-neutral-700">{row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0'}</span> },
+            {
+              key: 'method',
+              header: 'Method',
+              render: (row) => {
+                const method = row.paymentMethod || (row as any).payment_method || 'Cash';
+                return (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold text-neutral-800 bg-neutral-100 border border-neutral-200 shadow-2xs font-mono">
+                    {method}
+                  </span>
+                );
+              },
+            },
+            { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
+            { key: 'date', header: 'Date', render: (row) => <span className="font-mono font-semibold text-neutral-700">{row.date}</span> },
+            {
+              key: 'actions',
+              header: 'Actions',
+              className: 'text-right',
+              render: (row) => (
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleViewParticularDetails(row)}
+                    className="p-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                    title="View Particular Invoice Details"
+                  >
+                    <Eye size={13} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadInvoice(row)}
+                    disabled={downloadingId === row.id}
+                    className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 disabled:opacity-40 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                    title="Download Invoice PDF"
+                  >
+                    {downloadingId === row.id ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Download size={13} />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleStartEdit(row)}
+                    className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                    title="Edit Invoice"
+                  >
+                    <Edit2 size={13} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteInvoice(row)}
+                    className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                    title="Delete Invoice"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+        />
+
+        {/* Edit Invoice Modal */}
+        {editingInvoice && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
+            <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xl text-neutral-800">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-neutral-900">Edit Pharmacy Invoice</h3>
+                  <p className="text-[11px] text-neutral-500">Update invoice details and medicine itemization</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingInvoice(null)}
+                  className="text-neutral-400 hover:text-neutral-600 p-1 rounded-lg cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Invoice ID</label>
+                    <input
+                      type="text"
+                      disabled
+                      value={editingInvoice.id}
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2 text-neutral-600 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Patient Name</label>
+                    <input
+                      type="text"
+                      value={editPatientName}
+                      onChange={(e) => setEditPatientName(e.target.value)}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Payment Status</label>
+                    <select
+                      value={editPaymentStatus}
+                      onChange={(e) => setEditPaymentStatus(e.target.value as any)}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    >
+                      <option value="Paid">Paid</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Payment Method</label>
+                    <select
+                      value={editPaymentMethod}
+                      onChange={(e) => setEditPaymentMethod(e.target.value as any)}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="Card">Card</option>
+                      <option value="UPI">UPI</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Medicine Items Editor in Edit Modal */}
+                <div className="space-y-2.5 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200/80">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600">Medicine Items Breakdown</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (medicines.length > 0) {
+                          setEditItems((prev) => [
+                            ...prev,
+                            {
+                              medicineId: medicines[0].id,
+                              medicineName: medicines[0].name,
+                              unitPrice: medicines[0].price,
+                              quantity: 1,
+                            },
+                          ]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold border border-indigo-200 cursor-pointer"
+                    >
+                      <Plus size={12} /> Add Item
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {editItems.map((item, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-neutral-200 text-xs">
+                        <div className="col-span-5">
+                          <select
+                            value={item.medicineId}
+                            onChange={(e) => {
+                              const med = medicines.find((m) => m.id === e.target.value);
+                              if (!med) return;
+                              setEditItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === idx
+                                    ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
+                                    : row
+                                )
+                              );
+                            }}
+                            className="w-full rounded-md border border-neutral-200 px-2 py-1 text-xs text-neutral-800"
+                          >
+                            {medicines.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="col-span-3">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.unitPrice}
+                            onChange={(e) =>
+                              setEditItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === idx ? { ...row, unitPrice: Number(e.target.value) } : row
+                                )
+                              )
+                            }
+                            placeholder="Price"
+                            className="w-full text-right rounded-md border border-neutral-200 px-2 py-1 text-xs font-mono"
+                          />
+                        </div>
+
+                        <div className="col-span-2">
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.quantity}
+                            onChange={(e) =>
+                              setEditItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === idx ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
+                                )
+                              )
+                            }
+                            className="w-full text-center rounded-md border border-neutral-200 px-2 py-1 text-xs font-mono"
+                          />
+                        </div>
+
+                        <div className="col-span-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setEditItems((prev) => prev.filter((_, rowIndex) => rowIndex !== idx))}
+                            className="p-1 rounded text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Discount (Rs., Max Subtotal)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editDiscount}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '') {
+                          setEditDiscount('');
+                        } else {
+                          const num = Math.max(0, Number(val));
+                          const subtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+                          setEditDiscount(subtotal > 0 ? Math.min(subtotal, num) : Math.min(100, num));
+                        }
+                      }}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Tax % (Max 100%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={editTaxPercent}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '') {
+                          setEditTaxPercent('');
+                        } else {
+                          const num = Number(val);
+                          setEditTaxPercent(Math.min(100, Math.max(0, num)));
+                        }
+                      }}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Total Amount (Rs.)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editTotalAmount}
+                      onChange={(e) => setEditTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono font-bold text-emerald-700"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingInvoice(null)}
+                  className="px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 hover:bg-neutral-50 text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  disabled={!downloadInvoiceId || downloadingId === downloadInvoiceId}
                   onClick={async () => {
-                    const targetInv = invoices.find((inv) => inv.id === downloadInvoiceId);
-                    if (targetInv) {
-                      await handleDownloadInvoice(targetInv);
-                    } else if (hasApiAccessToken()) {
-                      await handleDownloadInvoice({ id: downloadInvoiceId } as Invoice);
-                    } else {
-                      await handleDownloadInvoice({
-                        id: downloadInvoiceId,
-                        patientName: 'Walk-in Patient',
-                        medicines: 'Medicine details',
-                        totalAmount: 0,
-                        paymentMethod: 'Cash',
-                        paymentStatus: 'Paid',
-                        date: new Date().toISOString().split('T')[0],
-                      });
+                    if (!editingInvoice) return;
+                    try {
+                      const medicinesStr = editItems.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
+                      const calculatedSubtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+                      const taxVal = (calculatedSubtotal * Number(editTaxPercent || 0)) / 100;
+                      const discountVal = Number(editDiscount || 0);
+                      const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
+
+                      await updateInvoice(
+                        editingInvoice.id,
+                        {
+                          patientName: editPatientName,
+                          totalAmount: finalTotal,
+                          discount: discountVal,
+                          taxPercent: Number(editTaxPercent || 0),
+                          paymentStatus: editPaymentStatus as any,
+                          paymentMethod: editPaymentMethod as any,
+                          medicines: medicinesStr,
+                          items: editItems,
+                        },
+                        editItems
+                      );
+                      toast.success(`Invoice ${editingInvoice.id} updated successfully`);
+                      setEditingInvoice(null);
+                    } catch (err) {
+                      showApiError(err, 'Failed to update invoice');
                     }
-                    setShowDownloadModal(false);
                   }}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
-                  {downloadingId === downloadInvoiceId ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      Downloading...
-                    </>
-                  ) : (
-                    <>
-                      <Download size={14} />
-                      Download Invoice
-                    </>
-                  )}
+                  Save Changes
                 </button>
               </div>
             </div>
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+          </div>
+        )}
 
-      {/* View Particular Invoice Details Modal */}
-      {viewingInvoice && (
-        <>
-          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800 space-y-5">
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
-                  <Eye size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">
-                    Invoice Details — {viewingInvoice.invoiceNumber || viewingInvoice.id}
-                  </h3>
-                  <p className="text-[11px] text-neutral-500">Itemized billing breakdown & patient records</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingInvoice(null)}
-                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+        <InvoiceModal
+          open={showPreview}
+          patientName={patientName}
+          items={items}
+          taxPercent={Number(taxPercent)}
+          discountPercent={Number(discountPercent)}
+          onClose={() => setShowPreview(false)}
+          onDownload={() => {
+            if (invoices.length > 0) {
+              handleDownloadInvoice(invoices[0]);
+            } else {
+              handleDownloadInvoice({
+                id: `INV-TEMP-${Date.now()}`,
+                patientName,
+                medicines: items.map((it) => `${it.medicineName} (${it.quantity})`).join(', '),
+                totalAmount: total,
+                paymentMethod,
+                paymentStatus,
+                date: new Date().toISOString().split('T')[0],
+                discount: (subtotal * Number(discountPercent)) / 100,
+                taxPercent: Number(taxPercent),
+                items,
+              });
+            }
+          }}
+        />
 
-            {loadingDetails ? (
-              <div className="py-12 flex flex-col items-center justify-center space-y-2 text-neutral-500">
-                <Loader2 size={24} className="animate-spin text-indigo-600" />
-                <span className="text-xs font-semibold">Fetching invoice details...</span>
-              </div>
-            ) : (
-              <div className="space-y-4 text-xs">
-                {/* Information Cards Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200/80">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Patient Name</span>
-                    <span className="font-bold text-neutral-900 text-sm block truncate">
-                      {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : 'Walk-in Patient'}
-                    </span>
-                    {viewingInvoice.patientId && (
-                      <span className="text-[10px] text-neutral-500 font-mono">ID: #{viewingInvoice.patientId}</span>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Invoice Date</span>
-                    <span className="font-mono font-semibold text-neutral-800">{viewingInvoice.date}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Prescription ID</span>
-                    <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
-                      {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Payment Method</span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] bg-white border border-neutral-200 text-neutral-800">
-                      {viewingInvoice.paymentMethod}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Payment Status</span>
-                    <StatusBadge status={viewingInvoice.paymentStatus} />
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Invoice Number</span>
-                    <span className="font-mono font-bold text-neutral-700 text-xs truncate block">
-                      {viewingInvoice.invoiceNumber || viewingInvoice.id}
-                    </span>
-                  </div>
-                </div>
+        {/* Download Invoice Selection Modal */}
+        <Sheet open={showDownloadModal} onOpenChange={(val) => { if (!val) setShowDownloadModal(false); }}>
+          <SheetContent className="bg-[#0b0f19] border-white/10">
+            <SheetHeader className="border-white/10">
+              <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Download Pharmacy Invoice</SheetTitle>
+              <SheetCloseButton className="text-neutral-300 hover:bg-white/5" />
+            </SheetHeader>
+            <SheetBody>
+              <div className="space-y-4 text-xs text-neutral-300">
+                <p className="text-neutral-400">Select a recent invoice or enter a custom invoice number to download.</p>
 
-                {/* Items Breakdown Table */}
                 <div className="space-y-2">
-                  <span className="text-[11px] uppercase font-bold text-neutral-500 tracking-wider">Itemized Medicines Breakdown</span>
-                  <div className="rounded-xl border border-neutral-200 overflow-hidden">
-                    <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                      <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] uppercase font-bold text-neutral-500">
-                        <tr>
-                          <th className="py-2.5 px-3">Medicine</th>
-                          <th className="py-2.5 px-3 text-right">Unit Price</th>
-                          <th className="py-2.5 px-3 text-center">Qty</th>
-                          <th className="py-2.5 px-3 text-right">Total Price</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100 bg-white">
-                        {viewingInvoice.items && viewingInvoice.items.length > 0 ? (
-                          viewingInvoice.items.map((it: any, idx: number) => (
-                            <tr key={idx} className="hover:bg-neutral-50/50">
-                              <td className="py-2.5 px-3 font-semibold text-neutral-900">{it.medicineName}</td>
-                              <td className="py-2.5 px-3 text-right font-mono text-neutral-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
-                              <td className="py-2.5 px-3 text-center font-mono font-bold text-neutral-800">{it.quantity}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                                Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={4} className="py-3 px-3 text-neutral-600 italic text-center">
-                              {viewingInvoice.medicines || 'Medicine breakdown unavailable.'}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                  <label className="text-neutral-400 block font-bold">Recent Invoices</label>
+                  <select
+                    value={downloadInvoiceId}
+                    onChange={(e) => setDownloadInvoiceId(e.target.value)}
+                    className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select an invoice...</option>
+                    {invoices.map((inv) => (
+                      <option key={inv.id} value={inv.id}>
+                        {inv.id} - {inv.patientName} (Rs. {inv.totalAmount})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Totals Breakdown */}
-                <div className="rounded-xl bg-neutral-50 p-3.5 border border-neutral-200/80 space-y-1.5 font-mono">
-                  {/* Subtotal */}
-                  <div className="flex justify-between text-neutral-600 text-xs">
-                    <span>Subtotal:</span>
-                    <span className="text-neutral-800 font-semibold">
-                      Rs. {Number(
-                        viewingInvoice.subtotal ||
-                        (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
-                      ).toFixed(2)}
-                    </span>
-                  </div>
-
-                  {/* Discount */}
-                  {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
-                    <div className="flex justify-between text-neutral-600 text-xs">
-                      <span>
-                        Discount{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
-                      </span>
-                      <span className="text-rose-600 font-semibold">
-                        -Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Tax / GST */}
-                  {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
-                    <div className="flex justify-between text-neutral-600 text-xs">
-                      <span>
-                        GST / Tax{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
-                      </span>
-                      <span className="text-indigo-600 font-semibold">
-                        +Rs. {Number(viewingInvoice.taxAmount || 0).toFixed(2)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Total Amount Paid */}
-                  <div className="flex justify-between text-sm font-bold text-neutral-900 border-t border-neutral-200 pt-2 mt-1">
-                    <span>Total Amount Paid:</span>
-                    <span className="text-emerald-700 font-extrabold text-base">
-                      Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
-                    </span>
-                  </div>
+                <div className="space-y-2">
+                  <label className="text-neutral-400 block font-bold">Invoice Number / ID</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. INV-5601"
+                    value={downloadInvoiceId}
+                    onChange={(e) => setDownloadInvoiceId(e.target.value)}
+                    className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
                 </div>
 
-                {/* Footer Action Buttons */}
-                <div className="flex justify-end pt-2">
+                <div className="flex gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setViewingInvoice(null)}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold shadow-sm cursor-pointer transition-all"
+                    onClick={() => setShowDownloadModal(false)}
+                    className="flex-1 rounded-xl border border-white/10 hover:bg-white/5 text-neutral-300 px-3 py-2 text-xs font-semibold"
                   >
-                    Close
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!downloadInvoiceId || downloadingId === downloadInvoiceId}
+                    onClick={async () => {
+                      const targetInv = invoices.find((inv) => inv.id === downloadInvoiceId);
+                      if (targetInv) {
+                        await handleDownloadInvoice(targetInv);
+                      } else if (hasApiAccessToken()) {
+                        await handleDownloadInvoice({ id: downloadInvoiceId } as Invoice);
+                      } else {
+                        await handleDownloadInvoice({
+                          id: downloadInvoiceId,
+                          patientName: 'Walk-in Patient',
+                          medicines: 'Medicine details',
+                          totalAmount: 0,
+                          paymentMethod: 'Cash',
+                          paymentStatus: 'Paid',
+                          date: new Date().toISOString().split('T')[0],
+                        });
+                      }
+                      setShowDownloadModal(false);
+                    }}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    {downloadingId === downloadInvoiceId ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        Downloading...
+                      </>
+                    ) : (
+                      <>
+                        <Download size={14} />
+                        Download Invoice
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
-            )}
-          </div>
-        </>
-      )}
-    </ResponsiveLayout>
-  );
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+
+        {/* View Particular Invoice Details Modal */}
+        {viewingInvoice && (
+          <>
+            <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
+            <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800 space-y-5">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+                    <Eye size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">
+                      Invoice Details — {viewingInvoice.invoiceNumber || viewingInvoice.id}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500">Itemized billing breakdown & patient records</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingInvoice(null)}
+                  className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {loadingDetails ? (
+                <div className="py-12 flex flex-col items-center justify-center space-y-2 text-neutral-500">
+                  <Loader2 size={24} className="animate-spin text-indigo-600" />
+                  <span className="text-xs font-semibold">Fetching invoice details...</span>
+                </div>
+              ) : (
+                <div className="space-y-4 text-xs">
+                  {/* Information Cards Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200/80">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Patient Name</span>
+                      <span className="font-bold text-neutral-900 text-sm block truncate">
+                        {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : 'Walk-in Patient'}
+                      </span>
+                      {viewingInvoice.patientId && (
+                        <span className="text-[10px] text-neutral-500 font-mono">ID: #{viewingInvoice.patientId}</span>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Invoice Date</span>
+                      <span className="font-mono font-semibold text-neutral-800">{viewingInvoice.date}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Prescription ID</span>
+                      <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
+                        {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Payment Method</span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] bg-white border border-neutral-200 text-neutral-800">
+                        {viewingInvoice.paymentMethod}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Payment Status</span>
+                      <StatusBadge status={viewingInvoice.paymentStatus} />
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Invoice Number</span>
+                      <span className="font-mono font-bold text-neutral-700 text-xs truncate block">
+                        {viewingInvoice.invoiceNumber || viewingInvoice.id}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Items Breakdown Table */}
+                  <div className="space-y-2">
+                    <span className="text-[11px] uppercase font-bold text-neutral-500 tracking-wider">Itemized Medicines Breakdown</span>
+                    <div className="rounded-xl border border-neutral-200 overflow-hidden">
+                      <table className="w-full min-w-[720px] table-auto text-left text-xs">
+                        <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] uppercase font-bold text-neutral-500">
+                          <tr>
+                            <th className="py-2.5 px-3">Medicine</th>
+                            <th className="py-2.5 px-3 text-right">Unit Price</th>
+                            <th className="py-2.5 px-3 text-center">Qty</th>
+                            <th className="py-2.5 px-3 text-right">Total Price</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-neutral-100 bg-white">
+                          {viewingInvoice.items && viewingInvoice.items.length > 0 ? (
+                            viewingInvoice.items.map((it: any, idx: number) => (
+                              <tr key={idx} className="hover:bg-neutral-50/50">
+                                <td className="py-2.5 px-3 font-semibold text-neutral-900">{it.medicineName}</td>
+                                <td className="py-2.5 px-3 text-right font-mono text-neutral-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
+                                <td className="py-2.5 px-3 text-center font-mono font-bold text-neutral-800">{it.quantity}</td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
+                                  Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={4} className="py-3 px-3 text-neutral-600 italic text-center">
+                                {viewingInvoice.medicines || 'Medicine breakdown unavailable.'}
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Totals Breakdown */}
+                  <div className="rounded-xl bg-neutral-50 p-3.5 border border-neutral-200/80 space-y-1.5 font-mono">
+                    {/* Subtotal */}
+                    <div className="flex justify-between text-neutral-600 text-xs">
+                      <span>Subtotal:</span>
+                      <span className="text-neutral-800 font-semibold">
+                        Rs. {Number(
+                          viewingInvoice.subtotal ||
+                          (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
+                        ).toFixed(2)}
+                      </span>
+                    </div>
+
+                    {/* Discount */}
+                    {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
+                      <div className="flex justify-between text-neutral-600 text-xs">
+                        <span>
+                          Discount{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
+                        </span>
+                        <span className="text-rose-600 font-semibold">
+                          -Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Tax / GST */}
+                    {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
+                      <div className="flex justify-between text-neutral-600 text-xs">
+                        <span>
+                          GST / Tax{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
+                        </span>
+                        <span className="text-indigo-600 font-semibold">
+                          +Rs. {Number(viewingInvoice.taxAmount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Total Amount Paid */}
+                    <div className="flex justify-between text-sm font-bold text-neutral-900 border-t border-neutral-200 pt-2 mt-1">
+                      <span>Total Amount Paid:</span>
+                      <span className="text-emerald-700 font-extrabold text-base">
+                        Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Footer Action Buttons */}
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setViewingInvoice(null)}
+                      className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold shadow-sm cursor-pointer transition-all"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </ResponsiveLayout>
+      );
 }

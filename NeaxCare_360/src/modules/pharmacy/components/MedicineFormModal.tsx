@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, ChevronDown } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { Medicine } from '../types';
 import { getApiErrorMessage, listPharmacySuppliersApi, listVendorsApi, listWarehousesApi } from '@/api/api';
 import { usePharmacy } from '../context/PharmacyContext';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -45,7 +45,6 @@ const emptyMedicine: Medicine = {
 
 export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
   const { t } = useTranslation();
-  const { suppliers: contextSuppliers } = usePharmacy();
   const [form, setForm] = useState<Medicine>(emptyMedicine);
   const [localError, setLocalError] = useState<string | null>(null);
   const [suppliersList, setSuppliersList] = useState<string[]>([]);
@@ -216,8 +215,11 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const fields: FieldConfig[] = [
     { key: 'name', label: t('pharmacyMedicines.modal.medicineName', 'Medicine Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol 500mg' },
     { key: 'genericName', label: t('pharmacyMedicines.modal.genericName', 'Generic Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol' },
+    { key: 'name', label: t('pharmacyMedicines.modal.medicineName', 'Medicine Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol 500mg' },
+    { key: 'genericName', label: t('pharmacyMedicines.modal.genericName', 'Generic Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol' },
     {
       key: 'barcode',
+      label: t('pharmacyMedicines.modal.barcode', 'Barcode'),
       label: t('pharmacyMedicines.modal.barcode', 'Barcode'),
       type: 'text',
       required: true,
@@ -228,6 +230,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     {
       key: 'batchNumber',
       label: t('pharmacyMedicines.modal.batch', 'Batch Number'),
+      label: t('pharmacyMedicines.modal.batch', 'Batch Number'),
       type: 'text',
       required: true,
       minLength: 8,
@@ -236,8 +239,11 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     { key: 'category', label: t('pharmacyMedicines.modal.category', 'Category'), type: 'text', required: true, placeholder: 'e.g. General' },
     { key: 'unit', label: t('pharmacyMedicines.modal.unit', 'Unit (e.g. Strip)'), type: 'text', required: true, placeholder: 'e.g. Box / Strip' },
+    { key: 'category', label: t('pharmacyMedicines.modal.category', 'Category'), type: 'text', required: true, placeholder: 'e.g. General' },
+    { key: 'unit', label: t('pharmacyMedicines.modal.unit', 'Unit (e.g. Strip)'), type: 'text', required: true, placeholder: 'e.g. Box / Strip' },
     {
       key: 'price',
+      label: t('pharmacyMedicines.modal.price', 'Unit Price (Rs.)'),
       label: t('pharmacyMedicines.modal.price', 'Unit Price (Rs.)'),
       type: 'number',
       required: true,
@@ -248,6 +254,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     {
       key: 'quantity',
       label: t('pharmacyMedicines.modal.quantity', 'Stock Quantity'),
+      label: t('pharmacyMedicines.modal.quantity', 'Stock Quantity'),
       type: 'number',
       required: true,
       min: '0',
@@ -256,6 +263,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     {
       key: 'reorderLevel',
+      label: t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level'),
       label: t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level'),
       type: 'number',
       required: true,
@@ -266,12 +274,13 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     {
       key: 'expiryDate',
       label: t('pharmacyMedicines.modal.expiry', 'Expiry Date'),
+      label: t('pharmacyMedicines.modal.expiry', 'Expiry Date'),
       type: 'date',
       required: true,
       min: todayStr
     },
-    { key: 'warehouse', label: t('pharmacyMedicines.modal.warehouse', 'Storage Warehouse'), type: 'select', required: false, placeholder: 'Select Warehouse' },
-    { key: 'supplier', label: t('pharmacyMedicines.modal.supplier', 'Supplier'), type: 'select', required: false, placeholder: 'Select Supplier' },
+    { key: 'warehouse', label: t('pharmacyMedicines.modal.warehouse', 'Storage Warehouse'), type: 'text', required: false, placeholder: 'e.g. Medical store warehouse' },
+    { key: 'supplier', label: t('pharmacyMedicines.modal.supplier', 'Manufacturer'), type: 'text', required: false, placeholder: 'e.g. Cipla (Optional)' },
     { key: 'description', label: t('pharmacyMedicines.modal.description', 'Description'), type: 'text', required: false, placeholder: 'Optional details' },
   ];
 
@@ -357,6 +366,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       <SheetContent className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-neutral-100" style={{ fontFamily: AppTheme.typography.fontFamily.primary }}>
         <SheetHeader className="border-neutral-100 dark:border-white/10 pb-3">
           <SheetTitle className="text-sm font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
+            {initialValue ? t('pharmacyMedicines.modal.editTitle', 'Edit Medicine') : t('pharmacyMedicines.modal.addTitle', 'Add Medicine')}
             {initialValue ? t('pharmacyMedicines.modal.editTitle', 'Edit Medicine') : t('pharmacyMedicines.modal.addTitle', 'Add Medicine')}
           </SheetTitle>
           <SheetCloseButton className="text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 dark:text-neutral-400 dark:hover:text-white" />
@@ -469,11 +479,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                   price: priceVal,
                   quantity: qtyVal,
                   reorderLevel: reorderVal,
-                  supplier: form.supplier || (form as any).manufacturer || '',
-                  manufacturer: form.supplier || (form as any).manufacturer || '',
                   warehouse: form.warehouse || form.warehouse_name,
                   warehouse_name: form.warehouse || form.warehouse_name,
-                  ...((form as any).warehouse_id ? { warehouse_id: (form as any).warehouse_id } : {}),
                   id: form.id || `MED-${Date.now()}`,
                   isActive: true,
                 });
@@ -670,8 +677,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                       }
                     }}
                     className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none transition-all ${warning
-                        ? 'border-rose-500 focus:border-rose-600'
-                        : 'border-neutral-200 focus:border-indigo-500 shadow-xs'
+                      ? 'border-rose-500 focus:border-rose-600'
+                      : 'border-neutral-200 focus:border-indigo-500 shadow-xs'
                       }`}
                     {...(field.type === 'number' ? { min: field.min, step: field.step, placeholder: field.placeholder } : {})}
                     {...(field.type === 'date' ? { min: field.min } : {})}
@@ -704,6 +711,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               disabled={saving}
               className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-all mt-2"
             >
+              {saving ? t('pharmacyMedicines.modal.saving', 'Saving Medicine...') : t('pharmacyMedicines.modal.save', 'Save Medicine')}
               {saving ? t('pharmacyMedicines.modal.saving', 'Saving Medicine...') : t('pharmacyMedicines.modal.save', 'Save Medicine')}
             </button>
           </form>
