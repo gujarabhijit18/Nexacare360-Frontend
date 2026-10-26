@@ -145,13 +145,13 @@ export function LabReportsManagementPage() {
   const { activeRole } = useApp();
 
   // ── Role-based permissions ────────────────────────────────────────────────────
-  // Doctor: view + approve only. Lab role: full access.
+  // Doctor: view, verify doctor + approve. Lab role: full access except doctor verification.
   const isDoctor = activeRole === 'doctor';
   const isLabRole = activeRole === 'lab';
   const canCreate = isLabRole;
   const canDelete = isLabRole;
   const canVerifyTech = isLabRole;
-  const canVerifyDoctor = isLabRole;
+  const canVerifyDoctor = isDoctor;
   const canReject = isLabRole;
   const canApprove = isLabRole || isDoctor;
 

@@ -173,17 +173,19 @@ export function PatientLoginPage() {
     return false;
   };
 
-  const performLogin = async () => {
-    const payload: Record<string, string> = { user_type: 'patient' };
+  const performLogin = async (otpOverride?: string) => {
+    const payload: Record<string, string> = {
+      login_type: 'PATIENT',
+    };
     if (loginMethod === 'email-password') {
       payload.email = email.trim();
       payload.password = password;
     } else if (loginMethod === 'email-otp') {
       payload.email = email.trim();
-      payload.otp = otp.trim();
+      payload.otp = (otpOverride ?? otp).trim();
     } else if (loginMethod === 'phone-otp') {
       payload.phone = phone.trim().replace(/\D/g, '');
-      payload.otp = otp.trim();
+      payload.otp = (otpOverride ?? otp).trim();
     }
     return (await loginApi(payload)) as any;
   };
@@ -191,89 +193,120 @@ export function PatientLoginPage() {
   const finishLogin = async (trimmedEmail: string, trimmedPhone: string) => {
     try {
       const response = await performLogin();
-      if (response?.success) {
-        // Enforce patient role only
-        const userRole = (
-          response?.data?.user?.role_name ||
-          response?.user?.role_name ||
-          response?.data?.role_name ||
-          response?.role_name ||
-          response?.data?.user?.role ||
-          response?.user?.role ||
-          response?.data?.role ||
-          response?.role ||
-          response?.data?.user?.user_type ||
-          response?.user?.user_type ||
-          response?.data?.user_type ||
-          response?.user_type
-        )?.toString().toLowerCase();
-
-        let finalRole = userRole;
-
-        const accessToken =
-          response?.data?.access_token || response?.access_token || response?.data?.token || response?.token;
-
-        if (accessToken) {
-          try {
-            const meRes = await getMeApi(accessToken);
-            const profile = meRes?.data || meRes;
-            if (profile) {
-              const p = profile as any;
-              const apiRole = (
-                p.role_name ||
-                p.role ||
-                p.user_type ||
-                p.data?.role_name ||
-                p.data?.role ||
-                p.data?.user_type ||
-                ''
-              ).toString().toLowerCase();
-              if (apiRole) {
-                finalRole = apiRole;
-              }
-            }
-          } catch (e) {
-            console.error('Failed to fetch user profile for role check', e);
-          }
-        }
-
-        if (!finalRole && accessToken) {
-          try {
-            const payloadBase64 = accessToken.split('.')[1];
-            if (payloadBase64) {
-              const decodedPayload = JSON.parse(atob(payloadBase64));
-              finalRole = (
-                decodedPayload.role_name ||
-                decodedPayload.role ||
-                decodedPayload.user_type ||
-                ''
-              ).toString().toLowerCase();
-            }
-          } catch (e) {
-            console.error('Failed to decode token for role check', e);
-          }
-        }
-
-        if (finalRole && finalRole !== 'patient') {
-          setError('Access denied. This portal is only for patients.');
-          return;
-        }
-
-        if (accessToken) {
-          setSuccessMessage(response?.message || 'Login successful');
-          const identifier = loginMethod.includes('email') ? trimmedEmail : trimmedPhone.replace(/\D/g, '');
-          if (rememberMe && trimmedEmail) {
-            localStorage.setItem('nexacare_remember_email', trimmedEmail);
-          } else if (!rememberMe) {
-            localStorage.removeItem('nexacare_remember_email');
-          }
-          await commitLoginSession(accessToken, identifier);
-        } else {
-          setError('Access token was not provided.');
-        }
-      } else {
+      if (!response || !response.success) {
         setError(response?.message || 'Login failed.');
+        return;
       }
+
+      // Check account status if user data is provided
+      if (response?.data?.user?.is_active === false) {
+        setError('Your patient account is inactive. Please contact support.');
+        return;
+      }
+
+      const accessToken =
+        response?.data?.access_token || response?.access_token || response?.data?.token || response?.token;
+
+      if (!accessToken) {
+        setError('Access token was not provided by server.');
+        return;
+      }
+
+      // Resolve role prioritizing canonical backend response fields
+      let extractedRole: string | null = null;
+      const roleCandidates = [
+        response?.data?.role,
+        response?.data?.user?.role_name,
+        response?.data?.user?.role,
+        response?.role,
+        response?.user?.role_name,
+        response?.user?.role,
+        response?.data?.user?.user_type,
+        response?.user?.user_type,
+        response?.data?.user_type,
+        response?.user_type,
+      ];
+
+      for (const cand of roleCandidates) {
+        if (typeof cand === 'string' && cand.trim()) {
+          extractedRole = cand.trim();
+          break;
+        }
+      }
+
+      // Optional profile check if role missing from login response
+      if (!extractedRole) {
+        try {
+          const meRes = await getMeApi(accessToken);
+          const profile = meRes?.data || meRes;
+          if (profile) {
+            const p = profile as any;
+            const apiRole = p.role_name || p.role || p.user_type || p.data?.role_name || p.data?.role || p.data?.user_type;
+            if (typeof apiRole === 'string' && apiRole.trim()) {
+              extractedRole = apiRole.trim();
+            }
+          }
+        } catch (e) {
+          console.error('Failed to fetch user profile for role check', e);
+        }
+      }
+
+      // Fallback: check JWT token payload
+      if (!extractedRole) {
+        try {
+          const payloadBase64 = accessToken.split('.')[1];
+          if (payloadBase64) {
+            const decodedPayload = JSON.parse(atob(payloadBase64));
+            const tokenRole = decodedPayload.role_name || decodedPayload.role || decodedPayload.user_type;
+            if (typeof tokenRole === 'string' && tokenRole.trim()) {
+              extractedRole = tokenRole.trim();
+            }
+          }
+        } catch (e) {
+          console.error('Failed to decode token for role check', e);
+        }
+      }
+
+      const normalizedRole = extractedRole ? extractedRole.trim().toLowerCase().replace(/[\s_-]+/g, '') : '';
+
+      // Requirement 5 & 6: Allow access only when authenticated role is patient.
+      // If organization role is returned, reject session, clear invalid auth state, and display error.
+      if (!normalizedRole || normalizedRole !== 'patient') {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        sessionStorage.removeItem('nexacare_patient_portal_session');
+        sessionStorage.removeItem('nexacare_patient_auth');
+
+        const orgRoles = [
+          'admin', 'hospitaladmin', 'doctor', 'nurse', 'reception', 'receptionist',
+          'accountant', 'pharmacy', 'pharmacist', 'lab', 'labtechnician', 'housekeeping', 'radiology'
+        ];
+
+        if (orgRoles.includes(normalizedRole)) {
+          setError('Access denied. Staff and organization accounts cannot access the patient portal. Please use the Staff Login page.');
+        } else if (!normalizedRole) {
+          setError('Unable to verify user role from server response. Access denied.');
+        } else {
+          setError(`Access denied. Role '${extractedRole}' is not authorized to access the Patient Portal.`);
+        }
+        return;
+      }
+
+      // Save refresh token if provided
+      const refreshToken = response?.data?.refresh_token || response?.refresh_token;
+      if (refreshToken) {
+        localStorage.setItem('refresh_token', refreshToken);
+      }
+
+      setSuccessMessage(response?.message || 'Login successful');
+      const identifier = loginMethod.includes('email') ? trimmedEmail : trimmedPhone.replace(/\D/g, '');
+      if (rememberMe && trimmedEmail) {
+        localStorage.setItem('nexacare_remember_email', trimmedEmail);
+      } else if (!rememberMe) {
+        localStorage.removeItem('nexacare_remember_email');
+      }
+
+      await commitLoginSession(accessToken, identifier);
     } catch (err) {
       setError(getLoginErrorMessage(err));
     }
@@ -281,6 +314,7 @@ export function PatientLoginPage() {
 
   const handleEmailPasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     clearMessages();
     const trimmedEmail = email.trim();
@@ -299,6 +333,7 @@ export function PatientLoginPage() {
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     clearMessages();
     try {
@@ -328,6 +363,7 @@ export function PatientLoginPage() {
 
   const handleVerifyLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     clearMessages();
     const trimmedEmail = email.trim();
