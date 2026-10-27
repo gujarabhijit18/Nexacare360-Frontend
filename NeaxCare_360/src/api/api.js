@@ -5635,15 +5635,17 @@ export const uploadTransactionsBulkApi = async (file) => {
 
 export const exportTransactionsApi = async (params = {}) => {
   try {
+    const format = params.format === "pdf" ? "pdf" : "excel";
     const response = await api.get("/transactions/export", {
-      params,
+      params: { ...params, format },
       responseType: "blob",
     });
+    const ext = format === "pdf" ? "pdf" : "xlsx";
     return {
       blob: response.data,
       filename:
         extractFilenameFromDisposition(response.headers) ||
-        `transactions_export_${new Date().toISOString().split("T")[0]}.xlsx`,
+        `transactions_export_${new Date().toISOString().split("T")[0]}.${ext}`,
     };
   } catch (error) {
     throw await parseBlobApiError(error);

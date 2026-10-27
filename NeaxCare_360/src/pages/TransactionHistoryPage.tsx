@@ -34,7 +34,14 @@ import {
     Download,
     Upload,
     ChevronDown,
+    FileSpreadsheet,
 } from 'lucide-react';
+import {
+    DropdownMenu,
+    DropdownMenuTrigger,
+    DropdownMenuContent,
+    DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
@@ -363,7 +370,7 @@ export const TransactionHistoryPage: React.FC = () => {
     const [selectedTxn, setSelectedTxn] = useState<TransactionItem | null>(null);
     const [loadingTxnDetail, setLoadingTxnDetail] = useState(false);
     const [deletingTxnTabId, setDeletingTxnTabId] = useState<number | null>(null);
-    const [activeTxnBulkAction, setActiveTxnBulkAction] = useState<'download' | 'upload' | 'export' | null>(null);
+    const [activeTxnBulkAction, setActiveTxnBulkAction] = useState<'download' | 'upload' | 'export' | 'export-excel' | 'export-pdf' | null>(null);
     const txnBulkUploadInputRef = useRef<HTMLInputElement>(null);
 
     // Create Transaction State (POST /api/v1/transactions)
@@ -675,17 +682,117 @@ export const TransactionHistoryPage: React.FC = () => {
         return params;
     }, [txnSearch, txnBillingId, txnPaymentFilter, txnStatusFilter, txnStartDate, txnEndDate]);
 
-    const handleTxnBulkDownloadOrExport = useCallback(async (action: 'download' | 'export') => {
-        setActiveTxnBulkAction(action);
+    const handleTxnBulkDownloadOrExport = useCallback(async (action: 'download' | 'export', format: 'excel' | 'pdf' = 'excel') => {
+        const bulkActionKey = action === 'export' ? (format === 'pdf' ? 'export-pdf' : 'export-excel') : action;
+        setActiveTxnBulkAction(bulkActionKey);
         try {
             if (action === 'download') {
                 const { blob, filename } = await downloadTransactionsBulkTemplateApi();
                 triggerBlobDownload(blob, filename);
                 showToast('Template downloaded successfully', 'success');
             } else {
-                const { blob, filename } = await exportTransactionsApi(buildTxnExportParams());
-                triggerBlobDownload(blob, filename);
-                showToast('Transactions exported successfully', 'success');
+                const exportFormat = format === 'pdf' ? 'pdf' : 'excel';
+                try {
+                    const { blob, filename } = await exportTransactionsApi({
+                        ...buildTxnExportParams(),
+                        format: exportFormat,
+                    });
+                    const defaultFilename = exportFormat === 'pdf'
+                        ? `transactions_export_${new Date().toISOString().split('T')[0]}.pdf`
+                        : `transactions_export_${new Date().toISOString().split('T')[0]}.xlsx`;
+                    const resolvedFilename = filename && (exportFormat === 'pdf' ? filename.endsWith('.pdf') : filename.endsWith('.xlsx'))
+                        ? filename
+                        : defaultFilename;
+                    triggerBlobDownload(blob, resolvedFilename);
+                    showToast(`Transactions exported successfully as ${exportFormat.toUpperCase()}`, 'success');
+                    return;
+                } catch (apiErr) {
+                    console.error('Transaction export failed, attempting client-side fallback:', apiErr);
+                    if (exportFormat === 'pdf' && txnItems.length > 0) {
+                        try {
+                            const { default: jsPDF } = await import('jspdf');
+                            const autoTable = (await import('jspdf-autotable')).default;
+                            const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+                            doc.setFontSize(16);
+                            doc.setTextColor(67, 56, 202);
+                            doc.text('NexaCare 360 - Transactions Report', 14, 15);
+
+                            doc.setFontSize(10);
+                            doc.setTextColor(100, 116, 139);
+                            doc.text(
+                                `Generated Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Transactions: ${totalTxnItems || txnItems.length}`,
+                                14,
+                                22
+                            );
+
+                            doc.setDrawColor(226, 232, 240);
+                            doc.setLineWidth(0.5);
+                            doc.line(14, 25, 283, 25);
+
+                            autoTable(doc, {
+                                startY: 29,
+                                head: [['#', 'Billing ID', 'Transaction ID', 'Payment Method', 'Amount', 'Payment Date', 'Refund Status', 'Status']],
+                                body: txnItems.map((txn, idx) => [
+                                    (txnPage - 1) * TXN_PAGE_SIZE + idx + 1,
+                                    txn.billing_id ? `Bill #${txn.billing_id}` : '—',
+                                    txn.id != null ? `#${txn.id}` : '—',
+                                    formatPaymentMethod(txn.payment_method),
+                                    formatCurrency(txn.amount),
+                                    formatDate(txn.payment_date || txn.created_at),
+                                    txn.is_refund ? 'Refund' : 'Standard',
+                                    (txn.status || 'completed').toUpperCase(),
+                                ]),
+                                theme: 'striped',
+                                headStyles: {
+                                    fillColor: [67, 56, 202],
+                                    textColor: [255, 255, 255],
+                                    fontStyle: 'bold',
+                                    fontSize: 9,
+                                },
+                                bodyStyles: {
+                                    fontSize: 8.5,
+                                    textColor: [30, 41, 59],
+                                },
+                                alternateRowStyles: {
+                                    fillColor: [248, 250, 252],
+                                },
+                            });
+
+                            doc.save(`transactions_export_${new Date().toISOString().split('T')[0]}.pdf`);
+                            showToast('Transactions exported successfully as PDF', 'success');
+                            return;
+                        } catch (pdfErr) {
+                            console.error('Transaction PDF fallback failed:', pdfErr);
+                        }
+                    }
+
+                    if (exportFormat === 'excel' && txnItems.length > 0) {
+                        try {
+                            const XLSX = await import('xlsx');
+                            const exportData = txnItems.map((txn, idx) => ({
+                                '#': (txnPage - 1) * TXN_PAGE_SIZE + idx + 1,
+                                'Billing ID': txn.billing_id ? `Bill #${txn.billing_id}` : '—',
+                                'Transaction ID': txn.id != null ? `#${txn.id}` : '—',
+                                'Payment Method': formatPaymentMethod(txn.payment_method),
+                                'Amount': txn.amount,
+                                'Payment Date': formatDate(txn.payment_date || txn.created_at),
+                                'Refund Status': txn.is_refund ? 'Refund' : 'Standard',
+                                'Status': (txn.status || 'completed').toUpperCase(),
+                            }));
+                            const ws = XLSX.utils.json_to_sheet(exportData);
+                            const wb = XLSX.utils.book_new();
+                            XLSX.utils.book_append_sheet(wb, ws, 'Transactions');
+                            XLSX.writeFile(wb, `transactions_export_${new Date().toISOString().split('T')[0]}.xlsx`);
+                            showToast('Transactions exported successfully as EXCEL', 'success');
+                            return;
+                        } catch (xlsxErr) {
+                            console.error('Transaction Excel fallback failed:', xlsxErr);
+                        }
+                    }
+
+                    showApiError(apiErr, 'Failed to export transactions.');
+                }
             }
         } catch (err) {
             console.error(`Transaction bulk ${action} failed:`, err);
@@ -693,15 +800,15 @@ export const TransactionHistoryPage: React.FC = () => {
         } finally {
             setActiveTxnBulkAction(null);
         }
-    }, [buildTxnExportParams, showToast, triggerBlobDownload]);
+    }, [buildTxnExportParams, showToast, triggerBlobDownload, txnItems, txnPage, totalTxnItems]);
 
-    const handleTxnBulkActionClick = useCallback((action: 'download' | 'upload' | 'export') => {
+    const handleTxnBulkActionClick = useCallback((action: 'download' | 'upload' | 'export', format: 'excel' | 'pdf' = 'excel') => {
         if (activeTxnBulkAction) return;
         if (action === 'upload') {
             txnBulkUploadInputRef.current?.click();
             return;
         }
-        void handleTxnBulkDownloadOrExport(action);
+        void handleTxnBulkDownloadOrExport(action, format);
     }, [activeTxnBulkAction, handleTxnBulkDownloadOrExport]);
 
     const handleTxnBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1197,19 +1304,41 @@ export const TransactionHistoryPage: React.FC = () => {
                                 )}
                                 Bulk Upload
                             </button>
-                            <button
-                                type="button"
-                                disabled={activeTxnBulkAction !== null}
-                                onClick={() => handleTxnBulkActionClick('export')}
-                                className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {activeTxnBulkAction === 'export' ? (
-                                    <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
-                                ) : (
-                                    <Download size={14} className="mr-1 shrink-0" />
-                                )}
-                                Export
-                            </button>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button
+                                        type="button"
+                                        disabled={activeTxnBulkAction !== null}
+                                        className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {activeTxnBulkAction && activeTxnBulkAction.startsWith('export') ? (
+                                            <Loader2 size={14} className="animate-spin shrink-0" />
+                                        ) : (
+                                            <Download size={14} className="shrink-0" />
+                                        )}
+                                        <span>Export</span>
+                                        <ChevronDown size={13} className="text-neutral-400" />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg p-1 z-50">
+                                    <DropdownMenuItem
+                                        onClick={() => handleTxnBulkActionClick('export', 'excel')}
+                                        disabled={activeTxnBulkAction !== null}
+                                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                                    >
+                                        <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+                                        <span>Excel (.xlsx)</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onClick={() => handleTxnBulkActionClick('export', 'pdf')}
+                                        disabled={activeTxnBulkAction !== null}
+                                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                                    >
+                                        <FileText size={15} className="text-rose-600 dark:text-rose-400" />
+                                        <span>PDF (.pdf)</span>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                             <button
                                 id="btn-new-transaction"
                                 onClick={() => setShowCreateTxnModal(true)}

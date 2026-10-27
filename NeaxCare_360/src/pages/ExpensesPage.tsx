@@ -147,7 +147,7 @@ export const ExpensesPage: React.FC = () => {
     const [vendorViewMode, setVendorViewMode] = useState<'grid' | 'list'>('grid');
     const [categoryViewMode, setCategoryViewMode] = useState<'grid' | 'list'>('grid');
     const [vendorTypeFilter, setVendorTypeFilter] = useState<string>('All');
-    const [activeVendorBulkAction, setActiveVendorBulkAction] = useState<'download' | 'upload' | 'export' | null>(null);
+    const [activeVendorBulkAction, setActiveVendorBulkAction] = useState<'download' | 'upload' | 'export' | 'export-excel' | 'export-pdf' | null>(null);
     const vendorBulkUploadInputRef = useRef<HTMLInputElement>(null);
 
     // Expense History Bulk Actions State & Ref
@@ -1412,7 +1412,7 @@ export const ExpensesPage: React.FC = () => {
         }
     }, [exportingExpenses, triggerBlobDownload]);
 
-    const handleVendorBulkActionClick = useCallback(async (action: 'download' | 'upload' | 'export') => {
+    const handleVendorBulkActionClick = useCallback(async (action: 'download' | 'upload' | 'export', format: 'excel' | 'pdf' = 'excel') => {
         if (activeVendorBulkAction) return;
 
         if (action === 'download') {
@@ -1436,19 +1436,103 @@ export const ExpensesPage: React.FC = () => {
         }
 
         if (action === 'export') {
-            setActiveVendorBulkAction('export');
+            const exportFormat = format === 'pdf' ? 'pdf' : 'excel';
+            setActiveVendorBulkAction(exportFormat === 'pdf' ? 'export-pdf' : 'export-excel');
             try {
-                const { blob, filename } = await exportVendorsApi();
-                triggerBlobDownload(blob, filename);
-                toast.success('Vendors exported successfully');
+                const { blob, filename } = await exportVendorsApi({ format: exportFormat });
+                const defaultFilename = exportFormat === 'pdf' ? `vendors_export_${new Date().toISOString().split('T')[0]}.pdf` : `vendors_export_${new Date().toISOString().split('T')[0]}.xlsx`;
+                const resolvedFilename = filename && (exportFormat === 'pdf' ? filename.endsWith('.pdf') : filename.endsWith('.xlsx'))
+                    ? filename
+                    : defaultFilename;
+                triggerBlobDownload(blob, resolvedFilename);
+                toast.success(`Vendors exported successfully as ${exportFormat.toUpperCase()}`);
             } catch (err) {
-                console.error('Vendor export failed:', err);
+                console.error('Vendor export failed, attempting client-side export fallback:', err);
+                if (exportFormat === 'pdf' && vendors.length > 0) {
+                    try {
+                        const { default: jsPDF } = await import('jspdf');
+                        const autoTable = (await import('jspdf-autotable')).default;
+                        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+                        doc.setFontSize(16);
+                        doc.setTextColor(67, 56, 202);
+                        doc.text('NexaCare 360 - Authorized Vendors Directory', 14, 15);
+
+                        doc.setFontSize(10);
+                        doc.setTextColor(100, 116, 139);
+                        doc.text(
+                            `Generated Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Vendors: ${vendors.length}`,
+                            14,
+                            22
+                        );
+
+                        doc.setDrawColor(226, 232, 240);
+                        doc.setLineWidth(0.5);
+                        doc.line(14, 25, 283, 25);
+
+                        autoTable(doc, {
+                            startY: 29,
+                            head: [['#', 'Vendor ID', 'Vendor Name', 'Contact Info', 'Status', 'Total Paid']],
+                            body: vendors.map((v, idx) => [
+                                idx + 1,
+                                v.id || `VND-${v.dbId || idx + 1}`,
+                                v.name || '—',
+                                v.contact || '—',
+                                v.status || 'Active',
+                                formatCurrency(v.totalPaid || 0)
+                            ]),
+                            theme: 'striped',
+                            headStyles: {
+                                fillColor: [67, 56, 202],
+                                textColor: [255, 255, 255],
+                                fontStyle: 'bold',
+                                fontSize: 9,
+                            },
+                            bodyStyles: {
+                                fontSize: 8.5,
+                                textColor: [30, 41, 59],
+                            },
+                            alternateRowStyles: {
+                                fillColor: [248, 250, 252],
+                            },
+                        });
+
+                        doc.save(`vendors_export_${new Date().toISOString().split('T')[0]}.pdf`);
+                        toast.success('Vendors exported successfully as PDF');
+                        return;
+                    } catch (pdfErr) {
+                        console.error('Vendor PDF fallback failed:', pdfErr);
+                    }
+                }
+
+                if (exportFormat === 'excel' && vendors.length > 0) {
+                    try {
+                        const XLSX = await import('xlsx');
+                        const exportData = vendors.map((v, i) => ({
+                            '#': i + 1,
+                            'Vendor ID': v.id || `VND-${v.dbId || i + 1}`,
+                            'Vendor Name': v.name || '—',
+                            'Contact Info': v.contact || '—',
+                            'Status': v.status || 'Active',
+                            'Total Paid': v.totalPaid || 0,
+                        }));
+                        const ws = XLSX.utils.json_to_sheet(exportData);
+                        const wb = XLSX.utils.book_new();
+                        XLSX.utils.book_append_sheet(wb, ws, 'Vendors');
+                        XLSX.writeFile(wb, `vendors_export_${new Date().toISOString().split('T')[0]}.xlsx`);
+                        toast.success('Vendors exported successfully as EXCEL');
+                        return;
+                    } catch (xlsxErr) {
+                        console.error('Vendor Excel fallback failed:', xlsxErr);
+                    }
+                }
+
                 showApiError(err, 'Failed to export vendors.');
             } finally {
                 setActiveVendorBulkAction(null);
             }
         }
-    }, [activeVendorBulkAction, toast, triggerBlobDownload]);
+    }, [activeVendorBulkAction, toast, triggerBlobDownload, vendors]);
 
     const handleVendorBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -2387,19 +2471,41 @@ export const ExpensesPage: React.FC = () => {
                                             )}
                                             Bulk Upload
                                         </button>
-                                        <button
-                                            type="button"
-                                            disabled={activeVendorBulkAction !== null}
-                                            onClick={() => handleVendorBulkActionClick('export')}
-                                            className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                        >
-                                            {activeVendorBulkAction === 'export' ? (
-                                                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
-                                            ) : (
-                                                <Download size={14} className="mr-1 shrink-0" />
-                                            )}
-                                            Export
-                                        </button>
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <button
+                                                    type="button"
+                                                    disabled={activeVendorBulkAction !== null}
+                                                    className="h-9 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    {activeVendorBulkAction && activeVendorBulkAction.startsWith('export') ? (
+                                                        <Loader2 size={14} className="animate-spin shrink-0" />
+                                                    ) : (
+                                                        <Download size={14} className="shrink-0" />
+                                                    )}
+                                                    <span>Export</span>
+                                                    <ChevronDown size={13} className="text-neutral-400" />
+                                                </button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end" className="w-44 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg p-1 z-50">
+                                                <DropdownMenuItem
+                                                    onClick={() => handleVendorBulkActionClick('export', 'excel')}
+                                                    disabled={activeVendorBulkAction !== null}
+                                                    className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                                                >
+                                                    <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+                                                    <span>Excel (.xlsx)</span>
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    onClick={() => handleVendorBulkActionClick('export', 'pdf')}
+                                                    disabled={activeVendorBulkAction !== null}
+                                                    className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+                                                >
+                                                    <FileText size={15} className="text-rose-600 dark:text-rose-400" />
+                                                    <span>PDF (.pdf)</span>
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
                                         <button
                                             onClick={() => setShowVendorModal(true)}
                                             className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
