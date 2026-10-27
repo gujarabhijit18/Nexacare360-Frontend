@@ -117,9 +117,17 @@ function mapMedicine(item: any): Medicine {
     expiryDate: item.expiryDate ?? item.expiry_date ?? '-',
     price: toNumber(item.unit_price ?? item.price),
     quantity: toNumber(item.stock_quantity ?? item.quantity),
+    stock_quantity: toNumber(item.stock_quantity ?? item.quantity),
+    reserved_quantity: toNumber(item.reserved_quantity ?? item.reservedQuantity, 0),
+    reservedQuantity: toNumber(item.reserved_quantity ?? item.reservedQuantity, 0),
+    available_quantity: item.available_quantity != null ? toNumber(item.available_quantity) : (item.availableQuantity != null ? toNumber(item.availableQuantity) : Math.max(0, toNumber(item.stock_quantity ?? item.quantity) - toNumber(item.reserved_quantity ?? item.reservedQuantity, 0))),
+    availableQuantity: item.available_quantity != null ? toNumber(item.available_quantity) : (item.availableQuantity != null ? toNumber(item.availableQuantity) : Math.max(0, toNumber(item.stock_quantity ?? item.quantity) - toNumber(item.reserved_quantity ?? item.reservedQuantity, 0))),
     reorderLevel: toNumber(item.reorder_level ?? item.reorderLevel, 20),
     supplier: supplierStr,
     manufacturer: supplierStr !== '-' ? supplierStr : undefined,
+    warehouse: item.warehouse ?? item.warehouse_name ?? item.warehouseName ?? '',
+    warehouse_name: item.warehouse_name ?? item.warehouseName ?? item.warehouse ?? '',
+    warehouse_id: item.warehouse_id ?? item.warehouseId ?? undefined,
     status: normalizeStatus(item.status),
     description: item.description ?? '',
     isActive: item.is_active !== false,
@@ -131,6 +139,12 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
     ? medicine.supplier.trim()
     : (medicine.manufacturer && medicine.manufacturer !== '-' && medicine.manufacturer !== 'null')
       ? medicine.manufacturer.trim()
+      : null;
+
+  const wh = (medicine.warehouse && medicine.warehouse !== '-' && medicine.warehouse !== 'null')
+    ? medicine.warehouse.trim()
+    : (medicine.warehouse_name && medicine.warehouse_name !== '-' && medicine.warehouse_name !== 'null')
+      ? medicine.warehouse_name.trim()
       : null;
 
   return {
@@ -147,6 +161,9 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
     batchNumber: medicine.batchNumber,
     manufacturer: mfg,
     supplier: mfg,
+    warehouse: wh,
+    warehouse_name: wh,
+    ...(medicine.warehouse_id ? { warehouse_id: Number(medicine.warehouse_id) } : {}),
     description: medicine.description || '',
   };
 }
@@ -1548,9 +1565,16 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 />
                 <DetailViewField label={t('pharmacyMedicines.modal.manufacturer', 'Manufacturer')} value={viewing.supplier} />
                 <DetailViewField
+                  label={t('pharmacyMedicines.modal.availableQuantity', 'Available Quantity')}
+                  value={`${viewing.available_quantity ?? viewing.availableQuantity ?? Math.max(0, (viewing.quantity ?? 0) - (viewing.reserved_quantity ?? viewing.reservedQuantity ?? 0))} ${viewing.unit || 'Unit'}s`}
+                />
+                <DetailViewField
                   label={t('pharmacyMedicines.modal.description', 'Description')}
                   value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
-                  fullWidth
+                />
+                <DetailViewField
+                  label={t('pharmacyMedicines.modal.reservedQuantity', 'Reserved Quantity')}
+                  value={`${viewing.reserved_quantity ?? viewing.reservedQuantity ?? 0} ${viewing.unit || 'Unit'}s`}
                 />
               </DetailViewGrid>
             </DetailViewBody>

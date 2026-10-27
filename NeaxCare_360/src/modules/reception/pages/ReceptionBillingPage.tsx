@@ -1276,12 +1276,9 @@ export function ReceptionBillingPage() {
       isToday(rawDate) ||
       isToday(b.createdAt) ||
       isToday((b as any).created_at) ||
-      isToday(b.dueDate) ||
-      isToday((b as any).due_date) ||
       isToday(b.billDate) ||
-      isToday(b.updatedAt) ||
       (b.createdAt && b.createdAt.split('T')[0] === getTodayDateStr()) ||
-      (b.dueDate && b.dueDate.split('T')[0] === getTodayDateStr());
+      ((b as any).billDate && String((b as any).billDate).split('T')[0] === getTodayDateStr());
     const isReceptionBill = (b.source ?? '').toLowerCase() === 'reception' ||
                             (b.createdBy ?? '').toLowerCase() === 'reception' ||
                             (b.department ?? '').toLowerCase() === 'reception' ||
@@ -1625,17 +1622,12 @@ export function ReceptionBillingPage() {
             matchesDate =
               isBillFromToday ||
               createdYmd === todayStr ||
-              updatedYmd === todayStr ||
               billYmd === todayStr ||
-              dueYmd === todayStr ||
               billDateStr === todayStr ||
               (typeof raw === 'string' && raw.startsWith(todayStr)) ||
               isToday(b.createdAt) ||
               isToday((b as any).created_at) ||
-              isToday(b.dueDate) ||
-              isToday((b as any).due_date) ||
-              isToday(b.billDate) ||
-              isToday(b.updatedAt);
+              isToday(b.billDate);
           } else if (dateFilter === 'Yesterday') {
             const now = new Date();
             const y = new Date(now);

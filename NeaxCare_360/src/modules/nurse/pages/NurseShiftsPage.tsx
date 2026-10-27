@@ -18,7 +18,6 @@ import {
   LogIn,
   LogOut,
   X,
-  CalendarPlus,
   Search,
   CalendarRange,
   Clock3,
@@ -248,6 +247,7 @@ export function NurseShiftsPage() {
 
   // Modal for scheduling nurse shift (Swagger: POST /api/v1/nurses/{nurse_id}/shifts)
   const [showAddShiftModal, setShowAddShiftModal] = useState<boolean>(false);
+  const [showCreateHandoverModal, setShowCreateHandoverModal] = useState<boolean>(false);
   const [newShiftForm, setNewShiftForm] = useState({
     shift_name: 'Day Shift',
     shift_date: new Date().toISOString().split('T')[0],
@@ -258,7 +258,7 @@ export function NurseShiftsPage() {
   });
   const [isCreatingShift, setIsCreatingShift] = useState<boolean>(false);
 
-  useOverlayScrollLock(showAttendanceModal || showAddShiftModal);
+  useOverlayScrollLock(showAttendanceModal || showAddShiftModal || showCreateHandoverModal);
 
   // Resolve Nurse ID from current user / API lookup
   useEffect(() => {
@@ -961,6 +961,7 @@ export function NurseShiftsPage() {
       setNotes(prev => [newEntry, ...prev]);
       addContextHandoverNote(newNote.summary, newNote.criticalPatients);
       setNewNote({ summary: '', criticalPatients: '', pendingTasks: '' });
+      setShowCreateHandoverModal(false);
       toast.success('Shift handover note recorded successfully!');
     } catch (err: any) {
       console.warn('Backend handover API error, saving locally:', err);
@@ -978,6 +979,7 @@ export function NurseShiftsPage() {
       setNotes(prev => [newEntry, ...prev]);
       addContextHandoverNote(newNote.summary, newNote.criticalPatients);
       setNewNote({ summary: '', criticalPatients: '', pendingTasks: '' });
+      setShowCreateHandoverModal(false);
       toast.success('Handover note saved locally');
     } finally {
       setIsSubmittingNote(false);
@@ -1100,17 +1102,6 @@ export function NurseShiftsPage() {
         subtitle={nt.shifts.pageSubtitle}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setShowAddShiftModal(true)}
-              className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white hover:text-white font-bold text-xs sm:text-sm px-3.5 py-2 h-9 rounded-xl shadow-md shadow-blue-600/30 border border-blue-500/50 flex items-center gap-2 transition-all cursor-pointer"
-              title="Schedule Nurse Shift"
-            >
-              <CalendarPlus size={16} className="text-white stroke-[2.2] shrink-0" />
-              <span className="font-bold tracking-wide text-white">{nt.shifts.scheduleNurseShift || 'Schedule Nurse Shift'}</span>
-            </Button>
-
             <RefreshButton
               onClick={() => fetchShiftData(true)}
               isRefreshing={refreshing}
@@ -1268,24 +1259,6 @@ export function NurseShiftsPage() {
                   <LogOut size={13} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
                 )}
                 <span>Check Out</span>
-              </Button>
-
-              {/* Detailed Attendance Modal Trigger */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setAttendanceForm({
-                    action: isCheckedIn ? 'check_out' : 'check_in',
-                    notes: '',
-                  });
-                  setShowAttendanceModal(true);
-                }}
-                className="border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold text-xs h-8 px-2.5 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                title="Open Attendance Modal with Remarks"
-              >
-                <ClipboardCheck size={13} className="text-primary-600 dark:text-primary-400" />
-                <span className="hidden sm:inline">Record...</span>
               </Button>
             </div>
           </div>
@@ -1474,19 +1447,6 @@ export function NurseShiftsPage() {
                   Assigned ward duties, timings, and shift schedules
                 </p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => setShowAddShiftModal(true)}
-                className="h-9 px-3.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold flex items-center gap-2 rounded-xl shadow-xs border border-blue-500/50 transition-all cursor-pointer whitespace-nowrap"
-                title="Schedule Nurse Shift"
-              >
-                <Plus size={16} className="text-white stroke-[2.2] shrink-0" />
-                <span className="font-bold tracking-wide text-white">{nt.shifts.scheduleNurseShift || 'Schedule Nurse Shift'}</span>
-              </Button>
             </div>
           </div>
 
@@ -1785,23 +1745,6 @@ export function NurseShiftsPage() {
                 <span>Check Out</span>
               </Button>
 
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setAttendanceForm({
-                    action: isCheckedIn ? 'check_out' : 'check_in',
-                    notes: '',
-                  });
-                  setShowAttendanceModal(true);
-                }}
-                className="h-9 px-3 text-xs border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 font-semibold flex items-center gap-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
-                title="Record attendance with custom remarks"
-              >
-                <ClipboardCheck size={14} className="text-primary-600 dark:text-primary-400 stroke-[2.2]" />
-                <span className="hidden md:inline">Record Attendance...</span>
-              </Button>
-
               <RefreshButton
                 onClick={() => fetchShiftData(true)}
                 isRefreshing={refreshing}
@@ -1959,152 +1902,174 @@ export function NurseShiftsPage() {
 
       {/* 3. Handover Notes Tab */}
       {activeTab === 'handover' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Recorded Handover Notes (7 cols) */}
-          <div className="lg:col-span-7">
-            <GlassCard className="p-5 flex flex-col h-full">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-neutral-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-800/60 shrink-0">
-                    <FileText size={18} className="stroke-[2.2]" />
+        <div className="w-full">
+          <GlassCard className="p-5 flex flex-col h-full">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-neutral-100 dark:border-slate-800/80">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-800/60 shrink-0">
+                  <FileText size={18} className="stroke-[2.2]" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
+                      {nt.shifts.handoverNotes}
+                    </h4>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                      <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
+                      {notes.length} Notes
+                    </span>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                        {nt.shifts.handoverNotes}
-                      </h4>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                        {notes.length} Notes
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Patient handoffs, critical updates, and pending ward tasks between shifts
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => setShowCreateHandoverModal(true)}
+                  className="h-9 px-3.5 text-xs sm:text-sm bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white font-bold flex items-center gap-2 rounded-xl shadow-xs border border-purple-500/50 transition-all cursor-pointer whitespace-nowrap"
+                  title="Create Handover"
+                >
+                  <Plus size={16} className="text-white stroke-[2.2] shrink-0" />
+                  <span className="font-bold tracking-wide text-white">Create Handover</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Existing Handover Notes Stream */}
+            <div className="space-y-3 max-h-[640px] overflow-y-auto pr-1">
+              {notes.length === 0 ? (
+                <div className="text-center py-12 text-neutral-500 text-xs flex flex-col items-center justify-center gap-2">
+                  <FileText size={28} className="text-neutral-400 dark:text-neutral-600" />
+                  <span>No handover notes recorded yet.</span>
+                  <span className="text-[11px] text-neutral-400">Click &apos;Create Handover&apos; to document your shift handoff note.</span>
+                </div>
+              ) : (
+                notes.map(n => (
+                  <div
+                    key={n.id}
+                    className="p-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/60 dark:bg-white/[0.02] hover:bg-neutral-100/60 dark:hover:bg-white/[0.04] transition-colors space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
+                      <span className="font-bold text-neutral-900 dark:text-white">{n.date}</span>
+                      <span className="text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary/10 px-2 py-0.5 rounded-md border border-primary-200 dark:border-primary/20 font-semibold text-[11px]">
+                        {n.fromNurse} → {n.toNurse}
                       </span>
                     </div>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                      Patient handoffs, critical updates, and pending ward tasks between shifts
-                    </p>
-                  </div>
-                </div>
-              </div>
 
-              {/* Existing Handover Notes Stream */}
-              <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
-                {notes.length === 0 ? (
-                  <div className="text-center py-12 text-neutral-500 text-xs flex flex-col items-center justify-center gap-2">
-                    <FileText size={28} className="text-neutral-400 dark:text-neutral-600" />
-                    <span>No handover notes recorded yet.</span>
-                    <span className="text-[11px] text-neutral-400">Use the form on the right to document your shift handoff note.</span>
-                  </div>
-                ) : (
-                  notes.map(n => (
-                    <div
-                      key={n.id}
-                      className="p-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/60 dark:bg-white/[0.02] hover:bg-neutral-100/60 dark:hover:bg-white/[0.04] transition-colors space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-                        <span className="font-bold text-neutral-900 dark:text-white">{n.date}</span>
-                        <span className="text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary/10 px-2 py-0.5 rounded-md border border-primary-200 dark:border-primary/20 font-semibold text-[11px]">
-                          {n.fromNurse} → {n.toNurse}
-                        </span>
+                    <p className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed font-medium">
+                      {n.summary}
+                    </p>
+
+                    {n.criticalPatients && n.criticalPatients.length > 0 && (
+                      <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Critical:</span>
+                        {n.criticalPatients.map((p: string) => (
+                          <span
+                            key={p}
+                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center gap-1"
+                          >
+                            <AlertCircle size={10} />
+                            {p}
+                          </span>
+                        ))}
                       </div>
-
-                      <p className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed font-medium">
-                        {n.summary}
-                      </p>
-
-                      {n.criticalPatients && n.criticalPatients.length > 0 && (
-                        <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Critical:</span>
-                          {n.criticalPatients.map((p: string) => (
-                            <span
-                              key={p}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center gap-1"
-                            >
-                              <AlertCircle size={10} />
-                              {p}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </GlassCard>
-          </div>
-
-          {/* Right Column: Record New Handover Note (5 cols) */}
-          <div className="lg:col-span-5">
-            <GlassCard className="p-5 flex flex-col h-full sticky top-4">
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-neutral-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60">
-                    <Sparkles size={16} className="stroke-[2.2]" />
+                    )}
                   </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-neutral-900 dark:text-white">
-                      Record New Handover Note
-                    </h4>
-                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                      Shift handoff for relieving nurse
-                    </p>
-                  </div>
+                ))
+              )}
+            </div>
+          </GlassCard>
+        </div>
+      )}
+
+      {/* Create Handover Note Modal */}
+      {showCreateHandoverModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl relative">
+            <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-neutral-100 dark:border-slate-800/80">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60">
+                  <Sparkles size={16} className="stroke-[2.2]" />
                 </div>
+                <div>
+                  <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
+                    Record New Handover Note
+                  </h4>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    Shift handoff for relieving nurse
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-md">
                   {todayStr}
                 </span>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                    Shift Summary & Patient Handoff
-                  </label>
-                  <textarea
-                    className="w-full bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:border-purple-500 resize-none h-28 shadow-xs"
-                    placeholder="Detailed summary of patients, events, and shift status..."
-                    value={newNote.summary}
-                    onChange={e => setNewNote(n => ({ ...n, summary: e.target.value }))}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                    Critical Patients
-                  </label>
-                  <Input
-                    className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
-                    placeholder="e.g. Eleanor Vance, Tony Stark"
-                    value={newNote.criticalPatients}
-                    onChange={e => setNewNote(n => ({ ...n, criticalPatients: e.target.value }))}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                    Pending Tasks
-                  </label>
-                  <Input
-                    className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
-                    placeholder="e.g. 2 PM IV Drip, Pre-op CT scan"
-                    value={newNote.pendingTasks}
-                    onChange={e => setNewNote(n => ({ ...n, pendingTasks: e.target.value }))}
-                  />
-                </div>
-
-                <Button
-                  className="w-full font-bold h-10 mt-2 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white shadow-xs"
-                  size="sm"
-                  disabled={isSubmittingNote}
-                  onClick={handleAddHandoverNote}
+                <button
+                  type="button"
+                  onClick={() => setShowCreateHandoverModal(false)}
+                  className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  title="Close"
                 >
-                  {isSubmittingNote ? (
-                    <RefreshCw size={14} className="mr-2 animate-spin" />
-                  ) : (
-                    <Plus size={14} className="mr-2 stroke-[2.2]" />
-                  )}
-                  {nt.shifts.saveHandoverNote}
-                </Button>
+                  <X size={18} />
+                </button>
               </div>
-            </GlassCard>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Shift Summary & Patient Handoff
+                </label>
+                <textarea
+                  className="w-full bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:border-purple-500 resize-none h-28 shadow-xs"
+                  placeholder="Detailed summary of patients, events, and shift status..."
+                  value={newNote.summary}
+                  onChange={e => setNewNote(n => ({ ...n, summary: e.target.value }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Critical Patients
+                </label>
+                <Input
+                  className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
+                  placeholder="e.g. Eleanor Vance, Tony Stark"
+                  value={newNote.criticalPatients}
+                  onChange={e => setNewNote(n => ({ ...n, criticalPatients: e.target.value }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Pending Tasks
+                </label>
+                <Input
+                  className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
+                  placeholder="e.g. 2 PM IV Drip, Pre-op CT scan"
+                  value={newNote.pendingTasks}
+                  onChange={e => setNewNote(n => ({ ...n, pendingTasks: e.target.value }))}
+                />
+              </div>
+
+              <Button
+                className="w-full font-bold h-10 mt-2 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white shadow-xs rounded-xl"
+                size="sm"
+                disabled={isSubmittingNote}
+                onClick={handleAddHandoverNote}
+              >
+                {isSubmittingNote ? (
+                  <RefreshCw size={14} className="mr-2 animate-spin" />
+                ) : (
+                  <Plus size={14} className="mr-2 stroke-[2.2]" />
+                )}
+                + Save & Dispatch Handover Note
+              </Button>
+            </div>
           </div>
         </div>
       )}

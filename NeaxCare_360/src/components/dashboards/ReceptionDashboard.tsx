@@ -7,7 +7,7 @@ import {
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
   ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
   LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered, Building2, CalendarClock,
-  LayoutGrid, List, DoorOpen, Hospital, Eye
+  LayoutGrid, List, Hospital, Eye
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useApp } from '@/context/AppContext';
@@ -1935,7 +1935,7 @@ export function ReceptionDashboard() {
                   <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
                     {fetchingDateAppts ? (
                       <tr>
-                        <td colSpan={showAllDates ? 9 : 8} className="py-8 text-center text-neutral-500">
+                        <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-neutral-500">
                           <div className="flex items-center justify-center gap-2">
                             <Loader2 size={16} className="animate-spin text-indigo-500" />
                             <span>{t('common.loading')}</span>
@@ -1944,7 +1944,7 @@ export function ReceptionDashboard() {
                       </tr>
                     ) : filteredDateAppointments.length === 0 ? (
                       <tr>
-                        <td colSpan={showAllDates ? 9 : 8} className="py-8 text-center text-neutral-400 italic">
+                        <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-neutral-400 italic">
                           {t('receptionDashboard.appointmentsOverview.empty')}
                         </td>
                       </tr>
@@ -1972,7 +1972,7 @@ export function ReceptionDashboard() {
                               {appt.type}
                             </span>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-3 pl-3 pr-6 whitespace-nowrap">
                             <span
                               className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${appt.status === 'Completed'
                                 ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
@@ -1985,49 +1985,6 @@ export function ReceptionDashboard() {
                             >
                               {appt.status}
                             </span>
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            {appt.admissionRecommended || (appt as any).admission_recommended || (appt as any).admissionStatus === 'Recommended' || (appt as any).admission_status === 'Recommended' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300">
-                                <Hospital size={11} className="text-amber-600 dark:text-amber-400" />
-                                {appt.recommendedWard || 'Recommended'}
-                              </span>
-                            ) : (appt.type === 'IPD' || (appt as any).admissionStatus === 'Admitted' || (appt as any).admission_status === 'Admitted') ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300">
-                                <Building2 size={11} className="text-indigo-600 dark:text-indigo-400" />
-                                Admitted
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-neutral-400 dark:text-neutral-500 font-mono">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 pl-3 pr-6 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                              {canRecommendAdmission &&
-                                !appt.admissionRecommended &&
-                                !(appt as any).admission_recommended &&
-                                appt.status !== 'Cancelled' &&
-                                appt.type !== 'IPD' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openAdmissionModal(appt)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-all shadow-2xs cursor-pointer active:scale-95"
-                                    title="Recommend Patient for Admission"
-                                  >
-                                    <Hospital size={12} />
-                                    <span>Admit</span>
-                                  </button>
-                                )}
-                              <button
-                                type="button"
-                                onClick={() => setSelectedAppointment(appt)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-200 font-bold text-[11px] transition-all shadow-2xs cursor-pointer active:scale-95"
-                                title="View Appointment Details"
-                              >
-                                <Eye size={12} className="text-indigo-500" />
-                                <span>View</span>
-                              </button>
-                            </div>
                           </td>
                         </tr>
                       ))
@@ -2214,7 +2171,6 @@ export function ReceptionDashboard() {
                         <th className="w-px whitespace-nowrap !px-3 py-3 text-center">#</th>
                         <th className="px-4 py-3">Doctor</th>
                         <th className="px-3 py-3">Status</th>
-                        <th className="px-3 py-3">Room / Cabin</th>
                         <th className="px-3 py-3">Consultation Fee</th>
                         <th className="px-4 py-3">Shift / Timings</th>
                         <th className="px-3 py-3 text-center">Today's Appts</th>
@@ -2225,7 +2181,7 @@ export function ReceptionDashboard() {
                     <tbody className="divide-y divide-neutral-200/70 dark:divide-white/5">
                       {loadingDoctors ? (
                         <tr>
-                          <td colSpan={9} className="text-center py-12 text-xs text-neutral-500 dark:text-neutral-400">
+                          <td colSpan={8} className="text-center py-12 text-xs text-neutral-500 dark:text-neutral-400">
                             <div className="flex items-center justify-center gap-2">
                               <span className="animate-spin h-4 w-4 border-2 border-indigo-600 dark:border-indigo-400 border-t-transparent rounded-full" />
                               {t('common.loading')}
@@ -2234,7 +2190,7 @@ export function ReceptionDashboard() {
                         </tr>
                       ) : filteredDoctorsList.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="text-center py-12 text-xs text-neutral-400 dark:text-neutral-500 italic">
+                          <td colSpan={8} className="text-center py-12 text-xs text-neutral-400 dark:text-neutral-500 italic">
                             {t('receptionDashboard.doctorSchedule.noSchedule')}
                           </td>
                         </tr>
@@ -2377,14 +2333,6 @@ export function ReceptionDashboard() {
                                       }`}
                                   />
                                   {isAvailable ? 'Available' : 'Off Duty'}
-                                </span>
-                              </td>
-
-                              {/* Room / Cabin */}
-                              <td className="px-3 py-3 whitespace-nowrap">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-white/5 border border-neutral-200/80 dark:border-white/10 text-[11px] font-medium text-slate-700 dark:text-neutral-300">
-                                  <DoorOpen size={11} className="text-neutral-400" />
-                                  {docRoom}
                                 </span>
                               </td>
 

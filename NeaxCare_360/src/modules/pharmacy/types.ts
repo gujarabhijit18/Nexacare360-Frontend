@@ -31,6 +31,10 @@ export interface Medicine {
   unit_price?: number;
   quantity: number;
   stock_quantity?: number;
+  reserved_quantity?: number;
+  reservedQuantity?: number;
+  available_quantity?: number;
+  availableQuantity?: number;
   reorderLevel?: number;
   reorder_level?: number;
   expiryDate: string;

@@ -2556,7 +2556,7 @@
   },
   "pharmacyBilling": {
     "title": "Billing & Pharmacy Dispense",
-    "subtitle": "Generate medicine invoices & dispense prescriptions synchronized with Swagger API",
+    "subtitle": "Generate medicine invoices & dispense prescriptions",
     "fetchDispenseApi": "Fetch Dispense API",
     "dispenseQueue": "Dispense Queue",
     "downloadInvoice": "Download Pharmacy Invoice",

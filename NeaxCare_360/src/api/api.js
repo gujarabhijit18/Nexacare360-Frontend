@@ -2308,9 +2308,14 @@ export const listPublicDoctorsApi = async (params = {}) =>
 
 // INVENTORY & PHARMACY - ITEMS & MEDICINES
 export const listInventoryItemsApi = async (params = {}) => {
+  // Backend /inventory/items has maximum size limit of 200 (as shown in Swagger API).
+  // Exceeding 200 causes HTTP 422 Unprocessable Entity.
+  const requestedSize = params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 200;
+  const safeSize = Math.min(requestedSize, 200);
+
   const queryParams = {
     page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
-    size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 20,
+    size: safeSize,
     sort_by: params.sort_by ? String(params.sort_by).trim() : "created_at",
     sort_order: params.sort_order ? String(params.sort_order).trim() : "desc",
     ...(params.category && params.category !== 'All' ? { category: String(params.category).trim() } : {}),
@@ -2318,21 +2323,84 @@ export const listInventoryItemsApi = async (params = {}) => {
     ...(params.q ? { q: String(params.q).trim() } : {})
   };
 
-  const cached = cacheGet("/inventory/items", queryParams);
+  if (params.force || params.refresh) {
+    clearApiCache("/inventory/items");
+  }
+
+  const cached = (!params.force && !params.refresh) ? cacheGet("/inventory/items", queryParams) : null;
   if (cached) return cached;
+
   return dedupeRequest("/inventory/items", queryParams, async () => {
     const res = await handleApiRequest(async () => {
       try {
-        return await api.get("/inventory/items", { params: queryParams });
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 500) {
-          try {
-            return await api.get("/pharmacy/medicines", { params: queryParams });
-          } catch (subErr) {
-            return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
+        const response = await api.get("/inventory/items", { params: queryParams });
+        const firstData = response?.data ?? response;
+
+        let allItems = Array.isArray(firstData?.items)
+          ? [...firstData.items]
+          : (Array.isArray(firstData?.data?.items)
+            ? [...firstData.data.items]
+            : (Array.isArray(firstData) ? [...firstData] : []));
+
+        const total = Number(firstData?.total ?? firstData?.total_count ?? allItems.length);
+        const totalPages = Number(firstData?.pages ?? (total > 0 && safeSize > 0 ? Math.ceil(total / safeSize) : 1));
+
+        // If multiple pages exist and user requested all items (default), fetch remaining pages to reflect complete catalog
+        if (params.fetchAll !== false && totalPages > 1 && queryParams.page === 1) {
+          for (let p = 2; p <= Math.min(totalPages, 20); p++) {
+            try {
+              const nextRes = await api.get("/inventory/items", { params: { ...queryParams, page: p } });
+              const nextData = nextRes?.data ?? nextRes;
+              const nextItems = Array.isArray(nextData?.items)
+                ? nextData.items
+                : (Array.isArray(nextData?.data?.items) ? nextData.data.items : []);
+              if (nextItems.length > 0) {
+                allItems.push(...nextItems);
+              }
+            } catch (pErr) {
+              console.warn(`[API] Failed to fetch inventory items page ${p}:`, pErr?.message);
+              break;
+            }
           }
         }
-        return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
+
+        if (firstData && typeof firstData === 'object' && !Array.isArray(firstData)) {
+          return {
+            ...firstData,
+            items: allItems,
+            total: Math.max(total, allItems.length),
+            pages: totalPages,
+          };
+        }
+
+        return {
+          items: allItems,
+          total: allItems.length,
+          pages: totalPages,
+          page: 1,
+          size: safeSize,
+        };
+      } catch (err) {
+        if (err.response?.status === 422) {
+          // If 422 validation error on query params, retry with clean default params
+          try {
+            const fallbackRes = await api.get("/inventory/items", {
+              params: { page: 1, size: 200, sort_by: "created_at", sort_order: "desc" }
+            });
+            return fallbackRes?.data ?? fallbackRes;
+          } catch (retryErr) {
+            console.warn("[API] GET /inventory/items 422 fallback retry failed:", retryErr?.message);
+          }
+        }
+        if (err.response?.status === 404 || err.response?.status === 500) {
+          try {
+            return await api.get("/pharmacy/medicines", { params: { page: 1, size: 200 } });
+          } catch (subErr) {
+            return { success: true, data: { items: [], total: 0, page: 1, size: safeSize, pages: 1 } };
+          }
+        }
+        console.warn("[API] GET /inventory/items error:", err?.response?.data || err?.message);
+        return { success: true, data: { items: [], total: 0, page: 1, size: safeSize, pages: 1 } };
       }
     });
     cacheSet("/inventory/items", queryParams, res, 15000);
@@ -3476,60 +3544,7 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 };
 
 // PHARMACY & INVENTORY - ALERTS & REPORTS
-export const getLowStockAlertsApi = async (params = {}) =>
-  handleApiRequest(async () => {
-    const requestedSize = params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 500;
-    const queryParams = {
-      page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
-      size: requestedSize,
-    };
-
-    try {
-      const res = await api.get("/pharmacy/low-stock", { params: queryParams });
-      const raw = res?.data ?? res;
-      const items = Array.isArray(raw)
-        ? raw
-        : Array.isArray(raw?.data)
-          ? raw.data
-          : Array.isArray(raw?.items)
-            ? raw.items
-            : Array.isArray(raw?.alerts)
-              ? raw.alerts
-              : [];
-
-      const total = Number(
-        raw?.total ??
-        raw?.total_count ??
-        raw?.totalCount ??
-        raw?.count ??
-        items.length
-      );
-
-      const finalTotal = !isNaN(total) && total >= items.length ? total : items.length;
-
-      return {
-        success: true,
-        data: {
-          items,
-          total: finalTotal,
-          total_count: finalTotal,
-          count: finalTotal,
-          page: Number(queryParams.page || 1),
-          size: items.length,
-          pages: 1,
-        },
-        total: finalTotal,
-        total_count: finalTotal,
-        count: finalTotal,
-        items,
-      };
-    } catch (err) {
-      if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-        console.warn("[API] /pharmacy/low-stock error:", err.message);
-      }
-      return { success: false, data: { items: [], total: 0, count: 0 }, total: 0, count: 0, items: [] };
-    }
-  });
+export const getLowStockAlertsApi = async (params = {}) => getReorderAlertsApi(params);
 
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -4340,58 +4355,49 @@ export const deleteWarehouseApi = async (id) => {
 
 export const getReorderAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
-    const requestedSize = params.size != null ? Math.max(1, Math.floor(Number(params.size))) : (params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : 500);
+    const rawSize = params.size != null ? Number(params.size) : (params.limit != null ? Number(params.limit) : 50);
+    const validSize = isNaN(rawSize) || rawSize < 1 ? 50 : Math.min(Math.floor(rawSize), 50);
     const queryParams = {
       page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
-      size: requestedSize,
+      size: validSize,
     };
 
     let res = null;
     let usedUrl = "/inventory/reorder-alerts";
-    const endpoints = [
-      "/inventory/reorder-alerts",
-      "/pharmacy/low-stock",
-    ];
-
-    for (const url of endpoints) {
-      try {
-        usedUrl = url;
-        const candidateRes = await api.get(url, { params: queryParams });
-        if (candidateRes && candidateRes.data) {
-          const rawCandidate = candidateRes.data;
-          const candidateItems = Array.isArray(rawCandidate)
-            ? rawCandidate
-            : Array.isArray(rawCandidate?.data)
-              ? rawCandidate.data
-              : Array.isArray(rawCandidate?.items)
-                ? rawCandidate.items
-                : Array.isArray(rawCandidate?.alerts)
-                  ? rawCandidate.alerts
-                  : [];
-          if (!res) res = candidateRes;
-          if (candidateItems.length > 0) {
-            res = candidateRes;
-            break;
-          }
+    try {
+      res = await api.get("/inventory/reorder-alerts", { params: queryParams });
+    } catch (err) {
+      if (err.response?.status === 422) {
+        try {
+          res = await api.get("/inventory/reorder-alerts", { params: { page: 1, size: 50 } });
+        } catch (innerErr) {
+          console.warn("[API] /inventory/reorder-alerts fallback error:", innerErr.message);
         }
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
+      } else if (err.response?.status !== 404 && err.response?.status !== 405) {
+        console.warn("[API] /inventory/reorder-alerts error:", err.message);
       }
     }
 
     if (!res) {
-      return { success: true, data: { items: [], total: 0, count: 0 }, total: 0, count: 0, items: [] };
+      try {
+        usedUrl = "/pharmacy/low-stock";
+        res = await api.get("/pharmacy/low-stock", { params: queryParams });
+      } catch (err) {
+        // silent
+      }
+    }
+
+    if (!res) {
+      return { success: true, data: [], items: [], total: 0, count: 0 };
     }
 
     const raw = res?.data ?? res;
     let items = Array.isArray(raw)
       ? raw
-      : Array.isArray(raw?.items)
-        ? raw.items
-        : Array.isArray(raw?.data)
-          ? raw.data
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.items)
+          ? raw.items
           : Array.isArray(raw?.alerts)
             ? raw.alerts
             : [];
@@ -4410,7 +4416,7 @@ export const getReorderAlertsApi = async (params = {}) =>
       items.length
     );
 
-    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? items.length) || (items.length || 10);
+    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? items.length) || (items.length || 50);
 
     // If there are more items across subsequent pages, fetch all remaining pages so that ALL items are retrieved
     if (total > items.length && pageSize > 0 && (!params.page || Number(params.page) === 1)) {
@@ -4423,21 +4429,17 @@ export const getReorderAlertsApi = async (params = {}) =>
               params: {
                 ...queryParams,
                 page: p,
-                size: pageSize,
-                limit: pageSize,
-                pageSize: pageSize,
-                page_size: pageSize,
-                per_page: pageSize,
+                size: Math.min(pageSize, 50),
               },
             })
             .then((r) => {
               const rData = r?.data ?? r;
               return Array.isArray(rData)
                 ? rData
-                : Array.isArray(rData?.items)
-                  ? rData.items
-                  : Array.isArray(rData?.data)
-                    ? rData.data
+                : Array.isArray(rData?.data)
+                  ? rData.data
+                  : Array.isArray(rData?.items)
+                    ? rData.items
                     : Array.isArray(rData?.alerts)
                       ? rData.alerts
                       : [];
@@ -4459,21 +4461,19 @@ export const getReorderAlertsApi = async (params = {}) =>
 
     return {
       success: true,
-      data: {
-        items,
-        total: finalTotal,
-        total_count: finalTotal,
-        count: finalTotal,
-        page: Number(queryParams.page || 1),
-        size: items.length,
-        pages: 1,
-      },
+      message: raw?.message || "Reorder alerts",
+      data: items,
+      items,
       total: finalTotal,
       total_count: finalTotal,
       count: finalTotal,
-      items,
+      page: Number(queryParams.page || 1),
+      size: items.length,
+      pages: 1,
     };
   });
+
+export const listReorderAlertsApi = getReorderAlertsApi;
 
 export const getStockSummaryApi = async (params = {}) =>
   handleApiRequest(async () => {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { X, ChevronDown } from 'lucide-react';
 import type { Medicine } from '../types';
-import { getApiErrorMessage } from '@/api/api';
+import { getApiErrorMessage, listPharmacySuppliersApi, listVendorsApi, listWarehousesApi } from '@/api/api';
+import { usePharmacy } from '../context/PharmacyContext';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -44,15 +45,144 @@ const emptyMedicine: Medicine = {
 
 export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
   const { t } = useTranslation();
+  const { suppliers: contextSuppliers } = usePharmacy();
   const [form, setForm] = useState<Medicine>(emptyMedicine);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [suppliersList, setSuppliersList] = useState<string[]>([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState<boolean>(false);
+  const [isCustomSupplier, setIsCustomSupplier] = useState<boolean>(false);
+
+  const [warehousesList, setWarehousesList] = useState<{ id: number | string; name: string }[]>([]);
+  const [loadingWarehouses, setLoadingWarehouses] = useState<boolean>(false);
+  const [isCustomWarehouse, setIsCustomWarehouse] = useState<boolean>(false);
 
   useEffect(() => {
     if (open) {
-      setForm(initialValue ?? emptyMedicine);
+      const initSupplier = initialValue?.supplier || (initialValue as any)?.manufacturer || '';
+      const initWarehouse = initialValue?.warehouse || (initialValue as any)?.warehouse_name || (initialValue as any)?.warehouseName || '';
+      setForm(initialValue ? { ...initialValue, supplier: initSupplier, warehouse: initWarehouse, warehouse_name: initWarehouse } : emptyMedicine);
       setLocalError(null);
+      setIsCustomSupplier(false);
+      setIsCustomWarehouse(false);
+
+      let isMounted = true;
+      const fetchSuppliers = async () => {
+        setLoadingSuppliers(true);
+        try {
+          const [suppliersRes, vendorsRes] = await Promise.allSettled([
+            listPharmacySuppliersApi({ page: 1, size: 200 }),
+            listVendorsApi({ page: 1, size: 200 }),
+          ]);
+
+          const namesSet = new Set<string>();
+          const names: string[] = [];
+
+          const addName = (rawName: any) => {
+            const trimmed = String(rawName || '').trim();
+            if (trimmed && trimmed !== '-' && trimmed !== 'null' && trimmed !== 'undefined' && !namesSet.has(trimmed.toLowerCase())) {
+              namesSet.add(trimmed.toLowerCase());
+              names.push(trimmed);
+            }
+          };
+
+          // 1. Context suppliers
+          (contextSuppliers || []).forEach((s) => addName(s.name));
+
+          // 2. listPharmacySuppliersApi
+          if (suppliersRes.status === 'fulfilled' && suppliersRes.value) {
+            const raw = (suppliersRes.value as any)?.data ?? suppliersRes.value;
+            const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []));
+            items.forEach((it: any) => addName(it.name || it.supplier_name || it.vendor_name));
+          }
+
+          // 3. listVendorsApi
+          if (vendorsRes.status === 'fulfilled' && vendorsRes.value) {
+            const raw = (vendorsRes.value as any)?.data ?? vendorsRes.value;
+            const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []));
+            items.forEach((it: any) => addName(it.name || it.vendor_name || it.supplier_name));
+          }
+
+          if (isMounted) {
+            setSuppliersList(names);
+          }
+        } catch (err) {
+          console.warn('Failed to load suppliers list:', err);
+        } finally {
+          if (isMounted) {
+            setLoadingSuppliers(false);
+          }
+        }
+      };
+
+      const fetchWarehouses = async () => {
+        setLoadingWarehouses(true);
+        try {
+          const res = await listWarehousesApi({ page: 1, size: 200 });
+          const raw = (res as any)?.data ?? res;
+          const items = Array.isArray(raw?.items)
+            ? raw.items
+            : Array.isArray(raw?.warehouses)
+              ? raw.warehouses
+              : Array.isArray(raw?.data)
+                ? raw.data
+                : Array.isArray(raw)
+                  ? raw
+                  : [];
+
+          const seen = new Set<string>();
+          const list: { id: number | string; name: string }[] = [];
+
+          const addWarehouse = (id: any, name: any) => {
+            const trimmedName = String(name || '').trim();
+            if (trimmedName && trimmedName !== '-' && trimmedName !== 'null' && trimmedName !== 'undefined' && !seen.has(trimmedName.toLowerCase())) {
+              seen.add(trimmedName.toLowerCase());
+              list.push({ id: id || trimmedName, name: trimmedName });
+            }
+          };
+
+          items.forEach((wh: any) => {
+            addWarehouse(wh.id ?? wh.warehouse_id, wh.name ?? wh.warehouse_name);
+          });
+
+          if (list.length === 0) {
+            [
+              { id: 1, name: 'Medical store warehouse' },
+              { id: 3, name: 'Laboratory warehouse' },
+              { id: 5, name: 'Inventory Warehouse' },
+              { id: 25, name: 'Central Medical Warehouse' },
+              { id: 26, name: 'Cold WearHouse West' },
+            ].forEach((w) => addWarehouse(w.id, w.name));
+          }
+
+          if (isMounted) {
+            setWarehousesList(list);
+          }
+        } catch (err) {
+          console.warn('Failed to load warehouses list:', err);
+          if (isMounted) {
+            setWarehousesList([
+              { id: 1, name: 'Medical store warehouse' },
+              { id: 3, name: 'Laboratory warehouse' },
+              { id: 5, name: 'Inventory Warehouse' },
+              { id: 25, name: 'Central Medical Warehouse' },
+              { id: 26, name: 'Cold WearHouse West' },
+            ]);
+          }
+        } finally {
+          if (isMounted) {
+            setLoadingWarehouses(false);
+          }
+        }
+      };
+
+      fetchSuppliers();
+      fetchWarehouses();
+
+      return () => {
+        isMounted = false;
+      };
     }
-  }, [open, initialValue]);
+  }, [open, initialValue, contextSuppliers]);
 
   useEffect(() => {
     if (localError) {
@@ -140,8 +270,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       required: true,
       min: todayStr
     },
-    { key: 'warehouse', label: t('pharmacyMedicines.modal.warehouse', 'Storage Warehouse'), type: 'text', required: false, placeholder: 'e.g. Medical store warehouse' },
-    { key: 'supplier', label: t('pharmacyMedicines.modal.supplier', 'Manufacturer'), type: 'text', required: false, placeholder: 'e.g. Cipla (Optional)' },
+    { key: 'warehouse', label: t('pharmacyMedicines.modal.warehouse', 'Storage Warehouse'), type: 'select', required: false, placeholder: 'Select Warehouse' },
+    { key: 'supplier', label: t('pharmacyMedicines.modal.supplier', 'Supplier'), type: 'select', required: false, placeholder: 'Select Supplier' },
     { key: 'description', label: t('pharmacyMedicines.modal.description', 'Description'), type: 'text', required: false, placeholder: 'Optional details' },
   ];
 
@@ -339,8 +469,11 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                   price: priceVal,
                   quantity: qtyVal,
                   reorderLevel: reorderVal,
+                  supplier: form.supplier || (form as any).manufacturer || '',
+                  manufacturer: form.supplier || (form as any).manufacturer || '',
                   warehouse: form.warehouse || form.warehouse_name,
                   warehouse_name: form.warehouse || form.warehouse_name,
+                  ...((form as any).warehouse_id ? { warehouse_id: (form as any).warehouse_id } : {}),
                   id: form.id || `MED-${Date.now()}`,
                   isActive: true,
                 });
@@ -351,6 +484,156 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
           >
             {fields.map((field) => {
+              if (field.key === 'warehouse') {
+                const currentWarehouse = String(form.warehouse || (form as any).warehouse_name || '');
+                const isCustom = isCustomWarehouse;
+
+                return (
+                  <div key={field.key} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-bold uppercase text-neutral-500">
+                        {field.label} {field.required ? <span className="text-rose-500">*</span> : <span className="text-neutral-400 font-normal lowercase text-[9px]">(optional)</span>}
+                      </label>
+                      {isCustom ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCustomWarehouse(false);
+                            setForm((prev) => ({ ...prev, warehouse: '', warehouse_name: '', warehouse_id: undefined }));
+                          }}
+                          className="text-[10px] text-indigo-600 hover:text-indigo-800 font-medium hover:underline cursor-pointer"
+                        >
+                          {t('pharmacyMedicines.modal.chooseFromList', 'Select from list')}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {isCustom ? (
+                      <input
+                        type="text"
+                        value={currentWarehouse}
+                        placeholder={t('pharmacyMedicines.modal.warehouseCustomPlaceholder', 'Enter warehouse name')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setForm((prev) => ({ ...prev, warehouse: val, warehouse_name: val }));
+                        }}
+                        className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all"
+                      />
+                    ) : (
+                      <div className="relative">
+                        <select
+                          value={currentWarehouse}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '__custom__') {
+                              setIsCustomWarehouse(true);
+                              setForm((prev) => ({ ...prev, warehouse: '', warehouse_name: '', warehouse_id: undefined }));
+                            } else {
+                              const found = warehousesList.find((w) => w.name === val || String(w.id) === val);
+                              setForm((prev) => ({
+                                ...prev,
+                                warehouse: val,
+                                warehouse_name: val,
+                                ...(found?.id != null ? { warehouse_id: found.id } : {}),
+                              }));
+                            }
+                          }}
+                          className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 pr-8 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all appearance-none cursor-pointer"
+                        >
+                          <option value="">{t('pharmacyMedicines.modal.selectWarehousePlaceholder', 'Select Warehouse (Optional)')}</option>
+                          {loadingWarehouses && (
+                            <option value="" disabled>Loading warehouses...</option>
+                          )}
+                          {currentWarehouse && !warehousesList.some((w) => w.name === currentWarehouse) && (
+                            <option value={currentWarehouse}>{currentWarehouse}</option>
+                          )}
+                          {warehousesList.map((wh) => (
+                            <option key={wh.id} value={wh.name}>
+                              {wh.name}
+                            </option>
+                          ))}
+                          <option value="__custom__">
+                            + {t('pharmacyMedicines.modal.customWarehouseOption', 'Enter Custom Warehouse...')}
+                          </option>
+                        </select>
+                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              if (field.key === 'supplier') {
+                const currentSupplier = String(form.supplier ?? '');
+                const isCustom = isCustomSupplier;
+
+                return (
+                  <div key={field.key} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-bold uppercase text-neutral-500">
+                        {field.label} {field.required ? <span className="text-rose-500">*</span> : <span className="text-neutral-400 font-normal lowercase text-[9px]">(optional)</span>}
+                      </label>
+                      {isCustom ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCustomSupplier(false);
+                            setForm((prev) => ({ ...prev, supplier: '' }));
+                          }}
+                          className="text-[10px] text-indigo-600 hover:text-indigo-800 font-medium hover:underline cursor-pointer"
+                        >
+                          {t('pharmacyMedicines.modal.chooseFromList', 'Select from list')}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {isCustom ? (
+                      <input
+                        type="text"
+                        value={currentSupplier}
+                        placeholder={t('pharmacyMedicines.modal.supplierCustomPlaceholder', 'Enter supplier name')}
+                        onChange={(e) => {
+                          setForm((prev) => ({ ...prev, supplier: e.target.value }));
+                        }}
+                        className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all"
+                      />
+                    ) : (
+                      <div className="relative">
+                        <select
+                          value={currentSupplier}
+                          onChange={(e) => {
+                            if (e.target.value === '__custom__') {
+                              setIsCustomSupplier(true);
+                              setForm((prev) => ({ ...prev, supplier: '' }));
+                            } else {
+                              setForm((prev) => ({ ...prev, supplier: e.target.value }));
+                            }
+                          }}
+                          className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 pr-8 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all appearance-none cursor-pointer"
+                        >
+                          <option value="">{t('pharmacyMedicines.modal.selectSupplierPlaceholder', 'Select Supplier (Optional)')}</option>
+                          {loadingSuppliers && (
+                            <option value="" disabled>Loading suppliers...</option>
+                          )}
+                          {currentSupplier && !suppliersList.includes(currentSupplier) && (
+                            <option value={currentSupplier}>{currentSupplier}</option>
+                          )}
+                          {suppliersList.map((sup) => (
+                            <option key={sup} value={sup}>
+                              {sup}
+                            </option>
+                          ))}
+                          <option value="__custom__">
+                            + {t('pharmacyMedicines.modal.customSupplierOption', 'Enter Custom Supplier...')}
+                          </option>
+                        </select>
+                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               const warning = getFieldWarning(field.key, form[field.key as keyof Medicine]);
               return (
                 <div key={field.key} className="flex flex-col gap-1">

@@ -1438,6 +1438,8 @@ export declare const downloadPharmacyInvoiceApi: (
 ) => Promise<Blob>;
 
 export declare const getLowStockAlertsApi: (params?: any) => Promise<ApiResponse<any>>;
+export declare const getReorderAlertsApi: (params?: any) => Promise<ApiResponse<any>>;
+export declare const listReorderAlertsApi: (params?: any) => Promise<ApiResponse<any>>;
 
 export declare const getExpiryAlertsApi: (params?: Record<string, any> | any) => Promise<ApiResponse<any>>;
 

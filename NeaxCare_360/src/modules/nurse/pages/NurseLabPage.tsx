@@ -35,6 +35,8 @@ import {
   Search,
   Inbox,
   Loader2,
+  Edit2,
+  Save,
 } from 'lucide-react';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -184,6 +186,25 @@ function statusBadgeClass(status?: string) {
   if (s.includes('progress') || s.includes('collect')) return 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20 text-blue-700 dark:text-blue-400';
   return 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400';
 }
+
+function formatLabDateTime(dateStr?: string | null): string {
+  if (!dateStr || dateStr === '—' || !dateStr.trim()) return '—';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  } catch {
+    return dateStr;
+  }
+}
+
 export function NurseLabPage() {
   const { nt } = useNurseTranslation();
   const {
@@ -306,6 +327,9 @@ export function NurseLabPage() {
   const [selectedSample, setSelectedSample] = useState<EnhancedLabSample | null>(null);
   const [isSampleDetailModalOpen, setIsSampleDetailModalOpen] = useState(false);
   const [loadingSampleDetail, setLoadingSampleDetail] = useState(false);
+  const [isEditingSampleNotes, setIsEditingSampleNotes] = useState(false);
+  const [sampleNotesInput, setSampleNotesInput] = useState('');
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
 
   // Sample Collection Modal state - POST /api/v1/lab/samples
   const [collectingOrder, setCollectingOrder] = useState<EnhancedTestOrder | null>(null);
@@ -1326,17 +1350,17 @@ export function NurseLabPage() {
       baseSample = {
         ...linkedSample,
         doctorName: (!linkedSample.doctorName || linkedSample.doctorName === '—') ? (order.doctorName || '—') : linkedSample.doctorName,
-        notes: (!linkedSample.notes || linkedSample.notes === '—' || linkedSample.notes === 'Routine specimen collection')
-          ? (order.doctorInstruction || order.sampleNotes || 'Routine specimen collection')
-          : linkedSample.notes,
+        notes: linkedSample.notes && linkedSample.notes !== '—'
+          ? linkedSample.notes
+          : (order.sampleNotes || ''),
         testType: (!linkedSample.testType || linkedSample.testType === '—') ? order.testType : linkedSample.testType,
-        collectedAt: order.collectedAt || linkedSample.collectedAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }),
+        collectedAt: order.collectedAt || linkedSample.collectedAt || new Date().toISOString(),
       };
     } else {
       baseSample = {
         id: order.sampleId || (order.sampleCode ? order.sampleCode : `SMP-${order.id}`),
         sampleCode: order.sampleCode || `SMP-${order.id}`,
-        testOrderId: Number(order.id) || 0,
+        testOrderId: Number(order.testOrderId || order.id) || 0,
         orderNumber: order.orderNumber,
         patientId: order.patientId,
         patientName: order.patientName,
@@ -1344,18 +1368,20 @@ export function NurseLabPage() {
         room: order.room,
         testType: order.testType,
         sampleType: order.sampleType && order.sampleType !== '—' ? order.sampleType : 'Blood (Venous / Whole Blood)',
-        collectedAt: order.collectedAt || ((order as any).collectionDate ? new Date((order as any).collectionDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })),
+        collectedAt: order.collectedAt || ((order as any).collectionDate ? (order as any).collectionDate : new Date().toISOString()),
         collectionDate: (order as any).collectionDate || new Date().toISOString(),
         collectedBy: nurseId ? `Nurse #${nurseId}` : 'Nurse Staff',
         status: order.sampleStatus || (order.sampleCollected ? 'collected' : 'pending'),
         volume: order.sampleVolume && order.sampleVolume !== '—' ? order.sampleVolume : '5 ml',
-        notes: order.sampleNotes || order.doctorInstruction || 'Routine specimen collection',
+        notes: order.sampleNotes || '',
         doctorName: order.doctorName,
-        createdAt: new Date().toISOString(),
+        createdAt: order.createdAt || new Date().toISOString(),
       };
     }
 
     setSelectedSample(baseSample);
+    setIsEditingSampleNotes(false);
+    setSampleNotesInput(baseSample.notes || '');
     setIsSampleDetailModalOpen(true);
     setLoadingSampleDetail(true);
 
@@ -1383,17 +1409,23 @@ export function NurseLabPage() {
         const res = await getLabSampleByIdApi(numericId);
         const detail: any = (res as any)?.data ?? res;
         if (detail && (detail.id || detail.sample_code)) {
+          const fetchedNotes = detail.notes !== undefined && detail.notes !== null ? detail.notes : baseSample.notes;
+          setSampleNotesInput(fetchedNotes || '');
           setSelectedSample(prev => ({
             ...(prev || baseSample),
             id: detail.id || numericId,
+            testOrderId: detail.test_order_id !== undefined ? detail.test_order_id : (prev?.testOrderId || baseSample.testOrderId),
             sampleCode: detail.sample_code || baseSample.sampleCode,
             sampleType: detail.sample_type || baseSample.sampleType,
             status: (detail.status || baseSample.status || 'collected').toLowerCase(),
             volume: detail.volume || baseSample.volume,
-            notes: detail.notes || baseSample.notes,
-            collectedAt: detail.collected_at ? new Date(detail.collected_at).toLocaleString() : baseSample.collectedAt,
+            notes: fetchedNotes,
+            collectedAt: detail.collected_at || baseSample.collectedAt,
             collectionDate: detail.collection_date || baseSample.collectionDate,
-            collectedBy: detail.collected_by ? `Nurse #${detail.collected_by}` : baseSample.collectedBy,
+            collectedBy: detail.collected_by !== undefined && detail.collected_by !== null
+              ? (availableNurses.find(n => n.id === Number(detail.collected_by) || n.user_id === Number(detail.collected_by))?.name || `Nurse #${detail.collected_by}`)
+              : baseSample.collectedBy,
+            createdAt: detail.created_at || baseSample.createdAt,
             doctorName: order.doctorName || baseSample.doctorName,
             patientName: order.patientName || baseSample.patientName,
             patientCode: order.patientCode || baseSample.patientCode,
@@ -1407,6 +1439,32 @@ export function NurseLabPage() {
     }
 
     setLoadingSampleDetail(false);
+  };
+
+  // Update sample notes: PUT /api/v1/lab/samples/{sample_id}
+  const handleSaveSampleNotes = async () => {
+    if (!selectedSample) return;
+    const numericId = typeof selectedSample.id === 'number'
+      ? selectedSample.id
+      : parseInt(String(selectedSample.id).replace(/\D/g, ''), 10);
+
+    setIsSavingNotes(true);
+    try {
+      if (!isNaN(numericId) && numericId > 0) {
+        await updateLabSampleApi(numericId, { notes: sampleNotesInput });
+      }
+      setSelectedSample(prev => prev ? { ...prev, notes: sampleNotesInput } : null);
+      setSamples(prev => prev.map(s => String(s.id) === String(selectedSample.id) ? { ...s, notes: sampleNotesInput } : s));
+      setIsEditingSampleNotes(false);
+      toast.success('Sample notes updated successfully');
+    } catch (err: any) {
+      console.warn('Backend update sample notes error:', err?.message || err);
+      setSelectedSample(prev => prev ? { ...prev, notes: sampleNotesInput } : null);
+      setIsEditingSampleNotes(false);
+      toast.success('Sample notes saved locally');
+    } finally {
+      setIsSavingNotes(false);
+    }
   };
 
   // Dispatch specimen to Central Lab: PUT /api/v1/lab/samples/{sample_id}
@@ -2549,16 +2607,16 @@ export function NurseLabPage() {
       {/* Collect Sample Modal (POST /api/v1/lab/samples) */}
       {collectingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl">
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-primary-50 text-primary-600 border border-primary-200">
-                  <TestTube size={20} />
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50">
+                  <TestTube2 size={22} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-neutral-900">Collect Laboratory Sample</h3>
-                  <p className="text-xs text-neutral-500">
+                  <h3 className="text-base font-bold text-neutral-900 dark:text-white">Collect Laboratory Sample</h3>
+                  <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5">
                     Order #{collectingOrder.orderNumber || collectingOrder.id} • {collectingOrder.patientName}
                   </p>
                 </div>
@@ -2566,213 +2624,144 @@ export function NurseLabPage() {
               <button
                 type="button"
                 onClick={() => setCollectingOrder(null)}
-                className="text-neutral-400 hover:text-neutral-700 p-1.5 rounded-lg hover:bg-neutral-100 transition-colors"
+                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
-            {/* Doctor's Instruction Box */}
-            <div className="my-4 p-3 rounded-xl border border-primary-200 bg-primary-50/50 text-xs text-neutral-700 space-y-1">
-              <div className="flex items-center gap-1.5 font-semibold text-primary-800">
-                <Stethoscope size={14} />
-                <span>
-                  Doctor Instruction
-                  {collectingOrder.doctorName && collectingOrder.doctorName !== '—'
-                    ? ` — ${collectingOrder.doctorName}`
-                    : ''}
-                </span>
-              </div>
-              <p className="text-neutral-700 leading-relaxed italic">
-                {collectingOrder.doctorInstruction && collectingOrder.doctorInstruction !== '—'
-                  ? `"${collectingOrder.doctorInstruction}"`
-                  : 'Collect laboratory specimen according to hospital clinical protocol.'}
-              </p>
-            </div>
-
             {/* Form */}
-            <form onSubmit={handleConfirmCollection} className="space-y-4">
-              {/* Target Order Selection or Manual Entry if orders is empty */}
-              {assignedOrders.length > 0 ? (
+            <form onSubmit={handleConfirmCollection} className="space-y-4 pt-4">
+              {/* Order & Patient Summary Card (No Patient ID, No Nurse ID) */}
+              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-800/60 border border-neutral-200 dark:border-slate-700/80 text-xs">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-neutral-700">
-                      Select Test Requisition / Order
-                    </label>
-                    <span className="text-[11px] font-mono font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-full border border-primary-200">
-                      Order ID: #{sampleForm.testOrderId || collectingOrder.testOrderId || collectingOrder.id}
-                    </span>
-                  </div>
-                  <select
-                    className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
-                    value={collectingOrder.id}
-                    onChange={e => {
-                      const found = assignedOrders.find(o => o.id === e.target.value);
-                      if (found) handleOpenCollectModal(found);
-                    }}
+                  <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">
+                    Assigned Patient
+                  </span>
+                  <span className="font-bold text-neutral-900 dark:text-white block mt-0.5 text-sm truncate">
+                    {collectingOrder.patientName}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">
+                    Ordered Test
+                  </span>
+                  <span className="font-bold text-neutral-900 dark:text-white block mt-0.5 truncate">
+                    {collectingOrder.testType}
+                  </span>
+                  <span
+                    className={`inline-block text-[10px] font-bold uppercase mt-1 px-1.5 py-0.5 rounded ${
+                      collectingOrder.priority === 'stat'
+                        ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
+                        : collectingOrder.priority === 'urgent'
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
+                        : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400 border border-blue-200 dark:border-blue-800'
+                    }`}
                   >
-                    {assignedOrders.map(o => (
-                      <option key={o.id} value={o.id}>
-                        {o.orderNumber || `Order #${o.id}`} — {o.patientName} ({o.testType}) {o.sampleCollected ? '✓ Collected' : '⏳ Pending'}
+                    {collectingOrder.priority}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">
+                    Duty Nurse
+                  </span>
+                  <span className="font-bold text-neutral-900 dark:text-white block mt-0.5 truncate">
+                    {nurseDisplayName}
+                  </span>
+                </div>
+              </div>
+
+              {/* Notes Card (Renamed from Doctor Instruction) */}
+              <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/30 text-xs text-neutral-700 dark:text-slate-300 space-y-1">
+                <div className="flex items-center justify-between font-semibold text-blue-800 dark:text-blue-300">
+                  <div className="flex items-center gap-1.5">
+                    <FileText size={14} className="text-blue-600 dark:text-blue-400" />
+                    <span className="font-bold uppercase text-[11px] tracking-wide">Notes</span>
+                  </div>
+                  {collectingOrder.doctorName && collectingOrder.doctorName !== '—' && (
+                    <span className="text-[10px] font-normal text-blue-700 dark:text-blue-400">
+                      Physician: {collectingOrder.doctorName}
+                    </span>
+                  )}
+                </div>
+                <p className="text-neutral-700 dark:text-slate-300 leading-relaxed italic text-xs pl-5">
+                  {collectingOrder.doctorInstruction && collectingOrder.doctorInstruction !== '—'
+                    ? `"${collectingOrder.doctorInstruction}"`
+                    : 'Collect laboratory specimen according to hospital clinical protocol.'}
+                </p>
+              </div>
+
+              {/* Form Input Fields */}
+              <div className="space-y-3.5">
+                {/* Sample Type Selection */}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1">
+                    Sample Type <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    className="w-full h-9 rounded-lg border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-neutral-900 dark:text-white text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                    value={sampleForm.sampleType}
+                    onChange={e => setSampleForm(f => ({ ...f, sampleType: e.target.value }))}
+                    required
+                  >
+                    {SAMPLE_TYPES.map(t => (
+                      <option key={t} value={t}>
+                        {t}
                       </option>
                     ))}
                   </select>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+                {/* Volume & Collection Date */}
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                      Test Order ID (test_order_id) <span className="text-rose-500">*</span>
+                    <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1">
+                      Sample Volume / Quantity <span className="text-rose-500">*</span>
                     </label>
                     <Input
-                      type="number"
-                      min={1}
-                      className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500 font-mono"
-                      value={sampleForm.testOrderId || 1}
-                      onChange={e => {
-                        const val = parseInt(e.target.value, 10) || 1;
-                        setSampleForm(f => ({ ...f, testOrderId: val }));
-                        setCollectingOrder(prev => prev ? { ...prev, testOrderId: val, id: String(val) } : null);
-                      }}
+                      className="bg-white dark:bg-slate-900 border-neutral-300 dark:border-slate-700 text-xs text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 h-9"
+                      placeholder="e.g. 5 ml"
+                      value={sampleForm.volume}
+                      onChange={e => setSampleForm(f => ({ ...f, volume: e.target.value }))}
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                      Assigned Ward Patient
+                    <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1">
+                      Collection Date & Time <span className="text-rose-500">*</span>
                     </label>
-                    <select
-                      className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
-                      value={collectingOrder.patientId}
-                      onChange={e => {
-                        const pat = patientOptions.find(p => p.id === e.target.value);
-                        if (pat) {
-                          setCollectingOrder(prev => prev ? {
-                            ...prev,
-                            patientId: pat.id,
-                            patientName: pat.name,
-                            patientCode: pat.code,
-                            room: pat.room || 'Ward Room',
-                          } : null);
-                        }
-                      }}
-                    >
-                      {patientOptions.length > 0 ? (
-                        patientOptions.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.code})
-                          </option>
-                        ))
-                      ) : (
-                        <option value="" disabled>No patients available</option>
-                      )}
-                    </select>
+                    <Input
+                      type="datetime-local"
+                      className="bg-white dark:bg-slate-900 border-neutral-300 dark:border-slate-700 text-xs text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 h-9"
+                      value={sampleForm.collectionDate}
+                      onChange={e => setSampleForm(f => ({ ...f, collectionDate: e.target.value }))}
+                      required
+                    />
                   </div>
                 </div>
-              )}
 
-              {/* Patient & Test Overview */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+                {/* Specimen Collection Notes */}
                 <div>
-                  <span className="text-neutral-500 block text-[11px]">Assigned Patient</span>
-                  <span className="font-bold text-neutral-900">{collectingOrder.patientName}</span>
-                  <span className="text-neutral-600 block text-[11px] font-mono">
-                    {collectingOrder.patientCode} • Room: {collectingOrder.room}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-neutral-500 block text-[11px]">Ordered Test</span>
-                  <span className="font-bold text-neutral-900">{collectingOrder.testType}</span>
-                  <span
-                    className={`inline-block text-[10px] font-bold uppercase mt-0.5 ${
-                      collectingOrder.priority === 'stat'
-                        ? 'text-rose-600'
-                        : collectingOrder.priority === 'urgent'
-                        ? 'text-amber-600'
-                        : 'text-neutral-600'
-                    }`}
-                  >
-                    Priority: {collectingOrder.priority}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-neutral-500 block text-[11px]">Duty Nurse</span>
-                  <span className="font-bold text-neutral-900">{nurseDisplayName}</span>
-                  <span className="text-neutral-600 block text-[11px] font-mono">
-                    {nurseId ? `Nurse #${nurseId}` : 'On Duty'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Sample Type Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Sample Type <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  value={sampleForm.sampleType}
-                  onChange={e => setSampleForm(f => ({ ...f, sampleType: e.target.value }))}
-                  required
-                >
-                  {SAMPLE_TYPES.map(t => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Volume & Collection Date */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Sample Volume / Quantity <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1">
+                    Specimen Notes & Remarks
                   </label>
                   <Input
-                    className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                    placeholder="Enter volume / quantity (e.g. 5 ml)..."
-                    value={sampleForm.volume}
-                    onChange={e => setSampleForm(f => ({ ...f, volume: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Collection Date & Time <span className="text-rose-500">*</span>
-                  </label>
-                  <Input
-                    type="datetime-local"
-                    className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                    value={sampleForm.collectionDate}
-                    onChange={e => setSampleForm(f => ({ ...f, collectionDate: e.target.value }))}
-                    required
+                    className="bg-white dark:bg-slate-900 border-neutral-300 dark:border-slate-700 text-xs text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 h-9"
+                    placeholder="Enter nurse collection remarks (optional)..."
+                    value={sampleForm.notes}
+                    onChange={e => setSampleForm(f => ({ ...f, notes: e.target.value }))}
                   />
                 </div>
               </div>
-
-              {/* Notes / Remarks */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Nurse Remarks & Protocol Notes
-                </label>
-                <Input
-                  className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                  placeholder="Enter nurse collection remarks (optional)..."
-                  value={sampleForm.notes}
-                  onChange={e => setSampleForm(f => ({ ...f, notes: e.target.value }))}
-                />
-              </div>
-
 
               {/* Form Actions */}
-              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200">
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-slate-800">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setCollectingOrder(null)}
-                  className="text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100"
+                  className="text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-slate-800"
                 >
                   Cancel
                 </Button>
@@ -2840,168 +2829,178 @@ export function NurseLabPage() {
               </div>
             ) : (
               <div className="space-y-4 py-4">
-                {/* Printable Barcode Label Card */}
-                <div className="p-4 rounded-xl border border-dashed border-primary-300 bg-neutral-50 space-y-3">
-                  <div className="flex items-center justify-between border-b border-neutral-200 pb-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-primary-700">
-                      <Tag size={13} />
-                      <span>Nexacare360 Specimen Barcode Label</span>
-                    </div>
-                    <span className="text-[10px] font-mono text-neutral-500">
-                      LIS-SMP-{selectedSample.id}
+                {/* Patient & Test Overview Context */}
+                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-800/60 border border-neutral-200 dark:border-slate-700 text-xs">
+                  <div>
+                    <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Patient</span>
+                    <span className="font-bold text-neutral-900 dark:text-white text-sm block">
+                      {selectedSample.patientName}
+                    </span>
+                    <span className="text-neutral-600 dark:text-slate-400 font-mono text-[11px] block">
+                      {selectedSample.patientCode || `PAT-${selectedSample.patientId}`} {selectedSample.room && selectedSample.room !== '—' ? `• Room: ${selectedSample.room}` : ''}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Investigation / Test</span>
+                    <span className="font-bold text-neutral-900 dark:text-white text-sm block">
+                      {selectedSample.testType}
+                    </span>
+                    <span className="text-neutral-500 dark:text-slate-400 text-[11px] block">
+                      Order #{selectedSample.orderNumber || selectedSample.testOrderId}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Backend Sample Fields Grid */}
+                <div className="p-4 rounded-xl border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 space-y-3">
+                  <div className="flex items-center justify-between border-b border-neutral-200 dark:border-slate-700 pb-2.5">
+                    <span className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                      <TestTube2 size={14} className="text-primary-600 dark:text-primary-400" />
+                      Sample Details
+                    </span>
+                    <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize inline-flex items-center gap-1', statusBadgeClass(selectedSample.status))}>
+                      {selectedSample.status}
                     </span>
                   </div>
 
-                  {/* Visual Barcode */}
-                  <div className="flex flex-col items-center justify-center py-2.5 bg-white rounded-lg p-3 text-neutral-900 border border-neutral-200 shadow-xs">
-                    <div className="font-mono text-2xl tracking-[0.25em] font-black text-neutral-900 select-none">
-                      |||| | ||||| || |||| ||| ||||
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Sample ID</span>
+                      <span className="font-mono font-bold text-neutral-900 dark:text-white">
+                        {selectedSample.id}
+                      </span>
                     </div>
-                    <span className="font-mono text-xs font-bold tracking-wider mt-1 text-neutral-800">
-                      *{selectedSample.sampleCode}*
-                    </span>
-                  </div>
 
-                  {/* Specimen Label Metadata Grid */}
-                  <div className="grid grid-cols-2 gap-2 text-[11px] text-neutral-700 pt-1">
                     <div>
-                      <span className="text-neutral-500 block text-[10px] font-semibold">PATIENT:</span>
-                      <span className="font-bold text-neutral-900">{selectedSample.patientName}</span>
-                      <span className="block text-neutral-600 font-mono text-[10px]">
-                        {selectedSample.patientCode} • {selectedSample.room}
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Sample Code</span>
+                      <span className="font-mono font-bold text-primary-700 dark:text-primary-300">
+                        {selectedSample.sampleCode}
                       </span>
                     </div>
+
                     <div>
-                      <span className="text-neutral-500 block text-[10px] font-semibold">TEST / SPECIMEN:</span>
-                      <span className="font-bold text-neutral-900 truncate block">{selectedSample.testType}</span>
-                      <span className="inline-block text-primary-700 font-mono text-[10px] font-semibold bg-primary-50 px-1 rounded border border-primary-200 mt-0.5">
-                        {selectedSample.sampleType} ({selectedSample.volume})
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Test Order ID</span>
+                      <span className="font-mono font-bold text-neutral-900 dark:text-white">
+                        {selectedSample.testOrderId}
                       </span>
                     </div>
+
                     <div>
-                      <span className="text-neutral-500 block text-[10px] font-semibold">COLLECTED AT:</span>
-                      <span className="font-mono text-neutral-800 text-xs font-semibold">
-                        {selectedSample.collectedAt
-                          ? (selectedSample.collectedAt.toLowerCase().startsWith('at ')
-                              ? selectedSample.collectedAt
-                              : `At ${selectedSample.collectedAt}`)
-                          : 'Pending Collection'}
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Sample Type</span>
+                      <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                        {selectedSample.sampleType}
                       </span>
                     </div>
+
                     <div>
-                      <span className="text-neutral-500 block text-[10px] font-semibold">COLLECTED BY:</span>
-                      <span className="text-neutral-800 font-semibold text-xs">{selectedSample.collectedBy}</span>
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Volume</span>
+                      <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                        {selectedSample.volume || '—'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Collected By</span>
+                      <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                        {selectedSample.collectedBy || '—'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Collected At</span>
+                      <span className="font-mono text-neutral-800 dark:text-neutral-200 text-[11px]">
+                        {formatLabDateTime(selectedSample.collectedAt)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Collection Date</span>
+                      <span className="font-mono text-neutral-800 dark:text-neutral-200 text-[11px]">
+                        {formatLabDateTime(selectedSample.collectionDate)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase">Created At</span>
+                      <span className="font-mono text-neutral-800 dark:text-neutral-200 text-[11px]">
+                        {formatLabDateTime(selectedSample.createdAt)}
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Test & Clinical Instructions Details */}
-                <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50 space-y-2">
+                {/* Notes Field (GET / PUT /api/v1/lab/samples/{id}) */}
+                <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50/70 dark:bg-slate-800/60 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-neutral-800 uppercase tracking-wide flex items-center gap-1.5">
-                      <Stethoscope size={14} className="text-primary-600" />
-                      Test & Clinical Instructions
+                    <span className="font-bold text-neutral-900 dark:text-white flex items-center gap-1.5 uppercase text-[11px] tracking-wide">
+                      <FileText size={14} className="text-primary-600 dark:text-primary-400" />
+                      Notes
                     </span>
-                    {selectedSample.doctorName && selectedSample.doctorName !== '—' && (
-                      <span className="text-[11px] font-semibold text-primary-700">
-                        Ordered by: {selectedSample.doctorName}
-                      </span>
+                    {!isEditingSampleNotes && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSampleNotesInput(selectedSample.notes && selectedSample.notes !== '—' ? selectedSample.notes : '');
+                          setIsEditingSampleNotes(true);
+                        }}
+                        className="text-[11px] font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit2 size={12} />
+                        <span>{selectedSample.notes && selectedSample.notes !== '—' && selectedSample.notes.trim() ? 'Edit Note' : 'Add Note'}</span>
+                      </button>
                     )}
                   </div>
-                  <div className="text-xs space-y-1">
-                    <div>
-                      <span className="text-neutral-500 text-[11px] font-medium">Test Name: </span>
-                      <span className="font-semibold text-neutral-900">{selectedSample.testType}</span>
-                    </div>
-                    {selectedSample.notes && selectedSample.notes !== '—' && (
-                      <div>
-                        <span className="text-neutral-500 text-[11px] font-medium">Doctor Instructions / Notes: </span>
-                        <span className="italic text-neutral-700">"{selectedSample.notes}"</span>
+
+                  {isEditingSampleNotes ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={3}
+                        value={sampleNotesInput}
+                        onChange={(e) => setSampleNotesInput(e.target.value)}
+                        placeholder="Enter sample notes..."
+                        className="w-full text-xs p-2.5 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setIsEditingSampleNotes(false)}
+                          disabled={isSavingNotes}
+                          className="h-7 text-xs px-2.5 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-slate-800"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={handleSaveSampleNotes}
+                          disabled={isSavingNotes}
+                          className="h-7 text-xs px-2.5 bg-primary-600 hover:bg-primary-700 text-white flex items-center gap-1"
+                        >
+                          {isSavingNotes ? (
+                            <RefreshCw size={12} className="animate-spin" />
+                          ) : (
+                            <Save size={12} />
+                          )}
+                          <span>Save Note</span>
+                        </Button>
                       </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Specimen Lifecycle Tracking Timeline */}
-                <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-2">
-                  <span className="text-xs font-bold text-neutral-800 uppercase tracking-wide flex items-center gap-1.5">
-                    <Activity size={14} className="text-primary-600" />
-                    Specimen Chain of Custody & Tracking
-                  </span>
-                  <div className="grid grid-cols-4 gap-2 pt-2 text-center text-xs">
-                    <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
-                      <CheckCircle2 size={16} className="mx-auto mb-1 text-emerald-600" />
-                      <p className="font-semibold text-[11px]">1. Ordered</p>
-                      <p className="text-[9px] text-emerald-700 truncate">{selectedSample.doctorName}</p>
                     </div>
-                    <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
-                      <CheckCircle2 size={16} className="mx-auto mb-1 text-emerald-600" />
-                      <p className="font-semibold text-[11px]">2. Collected</p>
-                      <p className="text-[9px] text-emerald-700">By Nurse</p>
+                  ) : (
+                    <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-neutral-200 text-xs">
+                      {selectedSample.notes && selectedSample.notes !== '—' && selectedSample.notes.trim() ? (
+                        <p className="whitespace-pre-wrap">{selectedSample.notes}</p>
+                      ) : (
+                        <span className="text-neutral-400 dark:text-neutral-500 italic">No notes recorded</span>
+                      )}
                     </div>
-                    <div className={`p-2 rounded-lg border text-[11px] ${
-                      selectedSample.status === 'in_transit' || selectedSample.status === 'processing' || selectedSample.status === 'analyzed'
-                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                        : 'bg-white border-neutral-200 text-neutral-400'
-                    }`}>
-                      <Clock size={16} className={`mx-auto mb-1 ${
-                        selectedSample.status === 'in_transit' || selectedSample.status === 'processing' || selectedSample.status === 'analyzed'
-                          ? 'text-emerald-600'
-                          : 'text-neutral-400'
-                      }`} />
-                      <p className="font-semibold text-[11px]">3. In Transit</p>
-                      <p className={`text-[9px] ${
-                        selectedSample.status === 'in_transit' || selectedSample.status === 'processing' || selectedSample.status === 'analyzed'
-                          ? 'text-emerald-700'
-                          : 'text-neutral-400'
-                      }`}>To Central Lab</p>
-                    </div>
-                    <div className={`p-2 rounded-lg border text-[11px] ${
-                      selectedSample.status === 'analyzed'
-                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                        : selectedSample.status === 'processing'
-                        ? 'bg-amber-50 border border-amber-200 text-amber-800 animate-pulse'
-                        : 'bg-white border-neutral-200 text-neutral-400'
-                    }`}>
-                      <FlaskConical size={16} className={`mx-auto mb-1 ${
-                        selectedSample.status === 'analyzed'
-                          ? 'text-emerald-600'
-                          : selectedSample.status === 'processing'
-                          ? 'text-amber-600'
-                          : 'text-neutral-400'
-                      }`} />
-                      <p className="font-semibold text-[11px]">4. Analysis</p>
-                      <p className={`text-[9px] ${
-                        selectedSample.status === 'analyzed'
-                          ? 'text-emerald-700'
-                          : selectedSample.status === 'processing'
-                          ? 'text-amber-700'
-                          : 'text-neutral-400'
-                      }`}>
-                        {selectedSample.status === 'analyzed' ? 'Complete' : 'Diagnostic Lab'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Notes & Protocol Box */}
-                <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-1 text-xs">
-                  <span className="font-semibold text-neutral-800 flex items-center gap-1.5">
-                    <Info size={13} className="text-primary-600" />
-                    Nurse Specimen Notes & Handling Instructions
-                  </span>
-                  <p className="text-neutral-700 text-xs italic pl-5">
-                    {selectedSample.notes && selectedSample.notes !== '—'
-                      ? `"${selectedSample.notes}"`
-                      : 'No specific notes recorded for this sample.'}
-                  </p>
+                  )}
                 </div>
               </div>
             )}
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-between pt-3 border-t border-neutral-200">
-              <span className="text-[10px] text-neutral-500 font-mono">
+            <div className="flex items-center justify-between pt-3 border-t border-neutral-200 dark:border-slate-700">
+              <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
                 Nexacare360 Laboratory Information System
               </span>
               <div className="flex items-center gap-2">
@@ -3021,10 +3020,10 @@ export function NurseLabPage() {
                   size="sm"
                   variant="outline"
                   onClick={() => window.print()}
-                  className="h-8 text-xs border border-neutral-300 text-neutral-700 hover:bg-neutral-100 bg-white flex items-center gap-1.5 font-medium"
+                  className="h-8 text-xs border border-neutral-300 dark:border-slate-600 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 flex items-center gap-1.5 font-medium"
                 >
                   <Printer size={13} />
-                  Print Specimen Label
+                  Print Specimen Details
                 </Button>
                 <Button
                   size="sm"

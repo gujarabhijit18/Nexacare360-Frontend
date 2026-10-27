@@ -798,9 +798,6 @@ export function PharmacyBillingPage() {
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
   const [discountAmount, setDiscountAmount] = useState<number | ''>(0);
   const [invoiceNotes, setInvoiceNotes] = useState('');
-  const [isFetchingInvoices, setIsFetchingInvoices] = useState(false);
-  const [showRequestBodyInspector, setShowRequestBodyInspector] = useState(false);
-  const [copiedPayload, setCopiedPayload] = useState(false);
 
   const taxWarning =
     taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
@@ -870,65 +867,6 @@ export function PharmacyBillingPage() {
       setDiscountAmount(num);
       const calculatedPct = subtotal > 0 ? Math.min(100, (num / subtotal) * 100) : 0;
       setDiscountPercent(Number(calculatedPct.toFixed(2)));
-    }
-  };
-
-  // Live Billing API Request Body (matches POST /api/v1/pharmacy/invoices)
-  const billingApiPayload = useMemo(() => {
-    let realPatientId = 1;
-    const match = patientName.match(/#([A-Za-z0-9-]+)/);
-    if (match) {
-      const parsed = Number(match[1].replace(/\D/g, ''));
-      if (!isNaN(parsed) && parsed > 0) realPatientId = parsed;
-    }
-    const cleanItems = items
-      .filter((it) => it.medicineId && !(it as any).isNotAvailable)
-      .map((it) => ({
-        medicine_id: Number(String(it.medicineId).replace(/\D/g, '')) || 1,
-        quantity: Math.max(1, Math.floor(it.quantity || 1)),
-        unit_price: Number(it.unitPrice || 0),
-      }));
-
-    const statusApi = String(paymentStatus).toLowerCase() === 'paid' ? 'paid' : String(paymentStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
-
-    return {
-      patient_id: realPatientId,
-      prescription_id: selectedPrescriptionId ? Number(String(selectedPrescriptionId).replace(/\D/g, '')) || undefined : undefined,
-      payment_mode: paymentMethod,
-      payment_method: paymentMethod,
-      subtotal: Number(subtotal.toFixed(2)),
-      discount_amount: Number(calculatedDiscountAmount.toFixed(2)),
-      discount_percentage: Number(discountPercent || 0),
-      tax_percentage: Number(taxPercent || 0),
-      tax_amount: Number(calculatedTaxAmount.toFixed(2)),
-      total_amount: Number(total.toFixed(2)),
-      paid_amount: Number(total.toFixed(2)),
-      status: statusApi,
-      payment_status: statusApi,
-      notes: invoiceNotes || undefined,
-      items: cleanItems,
-    };
-  }, [patientName, selectedPrescriptionId, paymentMethod, subtotal, calculatedDiscountAmount, discountPercent, taxPercent, calculatedTaxAmount, total, paymentStatus, invoiceNotes, items]);
-
-  const handleCopyPayload = () => {
-    navigator.clipboard.writeText(JSON.stringify(billingApiPayload, null, 2));
-    setCopiedPayload(true);
-    toast.success('Billing API Request Body JSON copied to clipboard!');
-    setTimeout(() => setCopiedPayload(false), 2500);
-  };
-
-  // Fetch live invoices from API (GET /api/v1/pharmacy/invoices)
-  const handleFetchInvoices = async () => {
-    setIsFetchingInvoices(true);
-    try {
-      if (loadAllData) {
-        await loadAllData();
-      }
-      toast.success('Successfully fetched latest pharmacy invoices from API!');
-    } catch (err) {
-      showApiError(err, 'Failed to fetch invoices from API');
-    } finally {
-      setIsFetchingInvoices(false);
     }
   };
 
@@ -1051,16 +989,6 @@ export function PharmacyBillingPage() {
         subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleFetchInvoices}
-              disabled={isFetchingInvoices}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
-              title="Fetch latest pharmacy billing & invoices from API (GET /api/v1/pharmacy/invoices)"
-            >
-              <RefreshCw size={13} className={isFetchingInvoices ? 'animate-spin' : ''} />
-              {isFetchingInvoices ? t('common.loading', 'Fetching Billing API...') : t('pharmacyBilling.actions.fetchBillingApi', 'Fetch Billing API')}
-            </button>
             <RefreshButton onRefresh={() => loadAllData()} />
             <button
               type="button"
@@ -1103,22 +1031,6 @@ export function PharmacyBillingPage() {
                 Select prescription or patient, add medicines, and generate pharmacy invoice.
               </p>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowRequestBodyInspector(!showRequestBodyInspector)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-2xs ${
-                showRequestBodyInspector
-                  ? 'bg-neutral-900 text-neutral-100 border-neutral-900'
-                  : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
-              }`}
-              title="Toggle live Billing API JSON request body preview"
-            >
-              <Code size={13} />
-              {showRequestBodyInspector ? 'Hide Request Body' : 'Inspect Request Body'}
-            </button>
           </div>
         </div>
 
@@ -1594,37 +1506,7 @@ export function PharmacyBillingPage() {
           </div>
         </div>
 
-        {/* SECTION 5: Billing API Request Body Inspector (Live Preview) */}
-        {showRequestBodyInspector && (
-          <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 text-neutral-100 space-y-3 shadow-md animate-in fade-in duration-150">
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
-                  POST
-                </span>
-                <span className="text-xs font-mono text-neutral-300">
-                  /api/v1/pharmacy/invoices
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleCopyPayload}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-bold transition-all cursor-pointer"
-              >
-                {copiedPayload ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                {copiedPayload ? 'Copied!' : 'Copy JSON'}
-              </button>
-            </div>
-            <pre className="text-xs font-mono text-emerald-300 bg-neutral-900/90 p-3 rounded-lg overflow-x-auto border border-neutral-800">
-              {JSON.stringify(billingApiPayload, null, 2)}
-            </pre>
-            <p className="text-[10px] text-neutral-400">
-              * Matches Pharmacy Invoices API schema. Transmitted via <span className="text-neutral-200 font-mono">POST /api/v1/pharmacy/invoices</span> on submit.
-            </p>
-          </div>
-        )}
-
-        {/* SECTION 6: Calculation Summary Ribbon & Submit Button */}
+        {/* Calculation Summary Ribbon & Submit Button */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-neutral-50/90 p-4 rounded-xl border border-neutral-200/80 shadow-2xs">
           <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs">
             <div>

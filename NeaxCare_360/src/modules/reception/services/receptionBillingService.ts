@@ -414,8 +414,8 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
     balanceAmount,
     paymentStatus,
     createdAt: String(item.created_at || item.createdAt || new Date().toISOString()),
-    updatedAt: String(item.updated_at || item.updatedAt || new Date().toISOString()),
-    dueDate: String(item.due_date || item.dueDate || item.due_at || item.created_at || item.createdAt || new Date().toISOString().split('T')[0]),
+    updatedAt: String(item.updated_at || item.updatedAt || item.created_at || item.createdAt || ''),
+    dueDate: String(item.due_date || item.dueDate || item.due_at || item.created_at || item.createdAt || ''),
     sentToBilling: Boolean(
       item.sent_to_billing ??
       item.sentToBilling ??
@@ -683,26 +683,6 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
       }
     }
 
-    // If query with date filter returned 0 bills from backend, also fetch without date filter as fallback
-    // so we can display today's bills, local bills, or bills with timezone differences
-    if (bills.length === 0 && params && (params.date_filter || params.start_date)) {
-      try {
-        const fallbackRes: any = await listBillsApi({
-          page: 1,
-          size: 100,
-          sort_by: 'created_at',
-          sort_order: 'desc',
-        });
-        const fallbackRaw = fallbackRes?.data?.data ?? fallbackRes?.data ?? fallbackRes;
-        const fallbackBills = unwrapBillList(fallbackRaw);
-        if (fallbackBills.length > 0) {
-          bills = fallbackBills;
-        }
-      } catch {
-        // ignore fallback error
-      }
-    }
-
     return { bills, totalCount: Math.max(bills.length, 0) };
   } catch (err) {
     console.warn('Failed to fetch main bills list:', err);
@@ -838,7 +818,7 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
       if (!key) return;
       // Check date filter matching if params provided
       const rawDate = b.createdAt || (b as any).created_at || b.billDate || (b as any).bill_date || (b as any).date;
-      const isBToday = isToday(rawDate) || isToday(b.createdAt) || isToday((b as any).created_at) || isToday(b.dueDate) || isToday((b as any).due_date) || isToday(b.billDate);
+      const isBToday = isToday(rawDate) || isToday(b.createdAt) || isToday((b as any).created_at) || isToday(b.billDate);
 
       if (params?.date_filter === 'today') {
         if (!isBToday) return;
@@ -1636,7 +1616,7 @@ export function computeBillingStatsFromBills(bills: ReceptionBill[], targetDate?
     const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
     const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
 
-    return createdYmd === matchDate || updatedYmd === matchDate || billYmd === matchDate || (matchDate === today && (isToday(b.createdAt) || isToday(b.updatedAt)));
+    return createdYmd === matchDate || billYmd === matchDate || (matchDate === today && isToday(b.createdAt));
   });
 
   // Target date's total bills, pending payments, paid bills, and revenue

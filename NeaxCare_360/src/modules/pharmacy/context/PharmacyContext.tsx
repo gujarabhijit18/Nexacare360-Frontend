@@ -404,6 +404,11 @@ function mapBackendMedicine(item: any): Medicine {
     expiryDate,
     price: Number(item.unit_cost ?? item.unit_price ?? item.price ?? 0),
     quantity,
+    stock_quantity: quantity,
+    reserved_quantity: item.reserved_quantity != null ? Number(item.reserved_quantity) : (item.reservedQuantity != null ? Number(item.reservedQuantity) : 0),
+    reservedQuantity: item.reserved_quantity != null ? Number(item.reserved_quantity) : (item.reservedQuantity != null ? Number(item.reservedQuantity) : 0),
+    available_quantity: item.available_quantity != null ? Number(item.available_quantity) : (item.availableQuantity != null ? Number(item.availableQuantity) : Math.max(0, quantity - Number(item.reserved_quantity || 0))),
+    availableQuantity: item.available_quantity != null ? Number(item.available_quantity) : (item.availableQuantity != null ? Number(item.availableQuantity) : Math.max(0, quantity - Number(item.reserved_quantity || 0))),
     reorderLevel: Number(item.reorder_level ?? item.reorderLevel ?? 20),
     supplier: (() => {
       const val = item.manufacturer ?? item.supplier ?? item.supplier_name ?? item.vendor_name ?? item.vendor;
@@ -1206,7 +1211,7 @@ export function buildUnifiedLowStockAlerts(
       const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.quantity ?? raw.stock ?? 0);
       const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
       const isOutOfStock = qty <= 0 || String(raw.status || '').toLowerCase().includes('out');
-      const key = itemId > 0 ? `med_${itemId}` : (sku ? `sku_${sku.toLowerCase()}` : `name_${name.toLowerCase()}`);
+      const key = raw.id != null ? `alert_${raw.id}` : (itemId > 0 ? `med_${itemId}` : (sku ? `sku_${sku.toLowerCase()}` : `name_${name.toLowerCase()}`));
 
       if (!uniqueMap.has(key)) {
         uniqueMap.set(key, {
@@ -1420,9 +1425,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let apiTotal: number | null = null;
     if (hasApiAccessToken()) {
       try {
+        clearApiCache('/inventory/reorder-alerts');
         const [lowStockRes, invItemsRes] = await Promise.allSettled([
-          (getLowStockAlertsApi as any) ? (getLowStockAlertsApi as any)({ page: 1, size: 500 }) : Promise.resolve(null),
-          (listInventoryItemsApi as any) ? (listInventoryItemsApi as any)({ page: 1, size: 1000 }) : Promise.resolve(null),
+          (getReorderAlertsApi as any) ? (getReorderAlertsApi as any)({ page: 1, size: 50 }) : Promise.resolve(null),
+          (listInventoryItemsApi as any) ? (listInventoryItemsApi as any)({ page: 1, size: 200 }) : Promise.resolve(null),
         ]);
 
         const extract = (res: any) => {

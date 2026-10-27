@@ -1628,35 +1628,42 @@ export function TokenQueuePage() {
 
       {viewingApptToken && (
         <>
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={() => setViewingApptToken(null)} />
-          <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[460px] bg-white dark:bg-[#0b0f19] shadow-2xl flex flex-col justify-between overflow-hidden border-l border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-100">
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 transition-opacity" onClick={() => setViewingApptToken(null)} />
+          <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[480px] bg-white dark:bg-[#0b0f19] shadow-2xl flex flex-col justify-between overflow-hidden border-l border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-neutral-100 slide-in-right">
             {/* Header */}
-            <div className="p-4 border-b border-slate-100 dark:border-white/10 flex items-center justify-between bg-white dark:bg-[#0b0f19] shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-100 dark:border-indigo-500/30">
-                  <User size={16} className="stroke-[2.5]" />
+            <div className="p-4 sm:p-5 border-b border-neutral-100 dark:border-white/10 flex items-center justify-between bg-white dark:bg-[#0b0f19] shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-100 dark:border-indigo-500/20 shadow-2xs">
+                  <User size={18} className="stroke-[2.2]" />
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">{cleanPatientDisplayName(viewingApptToken.patientName)}</h3>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100/90 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">
-                    <span className="text-xs">⚡</span> Today
-                  </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight truncate">
+                      {cleanPatientDisplayName(viewingApptToken.patientName)}
+                    </h3>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-500/20">
+                      <span className="text-[10px]">⚡</span> Today
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Token <span className="font-semibold text-neutral-800 dark:text-neutral-200">{viewingApptToken.tokenNumber}</span>
+                    {viewingApptToken.appointmentId ? ` • Appt #${viewingApptToken.appointmentId}` : ''}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2 shrink-0">
                 {loadingApptDetails && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                    <Loader2 size={13} className="animate-spin" /> Fetching...
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                    <Loader2 size={12} className="animate-spin" />
                   </span>
                 )}
-                <span className="px-2.5 py-1 rounded-full border border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-extrabold uppercase tracking-wider">
-                  {viewingApptToken.status}
-                </span>
+                <TokenStatusBadge status={viewingApptToken.status} />
                 <button
                   type="button"
                   onClick={() => setViewingApptToken(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  title="Close"
                 >
                   <X size={18} />
                 </button>
@@ -1664,44 +1671,55 @@ export function TokenQueuePage() {
             </div>
 
             {/* Scrollable Body */}
-            <div className="p-4 space-y-4 overflow-y-auto flex-1 text-slate-800 dark:text-slate-100">
+            <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1 text-neutral-800 dark:text-neutral-200">
               {/* Card 1: Visit & Physician Info */}
-              <div className="rounded-2xl border border-slate-300/80 dark:border-white/10 bg-white dark:bg-slate-900/60 p-4 space-y-3.5 shadow-2xs">
-                <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/40 p-4 space-y-3 shadow-2xs">
+                <div className="grid grid-cols-2 gap-3.5">
                   <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5">VISIT TYPE</span>
-                    <span className="font-extrabold text-slate-900 dark:text-white text-xs block">{viewingApptToken.status === 'Completed' ? 'Completed' : 'Consultation'}</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                      Visit Type
+                    </span>
+                    <span className="font-semibold text-neutral-900 dark:text-white text-xs block">
+                      {viewingApptToken.status === 'Completed' ? 'Completed' : 'Consultation'}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5">PHYSICIAN</span>
-                    <span className="font-extrabold text-slate-900 dark:text-white text-xs block">{viewingApptToken.doctorName}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-slate-100 dark:border-white/10">
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5">DATE</span>
-                    <span className="font-extrabold text-slate-900 dark:text-white text-xs block">{formatApptDate(viewingApptToken.appointmentDate)}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5">TIMING</span>
-                    <span className="font-extrabold text-slate-900 dark:text-white text-xs block">{viewingApptToken.appointmentTime || '09:00 AM'}</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                      Physician
+                    </span>
+                    <span className="font-semibold text-neutral-900 dark:text-white text-xs block">
+                      {viewingApptToken.doctorName}
+                    </span>
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-100 dark:border-white/10">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">STATUS</span>
-                  <span className="px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-extrabold inline-block">
-                    {viewingApptToken.status}
-                  </span>
+                <div className="grid grid-cols-2 gap-3.5 pt-3 border-t border-neutral-200/60 dark:border-white/5">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                      Date
+                    </span>
+                    <span className="font-semibold text-neutral-900 dark:text-white text-xs block">
+                      {formatApptDate(viewingApptToken.appointmentDate)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-1">
+                      Timing
+                    </span>
+                    <span className="font-semibold text-neutral-900 dark:text-white text-xs block font-mono">
+                      {viewingApptToken.appointmentTime || '09:00 AM'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
               {/* Card 2: Appointment Journey */}
-              <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-900/40 border border-slate-200/80 dark:border-white/10 p-4 space-y-4">
+              <div className="rounded-xl bg-neutral-50/50 dark:bg-slate-900/40 border border-neutral-200/80 dark:border-white/10 p-4 space-y-3.5 shadow-2xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">APPOINTMENT JOURNEY</span>
-                  <span className="px-3 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400 text-xs font-extrabold">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                    Appointment Journey
+                  </span>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-500/20">
                     {viewingApptToken.status}
                   </span>
                 </div>
@@ -1709,52 +1727,56 @@ export function TokenQueuePage() {
                 <div className="grid grid-cols-4 gap-2 pt-1">
                   {getJourneySteps(viewingApptToken.status).map((step, idx) => (
                     <div key={idx} className="flex flex-col items-center gap-1.5 text-center">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${step.isDone ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500'}`}>
-                        <Check size={16} className="stroke-[3]" />
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${step.isDone ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-neutral-200 dark:bg-slate-800 text-neutral-400 dark:text-slate-500'}`}>
+                        <Check size={14} className="stroke-[2.5]" />
                       </div>
-                      <span className={`text-[11px] font-extrabold ${step.isDone ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                      <span className={`text-[11px] ${step.isDone ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-neutral-400 dark:text-neutral-500 font-medium'}`}>
                         {step.label}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                <div className="border-t border-slate-200/80 dark:border-white/10 pt-3">
-                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                    <span>Queue: <span className="uppercase text-slate-900 dark:text-white">{viewingApptToken.status}</span></span>
-                    <span>Token: <span className="text-slate-900 dark:text-white">{viewingApptToken.tokenNumber}</span></span>
+                <div className="border-t border-neutral-200/60 dark:border-white/5 pt-2.5">
+                  <div className="text-xs text-neutral-600 dark:text-neutral-400 flex items-center justify-between">
+                    <span>Queue: <span className="font-semibold text-neutral-900 dark:text-white uppercase">{viewingApptToken.status}</span></span>
+                    <span>Token: <span className="font-semibold text-neutral-900 dark:text-white">{viewingApptToken.tokenNumber}</span></span>
                   </div>
                 </div>
               </div>
 
               {/* Card 3: Symptoms */}
-              <div className="rounded-2xl border border-rose-200/80 dark:border-rose-500/20 bg-rose-50/20 dark:bg-rose-500/10 p-4 space-y-1.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-500 dark:text-rose-400 block">SYMPTOMS</span>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">
+              <div className="rounded-xl border border-rose-200/60 dark:border-rose-500/20 bg-rose-50/25 dark:bg-rose-500/5 p-3.5 space-y-1 shadow-2xs">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
+                  Symptoms
+                </span>
+                <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed font-normal">
                   {viewingApptToken.symptoms || viewingApptToken.reason || 'No symptoms recorded'}
                 </p>
               </div>
 
               {/* Card 4: Case Notes */}
-              <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/40 dark:bg-slate-900/40 p-4 space-y-1.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">CASE NOTES</span>
+              <div className="rounded-xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/40 p-3.5 space-y-1.5 shadow-2xs">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-400 block">
+                  Case Notes
+                </span>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
                   placeholder="Enter case notes..."
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-xs text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 resize-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl p-2.5 text-xs text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-none shadow-2xs"
                 />
               </div>
             </div>
 
             {/* Sticky Action Footer */}
-            <div className="p-4 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] flex items-center gap-2.5 shrink-0">
+            <div className="p-4 border-t border-neutral-100 dark:border-white/10 bg-white dark:bg-[#0b0f19] flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 disabled={actionLoading}
                 onClick={handleUpdateApptNotes}
-                className="flex-1 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs py-2.5 px-4 shadow-sm transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-xs py-2.5 px-4 shadow-xs transition-all cursor-pointer disabled:opacity-50"
               >
                 Update Notes
               </button>
@@ -1765,14 +1787,14 @@ export function TokenQueuePage() {
                   setViewingApptToken(null);
                   setDeletingApptToken(target);
                 }}
-                className="rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 font-extrabold text-xs py-2.5 px-4 transition-all cursor-pointer active:scale-95"
+                className="rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 font-semibold text-xs py-2.5 px-4 transition-all cursor-pointer"
               >
                 Delete
               </button>
               <button
                 type="button"
                 onClick={() => setViewingApptToken(null)}
-                className="rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 font-extrabold text-xs py-2.5 px-4 transition-all cursor-pointer active:scale-95"
+                className="rounded-xl bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 dark:hover:bg-white/15 border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-300 font-semibold text-xs py-2.5 px-4 transition-all cursor-pointer"
               >
                 Close Panel
               </button>
