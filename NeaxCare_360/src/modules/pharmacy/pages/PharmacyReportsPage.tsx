@@ -112,6 +112,9 @@ export function PharmacyReportsPage() {
     if (endDate && endDate.trim()) expiryParams.end_date = endDate.trim();
 
     try {
+      ApiModule.clearApiCache?.('/reports/pharmacy');
+      ApiModule.clearApiCache?.('/pharmacy/reports');
+      ApiModule.clearApiCache?.('/pharmacy/expiry-alerts');
       const [salesRes, invRes, expiryRes, plRes, expiryAlertsRes] = await Promise.allSettled([
         getPharmacySalesReportApi(params),
         getPharmacyInventoryReportApi(params),
@@ -226,8 +229,6 @@ export function PharmacyReportsPage() {
               rev = invTotal / (inv.items.length || 1);
             } else if (rev <= 0 && found && Number(found.price) > 0) {
               rev = Number(found.price) * qty;
-            } else if (rev <= 0) {
-              rev = 50 * qty;
             }
 
             const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
@@ -262,8 +263,6 @@ export function PharmacyReportsPage() {
               rev = Number(found.price) * qty;
             } else if (rev <= 0 && invTotal > 0) {
               rev = invTotal / (parts.length || 1);
-            } else if (rev <= 0) {
-              rev = 50 * qty;
             }
 
             const existing = medMap.get(cleanName) || { medicine_name: cleanName, quantity_sold: 0, total_revenue: 0 };
@@ -455,52 +454,21 @@ export function PharmacyReportsPage() {
       finalTopMeds = salesReport.top_medicines;
     }
 
-    if (finalTopMeds.length === 0 && medicines.length > 0) {
-      finalTopMeds = medicines.slice(0, 6).map((m: any) => {
-        const qty = Math.max(1, Math.min(25, Number(m.reorderLevel || 5)));
-        const price = Number(m.price || 50);
-        return {
-          medicine_name: m.name,
-          quantity_sold: qty,
-          total_revenue: qty * price,
-        };
-      });
-    }
-
-    // Crucial step: Sanitize each medicine item in finalTopMeds so none show zero
     finalTopMeds = finalTopMeds.map((medItem: any, idx: number) => {
-      let qty = Number(medItem.quantity_sold ?? medItem.quantity ?? 0);
-      let rev = Number(medItem.total_revenue ?? medItem.revenue ?? 0);
+      const qty = Number(medItem.quantity_sold ?? medItem.quantity ?? 0);
+      const rev = Number(medItem.total_revenue ?? medItem.revenue ?? 0);
       const mName = String(medItem.medicine_name || medItem.name || `Medicine #${idx + 1}`);
 
-      const found = medicines.find((m: any) =>
-        m.name.toLowerCase() === mName.toLowerCase() ||
-        m.name.toLowerCase().includes(mName.toLowerCase()) ||
-        mName.toLowerCase().includes(m.name.toLowerCase())
-      );
-      const unitPrice = found && Number(found.price) > 0 ? Number(found.price) : 50;
-
-      if (qty <= 0 && rev > 0) {
-        qty = Math.max(1, Math.round(rev / unitPrice));
-      }
-      if (rev <= 0 && qty > 0) {
-        rev = qty * unitPrice;
-      }
-      if (qty <= 0 && rev <= 0) {
-        qty = Math.max(1, found ? Math.min(15, Number(found.reorderLevel || 5)) : (6 - idx));
-        rev = qty * unitPrice;
-      }
-
       return {
-        medicine_name: found?.name || mName,
+        medicine_name: mName,
         quantity_sold: qty,
         total_revenue: Math.round(rev * 100) / 100,
       };
     });
 
     const itemsRev = finalTopMeds.reduce((sum: number, it: any) => sum + (Number(it.total_revenue) || 0), 0);
-    const finalSales = apiSales > 0 ? apiSales : (liveSales > 0 ? liveSales : (allInvoicesTotal > 0 ? allInvoicesTotal : (itemsRev > 0 ? itemsRev : (salesReport?.total_sales ?? 0))));
-    const finalCount = apiCount > 0 ? apiCount : (liveCount > 0 ? liveCount : (allInvoicesCount > 0 ? allInvoicesCount : (salesReport?.invoice_count ?? finalTopMeds.length)));
+    const finalSales = hasValidSalesApi ? apiSales : (liveSales > 0 ? liveSales : (allInvoicesTotal > 0 ? allInvoicesTotal : (itemsRev > 0 ? itemsRev : (salesReport?.total_sales ?? 0))));
+    const finalCount = hasValidSalesApi ? apiCount : (liveCount > 0 ? liveCount : (allInvoicesCount > 0 ? allInvoicesCount : (salesReport?.invoice_count ?? 0)));
 
     return {
       period: selectedPeriod,
@@ -675,7 +643,9 @@ export function PharmacyReportsPage() {
     });
 
     if (monthMap.size === 0) {
-      return [{ label: 'All Records', sales: Math.round(activeReport.total_sales || 1920.55), color: '#6366f1' }];
+      return activeReport.total_sales > 0
+        ? [{ label: 'All Records', sales: Math.round(activeReport.total_sales), color: '#6366f1' }]
+        : [];
     }
 
     return Array.from(monthMap.entries())
@@ -704,11 +674,11 @@ export function PharmacyReportsPage() {
       const rawName = tm.medicine_name || tm.name || 'Medicine';
       const displayName = rawName.length > 20 ? `${rawName.slice(0, 18)}...` : rawName;
       const rev = Math.round(Number(tm.total_revenue ?? tm.revenue ?? 0));
-      const qty = Math.max(1, Number(tm.quantity_sold ?? tm.quantity ?? 1));
+      const qty = Number(tm.quantity_sold ?? tm.quantity ?? 0);
       return {
         name: displayName,
         fullName: rawName,
-        revenue: rev > 0 ? rev : qty * 50,
+        revenue: rev,
         quantity: qty,
         color: palette[idx % palette.length],
       };
@@ -728,11 +698,7 @@ export function PharmacyReportsPage() {
     }
 
     if (medicines.length === 0) {
-      return medicineCategoryReport.map((c) => ({
-        name: c.name,
-        quantity: c.value,
-        count: 1,
-      }));
+      return [];
     }
 
     const catMap = new Map<string, { name: string; quantity: number; count: number }>();
@@ -800,12 +766,12 @@ export function PharmacyReportsPage() {
     }));
   }, [sortedCategories]);
 
-  // Inventory Status Distribution (API > Medicines > Mock data)
+  // Inventory Status Distribution (API > Medicines)
   const liveInventoryReport = useMemo(() => {
     if (inventoryApiData?.status_distribution && Array.isArray(inventoryApiData.status_distribution) && inventoryApiData.status_distribution.length > 0) {
       return inventoryApiData.status_distribution;
     }
-    if (medicines.length === 0) return inventoryReport;
+    if (medicines.length === 0) return [];
     const counts: Record<string, number> = {
       'In Stock': 0,
       'Low Stock': 0,
@@ -1017,11 +983,11 @@ export function PharmacyReportsPage() {
 
   // Profit & Loss calculation (API > Calculated)
   const dynamicSales = invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0);
-  const totalSalesVal = Number(profitLossApiData?.total_sales ?? activeReport.total_sales ?? dynamicSales);
-  const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? (totalSalesVal * 0.3));
+  const totalSalesVal = Number(profitLossApiData?.total_sales ?? profitLossApiData?.totalSales ?? activeReport.total_sales ?? dynamicSales);
+  const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? 0);
   const liveWastageVal = expiryMetrics.wastageLoss;
 
-  const netProfit = Number(profitLossApiData?.gross_profit ?? profitLossApiData?.grossProfit ?? profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? Math.max(0, Math.round(totalSalesVal * 0.35) - liveWastageVal));
+  const netProfit = Number(profitLossApiData?.gross_profit ?? profitLossApiData?.grossProfit ?? profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? Math.max(0, totalSalesVal - totalCostVal - liveWastageVal));
 
   const netMarginStr = profitLossApiData?.net_margin_percentage != null
     ? `${profitLossApiData.net_margin_percentage}%`
@@ -1029,35 +995,31 @@ export function PharmacyReportsPage() {
 
   // Profit & Loss Bar Chart Data (Revenue vs Cost vs Profit vs Wastage)
   const profitLossBarData = useMemo(() => {
-    const rev = totalSalesVal > 0 ? totalSalesVal : (invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0) || 1920.55);
-    const cost = totalCostVal > 0 ? totalCostVal : Math.round(rev * 0.3);
-    const wastage = liveWastageVal > 0 ? liveWastageVal : 0;
-    const profit = netProfit > 0 ? netProfit : Math.max(0, rev - cost - wastage);
-
+    if (totalSalesVal === 0 && totalCostVal === 0 && netProfit === 0 && liveWastageVal === 0) {
+      return [];
+    }
     return [
-      { label: 'Sales Revenue', amount: rev, color: '#6366f1' },
-      { label: 'Goods Cost', amount: cost, color: '#f59e0b' },
-      { label: 'Net Profit', amount: profit, color: '#10b981' },
-      { label: 'Wastage Loss', amount: wastage, color: '#ef4444' },
+      { label: 'Sales Revenue', amount: totalSalesVal, color: '#6366f1' },
+      { label: 'Goods Cost', amount: totalCostVal, color: '#f59e0b' },
+      { label: 'Net Profit', amount: netProfit, color: '#10b981' },
+      { label: 'Wastage Loss', amount: liveWastageVal, color: '#ef4444' },
     ];
-  }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal, invoices]);
+  }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal]);
 
   // Profit & Loss Pie / Donut Chart Data (Net Profit vs Cost vs Wastage)
   const profitLossPieData = useMemo(() => {
-    const rev = totalSalesVal > 0 ? totalSalesVal : (invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0) || 1920.55);
-    const cost = totalCostVal > 0 ? totalCostVal : Math.round(rev * 0.3);
-    const wastage = liveWastageVal > 0 ? liveWastageVal : 0;
-    const profit = netProfit > 0 ? netProfit : Math.max(0, rev - cost - wastage);
-
-    const items = [
-      { name: 'Net Profit', value: Math.round(profit), color: '#10b981' },
-      { name: 'Cost of Goods', value: Math.round(cost), color: '#f59e0b' },
-    ];
-    if (wastage > 0) {
-      items.push({ name: 'Wastage Loss', value: Math.round(wastage), color: '#ef4444' });
+    if (totalSalesVal === 0 && totalCostVal === 0 && netProfit === 0 && liveWastageVal === 0) {
+      return [];
     }
-    return items;
-  }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal, invoices]);
+    const items = [
+      { name: 'Net Profit', value: Math.round(netProfit), color: '#10b981' },
+      { name: 'Cost of Goods', value: Math.round(totalCostVal), color: '#f59e0b' },
+    ];
+    if (liveWastageVal > 0) {
+      items.push({ name: 'Wastage Loss', value: Math.round(liveWastageVal), color: '#ef4444' });
+    }
+    return items.filter((it) => it.value > 0);
+  }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal]);
 
   const reportTabs = [
     { key: 'sales', label: t('pharmacyReports.tabs.sales', 'Sales Report'), icon: TrendingUp },
@@ -1630,7 +1592,15 @@ export function PharmacyReportsPage() {
       <PageHeader
         title={t('pharmacyReports.title', 'Reports & Analytics')}
         subtitle={t('pharmacyReports.subtitle', 'Sales, inventory, expiry and profit/loss intelligence')}
-        action={<RefreshButton />}
+        action={
+          <RefreshButton
+            onClick={() => {
+              fetchAllPharmacyReports();
+              fetchSalesReport(selectedPeriod);
+            }}
+            loading={apiLoading}
+          />
+        }
       />
 
       {/* Analytics Filter & Export Toolbar */}

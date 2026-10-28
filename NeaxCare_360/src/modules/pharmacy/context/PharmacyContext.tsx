@@ -1385,12 +1385,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [totalMedicinesCount, setTotalMedicinesCount] = useState<number>(0);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
-  const [invoices, setInvoices] = useState<Invoice[]>(() => applyInvoiceOverrides(isApi ? [] : initialInvoices));
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
-  const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => applyPurchaseOverrides(isApi ? [] : initialPurchases));
+  const [purchases, setPurchases] = useState<PurchaseOrder[]>([]);
   const [purchasesSummary, setPurchasesSummary] = useState<PurchasesSummary | null>(null);
-  const [suppliers, setSuppliers] = useState<Supplier[]>(() => applySupplierOverrides(isApi ? [] : initialSuppliers));
-  const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(() => isApi ? [] : initialMovements);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [stockMovements, setStockMovements] = useState<InventoryMovement[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
 
@@ -1529,6 +1529,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!hasApiAccessToken()) return;
     try {
       const cleanPeriod = ['daily', 'weekly', 'monthly', 'yearly', 'all'].includes(period) ? period : 'monthly';
+      clearApiCache('/reports/pharmacy/sales');
+      clearApiCache('/pharmacy/reports/sales');
       const res = await getSalesReportsApi({ period: cleanPeriod });
       
       const raw = (res as any)?.data ?? res;
@@ -1613,7 +1615,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const invoicesSource = (providedInvoices && providedInvoices.length > 0)
         ? providedInvoices
-        : (invoices && invoices.length > 0 ? invoices : applyInvoiceOverrides(initialInvoices));
+        : (invoices && invoices.length > 0 ? invoices : []);
 
       // Only fallback to computing from local invoices if backend API response was missing or invalid
       const isBackendResponseValid = Boolean(
@@ -1625,7 +1627,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // If backend returned zero sales or no top medicines, fall back to calculating from invoices
       const hasRealSales = finalSales > 0 || (finalTopMedicines.length > 0 && finalTopMedicines.some((m) => Number(m.total_revenue) > 0 || Number(m.quantity_sold) > 0));
 
-      if (!hasRealSales && invoicesSource && invoicesSource.length > 0) {
+      if (!isBackendResponseValid && !hasRealSales && invoicesSource && invoicesSource.length > 0) {
         const now = new Date();
         const currentYear = now.getFullYear();
         const currentMonth = now.getMonth();
@@ -1771,17 +1773,15 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const fetchSuppliers = async () => {
         try {
+          clearApiCache('/pharmacy/suppliers');
           const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
           mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
-          if (mappedSuppliers.length === 0) {
-            mappedSuppliers = applySupplierOverrides(initialSuppliers);
-          }
           setSuppliers(mappedSuppliers);
         } catch (err) {
           console.error('Failed to load pharmacy suppliers from API', err);
           setIsApiOffline(true);
-          mappedSuppliers = applySupplierOverrides(initialSuppliers);
-          setSuppliers(mappedSuppliers);
+          mappedSuppliers = [];
+          setSuppliers([]);
         }
       };
 
@@ -1790,9 +1790,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (mappedSuppliers.length === 0) {
             const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
             mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
-            if (mappedSuppliers.length === 0) {
-              mappedSuppliers = initialSuppliers;
-            }
           }
           clearApiCache("/pharmacy/purchases");
           clearApiCache("/inventory/purchases");
@@ -1815,7 +1812,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch (err) {
           console.warn('PharmacyContext: fetchPurchases API failed', err);
           setIsApiOffline(true);
-          setPurchases(applyPurchaseOverrides(initialPurchases));
+          setPurchases([]);
         }
       };
 
@@ -2925,6 +2922,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const payload = mapFrontendSupplierToPayload(supplier);
       const res = await createPharmacySupplierApi(payload);
+      clearApiCache('/pharmacy/suppliers');
       if (res) {
         const newSupplierData = res.data ?? res;
         const mappedNewSupplier = mapBackendSupplier(newSupplierData);
@@ -2953,6 +2951,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const payload = mapFrontendSupplierToPayload(updatedSupplier);
       const res = await updatePharmacySupplierApi(updatedSupplier.id, payload);
+      clearApiCache('/pharmacy/suppliers');
       if (res) {
         const newSupplierData = res.data ?? res;
         const mappedNewSupplier = mapBackendSupplier(newSupplierData);
@@ -2982,6 +2981,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       await deletePharmacySupplierApi(id);
+      clearApiCache('/pharmacy/suppliers');
     } catch (err: any) {
       console.warn('API delete failed, falling back to local state:', err);
       addDeletedId('pharmacy_deleted_suppliers', id);

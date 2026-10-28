@@ -144,29 +144,13 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             addWarehouse(wh.id ?? wh.warehouse_id, wh.name ?? wh.warehouse_name);
           });
 
-          if (list.length === 0) {
-            [
-              { id: 1, name: 'Medical store warehouse' },
-              { id: 3, name: 'Laboratory warehouse' },
-              { id: 5, name: 'Inventory Warehouse' },
-              { id: 25, name: 'Central Medical Warehouse' },
-              { id: 26, name: 'Cold WearHouse West' },
-            ].forEach((w) => addWarehouse(w.id, w.name));
-          }
-
           if (isMounted) {
             setWarehousesList(list);
           }
         } catch (err) {
           console.warn('Failed to load warehouses list:', err);
           if (isMounted) {
-            setWarehousesList([
-              { id: 1, name: 'Medical store warehouse' },
-              { id: 3, name: 'Laboratory warehouse' },
-              { id: 5, name: 'Inventory Warehouse' },
-              { id: 25, name: 'Central Medical Warehouse' },
-              { id: 26, name: 'Cold WearHouse West' },
-            ]);
+            setWarehousesList([]);
           }
         } finally {
           if (isMounted) {
