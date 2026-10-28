@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import type { Medicine } from '../types';
 import { getApiErrorMessage, listPharmacySuppliersApi, listVendorsApi, listWarehousesApi } from '@/api/api';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -45,6 +45,7 @@ const emptyMedicine: Medicine = {
 
 export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
   const { t } = useTranslation();
+  const { suppliers: contextSuppliers } = usePharmacy();
   const [form, setForm] = useState<Medicine>(emptyMedicine);
   const [localError, setLocalError] = useState<string | null>(null);
   const [suppliersList, setSuppliersList] = useState<string[]>([]);
@@ -215,11 +216,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const fields: FieldConfig[] = [
     { key: 'name', label: t('pharmacyMedicines.modal.medicineName', 'Medicine Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol 500mg' },
     { key: 'genericName', label: t('pharmacyMedicines.modal.genericName', 'Generic Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol' },
-    { key: 'name', label: t('pharmacyMedicines.modal.medicineName', 'Medicine Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol 500mg' },
-    { key: 'genericName', label: t('pharmacyMedicines.modal.genericName', 'Generic Name'), type: 'text', required: true, placeholder: 'e.g. Paracetamol' },
     {
       key: 'barcode',
-      label: t('pharmacyMedicines.modal.barcode', 'Barcode'),
       label: t('pharmacyMedicines.modal.barcode', 'Barcode'),
       type: 'text',
       required: true,
@@ -230,7 +228,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     {
       key: 'batchNumber',
       label: t('pharmacyMedicines.modal.batch', 'Batch Number'),
-      label: t('pharmacyMedicines.modal.batch', 'Batch Number'),
       type: 'text',
       required: true,
       minLength: 8,
@@ -239,11 +236,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     { key: 'category', label: t('pharmacyMedicines.modal.category', 'Category'), type: 'text', required: true, placeholder: 'e.g. General' },
     { key: 'unit', label: t('pharmacyMedicines.modal.unit', 'Unit (e.g. Strip)'), type: 'text', required: true, placeholder: 'e.g. Box / Strip' },
-    { key: 'category', label: t('pharmacyMedicines.modal.category', 'Category'), type: 'text', required: true, placeholder: 'e.g. General' },
-    { key: 'unit', label: t('pharmacyMedicines.modal.unit', 'Unit (e.g. Strip)'), type: 'text', required: true, placeholder: 'e.g. Box / Strip' },
     {
       key: 'price',
-      label: t('pharmacyMedicines.modal.price', 'Unit Price (Rs.)'),
       label: t('pharmacyMedicines.modal.price', 'Unit Price (Rs.)'),
       type: 'number',
       required: true,
@@ -254,7 +248,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     {
       key: 'quantity',
       label: t('pharmacyMedicines.modal.quantity', 'Stock Quantity'),
-      label: t('pharmacyMedicines.modal.quantity', 'Stock Quantity'),
       type: 'number',
       required: true,
       min: '0',
@@ -264,7 +257,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     {
       key: 'reorderLevel',
       label: t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level'),
-      label: t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level'),
       type: 'number',
       required: true,
       min: '0',
@@ -273,7 +265,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     {
       key: 'expiryDate',
-      label: t('pharmacyMedicines.modal.expiry', 'Expiry Date'),
       label: t('pharmacyMedicines.modal.expiry', 'Expiry Date'),
       type: 'date',
       required: true,

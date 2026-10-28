@@ -13,7 +13,6 @@ import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../c
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Medicine, MedicineStatus } from '../types';
 import { translatePharmacyCategory } from '../i18n';
-import { translatePharmacyCategory } from '../i18n';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -1030,11 +1029,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       label: cat === 'All' ? t('pharmacyCategories.all', 'All') : translatePharmacyCategory(cat, t),
     }));
   }, [medicines, t]);
-  return Array.from(set).map((cat) => ({
-    value: cat,
-    label: cat === 'All' ? t('pharmacyCategories.all', 'All') : translatePharmacyCategory(cat, t),
-  }));
-}, [medicines, t]);
 
 const filtered = useMemo(
   () =>
@@ -1541,7 +1535,6 @@ return (
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-neutral-100 dark:border-white/10">
               <h3 className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
                 {t('pharmacyMedicines.modal.viewTitle', 'Medicine Details')}
-                {t('pharmacyMedicines.modal.viewTitle', 'Medicine Details')}
               </h3>
               <button type="button" onClick={() => setViewing(null)} className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer">
                 <X size={16} />
@@ -1552,10 +1545,7 @@ return (
               <DetailViewGrid>
                 <DetailViewField label={t('pharmacyMedicines.modal.medicineName', 'Medicine Name')} value={viewing.name} fullWidth />
                 <DetailViewField label={t('pharmacyMedicines.modal.genericName', 'Generic Name')} value={viewing.genericName} />
-                <DetailViewField label={t('pharmacyMedicines.modal.medicineName', 'Medicine Name')} value={viewing.name} fullWidth />
-                <DetailViewField label={t('pharmacyMedicines.modal.genericName', 'Generic Name')} value={viewing.genericName} />
                 <DetailViewField
-                  label={t('pharmacyMedicines.modal.skuCode', 'SKU Code')}
                   label={t('pharmacyMedicines.modal.skuCode', 'SKU Code')}
                   value={viewing.sku || (viewing.barcode && viewing.barcode.startsWith('MED-') ? viewing.barcode : `MED-${viewing.dbId || viewing.id}`)}
                   variant="highlight"
@@ -1564,29 +1554,20 @@ return (
                 <DetailViewField label={t('pharmacyMedicines.modal.batchNumber', 'Batch Number')} value={viewing.batchNumber} variant="mono" />
                 <DetailViewField label={t('pharmacyMedicines.modal.category', 'Category')} value={translatePharmacyCategory(viewing.category, t)} />
                 <DetailViewField label={t('pharmacyMedicines.modal.unit', 'Unit')} value={viewing.unit || 'Strip'} />
-                <DetailViewField label={t('pharmacyMedicines.modal.barcode', 'Barcode')} value={viewing.barcode} variant="mono" />
-                <DetailViewField label={t('pharmacyMedicines.modal.batchNumber', 'Batch Number')} value={viewing.batchNumber} variant="mono" />
-                <DetailViewField label={t('pharmacyMedicines.modal.category', 'Category')} value={translatePharmacyCategory(viewing.category, t)} />
-                <DetailViewField label={t('pharmacyMedicines.modal.unit', 'Unit')} value={viewing.unit || 'Strip'} />
                 <DetailViewField
-                  label={t('pharmacyMedicines.modal.stockQuantity', 'Stock Quantity')}
                   label={t('pharmacyMedicines.modal.stockQuantity', 'Stock Quantity')}
                   value={`${viewing.quantity} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField label={t('pharmacyMedicines.modal.unitPrice', 'Unit Price')} value={`Rs. ${viewing.price}`} />
-                <DetailViewField label={t('pharmacyMedicines.modal.unitPrice', 'Unit Price')} value={`Rs. ${viewing.price}`} />
                 <DetailViewField
-                  label={t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level')}
                   label={t('pharmacyMedicines.modal.reorderLevel', 'Reorder Level')}
                   value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField
                   label={t('pharmacyMedicines.modal.expiryDate', 'Expiry Date')}
-                  label={t('pharmacyMedicines.modal.expiryDate', 'Expiry Date')}
                   value={formatDetailDate(viewing.expiryDate)}
                   variant="mono"
                 />
-                <DetailViewField label={t('pharmacyMedicines.modal.manufacturer', 'Manufacturer')} value={viewing.supplier} />
                 <DetailViewField label={t('pharmacyMedicines.modal.manufacturer', 'Manufacturer')} value={viewing.supplier} />
                 <DetailViewField
                   label={t('pharmacyMedicines.modal.description', 'Description')}

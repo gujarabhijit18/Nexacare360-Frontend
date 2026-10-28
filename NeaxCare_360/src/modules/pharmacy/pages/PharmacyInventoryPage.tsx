@@ -423,8 +423,6 @@ export function PharmacyInventoryPage() {
           reorder_level: m.reorderLevel || 10,
           warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
           warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
-          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
-          warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
           status: m.status,
           created_at: new Date().toISOString(),
         }));
@@ -440,8 +438,6 @@ export function PharmacyInventoryPage() {
         quantity: m.quantity,
         unit_cost: (m as any).pricePerUnit || (m as any).unitPrice || m.price || 10.0,
         reorder_level: m.reorderLevel || 10,
-        warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
-        warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
         warehouse_id: (m as any).warehouse_id || (m as any).warehouseId || 1,
         warehouse_name: (m as any).warehouse_name || (m as any).warehouseName || (m as any).warehouse,
         status: m.status,
@@ -1885,63 +1881,13 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  const loadTransactions = async () => {
-    setLoadingTx(true);
-    try {
-      const res: any = await listStockTransactionsApi({ page: 1, size: 1000 });
-      const data = res?.data ?? res;
-      const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
-      if (items.length > 0) {
-        setTransactions(items);
-      } else {
-        const mappedFromMovements = (stockMovements || []).map((m: any, idx: number) => ({
-          id: m.id || idx + 1,
-          item_id: m.medicineId || 1,
-          item_name: m.medicineName || `Item #${m.medicineId}`,
-          transaction_type: (m.type === 'Stock Out' ? 'OUTWARD' : 'INWARD'),
-          quantity: m.quantity || 10,
-          unit_cost: 45.50,
-          warehouse_id: 1,
-          reference_type: m.reference || 'ADJUSTMENT',
-          notes: m.reference || 'Stock movement log',
-          created_at: m.date || new Date().toISOString(),
-        }));
-        setTransactions(mappedFromMovements);
-      }
-    } catch (err) {
-      console.warn('Failed to load stock transactions:', err);
-      const mappedFromMovements = (stockMovements || []).map((m: any, idx: number) => ({
-        id: m.id || idx + 1,
-        item_id: m.medicineId || 1,
-        item_name: m.medicineName || `Item #${m.medicineId}`,
-        transaction_type: (m.type === 'Stock Out' ? 'OUTWARD' : 'INWARD'),
-        quantity: m.quantity || 10,
-        unit_cost: 45.50,
-        warehouse_id: 1,
-        reference_type: m.reference || 'ADJUSTMENT',
-        notes: m.reference || 'Stock movement log',
-        created_at: m.date || new Date().toISOString(),
-      }));
-      setTransactions(mappedFromMovements);
-    } finally {
-      setLoadingTx(false);
-    }
-  };
-
   const openViewTx = async (id: number | string, fallbackRow?: any) => {
     setLoadingViewTx(true);
     try {
       const res: any = await getStockTransactionByIdApi(id);
       const data = res?.data ?? res;
       const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
-      const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       if (data && typeof data === 'object' && (data.id || data.item_id)) {
-        setViewTxData({
-          ...found,
-          ...data,
-          item_name: data.item_name || data.itemName || data.item?.name || found?.item_name,
-          warehouse_name: data.warehouse_name || data.warehouseName || data.warehouse?.name || found?.warehouse_name,
-        });
         setViewTxData({
           ...found,
           ...data,
@@ -1954,7 +1900,6 @@ export function PharmacyInventoryPage() {
       setShowViewTxModal(true);
     } catch (err) {
       console.error('Failed to view transaction:', err);
-      const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       const found = fallbackRow || transactions.find((t) => String(t.id) === String(id));
       setViewTxData(found || null);
       setShowViewTxModal(true);
@@ -2014,70 +1959,12 @@ export function PharmacyInventoryPage() {
     return null;
   };
 
-  const getWarehouseForItem = (itemId: string | number) => {
-    if (!itemId && itemId !== 0) return null;
-    // 1. Look in inventoryItems
-    const foundItem = inventoryItems.find((i) => String(i.id) === String(itemId));
-    // 2. Look in medicines
-    const foundMed = medicines.find((m) => String(m.id) === String(itemId) || String(m.dbId) === String(itemId));
-    // 3. Look in transactions ledger for any prior movement for this item
-    const foundTx = transactions.find((t) => String(t.item_id) === String(itemId) && (t.warehouse_id || t.warehouse_name));
-
-    const candidateId =
-      foundItem?.warehouse_id ??
-      foundItem?.warehouseId ??
-      foundItem?.warehouse?.id ??
-      (foundMed as any)?.warehouse_id ??
-      (foundMed as any)?.warehouseId ??
-      (foundMed as any)?.warehouse?.id ??
-      foundTx?.warehouse_id;
-
-    const candidateName =
-      foundItem?.warehouse_name ??
-      foundItem?.warehouseName ??
-      foundItem?.warehouse?.name ??
-      (foundMed as any)?.warehouse_name ??
-      (foundMed as any)?.warehouseName ??
-      (foundMed as any)?.warehouse?.name ??
-      (foundMed as any)?.warehouse ??
-      foundTx?.warehouse_name;
-
-    // Check if candidateId matches any warehouse in warehouses list
-    let matchedWh = warehouses.find((w) => String(w.id) === String(candidateId));
-
-    // If candidateName exists, match against warehouse name (case-insensitive)
-    if (!matchedWh && candidateName) {
-      matchedWh = warehouses.find((w) => String(w.name || '').trim().toLowerCase() === String(candidateName).trim().toLowerCase());
-    }
-
-    if (matchedWh) {
-      return { id: matchedWh.id, name: matchedWh.name };
-    }
-
-    if (candidateId != null && candidateId !== '') {
-      return { id: candidateId, name: candidateName || `Warehouse #${candidateId}` };
-    }
-
-    if (candidateName) {
-      return { id: candidateName, name: candidateName };
-    }
-
-    return null;
-  };
-
   const resetTxForm = () => {
-    const firstItem = inventoryItems[0] || medicines[0];
-    const initialItemId = firstItem ? (firstItem.id || firstItem.dbId || 1) : 1;
-    setTxItemId(initialItemId);
     const firstItem = inventoryItems[0] || medicines[0];
     const initialItemId = firstItem ? (firstItem.id || firstItem.dbId || 1) : 1;
     setTxItemId(initialItemId);
     setTxType('INWARD');
     setTxQuantity(100);
-    const initialCost = Number(firstItem?.unit_cost ?? firstItem?.unitPrice ?? (firstItem as any)?.price ?? 45.50);
-    setTxUnitCost(initialCost > 0 ? initialCost : 45.50);
-    const autoWh = getWarehouseForItem(initialItemId);
-    setTxWarehouseId(autoWh?.id != null && autoWh.id !== '' ? autoWh.id : (warehouses[0]?.id || 1));
     const initialCost = Number(firstItem?.unit_cost ?? firstItem?.unitPrice ?? (firstItem as any)?.price ?? 45.50);
     setTxUnitCost(initialCost > 0 ? initialCost : 45.50);
     const autoWh = getWarehouseForItem(initialItemId);
@@ -2094,13 +1981,9 @@ export function PharmacyInventoryPage() {
     setSelectedTxId(tx.id);
     const targetItemId = tx.item_id || inventoryItems[0]?.id || 1;
     setTxItemId(targetItemId);
-    const targetItemId = tx.item_id || inventoryItems[0]?.id || 1;
-    setTxItemId(targetItemId);
     setTxType(tx.transaction_type || 'INWARD');
     setTxQuantity(tx.quantity ?? 100);
     setTxUnitCost(tx.unit_cost ?? 45.50);
-    const fallbackWh = getWarehouseForItem(targetItemId);
-    setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || 1);
     const fallbackWh = getWarehouseForItem(targetItemId);
     setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || 1);
     setTxTargetWarehouseId(tx.target_warehouse_id || '');
@@ -2116,19 +1999,13 @@ export function PharmacyInventoryPage() {
       medicines.find((m) => String(m.id) === String(txItemId) || String(m.dbId) === String(txItemId));
     const resolvedWh = warehouses.find((w) => String(w.id) === String(txWarehouseId)) || getWarehouseForItem(txItemId);
 
-    const resolvedItem = inventoryItems.find((i) => String(i.id) === String(txItemId)) ||
-      medicines.find((m) => String(m.id) === String(txItemId) || String(m.dbId) === String(txItemId));
-    const resolvedWh = warehouses.find((w) => String(w.id) === String(txWarehouseId)) || getWarehouseForItem(txItemId);
-
     const payload = {
       item_id: Number(txItemId || inventoryItems[0]?.id || 1),
-      item_name: resolvedItem?.name || `Item #${txItemId}`,
       item_name: resolvedItem?.name || `Item #${txItemId}`,
       transaction_type: txType,
       quantity: Math.max(1, Math.floor(Number(txQuantity || 1))),
       unit_cost: Math.max(0, Number(txUnitCost || 0)),
       warehouse_id: Number(txWarehouseId || warehouses[0]?.id || 1),
-      warehouse_name: resolvedWh?.name || `Warehouse #${txWarehouseId}`,
       warehouse_name: resolvedWh?.name || `Warehouse #${txWarehouseId}`,
       ...(txTargetWarehouseId ? { target_warehouse_id: Number(txTargetWarehouseId) } : {}),
       reference_type: txReferenceType,
@@ -4415,11 +4292,9 @@ export function PharmacyInventoryPage() {
                         render: (row: any) => {
                           const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
                           const foundMed = medicines.find((m) => String(m.id) === String(row.item_id));
-                          const foundMed = medicines.find((m) => String(m.id) === String(row.item_id));
                           return (
                             <div className="space-y-0.5">
                               <span className="font-semibold text-neutral-900 block text-xs">
-                                {foundItem?.name || foundMed?.name || row.item_name || `Item #${row.item_id}`}
                                 {foundItem?.name || foundMed?.name || row.item_name || `Item #${row.item_id}`}
                               </span>
                               <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {row.item_id}</span>
@@ -4491,7 +4366,6 @@ export function PharmacyInventoryPage() {
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => openViewTx(row.id, row)}
                               onClick={() => openViewTx(row.id, row)}
                               title="View Details"
                               className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-indigo-600 shadow-2xs cursor-pointer"
@@ -6234,22 +6108,6 @@ export function PharmacyInventoryPage() {
                   </label>
                   <select
                     value={txItemId}
-                    onChange={(e) => {
-                      const selectedId = e.target.value;
-                      setTxItemId(selectedId);
-                      const autoWh = getWarehouseForItem(selectedId);
-                      if (autoWh?.id != null && autoWh.id !== '') {
-                        setTxWarehouseId(autoWh.id);
-                      }
-                      const found = inventoryItems.find((i) => String(i.id) === String(selectedId)) ||
-                        medicines.find((m) => String(m.id) === String(selectedId) || String(m.dbId) === String(selectedId));
-                      if (found) {
-                        const cost = Number(found.unit_cost ?? found.unitPrice ?? (found as any).price ?? 0);
-                        if (cost > 0) {
-                          setTxUnitCost(cost);
-                        }
-                      }
-                    }}
                     onChange={(e) => {
                       const selectedId = e.target.value;
                       setTxItemId(selectedId);

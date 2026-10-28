@@ -1,6 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock, RefreshCw, Search, Filter, RotateCcw, Calendar, Pill, Check, Copy, MessageSquare, ClipboardList, Send, ArrowRight, ShieldCheck, Tag } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -8,7 +7,6 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
-import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, getPrescriptionApi, listPrescriptionsApi, listInvoicesApi, createInvoiceApi } from '@/api/api';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken, getPrescriptionApi, listPrescriptionsApi, listInvoicesApi, createInvoiceApi } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -276,7 +274,6 @@ function getMedicineExpiryDetails(medicine: any): {
 }
 
 export function PharmacyBillingPage() {
-  const { t } = useTranslation();
   const { t } = useTranslation();
   const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription, loadAllData } = usePharmacy();
   const location = useLocation();
@@ -948,7 +945,6 @@ export function PharmacyBillingPage() {
       setPatientName('');
       setItems([]);
       setInvoiceNotes('');
-      setInvoiceNotes('');
       return;
     }
 
@@ -964,9 +960,6 @@ export function PharmacyBillingPage() {
       : pres.patientName;
     setPatientName(prefilledPatientName);
 
-    // Prefill notes from prescription instructions
-    const presNotes = pres.notes || (pres as any).instructions || `Prescription #${pres.id} for ${pres.patientName}`;
-    setInvoiceNotes(presNotes);
     // Prefill notes from prescription instructions
     const presNotes = pres.notes || (pres as any).instructions || `Prescription #${pres.id} for ${pres.patientName}`;
     setInvoiceNotes(presNotes);
@@ -1049,16 +1042,11 @@ export function PharmacyBillingPage() {
     } else {
       toast.success(`Prescription #${pres.id} medicines and patient loaded successfully!`);
     }
-    toast.success(`Prescription #${pres.id} medicines and patient loaded successfully!`);
-  }
-};
+  };
 
-
-return (
+  return (
   <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
     <PageHeader
-      title={t('pharmacyBilling.title', 'Pharmacy Billing & Invoicing')}
-      subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
       title={t('pharmacyBilling.title', 'Pharmacy Billing & Invoicing')}
       subtitle={t('pharmacyBilling.subtitle', 'Create medicine invoices, process patient billing, and manage pharmacy records')}
       action={
@@ -1081,7 +1069,6 @@ return (
           >
             <Download size={14} />
             {t('pharmacyBilling.actions.downloadInvoice', 'Download Pharmacy Invoice')}
-            {t('pharmacyBilling.actions.downloadInvoice', 'Download Pharmacy Invoice')}
           </button>
         </div>
       }
@@ -1092,12 +1079,7 @@ return (
       <StatCard title={t('pharmacyBilling.stats.totalRevenue', 'Total Revenue')} value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
       <StatCard title={t('pharmacyBilling.stats.paidInvoices', 'Paid Invoices')} value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
       <StatCard title={t('pharmacyBilling.stats.pendingPayment', 'Pending Payment')} value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title={t('pharmacyBilling.stats.totalInvoices', 'Total Invoices')} value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
-        <StatCard title={t('pharmacyBilling.stats.totalRevenue', 'Total Revenue')} value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
-        <StatCard title={t('pharmacyBilling.stats.paidInvoices', 'Paid Invoices')} value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
-        <StatCard title={t('pharmacyBilling.stats.pendingPayment', 'Pending Payment')} value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
-      </div>
+    </div>
 
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-5 shadow-sm">
         {/* Form Header */}
@@ -1110,10 +1092,8 @@ return (
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-neutral-900 tracking-wide">
                   {selectedPrescriptionId ? 'Prescription Invoice & Pharmacy Billing' : 'Create Pharmacy Invoice'}
-                  {selectedPrescriptionId ? 'Prescription Invoice & Pharmacy Billing' : 'Create Pharmacy Invoice'}
                 </h3>
                 {selectedPrescriptionId && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200 font-mono">
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200 font-mono">
                     Rx #{selectedPrescriptionId}
                   </span>
@@ -1121,10 +1101,9 @@ return (
               </div>
               <p className="text-[11px] text-neutral-500">
                 Select prescription or patient, add medicines, and generate pharmacy invoice.
-                Select prescription or patient, add medicines, and generate pharmacy invoice.
               </p>
             </div>
-            </div>
+          </div>
 
             <div className="flex items-center gap-2">
               <button
@@ -1180,9 +1159,7 @@ return (
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                   Prescription (Optional)
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                    Prescription (Optional)
-                  </label>
+                </label>
                   <select
                     value={selectedPrescriptionId}
                     onChange={(e) => handleSelectPrescription(e.target.value)}
@@ -1194,16 +1171,10 @@ return (
                         Prescription #{pres.id} - {pres.patientName} ({Array.isArray(pres.medicines) ? pres.medicines.join(', ') : pres.medicines || 'Medicines'})
                       </option>
                     ))}
-                    {prescriptions.map((pres) => (
-                      <option key={pres.id} value={pres.id}>
-                        Prescription #{pres.id} - {pres.patientName} ({Array.isArray(pres.medicines) ? pres.medicines.join(', ') : pres.medicines || 'Medicines'})
-                      </option>
-                    ))}
                   </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name <span className="text-rose-500">*</span></label>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name <span className="text-rose-500">*</span></label>
                 <select
                   value={patientName}
@@ -1226,15 +1197,11 @@ return (
 
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Billing Type</label>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Billing Type</label>
                 <div className="px-3 py-2.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 flex items-center justify-between shadow-xs">
                   <span>{selectedPrescriptionId ? 'Prescription Billing' : 'Direct Over-the-Counter'}</span>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-indigo-100 text-indigo-800' : 'bg-neutral-100 text-neutral-700'}`}>
                     {selectedPrescriptionId ? 'Prescription' : 'Direct OTC'}
-                    <span>{selectedPrescriptionId ? 'Prescription Billing' : 'Direct Over-the-Counter'}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedPrescriptionId ? 'bg-indigo-100 text-indigo-800' : 'bg-neutral-100 text-neutral-700'}`}>
-                      {selectedPrescriptionId ? 'Prescription' : 'Direct OTC'}
-                    </span>
+                  </span>
                 </div>
               </div>
 
@@ -1605,25 +1572,19 @@ return (
                 value={invoiceNotes}
                 onChange={(e) => setInvoiceNotes(e.target.value)}
                 placeholder="e.g. Payment verified, full course dosage explained to patient..."
-                value={invoiceNotes}
-                onChange={(e) => setInvoiceNotes(e.target.value)}
-                placeholder="e.g. Payment verified, full course dosage explained to patient..."
                 className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
               />
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] text-neutral-400 font-medium">Quick notes:</span>
                 {[
                   'Payment received in full',
-                  'Payment received in full',
                   'Patient advised to take after food',
                   'Prescription verified with doctor',
-                  'Generic substitution explained',
                   'Generic substitution explained',
                 ].map((chip) => (
                   <button
                     key={chip}
                     type="button"
-                    onClick={() => setInvoiceNotes(invoiceNotes ? `${invoiceNotes}. ${chip}` : chip)}
                     onClick={() => setInvoiceNotes(invoiceNotes ? `${invoiceNotes}. ${chip}` : chip)}
                     className="px-2 py-0.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-[10px] text-neutral-600 transition-all cursor-pointer"
                   >
@@ -1745,7 +1706,6 @@ return (
                           discount: discountVal,
                           discountPercent: Number(discountPercent || 0),
                           taxPercent: Number(taxPercent || 0),
-                          notes: invoiceNotes || undefined,
                           notes: invoiceNotes || undefined,
                         },
                         items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),
