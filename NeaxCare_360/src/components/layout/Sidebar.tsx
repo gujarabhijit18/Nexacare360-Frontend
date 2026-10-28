@@ -264,6 +264,54 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.labReports', fallback));
       case 'lab-patient-test-management':
         return String(t('sidebar.labPatientTestManagement', fallback));
+      case 'lab-test-orders':
+        return String(t('sidebar.labTestOrders', fallback));
+      case 'lab-samples':
+        return String(t('sidebar.labSamples', fallback));
+      case 'lab-processing':
+        return String(t('sidebar.labProcessing', fallback));
+      case 'lab-report-approval':
+        return String(t('sidebar.labReportApproval', fallback));
+      case 'lab-result-sharing':
+        return String(t('sidebar.labResultSharing', fallback));
+      case 'lab-analytics':
+        return String(t('sidebar.labAnalytics', fallback));
+      case 'patients':
+        return String(t('sidebar.patients', fallback));
+      case 'appointments':
+        return String(t('sidebar.appointments', fallback));
+      case 'billing':
+        return String(t('sidebar.billing', fallback));
+      case 'expenses':
+        return String(t('sidebar.expenses', fallback));
+      case 'insurance':
+        return String(t('sidebar.insurance', fallback));
+      case 'transaction-history':
+        return String(t('sidebar.transactionHistory', fallback));
+      case 'nurse-vitals':
+        return String(t('sidebar.nurseVitals', fallback));
+      case 'nurse-medications':
+        return String(t('sidebar.nurseMedications', fallback));
+      case 'nurse-tasks':
+        return String(t('sidebar.nurseTasks', fallback));
+      case 'nurse-lab':
+        return String(t('sidebar.nurseLab', fallback));
+      case 'nurse-communication':
+        return String(t('sidebar.nurseCommunication', fallback));
+      case 'nurse-shifts':
+        return String(t('sidebar.nurseShifts', fallback));
+      case 'radiology-orders':
+        return String(t('sidebar.radiologyOrders', fallback));
+      case 'radiology-schedule':
+        return String(t('sidebar.radiologySchedule', fallback));
+      case 'radiology-processing':
+        return String(t('sidebar.radiologyProcessing', fallback));
+      case 'radiology-reports':
+        return String(t('sidebar.radiologyReports', fallback));
+      case 'housekeeping':
+        return String(t('sidebar.housekeeping', fallback));
+      case 'emergency':
+        return String(t('sidebar.emergency', fallback));
       default:
         return fallback;
     }
@@ -388,7 +436,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                 NexaCare <span className="text-indigo-600 font-black">360</span>
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-500/90">
-                Healthcare OS
+                Healthcare
               </span>
             </div>
           )}
@@ -400,8 +448,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             onClick={toggleCollapse}
             title="Collapse Sidebar"
             className={`shrink-0 p-2 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer ${isDark
-                ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
-                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
+              : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`}
           >
             <ChevronLeft size={16} />
@@ -417,8 +465,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             onClick={toggleCollapse}
             title="Expand Sidebar"
             className={`p-2 rounded-xl border transition-all hover:scale-110 active:scale-95 cursor-pointer ${isDark
-                ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
-                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
+              : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`}
           >
             <ChevronRight size={16} />
@@ -482,7 +530,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             <button
               type="button"
               onClick={() => setAiModulesExpanded(!aiModulesExpanded)}
-              title={isCollapsedState ? 'AI Healthcare Modules' : undefined}
+              title={isCollapsedState ? String(t('sidebar.aiHealthcareModules', 'AI Healthcare Modules')) : undefined}
               className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
                 } ${isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
                 }`}
@@ -493,7 +541,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               </span>
               {!isCollapsedState && (
                 <>
-                  <span className="flex-1 text-left truncate">AI Healthcare Modules</span>
+                  <span className="flex-1 text-left truncate">{t('sidebar.aiHealthcareModules', 'AI Healthcare Modules')}</span>
                   <span className="shrink-0">
                     {aiModulesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </span>
@@ -509,11 +557,12 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                 }).map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;
+                  const modLabel = String(t(`sidebar.aiModules.${mod.path}`, mod.label));
                   return (
                     <button
                       key={mod.path}
                       type="button"
-                      title={isCollapsedState ? mod.label : undefined}
+                      title={isCollapsedState ? modLabel : undefined}
                       onClick={() => {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
@@ -530,7 +579,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
                       {!isCollapsedState && (
-                        <span className="truncate text-left leading-tight">{mod.label}</span>
+                        <span className="truncate text-left leading-tight">{modLabel}</span>
                       )}
                     </button>
                   );
@@ -546,7 +595,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             <button
               type="button"
               onClick={() => setCmsExpanded(!cmsExpanded)}
-              title={isCollapsedState ? 'Clinical Monitoring System' : undefined}
+              title={isCollapsedState ? String(t('sidebar.clinicalMonitoring', 'Clinical Monitoring')) : undefined}
               className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
                 } ${isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
                 }`}
@@ -557,7 +606,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               </span>
               {!isCollapsedState && (
                 <>
-                  <span className="flex-1 text-left truncate">Clinical Monitoring</span>
+                  <span className="flex-1 text-left truncate">{t('sidebar.clinicalMonitoring', 'Clinical Monitoring')}</span>
                   <span className="shrink-0">
                     {cmsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </span>
@@ -570,11 +619,12 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                 {CLINICAL_MONITORING_MODULES.map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;
+                  const modLabel = String(t(`sidebar.cmsModules.${mod.path}`, mod.label));
                   return (
                     <button
                       key={mod.path}
                       type="button"
-                      title={isCollapsedState ? mod.label : undefined}
+                      title={isCollapsedState ? modLabel : undefined}
                       onClick={() => {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
@@ -591,7 +641,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
                       {!isCollapsedState && (
-                        <span className="truncate text-left leading-tight">{mod.label}</span>
+                        <span className="truncate text-left leading-tight">{modLabel}</span>
                       )}
                     </button>
                   );

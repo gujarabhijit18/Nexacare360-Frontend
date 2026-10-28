@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { AppTheme } from '../../theme/AppTheme';
 
 export interface PaginationProps {
@@ -27,6 +28,7 @@ export function Pagination({
   pageSizeOptions = [10, 20, 50, 100],
   onPageSizeChange,
 }: PaginationProps) {
+  const { t } = useTranslation();
   // Hide pagination only when there are 0 items, or if explicitly requested to hide on single page
   if (totalItems === 0) return null;
   if (!alwaysShow && (totalItems <= pageSize || totalPages <= 1)) return null;
@@ -56,14 +58,19 @@ export function Pagination({
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-          Showing {start}–{end} of {totalItems} records
+          {t('common.pagination.showing', 'Showing {{start}}–{{end}} of {{total}} records', {
+            start,
+            end,
+            total: totalItems,
+          })}
         </span>
         {onPageSizeChange && pageSizeOptions && pageSizeOptions.length > 0 && (
           <div className="flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-            <span>Show:</span>
+            <span>{t('common.pagination.show', 'Show:')}</span>
             <select
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              aria-label={t('common.pagination.show', 'Show:')}
               className="px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shadow-2xs"
             >
               {pageSizeOptions.map((opt) => (
@@ -81,6 +88,8 @@ export function Pagination({
           type="button"
           disabled={!canGoPrev}
           onClick={() => handlePageChange(1)}
+          title={t('common.pagination.first', 'First page')}
+          aria-label={t('common.pagination.first', 'First page')}
           className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
         >
           «
@@ -89,6 +98,8 @@ export function Pagination({
           type="button"
           disabled={!canGoPrev}
           onClick={() => handlePageChange(safePage - 1)}
+          title={t('common.pagination.prev', 'Previous page')}
+          aria-label={t('common.pagination.prev', 'Previous page')}
           className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
         >
           <ChevronLeft size={14} />
@@ -118,6 +129,8 @@ export function Pagination({
           type="button"
           disabled={!canGoNext}
           onClick={() => handlePageChange(safePage + 1)}
+          title={t('common.pagination.next', 'Next page')}
+          aria-label={t('common.pagination.next', 'Next page')}
           className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
         >
           <ChevronRight size={14} />
@@ -126,6 +139,8 @@ export function Pagination({
           type="button"
           disabled={!canGoNext}
           onClick={() => handlePageChange(totalPages)}
+          title={t('common.pagination.last', 'Last page')}
+          aria-label={t('common.pagination.last', 'Last page')}
           className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
         >
           »

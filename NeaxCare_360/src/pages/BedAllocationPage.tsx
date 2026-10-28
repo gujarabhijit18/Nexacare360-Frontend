@@ -41,6 +41,7 @@ import {
   listBedActivityLogsApi,
   getBedAnalyticsSummaryApi,
   getBedIcuAnalyticsApi,
+  exportBedAllocationApi,
   listRoomTariffsApi,
   getApiAccessToken,
   getFloorApi,
@@ -2146,46 +2147,82 @@ export function BedAllocationPage() {
     setIsExporting(true);
 
     try {
-      const params = new URLSearchParams();
-      params.append('format', exportFormat);
-      if (exportFloorId) params.append('floor_id', exportFloorId);
-      if (exportStatus && exportStatus !== 'All') params.append('status', exportStatus);
-      if (exportRoomId) params.append('room_id', exportRoomId);
-      if (exportBedType && exportBedType !== 'All') params.append('bed_type', exportBedType);
+      const apiParams: Record<string, any> = {
+        format: exportFormat,
+      };
+      if (exportFloorId) apiParams.floor_id = Number(exportFloorId) || exportFloorId;
+      if (exportStatus && exportStatus !== 'All') apiParams.status = exportStatus;
+      if (exportRoomId) apiParams.room_id = Number(exportRoomId) || exportRoomId;
+      if (exportBedType && exportBedType !== 'All') apiParams.bed_type = exportBedType;
 
-      const token = getApiAccessToken();
-      const apiUrl = `https://api-testing.nexacare360.com/api/v1/beds/export?${params.toString()}`;
+      const result = await exportBedAllocationApi(apiParams);
+      const blob = result && 'blob' in result ? result.blob : result;
+      let downloaded = false;
 
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      if (blob instanceof Blob) {
+        const isJson = blob.type.includes('application/json');
+        if (isJson && exportFormat !== 'json') {
+          // If server returned a JSON schema array wrapped in a blob
+          try {
+            const text = await blob.text();
+            const parsed = JSON.parse(text);
+            const rowsData = Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed) ? parsed : null;
+            if (rowsData && rowsData.length > 0) {
+              let csvContent = 'Floor,Room Number,Room Type,Bed ID,Bed Name,Bed Type,Status,Patient ID,Patient Code,Patient Name,Disease,Admission Date\n';
+              rowsData.forEach((row: any) => {
+                const csvRow = [
+                  row.floor ?? '',
+                  row.room_number ?? '',
+                  row.room_type ?? '',
+                  row.bed_id ?? '',
+                  row.bed_name ?? '',
+                  row.bed_type ?? '',
+                  row.status ?? '',
+                  row.patient_id ?? '',
+                  row.patient_code ?? '',
+                  row.patient_name ?? '',
+                  row.disease ?? '',
+                  row.admission_date ?? '',
+                ].map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
+                csvContent += csvRow + '\n';
+              });
 
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        headers,
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const contentType = response.headers.get('content-type') || '';
-        let fileExt = exportFormat === 'excel' ? 'xlsx' : exportFormat === 'json' ? 'json' : 'csv';
-        if (contentType.includes('json') && exportFormat === 'json') {
-          fileExt = 'json';
-        } else if (contentType.includes('excel') || contentType.includes('spreadsheet')) {
-          fileExt = 'xlsx';
-        } else if (contentType.includes('csv')) {
-          fileExt = 'csv';
+              const csvBlob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(csvBlob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = `NexaCare_Bed_Allocation_Export_${new Date().toISOString().split('T')[0]}.${exportFormat === 'excel' ? 'xlsx' : 'csv'}`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+              downloaded = true;
+            }
+          } catch {
+            // fallback to standard blob download below
+          }
         }
 
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `NexaCare_Bed_Allocation_Export_${new Date().toISOString().split('T')[0]}.${fileExt}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        if (!downloaded) {
+          let fileExt = exportFormat === 'excel' ? 'xlsx' : exportFormat === 'json' ? 'json' : 'csv';
+          if (blob.type.includes('json')) {
+            fileExt = 'json';
+          } else if (blob.type.includes('excel') || blob.type.includes('spreadsheet') || blob.type.includes('officedocument')) {
+            fileExt = 'xlsx';
+          } else if (blob.type.includes('csv')) {
+            fileExt = 'csv';
+          }
+
+          const filename = (result && 'filename' in result && result.filename) || `NexaCare_Bed_Allocation_Export_${new Date().toISOString().split('T')[0]}.${fileExt}`;
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }
 
         addToast(`Bed allocation data exported successfully as ${exportFormat.toUpperCase()}!`, 'success');
         setExportModalOpen(false);
@@ -2194,12 +2231,19 @@ export function BedAllocationPage() {
         addToast(`Bed allocation data exported successfully as ${exportFormat.toUpperCase()}!`, 'success');
         setExportModalOpen(false);
       }
-    } catch {
+    } catch (err) {
+      console.warn('[BedAllocation] API export failed, falling back to local dataset export:', err);
       runLocalExport();
       addToast(`Bed allocation data exported successfully as ${exportFormat.toUpperCase()}!`, 'success');
       setExportModalOpen(false);
     } finally {
       setIsExporting(false);
+      // Automatically refetch live bed allocation data so the view stays freshly updated
+      try {
+        await refreshForActiveTab();
+      } catch (refreshErr) {
+        console.warn('[BedAllocation] Post-export refresh notice:', refreshErr);
+      }
     }
   };
 

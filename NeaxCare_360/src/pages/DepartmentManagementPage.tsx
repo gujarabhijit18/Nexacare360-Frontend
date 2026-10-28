@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Plus, Search, Edit2, Trash2, Building, Shield, Loader2
 } from 'lucide-react';
@@ -155,9 +156,10 @@ function getStaffLinkedCount(dept?: Partial<DepartmentRow> | null): number {
 
 
 export function DepartmentManagementPage() {
+  const { t } = useTranslation();
   const pageBg = 'bg-violet-50 dark:bg-neutral-950';
-  const pageTitle = 'Department Management';
-  const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
+  const pageTitle = t('departmentManagementPage.header.title', 'Department Management');
+  const pageSubtitle = t('departmentManagementPage.header.subtitle', 'Admin Portal • Manage hospital departments and clinical units');
 
   const [allDepartments, setAllDepartments] = useState<DepartmentRow[]>([]);
   const [departmentsTotal, setDepartmentsTotal] = useState(0);
@@ -230,14 +232,14 @@ export function DepartmentManagementPage() {
       setAllDepartments([]);
       const msg = getApiErrorMessage(err);
       if (msg.toLowerCase().includes('authenticated')) {
-        toast.error('Please log in to view departments.');
+        toast.error(t('departmentManagementPage.toasts.loginRequired', 'Please log in to view departments.'));
       } else {
         showApiError(err);
       }
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, t]);
 
   useEffect(() => {
     fetchDepartments();
@@ -342,7 +344,7 @@ export function DepartmentManagementPage() {
           (deptModalMode === 'add' || d.department_id !== editingDeptId)
       )
     ) {
-      toast.warning('Department Code already exists. Please use a unique code.');
+      toast.warning(t('departmentManagementPage.toasts.codeExists', 'Department Code already exists. Please use a unique code.'));
       return;
     }
 
@@ -356,7 +358,7 @@ export function DepartmentManagementPage() {
         if (res?.data?.department_id != null) {
           saveDepartmentCode(res.data.department_id, trimmedDeptCode);
         }
-        showToast(res?.message ?? 'Department created successfully', 'success');
+        showToast(res?.message ?? t('departmentManagementPage.toasts.createdSuccess', 'Department created successfully'), 'success');
       } else if (editingDeptId != null) {
         const res = await updateDepartmentApi(editingDeptId, {
           department_code: trimmedDeptCode,
@@ -366,7 +368,7 @@ export function DepartmentManagementPage() {
         if (res?.data?.department_id != null) {
           saveDepartmentCode(res.data.department_id, trimmedDeptCode);
         }
-        showToast(res?.message ?? 'Department updated successfully', 'success');
+        showToast(res?.message ?? t('departmentManagementPage.toasts.updatedSuccess', 'Department updated successfully'), 'success');
       }
       setShowDeptModal(false);
       await fetchDepartments();
@@ -381,7 +383,7 @@ export function DepartmentManagementPage() {
     const deptRow = allDepartments.find((d) => d.department_id === id);
     const staffCount = getStaffLinkedCount(deptRow);
     if (staffCount > 0) {
-      toast.warning(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
+      toast.warning(t('departmentManagementPage.toasts.cannotDeleteWithStaff', { count: staffCount, defaultValue: `Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.` }));
       return;
     }
     setDeleteConfirm({
@@ -394,7 +396,7 @@ export function DepartmentManagementPage() {
     if (!deleteConfirm) return;
     try {
       const res = await deleteDepartmentApi(deleteConfirm.id);
-      showToast(res?.message ?? 'Department deleted successfully', 'success');
+      showToast(res?.message ?? t('departmentManagementPage.toasts.deletedSuccess', 'Department deleted successfully'), 'success');
       if (selectedDeptId === deleteConfirm.id) {
         setSelectedDeptId(null);
         setDeptDetail(null);
@@ -441,7 +443,7 @@ export function DepartmentManagementPage() {
         <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
           <BentoCell className="min-w-0">
             <StatCard
-              title="Total Departments"
+              title={t('departmentManagementPage.kpi.totalDepartments', 'Total Departments')}
               value={departmentsTotal || allDepartments.length}
               icon={Building}
               color="purple"
@@ -450,7 +452,7 @@ export function DepartmentManagementPage() {
           </BentoCell>
           <BentoCell className="min-w-0">
             <StatCard
-              title="Staff Linked"
+              title={t('departmentManagementPage.kpi.staffLinked', 'Staff Linked')}
               value={totalStaffLinked}
               icon={Shield}
               color="emerald"
@@ -465,39 +467,39 @@ export function DepartmentManagementPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 dark:text-neutral-500 pointer-events-none" aria-hidden />
               <Input
                 className="w-full min-w-0 pl-10 pr-3 h-10 bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 text-sm"
-                placeholder="Search by department code or name..."
+                placeholder={t('departmentManagementPage.search.placeholder', 'Search by department code or name...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search departments"
+                aria-label={t('departmentManagementPage.search.ariaLabel', 'Search departments')}
               />
             </div>
             <Button
               onClick={openAddDeptModal}
               className="w-full sm:w-auto shrink-0 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs sm:text-sm py-2.5 px-4 shadow-sm sm:ml-auto"
             >
-              <Plus size={14} className="mr-1 shrink-0" aria-hidden /> Add Department
+              <Plus size={14} className="mr-1 shrink-0" aria-hidden /> {t('departmentManagementPage.actions.addDepartment', 'Add Department')}
             </Button>
           </div>
 
           <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl sm:rounded-2xl shadow-sm min-w-0 max-w-full overflow-hidden">
-            <p className="sr-only">Department list table. Scroll horizontally on small screens to view all columns.</p>
+            <p className="sr-only">{t('departmentManagementPage.table.scrollHint', 'Department list table. Scroll horizontally on small screens to view all columns.')}</p>
             <div
               className="w-full max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
               role="region"
-              aria-label="Departments table"
+              aria-label={t('departmentManagementPage.table.tableAriaLabel', 'Departments table')}
               tabIndex={0}
             >
               <table className="w-full min-w-[40rem] md:min-w-[48rem] table-auto text-left border-collapse">
                 <thead>
                   <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] sm:text-[11px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
-                    <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">Sr No</th>
-                    <th className="p-2 sm:p-3 md:p-4 min-w-[6rem]">Department Code</th>
-                    <th className="p-2 sm:p-3 md:p-4 min-w-[7rem]">Department Name</th>
-                    <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">Created At</th>
-                    <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">Updated At</th>
-                    <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">Clinician Count</th>
+                    <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">{t('departmentManagementPage.table.srNo', 'Sr No')}</th>
+                    <th className="p-2 sm:p-3 md:p-4 min-w-[6rem]">{t('departmentManagementPage.table.departmentCode', 'Department Code')}</th>
+                    <th className="p-2 sm:p-3 md:p-4 min-w-[7rem]">{t('departmentManagementPage.table.departmentName', 'Department Name')}</th>
+                    <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">{t('departmentManagementPage.table.createdAt', 'Created At')}</th>
+                    <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">{t('departmentManagementPage.table.updatedAt', 'Updated At')}</th>
+                    <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">{t('departmentManagementPage.table.clinicianCount', 'Clinician Count')}</th>
                     <th className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-neutral-50 dark:bg-neutral-800 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[7rem]">
-                      Actions
+                      {t('departmentManagementPage.table.actions', 'Actions')}
                     </th>
                   </tr>
                 </thead>
@@ -506,7 +508,7 @@ export function DepartmentManagementPage() {
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-neutral-400 dark:text-neutral-500">
                         <span className="inline-flex items-center gap-2">
-                          <Loader2 size={16} className="animate-spin" /> Loading departments...
+                          <Loader2 size={16} className="animate-spin" /> {t('departmentManagementPage.table.loading', 'Loading departments...')}
                         </span>
                       </td>
                     </tr>
@@ -514,8 +516,8 @@ export function DepartmentManagementPage() {
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-neutral-400 dark:text-neutral-500 italic">
                         {debouncedSearch.trim()
-                          ? 'No departments match your search.'
-                          : 'No departments found.'}
+                          ? t('departmentManagementPage.table.noMatch', 'No departments match your search.')
+                          : t('departmentManagementPage.table.noFound', 'No departments found.')}
                       </td>
                     </tr>
                   ) : (
@@ -539,7 +541,7 @@ export function DepartmentManagementPage() {
                           <td className="p-2 sm:p-3 md:p-4 text-neutral-500 dark:text-neutral-400 break-words min-w-[8rem]">{formatDateTime(dept.updated_at)}</td>
                           <td className="p-2 sm:p-3 md:p-4 whitespace-nowrap">
                             <Badge variant="secondary" className="px-2 py-0.5 text-[10px] sm:text-xs max-w-full truncate">
-                              {staffCount} Clinicians
+                              {t('departmentManagementPage.table.cliniciansBadge', { count: staffCount, defaultValue: `${staffCount} Clinicians` })}
                             </Badge>
                           </td>
                           <td className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-white dark:bg-neutral-900 group-hover:bg-neutral-50/50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
@@ -547,7 +549,7 @@ export function DepartmentManagementPage() {
                               <span onClick={(e) => e.stopPropagation()}>
                                 <ViewActionButton
                                   onClick={() => openViewDept(dept)}
-                                  title="View Department"
+                                  title={t('departmentManagementPage.actions.viewDepartment', 'View Department')}
                                   size={13}
                                 />
                               </span>
@@ -557,7 +559,7 @@ export function DepartmentManagementPage() {
                                   openEditDeptModal(dept);
                                 }}
                                 className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition"
-                                title="Edit Department"
+                                title={t('departmentManagementPage.actions.editDepartment', 'Edit Department')}
                               >
                                 <Edit2 size={13} />
                               </button>
@@ -567,7 +569,7 @@ export function DepartmentManagementPage() {
                                   requestDeptDelete(dept.department_id);
                                 }}
                                 className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition"
-                                title="Delete Department"
+                                title={t('departmentManagementPage.actions.deleteDepartment', 'Delete Department')}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -597,7 +599,7 @@ export function DepartmentManagementPage() {
         <Sheet open={selectedDeptId != null} onOpenChange={(open) => { if (!open) { setSelectedDeptId(null); setDeptDetail(null); } }}>
           <SheetContent className="max-w-[min(32rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
             <SheetHeader className="flex-col items-stretch gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
-              <SheetTitle className="min-w-0 text-base sm:text-lg break-words pr-2">Department Details</SheetTitle>
+              <SheetTitle className="min-w-0 text-base sm:text-lg break-words pr-2">{t('departmentManagementPage.drawer.title', 'Department Details')}</SheetTitle>
               <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto shrink-0">
                 {selectedDept && (
                   <>
@@ -607,7 +609,7 @@ export function DepartmentManagementPage() {
                       onClick={() => openEditDeptModal(selectedDept)}
                       className="border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 flex-1 sm:flex-none min-w-0"
                     >
-                      <Edit2 size={12} className="mr-1 shrink-0" /> Edit
+                      <Edit2 size={12} className="mr-1 shrink-0" /> {t('departmentManagementPage.actions.edit', 'Edit')}
                     </Button>
                     <Button
                       size="sm"
@@ -615,7 +617,7 @@ export function DepartmentManagementPage() {
                       onClick={() => requestDeptDelete(selectedDept.department_id)}
                       className="bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex-1 sm:flex-none min-w-0"
                     >
-                      <Trash2 size={12} className="mr-1 shrink-0" /> Delete
+                      <Trash2 size={12} className="mr-1 shrink-0" /> {t('departmentManagementPage.actions.delete', 'Delete')}
                     </Button>
                   </>
                 )}
@@ -627,7 +629,7 @@ export function DepartmentManagementPage() {
               {drawerLoading ? (
                 <div className="flex justify-center py-12 gap-2 text-neutral-400 dark:text-neutral-500">
                   <Loader2 className="animate-spin" size={20} />
-                  <span className="text-sm">Loading department...</span>
+                  <span className="text-sm">{t('departmentManagementPage.drawer.loading', 'Loading department...')}</span>
                 </div>
               ) : selectedDept ? (
                 <DetailViewBody showClose={false}>
@@ -640,22 +642,22 @@ export function DepartmentManagementPage() {
                         {selectedDept.department_name}
                       </h2>
                       <p className="text-[11px] sm:text-xs text-neutral-400 dark:text-neutral-500 mt-1 font-mono break-all">
-                        Department Code: {getDisplayDepartmentCode(selectedDept)}
+                        {t('departmentManagementPage.drawer.codePrefix', 'Department Code: ')}{getDisplayDepartmentCode(selectedDept)}
                       </p>
                     </div>
                   </div>
 
                   <DetailViewGrid>
-                    <DetailViewField label="Department Code" value={getDisplayDepartmentCode(selectedDept)} variant="highlight" />
-                    <DetailViewField label="Department Name" value={selectedDept.department_name} />
-                    <DetailViewField label="Created At" value={formatDetailDate(selectedDept.created_at)} variant="mono" />
-                    <DetailViewField label="Updated At" value={formatDetailDate(selectedDept.updated_at)} variant="mono" />
+                    <DetailViewField label={t('departmentManagementPage.drawer.departmentCode', 'Department Code')} value={getDisplayDepartmentCode(selectedDept)} variant="highlight" />
+                    <DetailViewField label={t('departmentManagementPage.drawer.departmentName', 'Department Name')} value={selectedDept.department_name} />
+                    <DetailViewField label={t('departmentManagementPage.drawer.createdAt', 'Created At')} value={formatDetailDate(selectedDept.created_at)} variant="mono" />
+                    <DetailViewField label={t('departmentManagementPage.drawer.updatedAt', 'Updated At')} value={formatDetailDate(selectedDept.updated_at)} variant="mono" />
                     <DetailViewField
-                      label="Linked Clinicians"
+                      label={t('departmentManagementPage.drawer.linkedClinicians', 'Linked Clinicians')}
                       value={
                         getStaffLinkedCount(selectedDept as DepartmentRow) === 0
-                          ? 'No Staff Assigned'
-                          : `${getStaffLinkedCount(selectedDept as DepartmentRow)} staff`
+                          ? t('departmentManagementPage.drawer.noStaffAssigned', 'No Staff Assigned')
+                          : t('departmentManagementPage.drawer.staffCount', { count: getStaffLinkedCount(selectedDept as DepartmentRow), defaultValue: `${getStaffLinkedCount(selectedDept as DepartmentRow)} staff` })
                       }
                       fullWidth
                     />
@@ -670,7 +672,7 @@ export function DepartmentManagementPage() {
           <SheetContent className="max-w-[min(28rem,calc(100vw-0.75rem))] sm:max-w-md">
             <SheetHeader className="flex-row items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
               <SheetTitle className="min-w-0 text-base sm:text-lg break-words pr-2">
-                {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
+                {deptModalMode === 'add' ? t('departmentManagementPage.form.addTitle', 'Add Department') : t('departmentManagementPage.form.editTitle', 'Edit Department')}
               </SheetTitle>
               <SheetCloseButton />
             </SheetHeader>
@@ -679,10 +681,10 @@ export function DepartmentManagementPage() {
               <form onSubmit={handleDeptSubmit} className="space-y-4 min-w-0">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                    Department Code
+                    {t('departmentManagementPage.form.departmentCode', 'Department Code')}
                   </label>
                   <Input
-                    placeholder="e.g. DEP-108"
+                    placeholder={t('departmentManagementPage.form.departmentCodePlaceholder', 'e.g. DEP-108')}
                     value={deptIdInput}
                     onChange={(e) => setDeptIdInput(e.target.value)}
                     className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus-visible:ring-cyan-500/40"
@@ -692,10 +694,10 @@ export function DepartmentManagementPage() {
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                    Department Name
+                    {t('departmentManagementPage.form.departmentName', 'Department Name')}
                   </label>
                   <Input
-                    placeholder="e.g. Oncology, Nephrology..."
+                    placeholder={t('departmentManagementPage.form.departmentNamePlaceholder', 'e.g. Oncology, Nephrology...')}
                     value={deptNameInput}
                     onChange={(e) => setDeptNameInput(e.target.value)}
                     maxLength={15}
@@ -711,7 +713,7 @@ export function DepartmentManagementPage() {
                     onClick={() => setShowDeptModal(false)}
                     className="w-full sm:w-auto border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800"
                   >
-                    Cancel
+                    {t('departmentManagementPage.actions.cancel', 'Cancel')}
                   </Button>
                   <Button
                     type="submit"
@@ -721,12 +723,12 @@ export function DepartmentManagementPage() {
                     {submitting ? (
                       <span className="inline-flex items-center gap-1.5">
                         <Loader2 size={14} className="animate-spin" />
-                        Saving...
+                        {t('departmentManagementPage.actions.saving', 'Saving...')}
                       </span>
                     ) : deptModalMode === 'add' ? (
-                      'Create'
+                      t('departmentManagementPage.actions.create', 'Create')
                     ) : (
-                      'Save Changes'
+                      t('departmentManagementPage.actions.saveChanges', 'Save Changes')
                     )}
                   </Button>
                 </div>
@@ -737,10 +739,10 @@ export function DepartmentManagementPage() {
 
         <ConfirmDeleteDialog
           open={deleteConfirm !== null}
-          title="Delete department?"
-          description="This will permanently remove the department from your hospital directory. This action cannot be undone."
+          title={t('departmentManagementPage.deleteModal.title', 'Delete department?')}
+          description={t('departmentManagementPage.deleteModal.description', 'This will permanently remove the department from your hospital directory. This action cannot be undone.')}
           itemLabel={deleteConfirm?.label}
-          confirmLabel="Delete department"
+          confirmLabel={t('departmentManagementPage.deleteModal.confirmLabel', 'Delete department')}
           onConfirm={executeConfirmedDelete}
           onCancel={() => setDeleteConfirm(null)}
         />

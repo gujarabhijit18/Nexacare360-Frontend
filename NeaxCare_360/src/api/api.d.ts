@@ -1587,6 +1587,18 @@ export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) 
 >;
 export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
 export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
+export declare const exportBedAllocationApi: (params?: {
+  format?: 'json' | 'csv' | 'excel' | string;
+  floor_id?: number | string;
+  status?: string;
+  room_id?: number | string;
+  bed_type?: string;
+  [key: string]: unknown;
+}) => Promise<{
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}>;
 
 export interface RoomTariff {
   id: number;

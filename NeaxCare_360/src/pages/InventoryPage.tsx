@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import * as XLSX from 'xlsx';
 import { useApp } from '../context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -375,12 +376,13 @@ function StatusToggle({
   disabled?: boolean;
   onToggle: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <button
       type="button"
       onClick={onToggle}
       disabled={disabled}
-      title={`Mark as ${active ? 'Inactive' : 'Active'}`}
+      title={active ? t('inventoryPage.status.markAsInactive', 'Mark as Inactive') : t('inventoryPage.status.markAsActive', 'Mark as Active')}
       className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <span
@@ -397,7 +399,7 @@ function StatusToggle({
         className={`text-[10px] font-bold uppercase tracking-wide ${active ? 'text-emerald-600' : 'text-neutral-500 dark:text-neutral-400 dark:text-neutral-500'
           }`}
       >
-        {active ? 'Active' : 'Inactive'}
+        {active ? t('inventoryPage.status.active', 'Active') : t('inventoryPage.status.inactive', 'Inactive')}
       </span>
     </button>
   );
@@ -750,6 +752,7 @@ function collectItemFormErrors(values: {
 }
 
 export const InventoryPage: React.FC = () => {
+  const { t } = useTranslation();
   const { theme, currentUser } = useApp();
 
   const hasVendorPermission = useCallback((action: 'create' | 'read' | 'update' | 'delete') => {
@@ -2727,11 +2730,11 @@ export const InventoryPage: React.FC = () => {
   // Dynamic button labels based on active tab
   const getDynamicButtonLabel = () => {
     switch (activeTab) {
-      case 'items': return 'Create Item';
-      case 'warehouses': return 'Create Warehouse';
-      case 'vendors': return 'Create Vendor';
-      case 'reports': return 'Create Transaction';
-      default: return 'Add Record';
+      case 'items': return t('inventoryPage.actions.createItem', 'Create Item');
+      case 'warehouses': return t('inventoryPage.actions.createWarehouse', 'Create Warehouse');
+      case 'vendors': return t('inventoryPage.actions.createVendor', 'Create Vendor');
+      case 'reports': return t('inventoryPage.actions.createTransaction', 'Create Transaction');
+      default: return t('inventoryPage.actions.addRecord', 'Add Record');
     }
   };
 
@@ -2816,8 +2819,8 @@ export const InventoryPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:mb-0">
           <PageHeader
-            title="Inventory Management"
-            subtitle="Oversee medical stock, physical storage layout, and authorized vendors registry."
+            title={t('inventoryPage.header.title', 'Inventory Management')}
+            subtitle={t('inventoryPage.header.subtitle', 'Oversee medical stock, physical storage layout, and authorized vendors registry.')}
           />
         </div>
 
@@ -2842,71 +2845,71 @@ export const InventoryPage: React.FC = () => {
       {/* Main KPI / Summary Row - Rendered above section tabs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 min-w-0 [&_span.text-xl]:text-base sm:[&_span.text-xl]:text-lg xl:[&_span.text-xl]:text-xl [&_span.text-xl]:tracking-tight [&_.flex.items-center.justify-between]:gap-2">
         <StatCard
-          title="Total Items"
+          title={t('inventoryPage.kpi.totalItems', 'Total Items')}
           value={inventorySummaryMetrics.totalItems}
           icon={Package}
           color="indigo"
           className="h-full"
         />
         <StatCard
-          title="Total Quantity"
+          title={t('inventoryPage.kpi.totalQuantity', 'Total Quantity')}
           value={inventorySummaryMetrics.totalQuantity.toLocaleString('en-IN')}
           icon={Activity}
           color="blue"
           className="h-full"
         />
         <StatCard
-          title="Low Stock"
+          title={t('inventoryPage.kpi.lowStock', 'Low Stock')}
           value={inventorySummaryMetrics.lowStock}
-          hint="Below reorder threshold"
+          hint={t('inventoryPage.kpi.lowStockHint', 'Below reorder threshold')}
           icon={AlertTriangle}
           color="amber"
           className="h-full"
         />
         <StatCard
-          title="Expired Items"
+          title={t('inventoryPage.kpi.expiredItems', 'Expired Items')}
           value={inventorySummaryMetrics.expiredCount}
           icon={Calendar}
           color="rose"
           className="h-full"
         />
         <StatCard
-          title="Inventory Value"
+          title={t('inventoryPage.kpi.inventoryValue', 'Inventory Value')}
           value={`₹${formattedInventoryValue}`}
           icon={IndianRupee}
           color="emerald"
           className="h-full"
         />
         <StatCard
-          title="Registered Items"
+          title={t('inventoryPage.kpi.registeredItems', 'Registered Items')}
           value={inventorySummaryMetrics.registeredItems}
           icon={Layers}
           color="purple"
           className="h-full"
         />
         <StatCard
-          title="Stock Alerts"
+          title={t('inventoryPage.kpi.stockAlerts', 'Stock Alerts')}
           value={inventorySummaryMetrics.stockAlerts}
           icon={Bell}
           color="orange"
           className="h-full"
         />
         <StatCard
-          title="Active Warehouse"
+          title={t('inventoryPage.kpi.activeWarehouse', 'Active Warehouse')}
           value={inventorySummaryMetrics.activeWarehouses}
           icon={Building}
           color="teal"
           className="h-full"
         />
         <StatCard
-          title="Inactive Warehouse"
+          title={t('inventoryPage.kpi.inactiveWarehouse', 'Inactive Warehouse')}
           value={inventorySummaryMetrics.inactiveWarehouses}
           icon={Building}
           color="neutral"
           className="h-full"
         />
         <StatCard
-          title="Total Vendors"
+          title={t('inventoryPage.kpi.totalVendors', 'Total Vendors')}
           value={inventorySummaryMetrics.totalVendors}
           icon={Users}
           color="sky"
@@ -2917,10 +2920,10 @@ export const InventoryPage: React.FC = () => {
       {/* Navigation tabs */}
       <div className="flex border-b border-neutral-200 dark:border-white/10 pb-0.5 gap-1.5 overflow-x-auto min-w-0 scrollbar-thin">
         {[
-          { id: 'items', label: 'Inventory Stock', icon: Package },
-          { id: 'warehouses', label: `Warehouses (${inventorySummaryMetrics.activeWarehouses})`, icon: Building },
-          { id: 'vendors', label: 'Authorized Vendors', icon: Users },
-          { id: 'reports', label: 'Transactions & Alerts', icon: FileSpreadsheet }
+          { id: 'items', label: t('inventoryPage.tabs.items', 'Inventory Stock'), icon: Package },
+          { id: 'warehouses', label: t('inventoryPage.tabs.warehouses', { count: inventorySummaryMetrics.activeWarehouses, defaultValue: `Warehouses (${inventorySummaryMetrics.activeWarehouses})` }), icon: Building },
+          { id: 'vendors', label: t('inventoryPage.tabs.vendors', 'Authorized Vendors'), icon: Users },
+          { id: 'reports', label: t('inventoryPage.tabs.reports', 'Transactions & Alerts'), icon: FileSpreadsheet }
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -2954,7 +2957,7 @@ export const InventoryPage: React.FC = () => {
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500 transition-colors group-focus-within:text-indigo-500" />
                   <input
                     type="text"
-                    placeholder="Search item name..."
+                    placeholder={t('inventoryPage.search.items', 'Search item name...')}
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value);
@@ -2986,8 +2989,8 @@ export const InventoryPage: React.FC = () => {
                   ) : (
                     <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
                   )}
-                  <span className="hidden md:inline">Download Template</span>
-                  <span className="md:hidden">Template</span>
+                  <span className="hidden md:inline">{t('inventoryPage.actions.downloadTemplate', 'Download Template')}</span>
+                  <span className="md:hidden">{t('inventoryPage.actions.template', 'Template')}</span>
                 </button>
 
                 {/* Button 2: Bulk Upload */}
@@ -3003,8 +3006,8 @@ export const InventoryPage: React.FC = () => {
                   ) : (
                     <Upload size={15} className="text-indigo-600 shrink-0" />
                   )}
-                  <span className="hidden sm:inline">Bulk Upload</span>
-                  <span className="sm:hidden">Upload</span>
+                  <span className="hidden sm:inline">{t('inventoryPage.actions.bulkUpload', 'Bulk Upload')}</span>
+                  <span className="sm:hidden">{t('inventoryPage.actions.upload', 'Upload')}</span>
                 </button>
 
                 {/* Button 3: Export Inventory Items */}
@@ -3022,8 +3025,8 @@ export const InventoryPage: React.FC = () => {
                       ) : (
                         <Download size={14} className="text-blue-600 shrink-0" />
                       )}
-                      <span className="hidden sm:inline">Export Items</span>
-                      <span className="sm:hidden">Export</span>
+                      <span className="hidden sm:inline">{t('inventoryPage.actions.exportItems', 'Export Items')}</span>
+                      <span className="sm:hidden">{t('inventoryPage.actions.export', 'Export')}</span>
                     </button>
                     <button
                       type="button"
@@ -3044,7 +3047,7 @@ export const InventoryPage: React.FC = () => {
                         className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-blue-50 hover:text-blue-700 transition-colors text-left cursor-pointer"
                       >
                         <FileSpreadsheet size={14} className="text-emerald-600" />
-                        <span>Export Excel (.xlsx)</span>
+                        <span>{t('inventoryPage.actions.exportExcel', 'Export Excel (.xlsx)')}</span>
                       </button>
                       <button
                         type="button"
@@ -3052,7 +3055,7 @@ export const InventoryPage: React.FC = () => {
                         className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-rose-50 hover:text-rose-700 transition-colors text-left cursor-pointer"
                       >
                         <Download size={14} className="text-rose-600" />
-                        <span>Export PDF (.pdf)</span>
+                        <span>{t('inventoryPage.actions.exportPdf', 'Export PDF (.pdf)')}</span>
                       </button>
                     </div>
                   )}
@@ -3070,8 +3073,8 @@ export const InventoryPage: React.FC = () => {
                     <Building size={14} className="shrink-0 text-neutral-400 dark:text-neutral-500" />
                     <span className="flex-1 truncate text-left">
                       {warehouseFilter === 'All'
-                        ? 'All Warehouses'
-                        : lookupWarehouses.find((w) => String(w.id) === String(warehouseFilter))?.name ?? 'All Warehouses'}
+                        ? t('inventoryPage.items.allWarehouses', 'All Warehouses')
+                        : lookupWarehouses.find((w) => String(w.id) === String(warehouseFilter))?.name ?? t('inventoryPage.items.allWarehouses', 'All Warehouses')}
                     </span>
                     <ChevronDown
                       size={16}
@@ -3082,7 +3085,7 @@ export const InventoryPage: React.FC = () => {
                   {warehouseDropdownOpen && (
                     <div className="absolute left-0 right-0 z-50 mt-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-lg" style={{ overflow: 'hidden' }}>
                       <ul className="py-1 text-sm" style={{ maxHeight: '220px', overflowY: 'auto' }}>
-                        {[{ id: 'All', name: 'All Warehouses' }, ...lookupWarehouses].map((w) => {
+                        {[{ id: 'All', name: t('inventoryPage.items.allWarehouses', 'All Warehouses') }, ...lookupWarehouses].map((w) => {
                           const isSelected = String(warehouseFilter) === String(w.id);
                           return (
                             <li key={w.id}>
@@ -3125,7 +3128,7 @@ export const InventoryPage: React.FC = () => {
                             ? 'bg-indigo-600 text-white shadow-sm'
                             : 'text-neutral-600 dark:text-neutral-300 hover:bg-white dark:bg-[#0b0f19] hover:text-neutral-900 dark:text-white'}`}
                       >
-                        {tab}
+                        {t(`inventoryPage.categories.${tab}`, tab)}
                       </button>
                     );
                   })}
@@ -3139,25 +3142,25 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full table-fixed min-w-[900px] text-left text-xs text-neutral-600 dark:text-neutral-300">
                   <thead>
                     <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold select-none">
-                      <th className="py-2.5 px-2.5 w-12 text-center">Sr No</th>
+                      <th className="py-2.5 px-2.5 w-12 text-center">{t('inventoryPage.items.table.srNo', 'Sr No')}</th>
                       <th onClick={() => handleSort('name')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
-                        Item Name {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                        {t('inventoryPage.items.table.itemName', 'Item Name')} {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
                       <th onClick={() => handleSort('category')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
-                        Category {sortBy === 'category' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                        {t('inventoryPage.items.table.category', 'Category')} {sortBy === 'category' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
                       <th onClick={() => handleSort('quantity')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
-                        In Stock {sortBy === 'quantity' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                        {t('inventoryPage.items.table.inStock', 'In Stock')} {sortBy === 'quantity' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
                       <th onClick={() => handleSort('reorder_level')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
-                        Min Target {sortBy === 'reorder_level' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                        {t('inventoryPage.items.table.minTarget', 'Min Target')} {sortBy === 'reorder_level' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
                       <th onClick={() => handleSort('unit_cost')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
-                        Price/Unit {sortBy === 'unit_cost' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                        {t('inventoryPage.items.table.pricePerUnit', 'Price/Unit')} {sortBy === 'unit_cost' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th className="py-2.5 px-2.5">Supplier Partner</th>
-                      <th className="py-2.5 px-2.5">Status</th>
-                      <th className="py-2.5 px-2.5 text-right">Actions</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.items.table.supplierPartner', 'Supplier Partner')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.items.table.status', 'Status')}</th>
+                      <th className="py-2.5 px-2.5 text-right">{t('inventoryPage.items.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
@@ -3165,8 +3168,8 @@ export const InventoryPage: React.FC = () => {
                       <tr>
                         <td colSpan={9} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
                           {debouncedSearch.trim()
-                            ? 'No items matched your search.'
-                            : 'No matching records found. Register a batch or change filters.'}
+                            ? t('inventoryPage.items.table.noMatch', 'No items matched your search.')
+                            : t('inventoryPage.items.table.noData', 'No matching records found. Register a batch or change filters.')}
                         </td>
                       </tr>
                     ) : (
@@ -3198,20 +3201,20 @@ export const InventoryPage: React.FC = () => {
                             <div className="flex justify-end gap-1.5">
                               <ViewActionButton
                                 onClick={() => openViewItem(item)}
-                                title="View Item Details"
+                                title={t('inventoryPage.items.table.viewItem', 'View Item Details')}
                                 size={12}
                               />
                               <button
                                 onClick={() => openEditItem(item)}
                                 className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 hover:dark:bg-white/10 dark:bg-white/10 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-800 dark:text-white transition-all cursor-pointer"
-                                title="Edit Item Details"
+                                title={t('inventoryPage.items.table.editItem', 'Edit Item Details')}
                               >
                                 <Edit size={12} />
                               </button>
                               <button
                                 onClick={() => handleItemDelete(item.id, item.name)}
                                 className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
-                                title="Delete SKU"
+                                title={t('inventoryPage.items.table.deleteSku', 'Delete SKU')}
                               >
                                 <Trash2 size={12} />
                               </button>
@@ -3244,7 +3247,7 @@ export const InventoryPage: React.FC = () => {
 
             {/* Header section */}
             <div className="border-b border-neutral-200 dark:border-white/10 pb-2">
-              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 dark:text-white break-words">Warehousing & Storage Units</h4>
+              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 dark:text-white break-words">{t('inventoryPage.warehouses.sectionTitle', 'Warehousing & Storage Units')}</h4>
             </div>
 
             <div className="rounded-2xl border border-neutral-200 dark:border-white/10 bg-gradient-to-br from-white via-neutral-50 to-white p-3.5 shadow-sm">
@@ -3252,7 +3255,7 @@ export const InventoryPage: React.FC = () => {
                 <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
-                  placeholder="Search warehouse name, code, location..."
+                  placeholder={t('inventoryPage.search.warehouses', 'Search warehouse name, code, location...')}
                   value={whSearch}
                   onChange={(e) => {
                     setWhSearch(e.target.value);
@@ -3269,12 +3272,12 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full min-w-[640px] text-left text-xs text-neutral-600 dark:text-neutral-300">
                   <thead>
                     <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold">
-                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                      <th className="py-3 px-4">Warehouse Name</th>
-                      <th className="py-3 px-4">Location</th>
-                      <th className="py-3 px-4">Capacity</th>
-                      <th className="py-3 px-4 text-center">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-3 px-4 w-14 text-center">{t('inventoryPage.warehouses.table.srNo', 'Sr No')}</th>
+                      <th className="py-3 px-4">{t('inventoryPage.warehouses.table.name', 'Warehouse Name')}</th>
+                      <th className="py-3 px-4">{t('inventoryPage.warehouses.table.location', 'Location')}</th>
+                      <th className="py-3 px-4">{t('inventoryPage.warehouses.table.capacity', 'Capacity')}</th>
+                      <th className="py-3 px-4 text-center">{t('inventoryPage.warehouses.table.status', 'Status')}</th>
+                      <th className="py-3 px-4 text-right">{t('inventoryPage.warehouses.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
@@ -3282,8 +3285,8 @@ export const InventoryPage: React.FC = () => {
                       <tr>
                         <td colSpan={6} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
                           {whSearch.trim()
-                            ? 'No warehouses matched your search.'
-                            : 'No warehouse storage units registered.'}
+                            ? t('inventoryPage.warehouses.table.noMatch', 'No warehouses matched your search.')
+                            : t('inventoryPage.warehouses.table.noData', 'No warehouse storage units registered.')}
                         </td>
                       </tr>
                     ) : (
@@ -3302,7 +3305,7 @@ export const InventoryPage: React.FC = () => {
                             <ExpandableText text={wh.location || 'N/A'} maxLength={32} />
                           </td>
                           <td className="py-3.5 px-4 font-mono font-semibold text-neutral-800 dark:text-white">
-                            {(wh.capacity ?? 1000).toLocaleString('en-IN')} slots
+                            {(wh.capacity ?? 1000).toLocaleString('en-IN')} {t('inventoryPage.warehouses.slots', 'slots')}
                           </td>
                           <td className="py-3.5 px-4 text-center">
                             <div className="inline-flex justify-center">
@@ -3317,20 +3320,20 @@ export const InventoryPage: React.FC = () => {
                             <div className="flex justify-end gap-1.5">
                               <ViewActionButton
                                 onClick={() => openViewWarehouse(wh.id!)}
-                                title="View Warehouse"
+                                title={t('inventoryPage.warehouses.table.view', 'View Warehouse')}
                                 size={12}
                               />
                               <button
                                 onClick={() => openEditWarehouse(wh.id!)}
                                 className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 hover:dark:bg-white/10 dark:bg-white/10 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-800 dark:text-white transition-all cursor-pointer"
-                                title="Edit Warehouse"
+                                title={t('inventoryPage.warehouses.table.edit', 'Edit Warehouse')}
                               >
                                 <Edit size={12} />
                               </button>
                               <button
                                 onClick={() => handleWarehouseDelete(wh.id!, wh.name)}
                                 className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
-                                title="Delete Warehouse"
+                                title={t('inventoryPage.warehouses.table.delete', 'Delete Warehouse')}
                               >
                                 <Trash2 size={12} />
                               </button>
@@ -3363,7 +3366,7 @@ export const InventoryPage: React.FC = () => {
 
             {/* Header section */}
             <div className="border-b border-neutral-200 dark:border-white/10 pb-2">
-              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 dark:text-white break-words">Supply Chain & Vendors Registry</h4>
+              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 dark:text-white break-words">{t('inventoryPage.vendors.sectionTitle', 'Supply Chain & Vendors Registry')}</h4>
             </div>
 
             <div className="rounded-2xl border border-neutral-200 dark:border-white/10 bg-gradient-to-br from-white via-neutral-50 to-white p-3.5 shadow-sm">
@@ -3371,7 +3374,7 @@ export const InventoryPage: React.FC = () => {
                 <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
-                  placeholder="Search vendor name, person name, email, or phone..."
+                  placeholder={t('inventoryPage.search.vendors', 'Search vendor name, person name, email, or phone...')}
                   value={vendSearch}
                   onChange={(e) => {
                     setVendSearch(e.target.value);
@@ -3388,17 +3391,17 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full min-w-[960px] text-left text-xs text-neutral-600 dark:text-neutral-300">
                   <thead>
                     <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold whitespace-nowrap">
-                      <th className="py-2.5 px-2 w-10 text-center">Sr No</th>
-                      <th className="py-2.5 px-2.5">Vendor Partner</th>
-                      <th className="py-2.5 px-2.5">Type & Service</th>
-                      <th className="py-2.5 px-2.5">Person Name</th>
-                      <th className="py-2.5 px-2.5">Contact Info</th>
-                      <th className="py-2.5 px-2.5">GST Number</th>
-                      <th className="py-2.5 px-2.5">Logistics Depot</th>
-                      <th className="py-2.5 px-2.5">Timeline</th>
-                      <th className="py-2.5 px-2 text-center">Status</th>
+                      <th className="py-2.5 px-2 w-10 text-center">{t('inventoryPage.vendors.table.srNo', 'Sr No')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.name', 'Vendor Partner')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.typeAndService', 'Type & Service')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.personName', 'Person Name')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.contactInfo', 'Contact Info')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.gstNumber', 'GST Number')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.logisticsDepot', 'Logistics Depot')}</th>
+                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.timeline', 'Timeline')}</th>
+                      <th className="py-2.5 px-2 text-center">{t('inventoryPage.vendors.table.status', 'Status')}</th>
                       {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
-                        <th className="py-2.5 px-2.5 text-right">Actions</th>
+                        <th className="py-2.5 px-2.5 text-right">{t('inventoryPage.vendors.table.actions', 'Actions')}</th>
                       )}
                     </tr>
                   </thead>
@@ -3407,8 +3410,8 @@ export const InventoryPage: React.FC = () => {
                       <tr>
                         <td colSpan={hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
                           {vendSearch.trim()
-                            ? 'No vendors matched your search.'
-                            : 'No supply partners registered.'}
+                            ? t('inventoryPage.vendors.table.noMatch', 'No vendors matched your search.')
+                            : t('inventoryPage.vendors.table.noData', 'No supply partners registered.')}
                         </td>
                       </tr>
                     ) : (
@@ -3455,9 +3458,9 @@ export const InventoryPage: React.FC = () => {
                             <ExpandableText text={vendor.address || 'N/A'} maxLength={18} />
                           </td>
                           <td className="py-2.5 px-2.5 text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 space-y-0.5 font-mono whitespace-nowrap">
-                            <div>Registered: {vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}</div>
+                            <div>{t('inventoryPage.vendors.registered', { date: vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A', defaultValue: `Registered: ${vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}` })}</div>
                             {vendor.updated_at && (
-                              <div className="text-neutral-400 dark:text-neutral-500">Updated: {new Date(vendor.updated_at).toLocaleDateString()}</div>
+                              <div className="text-neutral-400 dark:text-neutral-500">{t('inventoryPage.vendors.updated', { date: new Date(vendor.updated_at).toLocaleDateString(), defaultValue: `Updated: ${new Date(vendor.updated_at).toLocaleDateString()}` })}</div>
                             )}
                           </td>
                           <td className="py-2.5 px-2 text-center">
@@ -3475,7 +3478,7 @@ export const InventoryPage: React.FC = () => {
                                 {hasVendorPermission('read') && (
                                   <ViewActionButton
                                     onClick={() => openViewVendor(vendor.id!)}
-                                    title="View Vendor Details"
+                                    title={t('inventoryPage.vendors.table.view', 'View Vendor Details')}
                                     size={12}
                                   />
                                 )}
@@ -3483,7 +3486,7 @@ export const InventoryPage: React.FC = () => {
                                   <button
                                     onClick={() => openEditVendor(vendor.id!)}
                                     className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 hover:dark:bg-white/10 dark:bg-white/10 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-800 dark:text-white transition-all cursor-pointer"
-                                    title="Edit Vendor Details"
+                                    title={t('inventoryPage.vendors.table.edit', 'Edit Vendor Details')}
                                   >
                                     <Edit size={12} />
                                   </button>
@@ -3492,7 +3495,7 @@ export const InventoryPage: React.FC = () => {
                                   <button
                                     onClick={() => handleVendorDelete(vendor.id!, vendor.name || vendor.company_name)}
                                     className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
-                                    title="Delete Vendor"
+                                    title={t('inventoryPage.vendors.table.delete', 'Delete Vendor')}
                                   >
                                     <Trash2 size={12} />
                                   </button>
@@ -3530,7 +3533,7 @@ export const InventoryPage: React.FC = () => {
                 <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
-                  placeholder="Search item name, SKU, transaction..."
+                  placeholder={t('inventoryPage.search.reports', 'Search item name, SKU, transaction...')}
                   value={reportsSearch}
                   onChange={(e) => {
                     setReportsSearch(e.target.value);
@@ -3544,9 +3547,9 @@ export const InventoryPage: React.FC = () => {
             {/* Reports Nested Sub-tabs navigation */}
             <div className="flex flex-wrap border-b border-neutral-200 dark:border-white/10 pb-1 mb-4 gap-2 min-w-0">
               {[
-                { id: 'transactions', label: 'Stock Ledger Transactions' },
-                { id: 'alerts', label: 'Reorder Safety Alerts' },
-                { id: 'consumption', label: 'Consumption Statistics' }
+                { id: 'transactions', label: t('inventoryPage.reports.subTabs.transactions', 'Stock Ledger Transactions') },
+                { id: 'alerts', label: t('inventoryPage.reports.subTabs.alerts', 'Reorder Safety Alerts') },
+                { id: 'consumption', label: t('inventoryPage.reports.subTabs.consumption', 'Consumption Statistics') }
               ].map(sub => (
                 <button
                   key={sub.id}
@@ -3577,7 +3580,7 @@ export const InventoryPage: React.FC = () => {
                       }}
                       className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 outline-none rounded-xl text-xs text-neutral-600 dark:text-neutral-300 focus:border-indigo-500 cursor-pointer"
                     >
-                      <option value="All">All Inventory Items</option>
+                      <option value="All">{t('inventoryPage.reports.transactions.filterAllItems', 'All Inventory Items')}</option>
                       {lookupItems.map(i => (
                         <option key={i.id} value={i.id}>{i.name}</option>
                       ))}
@@ -3592,7 +3595,7 @@ export const InventoryPage: React.FC = () => {
                       }}
                       className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 outline-none rounded-xl text-xs text-neutral-600 dark:text-neutral-300 focus:border-indigo-500 cursor-pointer"
                     >
-                      <option value="All">All Types</option>
+                      <option value="All">{t('inventoryPage.reports.transactions.filterAllTypes', 'All Types')}</option>
                       <option value="INWARD">INWARD</option>
                       <option value="OUTWARD">OUTWARD</option>
                       <option value="TRANSFER">TRANSFER</option>
@@ -3607,15 +3610,15 @@ export const InventoryPage: React.FC = () => {
                     <table className="w-full min-w-[800px] text-left text-xs text-neutral-600 dark:text-neutral-300">
                       <thead>
                         <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold">
-                          <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                          <th className="py-3 px-4">TX Code</th>
-                          <th className="py-3 px-4">Item Target</th>
-                          <th className="py-3 px-4">Warehouse Depot</th>
-                          <th className="py-3 px-4">TX Type</th>
-                          <th className="py-3 px-4">Quantity</th>
-                          <th className="py-3 px-4">Unit Cost</th>
-                          <th className="py-3 px-4">Reference Type</th>
-                          <th className="py-3 px-4 text-right">Actions</th>
+                          <th className="py-3 px-4 w-14 text-center">{t('inventoryPage.reports.transactions.table.srNo', 'Sr No')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.txCode', 'TX Code')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.itemTarget', 'Item Target')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.warehouseDepot', 'Warehouse Depot')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.txType', 'TX Type')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.quantity', 'Quantity')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.unitCost', 'Unit Cost')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.transactions.table.referenceType', 'Reference Type')}</th>
+                          <th className="py-3 px-4 text-right">{t('inventoryPage.reports.transactions.table.actions', 'Actions')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
@@ -3623,8 +3626,8 @@ export const InventoryPage: React.FC = () => {
                           <tr>
                             <td colSpan={9} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
                               {reportsSearch.trim()
-                                ? 'No transactions matched your search.'
-                                : 'No stock transactions matched selected filters.'}
+                                ? t('inventoryPage.reports.transactions.table.noMatch', 'No transactions matched your search.')
+                                : t('inventoryPage.reports.transactions.table.noData', 'No stock transactions matched selected filters.')}
                             </td>
                           </tr>
                         ) : (
@@ -3669,20 +3672,20 @@ export const InventoryPage: React.FC = () => {
                                 <div className="flex justify-end gap-1.5">
                                   <ViewActionButton
                                     onClick={() => openViewTransaction(tx.id!)}
-                                    title="View Transaction"
+                                    title={t('inventoryPage.reports.transactions.table.view', 'View Transaction')}
                                     size={12}
                                   />
                                   <button
                                     onClick={() => openEditTransaction(tx.id!)}
                                     className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 hover:dark:bg-white/10 dark:bg-white/10 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-800 dark:text-white transition-all cursor-pointer"
-                                    title="Edit Transaction"
+                                    title={t('inventoryPage.reports.transactions.table.edit', 'Edit Transaction')}
                                   >
                                     <Edit size={12} />
                                   </button>
                                   <button
                                     onClick={() => handleTransactionDelete(tx.id!)}
                                     className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
-                                    title="Delete Transaction"
+                                    title={t('inventoryPage.reports.transactions.table.delete', 'Delete Transaction')}
                                   >
                                     <Trash2 size={12} />
                                   </button>
@@ -3715,9 +3718,9 @@ export const InventoryPage: React.FC = () => {
               <div className="space-y-4">
 
                 <div className="border-b border-neutral-200 dark:border-white/10 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
-                  <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-700 dark:text-neutral-200 break-words">Safety Threshold alerts</h5>
+                  <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-700 dark:text-neutral-200 break-words">{t('inventoryPage.reports.alerts.title', 'Safety Threshold alerts')}</h5>
                   <span className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-amber-700 shrink-0 self-start sm:self-center">
-                    {filteredReorderAlerts.length} Warnings Active
+                    {t('inventoryPage.reports.alerts.warningsActive', { count: filteredReorderAlerts.length, defaultValue: `${filteredReorderAlerts.length} Warnings Active` })}
                   </span>
                 </div>
 
@@ -3726,13 +3729,13 @@ export const InventoryPage: React.FC = () => {
                     <table className="w-full min-w-[640px] text-left text-xs text-neutral-600 dark:text-neutral-300">
                       <thead>
                         <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold">
-                          <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                          <th className="py-3 px-4">Item Name</th>
-                          <th className="py-3 px-4">SKU Code</th>
-                          <th className="py-3 px-4">Current Stock</th>
-                          <th className="py-3 px-4">Safety Limit</th>
-                          <th className="py-3 px-4">Status Alert</th>
-                          <th className="py-3 px-4 text-right">Created Date</th>
+                          <th className="py-3 px-4 w-14 text-center">{t('inventoryPage.reports.alerts.table.srNo', 'Sr No')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.alerts.table.itemName', 'Item Name')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.alerts.table.skuCode', 'SKU Code')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.alerts.table.currentStock', 'Current Stock')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.alerts.table.safetyLimit', 'Safety Limit')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.alerts.table.statusAlert', 'Status Alert')}</th>
+                          <th className="py-3 px-4 text-right">{t('inventoryPage.reports.alerts.table.createdDate', 'Created Date')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
@@ -3740,8 +3743,8 @@ export const InventoryPage: React.FC = () => {
                           <tr>
                             <td colSpan={7} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
                               {reportsSearch.trim()
-                                ? 'No reorder alerts matched your search.'
-                                : 'All products have safe inventory quantities. No safety alerts triggered.'}
+                                ? t('inventoryPage.reports.alerts.table.noMatch', 'No reorder alerts matched your search.')
+                                : t('inventoryPage.reports.alerts.table.noData', 'All products have safe inventory quantities. No safety alerts triggered.')}
                             </td>
                           </tr>
                         ) : (
@@ -3788,23 +3791,23 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/10 pb-3 min-w-0">
                   <div className="min-w-0 flex-1">
-                    <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-700 dark:text-neutral-200 break-words">Consumption Statistics</h5>
+                    <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-700 dark:text-neutral-200 break-words">{t('inventoryPage.reports.consumption.title', 'Consumption Statistics')}</h5>
                     <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5 break-words">
-                      Track item usage and total value by selected period.
+                      {t('inventoryPage.reports.consumption.subtitle', 'Track item usage and total value by selected period.')}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                    <span className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-bold shrink-0">Period</span>
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-bold shrink-0">{t('inventoryPage.reports.consumption.period', 'Period')}</span>
                     <select
                       value={consumptionPeriod}
                       onChange={(e) => setConsumptionPeriod(e.target.value as any)}
                       className="flex-1 sm:flex-none px-3.5 py-1.5 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 outline-none rounded-xl text-xs text-neutral-600 dark:text-neutral-300 font-bold focus:border-indigo-500 cursor-pointer min-w-0"
                     >
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="monthly">Monthly</option>
-                      <option value="yearly">Yearly</option>
+                      <option value="daily">{t('inventoryPage.reports.consumption.periods.daily', 'Daily')}</option>
+                      <option value="weekly">{t('inventoryPage.reports.consumption.periods.weekly', 'Weekly')}</option>
+                      <option value="monthly">{t('inventoryPage.reports.consumption.periods.monthly', 'Monthly')}</option>
+                      <option value="yearly">{t('inventoryPage.reports.consumption.periods.yearly', 'Yearly')}</option>
                     </select>
                   </div>
                 </div>
@@ -3814,13 +3817,13 @@ export const InventoryPage: React.FC = () => {
                     <table className="w-full min-w-[720px] text-left text-xs text-neutral-600 dark:text-neutral-300">
                       <thead>
                         <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold">
-                          <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                          <th className="py-3 px-4">Period</th>
-                          <th className="py-3 px-4">Item ID</th>
-                          <th className="py-3 px-4">Item Name</th>
-                          <th className="py-3 px-4">SKU Code</th>
-                          <th className="py-3 px-4 text-right">Quantity Used</th>
-                          <th className="py-3 px-4 text-right">Total Value (₹)</th>
+                          <th className="py-3 px-4 w-14 text-center">{t('inventoryPage.reports.consumption.table.srNo', 'Sr No')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.consumption.table.period', 'Period')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.consumption.table.itemId', 'Item ID')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.consumption.table.itemName', 'Item Name')}</th>
+                          <th className="py-3 px-4">{t('inventoryPage.reports.consumption.table.skuCode', 'SKU Code')}</th>
+                          <th className="py-3 px-4 text-right">{t('inventoryPage.reports.consumption.table.quantityUsed', 'Quantity Used')}</th>
+                          <th className="py-3 px-4 text-right">{t('inventoryPage.reports.consumption.table.totalValue', 'Total Value (₹)')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
@@ -3828,8 +3831,8 @@ export const InventoryPage: React.FC = () => {
                           <tr>
                             <td colSpan={7} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
                               {reportsSearch.trim()
-                                ? 'No consumption records matched your search.'
-                                : 'No consumption reports registered for this period.'}
+                                ? t('inventoryPage.reports.consumption.table.noMatch', 'No consumption records matched your search.')
+                                : t('inventoryPage.reports.consumption.table.noData', 'No consumption reports registered for this period.')}
                             </td>
                           </tr>
                         ) : (
@@ -3879,7 +3882,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Eye className="text-indigo-600 inline mr-2" size={18} />
-              Inventory Item Details
+              {t('inventoryPage.items.viewModal.title', 'Inventory Item Details')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -3887,39 +3890,39 @@ export const InventoryPage: React.FC = () => {
             {viewItemData && (
               <DetailViewBody onClose={() => { setShowViewItemModal(false); setViewItemData(null); }}>
                 <DetailViewGrid>
-                  <DetailViewField label="Item Name" value={viewItemData.name} fullWidth />
-                  <DetailViewField label="SKU" value={viewItemData.sku} variant="highlight" />
-                  <DetailViewField label="Barcode" value={viewItemData.barcode} variant="mono" />
-                  <DetailViewField label="Category" value={viewItemData.category} />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.itemName', 'Item Name')} value={viewItemData.name} fullWidth />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.sku', 'SKU')} value={viewItemData.sku} variant="highlight" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.barcode', 'Barcode')} value={viewItemData.barcode} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.category', 'Category')} value={viewItemData.category} />
                   <DetailViewField
-                    label="Quantity"
+                    label={t('inventoryPage.items.viewModal.quantity', 'Quantity')}
                     value={`${viewItemData.quantity ?? 0} ${viewItemData.unit || ''}`.trim()}
                     variant="highlight"
                   />
-                  <DetailViewField label="Unit" value={viewItemData.unit} variant="mono" />
-                  <DetailViewField label="Unit Cost" value={`₹${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
-                  <DetailViewField label="Reorder Level" value={viewItemData.reorder_level} variant="mono" />
-                  <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.unit', 'Unit')} value={viewItemData.unit} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.unitCost', 'Unit Cost')} value={`₹${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.reorderLevel', 'Reorder Level')} value={viewItemData.reorder_level} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.expiryDate', 'Expiry Date')} value={viewItemData.expiry_date} variant="mono" />
                   <DetailViewField
-                    label="Warehouse"
+                    label={t('inventoryPage.items.viewModal.warehouse', 'Warehouse')}
                     value={(viewItemData.warehouse_name && viewItemData.warehouse_name !== 'N/A') ? viewItemData.warehouse_name : (viewItemData.warehouse?.name || getWarehouseName(viewItemData.warehouse_id))}
                   />
                   <DetailViewField
-                    label="Vendor"
+                    label={t('inventoryPage.items.viewModal.vendor', 'Vendor')}
                     value={(viewItemData.vendor_name && viewItemData.vendor_name !== 'N/A') ? viewItemData.vendor_name : (viewItemData.vendor?.name || getVendorName(viewItemData.vendor_id))}
                   />
                   <DetailViewField
-                    label="Department"
+                    label={t('inventoryPage.items.viewModal.department', 'Department')}
                     value={(viewItemData.department_name && viewItemData.department_name !== 'N/A') ? viewItemData.department_name : (viewItemData.department?.name || getDepartmentName(viewItemData.department_id))}
                   />
                   <DetailViewField
-                    label="Status"
-                    value={viewItemData.is_active !== false ? 'Active' : 'Inactive'}
+                    label={t('inventoryPage.items.viewModal.status', 'Status')}
+                    value={viewItemData.is_active !== false ? t('inventoryPage.status.active', 'Active') : t('inventoryPage.status.inactive', 'Inactive')}
                     variant="badge"
                     badgeActive={viewItemData.is_active !== false}
                   />
-                  <DetailViewField label="Created At" value={formatDetailDate(viewItemData.created_at)} variant="mono" />
-                  <DetailViewField label="Updated At" value={formatDetailDate(viewItemData.updated_at)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.createdAt', 'Created At')} value={formatDetailDate(viewItemData.created_at)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.items.viewModal.updatedAt', 'Updated At')} value={formatDetailDate(viewItemData.updated_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             )}
@@ -3933,7 +3936,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Package className="text-indigo-600 inline mr-2" size={18} />
-              {itemModalMode === 'add' ? 'Register Stock Item' : 'Update Stock Item Details'}
+              {itemModalMode === 'add' ? t('inventoryPage.items.formModal.addTitle', 'Register Stock Item') : t('inventoryPage.items.formModal.editTitle', 'Update Stock Item Details')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -3941,18 +3944,18 @@ export const InventoryPage: React.FC = () => {
             <form onSubmit={handleItemSubmit} className="space-y-4 text-xs" noValidate>
               {Object.keys(itemFormErrors).length > 0 && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700 font-medium">
-                  Please correct {Object.keys(itemFormErrors).length} field(s) below before saving.
+                  {t('inventoryPage.items.formModal.validationError', { count: Object.keys(itemFormErrors).length, defaultValue: `Please correct ${Object.keys(itemFormErrors).length} field(s) below before saving.` })}
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Item Name <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.itemName', 'Item Name')} <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <input
                       type="text"
-                      placeholder="e.g. Paracetamol 500mg Tablet"
+                      placeholder={t('inventoryPage.items.formModal.itemNamePlaceholder', 'e.g. Paracetamol 500mg Tablet')}
                       value={itemName}
                       onChange={(e) => {
                         setItemName(e.target.value);
@@ -3982,7 +3985,7 @@ export const InventoryPage: React.FC = () => {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                      SKU Code {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-neutral-400 dark:text-neutral-500 font-normal">(Read-only)</span>}
+                      {t('inventoryPage.items.formModal.skuCode', 'SKU Code')} {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-neutral-400 dark:text-neutral-500 font-normal">{t('inventoryPage.items.formModal.readOnly', '(Read-only)')}</span>}
                     </label>
                     <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium' : 'text-neutral-400 dark:text-neutral-500'}`}>
                       {itemSku.length}/15
@@ -3991,7 +3994,7 @@ export const InventoryPage: React.FC = () => {
                   <input
                     type="text"
                     maxLength={15}
-                    placeholder="e.g. MED-PARA-500-001"
+                    placeholder={t('inventoryPage.items.formModal.skuPlaceholder', 'e.g. MED-PARA-500-001')}
                     value={itemSku}
                     disabled={itemModalMode === 'edit'}
                     onChange={(e) => {
@@ -4015,12 +4018,12 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Barcode <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.barcode', 'Barcode')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     maxLength={13}
-                    placeholder="e.g. 8901234567890 (13 digits)"
+                    placeholder={t('inventoryPage.items.formModal.barcodePlaceholder', 'e.g. 8901234567890 (13 digits)')}
                     value={itemBarcode}
                     onChange={(e) => {
                       const val = e.target.value.replace(/\D/g, '').slice(0, 13);
@@ -4039,7 +4042,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Category <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.category', 'Category')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemCategory}
@@ -4052,12 +4055,12 @@ export const InventoryPage: React.FC = () => {
                     onBlur={() => setItemFieldError('itemCategory', getItemCategoryError(itemCategory))}
                     className={itemFieldClass('itemCategory')}
                   >
-                    <option value="">Select Category</option>
-                    <option value="Pharmaceuticals">Pharmaceuticals</option>
-                    <option value="Surgical Supplies">Surgical Supplies</option>
-                    <option value="Lab Reagents">Lab Reagents</option>
-                    <option value="PPE & Safety">PPE & Safety</option>
-                    <option value="General Equipment">General Equipment</option>
+                    <option value="">{t('inventoryPage.items.formModal.selectCategory', 'Select Category')}</option>
+                    <option value="Pharmaceuticals">{t('inventoryPage.categories.Pharmaceuticals', 'Pharmaceuticals')}</option>
+                    <option value="Surgical Supplies">{t('inventoryPage.categories.Surgical Supplies', 'Surgical Supplies')}</option>
+                    <option value="Lab Reagents">{t('inventoryPage.categories.Lab Reagents', 'Lab Reagents')}</option>
+                    <option value="PPE & Safety">{t('inventoryPage.categories.PPE & Safety', 'PPE & Safety')}</option>
+                    <option value="General Equipment">{t('inventoryPage.categories.General Equipment', 'General Equipment')}</option>
                   </select>
                   {itemFormErrors.itemCategory && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemCategory}</p>
@@ -4066,7 +4069,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    In Stock Quantity <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.inStockQuantity', 'In Stock Quantity')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -4089,7 +4092,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Min Target (Reorder Level) <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.minTarget', 'Min Target (Reorder Level)')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -4112,7 +4115,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Measurement Unit <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.measurementUnit', 'Measurement Unit')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemUnit}
@@ -4125,12 +4128,12 @@ export const InventoryPage: React.FC = () => {
                     onBlur={() => setItemFieldError('itemUnit', getItemUnitError(itemUnit))}
                     className={itemFieldClass('itemUnit')}
                   >
-                    <option value="">Select Measurement Unit</option>
+                    <option value="">{t('inventoryPage.items.formModal.selectMeasurementUnit', 'Select Measurement Unit')}</option>
                     {itemUnit && !(MEASUREMENT_UNITS as readonly string[]).includes(itemUnit) && (
                       <option value={itemUnit}>{itemUnit}</option>
                     )}
                     {MEASUREMENT_UNITS.map((unit) => (
-                      <option key={unit} value={unit}>{unit}</option>
+                      <option key={unit} value={unit}>{t(`inventoryPage.units.${unit}`, unit)}</option>
                     ))}
                   </select>
                   {itemFormErrors.itemUnit && (
@@ -4140,7 +4143,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Unit Cost (₹) <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.unitCost', 'Unit Cost (₹)')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -4163,7 +4166,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">Expiry Date (Optional)</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.items.formModal.expiryDate', 'Expiry Date (Optional)')}</label>
                   <input
                     type="text"
                     placeholder="YYYY-MM-DD"
@@ -4175,7 +4178,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Warehouse Depot <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.warehouseDepot', 'Warehouse Depot')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemWarehouseId}
@@ -4189,7 +4192,7 @@ export const InventoryPage: React.FC = () => {
                     onBlur={() => setItemFieldError('itemWarehouseId', getItemWarehouseError(itemWarehouseId))}
                     className={itemFieldClass('itemWarehouseId')}
                   >
-                    <option value="">Select Warehouse</option>
+                    <option value="">{t('inventoryPage.items.formModal.selectWarehouse', 'Select Warehouse')}</option>
                     {lookupWarehouses.map(w => (
                       <option key={w.id} value={w.id}>{w.name}</option>
                     ))}
@@ -4201,7 +4204,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Supplier Vendor <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.supplierVendor', 'Supplier Vendor')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemVendorId}
@@ -4216,13 +4219,13 @@ export const InventoryPage: React.FC = () => {
                     onBlur={() => setItemFieldError('itemVendorId', getItemVendorError(itemVendorId))}
                     className={itemFieldClass('itemVendorId')}
                   >
-                    <option value="">Select Vendor</option>
+                    <option value="">{t('inventoryPage.items.formModal.selectVendor', 'Select Vendor')}</option>
                     {lookupVendors.length > 0 ? (
                       lookupVendors.map(v => (
                         <option key={v.id} value={v.id}>{v.name}</option>
                       ))
                     ) : (
-                      <option value="" disabled>No vendors available</option>
+                      <option value="" disabled>{t('inventoryPage.items.formModal.noVendors', 'No vendors available')}</option>
                     )}
                   </select>
                   {itemFormErrors.itemVendorId && (
@@ -4232,7 +4235,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Department <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.department', 'Department')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemDepartmentId}
@@ -4246,7 +4249,7 @@ export const InventoryPage: React.FC = () => {
                     onBlur={() => setItemFieldError('itemDepartmentId', getItemDepartmentError(itemDepartmentId))}
                     className={itemFieldClass('itemDepartmentId')}
                   >
-                    <option value="">Select Department</option>
+                    <option value="">{t('inventoryPage.items.formModal.selectDepartment', 'Select Department')}</option>
                     {lookupDepartments.map(d => {
                       const id = d.id ?? d.department_id;
                       const name = d.department_name || d.name || `Department #${id}`;
@@ -4260,7 +4263,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Status <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.status', 'Status')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemIsActive ? 'true' : 'false'}
@@ -4268,14 +4271,14 @@ export const InventoryPage: React.FC = () => {
                     required
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                   >
-                    <option value="true">Active</option>
-                    <option value="false">Inactive</option>
+                    <option value="true">{t('inventoryPage.status.active', 'Active')}</option>
+                    <option value="false">{t('inventoryPage.status.inactive', 'Inactive')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Description <span className="text-red-500">*</span>
+                    {t('inventoryPage.items.formModal.description', 'Description')} <span className="text-red-500">*</span>
                   </label>
                   <textarea
                     value={itemDescription}
@@ -4302,7 +4305,7 @@ export const InventoryPage: React.FC = () => {
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-200 cursor-pointer disabled:opacity-50"
                 >
-                  Cancel
+                  {t('inventoryPage.actions.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
@@ -4312,12 +4315,12 @@ export const InventoryPage: React.FC = () => {
                   {loading ? (
                     <>
                       <Loader2 size={14} className="animate-spin" />
-                      <span>Processing...</span>
+                      <span>{t('inventoryPage.actions.processing', 'Processing...')}</span>
                     </>
                   ) : itemModalMode === 'add' ? (
-                    'Create Stock Item'
+                    t('inventoryPage.items.formModal.createButton', 'Create Stock Item')
                   ) : (
-                    'Save Changes'
+                    t('inventoryPage.items.formModal.saveButton', 'Save Changes')
                   )}
                 </button>
               </div>
@@ -4338,7 +4341,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Activity className="text-indigo-600 inline mr-2" size={18} />
-              {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Record Stock Transaction'}
+              {txModalMode === 'edit' ? t('inventoryPage.reports.transactions.formModal.editTitle', 'Edit Stock Transaction') : t('inventoryPage.reports.transactions.formModal.addTitle', 'Record Stock Transaction')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -4346,7 +4349,7 @@ export const InventoryPage: React.FC = () => {
             <form onSubmit={handleTxSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Select Item <span className="text-red-500">*</span>
+                  {t('inventoryPage.reports.transactions.formModal.selectItem', 'Select Item')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={txItemId}
@@ -4354,7 +4357,7 @@ export const InventoryPage: React.FC = () => {
                   required
                   className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="">Select Item</option>
+                  <option value="">{t('inventoryPage.reports.transactions.formModal.selectItem', 'Select Item')}</option>
                   {lookupItems.map(i => (
                     <option key={i.id} value={i.id}>{i.name} (SKU: {i.sku})</option>
                   ))}
@@ -4364,7 +4367,7 @@ export const InventoryPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Source Warehouse <span className="text-red-500">*</span>
+                    {t('inventoryPage.reports.transactions.formModal.sourceWarehouse', 'Source Warehouse')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txWarehouseId}
@@ -4372,7 +4375,7 @@ export const InventoryPage: React.FC = () => {
                     required
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">Select Warehouse</option>
+                    <option value="">{t('inventoryPage.reports.transactions.formModal.selectWarehouse', 'Select Warehouse')}</option>
                     {lookupWarehouses.map(w => (
                       <option key={w.id} value={w.id?.toString()}>{w.name}</option>
                     ))}
@@ -4381,7 +4384,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Transaction Type <span className="text-red-500">*</span>
+                    {t('inventoryPage.reports.transactions.formModal.transactionType', 'Transaction Type')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txType}
@@ -4389,7 +4392,7 @@ export const InventoryPage: React.FC = () => {
                     required
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                   >
-                    <option value="">Select Transaction Type</option>
+                    <option value="">{t('inventoryPage.reports.transactions.formModal.selectTransactionType', 'Select Transaction Type')}</option>
                     <option value="INWARD">INWARD</option>
                     <option value="OUTWARD">OUTWARD</option>
                     <option value="TRANSFER">TRANSFER</option>
@@ -4399,7 +4402,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Quantity <span className="text-red-500">*</span>
+                    {t('inventoryPage.reports.transactions.formModal.quantity', 'Quantity')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -4413,7 +4416,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Unit Cost (₹) <span className="text-red-500">*</span>
+                    {t('inventoryPage.reports.transactions.formModal.unitCost', 'Unit Cost (₹)')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -4427,27 +4430,27 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">Reference Type</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.reports.transactions.formModal.referenceType', 'Reference Type')}</label>
                   <select
                     value={txRefType}
                     onChange={(e) => setTxRefType(e.target.value)}
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                   >
-                    <option value="">Select Reference Type</option>
-                    <option value="Opening Stock">Opening Stock</option>
-                    <option value="Purchase Order">Purchase Order</option>
-                    <option value="Sales Order">Sales Order</option>
-                    <option value="Adjustment">Adjustment</option>
-                    <option value="Transfer">Transfer</option>
-                    <option value="Return">Return</option>
+                    <option value="">{t('inventoryPage.reports.transactions.formModal.selectReferenceType', 'Select Reference Type')}</option>
+                    <option value="Opening Stock">{t('inventoryPage.refTypes.Opening Stock', 'Opening Stock')}</option>
+                    <option value="Purchase Order">{t('inventoryPage.refTypes.Purchase Order', 'Purchase Order')}</option>
+                    <option value="Sales Order">{t('inventoryPage.refTypes.Sales Order', 'Sales Order')}</option>
+                    <option value="Adjustment">{t('inventoryPage.refTypes.Adjustment', 'Adjustment')}</option>
+                    <option value="Transfer">{t('inventoryPage.refTypes.Transfer', 'Transfer')}</option>
+                    <option value="Return">{t('inventoryPage.refTypes.Return', 'Return')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">Reference ID</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.reports.transactions.formModal.referenceId', 'Reference ID')}</label>
                   <input
                     type="number"
-                    placeholder="e.g. 1001"
+                    placeholder={t('inventoryPage.reports.transactions.formModal.referenceIdPlaceholder', 'e.g. 1001')}
                     value={txRefId}
                     onChange={(e) => setTxRefId(e.target.value)}
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
@@ -4458,7 +4461,7 @@ export const InventoryPage: React.FC = () => {
               {txType === 'TRANSFER' && (
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Target Warehouse <span className="text-red-500">*</span>
+                    {t('inventoryPage.reports.transactions.formModal.targetWarehouse', 'Target Warehouse')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txTargetWarehouseId}
@@ -4466,7 +4469,7 @@ export const InventoryPage: React.FC = () => {
                     required
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">Select Target Depot</option>
+                    <option value="">{t('inventoryPage.reports.transactions.formModal.selectTargetDepot', 'Select Target Depot')}</option>
                     {lookupWarehouses.map(w => (
                       <option key={w.id} value={w.id?.toString()}>{w.name}</option>
                     ))}
@@ -4476,12 +4479,12 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <div className="flex justify-between items-center">
-                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">Audit Notes</label>
-                  <span className="text-[9px] text-neutral-400 dark:text-neutral-500 font-medium">(Letters, numbers & spaces only)</span>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.reports.transactions.formModal.auditNotes', 'Audit Notes')}</label>
+                  <span className="text-[9px] text-neutral-400 dark:text-neutral-500 font-medium">{t('inventoryPage.reports.transactions.formModal.auditNotesHint', '(Letters, numbers & spaces only)')}</span>
                 </div>
                 <textarea
                   rows={2}
-                  placeholder="Enter audit notes (no symbols allowed)..."
+                  placeholder={t('inventoryPage.reports.transactions.formModal.auditNotesPlaceholder', 'Enter audit notes (no symbols allowed)...')}
                   value={txNotes}
                   onChange={(e) => {
                     const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s]/g, '');
@@ -4498,14 +4501,14 @@ export const InventoryPage: React.FC = () => {
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-200 cursor-pointer disabled:opacity-50"
                 >
-                  Cancel
+                  {t('inventoryPage.actions.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 text-center"
                 >
-                  {loading ? (txModalMode === 'edit' ? 'Updating transaction...' : 'Logging transaction...') : (txModalMode === 'edit' ? 'Update Stock Ledger' : 'Commit Stock Ledger')}
+                  {loading ? (txModalMode === 'edit' ? t('inventoryPage.reports.transactions.formModal.updating', 'Updating transaction...') : t('inventoryPage.reports.transactions.formModal.logging', 'Logging transaction...')) : (txModalMode === 'edit' ? t('inventoryPage.reports.transactions.formModal.updateButton', 'Update Stock Ledger') : t('inventoryPage.reports.transactions.formModal.commitButton', 'Commit Stock Ledger'))}
                 </button>
               </div>
             </form>
@@ -4519,7 +4522,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Eye className="text-indigo-600 inline mr-2" size={18} />
-              Stock Transaction Details
+              {t('inventoryPage.reports.transactions.viewModal.title', 'Stock Transaction Details')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -4528,36 +4531,36 @@ export const InventoryPage: React.FC = () => {
               <DetailViewBody onClose={() => setShowViewTxModal(false)}>
                 <DetailViewGrid>
                   <DetailViewField
-                    label="Item"
+                    label={t('inventoryPage.reports.transactions.viewModal.item', 'Item')}
                     value={viewTxData.item_name || getItemNameFromLookup(viewTxData.item_id)}
                     fullWidth
                   />
-                  <DetailViewField label="Transaction ID" value={viewTxData.id} variant="highlight" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.transactionId', 'Transaction ID')} value={viewTxData.id} variant="highlight" />
                   <DetailViewField
-                    label="TX Code"
+                    label={t('inventoryPage.reports.transactions.viewModal.txCode', 'TX Code')}
                     value={viewTxData.transaction_number || `TX-${viewTxData.id}`}
                     variant="mono"
                   />
-                  <DetailViewField label="Transaction Type" value={viewTxData.transaction_type} />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.transactionType', 'Transaction Type')} value={viewTxData.transaction_type} />
                   <DetailViewField
-                    label="Warehouse"
+                    label={t('inventoryPage.reports.transactions.viewModal.warehouse', 'Warehouse')}
                     value={
                       viewTxData.transaction_type === 'TRANSFER' && viewTxData.target_warehouse_id
                         ? `${viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)} → ${getWarehouseName(viewTxData.target_warehouse_id)}`
                         : viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)
                     }
                   />
-                  <DetailViewField label="Quantity" value={viewTxData.quantity} variant="highlight" />
-                  <DetailViewField label="Unit Cost" value={`₹${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
-                  <DetailViewField label="Reference Type" value={viewTxData.reference_type} variant="mono" />
-                  <DetailViewField label="Reference ID" value={viewTxData.reference_id} variant="mono" />
-                  <DetailViewField label="Notes" value={<ExpandableText text={viewTxData.notes} maxLength={100} />} fullWidth />
-                  <DetailViewField label="Transaction Date" value={formatDetailDate(viewTxData.transaction_date)} variant="mono" />
-                  <DetailViewField label="Created At" value={formatDetailDate(viewTxData.created_at)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.quantity', 'Quantity')} value={viewTxData.quantity} variant="highlight" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.unitCost', 'Unit Cost')} value={`₹${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.referenceType', 'Reference Type')} value={viewTxData.reference_type} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.referenceId', 'Reference ID')} value={viewTxData.reference_id} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.notes', 'Notes')} value={<ExpandableText text={viewTxData.notes} maxLength={100} />} fullWidth />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.transactionDate', 'Transaction Date')} value={formatDetailDate(viewTxData.transaction_date)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.reports.transactions.viewModal.createdAt', 'Created At')} value={formatDetailDate(viewTxData.created_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">No transaction details available.</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.reports.transactions.viewModal.empty', 'No transaction details available.')}</p>
             )}
           </SheetBody>
         </SheetContent>
@@ -4576,7 +4579,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Building className="text-indigo-600 inline mr-2" size={18} />
-              {warehouseModalMode === 'edit' ? 'Edit Storage Warehouse' : 'Add Storage Warehouse'}
+              {warehouseModalMode === 'edit' ? t('inventoryPage.warehouses.formModal.editTitle', 'Edit Storage Warehouse') : t('inventoryPage.warehouses.formModal.addTitle', 'Add Storage Warehouse')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -4584,11 +4587,11 @@ export const InventoryPage: React.FC = () => {
             <form onSubmit={handleWarehouseSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Warehouse Name <span className="text-red-500">*</span>
+                  {t('inventoryPage.warehouses.formModal.name', 'Warehouse Name')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. North wing Cold chain"
+                  placeholder={t('inventoryPage.warehouses.formModal.namePlaceholder', 'e.g. North wing Cold chain')}
                   value={whName}
                   maxLength={WAREHOUSE_NAME_MAX}
                   onChange={(e) => {
@@ -4608,11 +4611,11 @@ export const InventoryPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Warehouse Code <span className="text-red-500">*</span>
+                    {t('inventoryPage.warehouses.formModal.code', 'Warehouse Code')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. WH-04"
+                    placeholder={t('inventoryPage.warehouses.formModal.codePlaceholder', 'e.g. WH-04')}
                     value={whCode}
                     maxLength={WAREHOUSE_CODE_MAX}
                     onChange={(e) => {
@@ -4632,7 +4635,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Max Capacity Slots <span className="text-red-500">*</span>
+                    {t('inventoryPage.warehouses.formModal.maxCapacity', 'Max Capacity Slots')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -4659,11 +4662,11 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Physical Location <span className="text-red-500">*</span>
+                  {t('inventoryPage.warehouses.formModal.location', 'Physical Location')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Basement 2, Area A"
+                  placeholder={t('inventoryPage.warehouses.formModal.locationPlaceholder', 'e.g. Basement 2, Area A')}
                   value={whLocation}
                   maxLength={WAREHOUSE_LOCATION_MAX}
                   onChange={(e) => {
@@ -4682,7 +4685,7 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Status <span className="text-red-500">*</span>
+                  {t('inventoryPage.warehouses.formModal.status', 'Status')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={warehouseIsActive ? 'true' : 'false'}
@@ -4690,8 +4693,8 @@ export const InventoryPage: React.FC = () => {
                   required
                   className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                 >
-                  <option value="true">Active</option>
-                  <option value="false">Inactive</option>
+                  <option value="true">{t('inventoryPage.status.active', 'Active')}</option>
+                  <option value="false">{t('inventoryPage.status.inactive', 'Inactive')}</option>
                 </select>
               </div>
 
@@ -4705,14 +4708,14 @@ export const InventoryPage: React.FC = () => {
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-200 cursor-pointer disabled:opacity-50"
                 >
-                  Cancel
+                  {t('inventoryPage.actions.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 text-center"
                 >
-                  {loading ? 'Saving...' : (warehouseModalMode === 'edit' ? 'Update Storage Depot' : 'Register Storage Depot')}
+                  {loading ? t('inventoryPage.actions.saving', 'Saving...') : (warehouseModalMode === 'edit' ? t('inventoryPage.warehouses.formModal.updateButton', 'Update Storage Depot') : t('inventoryPage.warehouses.formModal.registerButton', 'Register Storage Depot'))}
                 </button>
               </div>
             </form>
@@ -4726,7 +4729,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Eye className="text-indigo-600 inline mr-2" size={18} />
-              Warehouse Details
+              {t('inventoryPage.warehouses.viewModal.title', 'Warehouse Details')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -4734,26 +4737,26 @@ export const InventoryPage: React.FC = () => {
             {viewWarehouseData ? (
               <DetailViewBody onClose={() => setShowViewWarehouseModal(false)}>
                 <DetailViewGrid>
-                  <DetailViewField label="Warehouse Name" value={viewWarehouseData.name} fullWidth />
-                  <DetailViewField label="Warehouse ID" value={viewWarehouseData.id} variant="highlight" />
+                  <DetailViewField label={t('inventoryPage.warehouses.viewModal.name', 'Warehouse Name')} value={viewWarehouseData.name} fullWidth />
+                  <DetailViewField label={t('inventoryPage.warehouses.viewModal.id', 'Warehouse ID')} value={viewWarehouseData.id} variant="highlight" />
                   <DetailViewField
-                    label="Status"
-                    value={viewWarehouseData.is_active !== false ? 'Active' : 'Inactive'}
+                    label={t('inventoryPage.warehouses.viewModal.status', 'Status')}
+                    value={viewWarehouseData.is_active !== false ? t('inventoryPage.status.active', 'Active') : t('inventoryPage.status.inactive', 'Inactive')}
                     variant="badge"
                     badgeActive={viewWarehouseData.is_active !== false}
                   />
-                  <DetailViewField label="Warehouse Code" value={viewWarehouseData.code} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.warehouses.viewModal.code', 'Warehouse Code')} value={viewWarehouseData.code} variant="mono" />
                   <DetailViewField
-                    label="Capacity"
-                    value={`${Number(viewWarehouseData.capacity ?? 0).toLocaleString('en-IN')} slots`}
+                    label={t('inventoryPage.warehouses.viewModal.capacity', 'Capacity')}
+                    value={`${Number(viewWarehouseData.capacity ?? 0).toLocaleString('en-IN')} ${t('inventoryPage.warehouses.slots', 'slots')}`}
                     variant="mono"
                   />
-                  <DetailViewField label="Location" value={viewWarehouseData.location} fullWidth />
-                  <DetailViewField label="Created At" value={formatDetailDate(viewWarehouseData.created_at)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.warehouses.viewModal.location', 'Location')} value={viewWarehouseData.location} fullWidth />
+                  <DetailViewField label={t('inventoryPage.warehouses.viewModal.createdAt', 'Created At')} value={formatDetailDate(viewWarehouseData.created_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">No warehouse details available.</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.warehouses.viewModal.empty', 'No warehouse details available.')}</p>
             )}
           </SheetBody>
         </SheetContent>
@@ -4765,7 +4768,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Eye className="text-indigo-600 inline mr-2" size={18} />
-              Vendor Details
+              {t('inventoryPage.vendors.viewModal.title', 'Vendor Details')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -4773,27 +4776,27 @@ export const InventoryPage: React.FC = () => {
             {viewVendorData ? (
               <DetailViewBody onClose={() => setShowViewVendorModal(false)}>
                 <DetailViewGrid>
-                  <DetailViewField label="Vendor Name" value={viewVendorData.name} fullWidth />
-                  <DetailViewField label="Vendor ID" value={viewVendorData.id} variant="highlight" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.name', 'Vendor Name')} value={viewVendorData.name} fullWidth />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.id', 'Vendor ID')} value={viewVendorData.id} variant="highlight" />
                   <DetailViewField
-                    label="Status"
-                    value={viewVendorData.is_active !== false ? 'Active' : 'Inactive'}
+                    label={t('inventoryPage.vendors.viewModal.status', 'Status')}
+                    value={viewVendorData.is_active !== false ? t('inventoryPage.status.active', 'Active') : t('inventoryPage.status.inactive', 'Inactive')}
                     variant="badge"
                     badgeActive={viewVendorData.is_active !== false}
                   />
-                  <DetailViewField label="Vendor Type" value={viewVendorData.vendor_type} variant="mono" />
-                  <DetailViewField label="Service Type" value={viewVendorData.service_type} variant="mono" />
-                  <DetailViewField label="Person Name" value={viewVendorData.contact_person} />
-                  <DetailViewField label="Email" value={viewVendorData.email} variant="highlight" />
-                  <DetailViewField label="Phone" value={viewVendorData.phone} variant="mono" />
-                  <DetailViewField label="GST Number" value={viewVendorData.gst_number} variant="mono" fullWidth />
-                  <DetailViewField label="Address" value={<ExpandableText text={viewVendorData.address} maxLength={100} />} fullWidth />
-                  <DetailViewField label="Created At" value={formatDetailDate(viewVendorData.created_at)} variant="mono" />
-                  <DetailViewField label="Updated At" value={formatDetailDate(viewVendorData.updated_at)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.vendorType', 'Vendor Type')} value={viewVendorData.vendor_type} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.serviceType', 'Service Type')} value={viewVendorData.service_type} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.personName', 'Person Name')} value={viewVendorData.contact_person} />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.email', 'Email')} value={viewVendorData.email} variant="highlight" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.phone', 'Phone')} value={viewVendorData.phone} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.gstNumber', 'GST Number')} value={viewVendorData.gst_number} variant="mono" fullWidth />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.address', 'Address')} value={<ExpandableText text={viewVendorData.address} maxLength={100} />} fullWidth />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.createdAt', 'Created At')} value={formatDetailDate(viewVendorData.created_at)} variant="mono" />
+                  <DetailViewField label={t('inventoryPage.vendors.viewModal.updatedAt', 'Updated At')} value={formatDetailDate(viewVendorData.updated_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">No vendor details available.</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.vendors.viewModal.empty', 'No vendor details available.')}</p>
             )}
           </SheetBody>
         </SheetContent>
@@ -4805,7 +4808,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Users className="text-indigo-600 inline mr-2" size={18} />
-              {vendorModalMode === 'edit' ? 'Edit Vendor Partner' : 'Add Vendor Partner'}
+              {vendorModalMode === 'edit' ? t('inventoryPage.vendors.formModal.editTitle', 'Edit Vendor Partner') : t('inventoryPage.vendors.formModal.addTitle', 'Add Vendor Partner')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -4813,11 +4816,11 @@ export const InventoryPage: React.FC = () => {
             <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Vendor Name <span className="text-red-500">*</span>
+                  {t('inventoryPage.vendors.formModal.name', 'Vendor Name')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Novartis Global Logistics"
+                  placeholder={t('inventoryPage.vendors.formModal.namePlaceholder', 'e.g. Novartis Global Logistics')}
                   value={vendorName}
                   maxLength={100}
                   onChange={(e) => {
@@ -4838,29 +4841,29 @@ export const InventoryPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Vendor Type <span className="text-red-500">*</span>
+                    {t('inventoryPage.vendors.formModal.vendorType', 'Vendor Type')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={vendorType}
                     onChange={(e: any) => setVendorType(e.target.value)}
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="inventory">Inventory</option>
-                    <option value="expense">Expense</option>
-                    <option value="expenses">Expenses</option>
+                    <option value="inventory">{t('inventoryPage.vendorTypes.inventory', 'Inventory')}</option>
+                    <option value="expense">{t('inventoryPage.vendorTypes.expense', 'Expense')}</option>
+                    <option value="expenses">{t('inventoryPage.vendorTypes.expenses', 'Expenses')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Service Type <span className="text-red-500">*</span>
+                    {t('inventoryPage.vendors.formModal.serviceType', 'Service Type')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={vendorServiceType}
                     onChange={(e) => setVendorServiceType(e.target.value)}
                     className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">Select Service Type</option>
+                    <option value="">{t('inventoryPage.vendors.formModal.selectServiceType', 'Select Service Type')}</option>
                     {VENDOR_SERVICE_TYPES.map((type) => (
                       <option key={type} value={type}>{type}</option>
                     ))}
@@ -4873,11 +4876,11 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Person Name <span className="text-red-500">*</span>
+                  {t('inventoryPage.vendors.formModal.personName', 'Person Name')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. John Doe"
+                  placeholder={t('inventoryPage.vendors.formModal.personNamePlaceholder', 'e.g. John Doe')}
                   value={vendorContact}
                   maxLength={50}
                   onChange={(e) => {
@@ -4897,11 +4900,11 @@ export const InventoryPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Email Address <span className="text-red-500">*</span>
+                    {t('inventoryPage.vendors.formModal.email', 'Email Address')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="email"
-                    placeholder="orders@company.com"
+                    placeholder={t('inventoryPage.vendors.formModal.emailPlaceholder', 'orders@company.com')}
                     value={vendorEmail}
                     onChange={(e) => {
                       setVendorEmail(e.target.value);
@@ -4923,11 +4926,11 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                    Phone Number <span className="text-red-500">*</span>
+                    {t('inventoryPage.vendors.formModal.phone', 'Phone Number')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="tel"
-                    placeholder="e.g. +919869523859"
+                    placeholder={t('inventoryPage.vendors.formModal.phonePlaceholder', 'e.g. +919869523859')}
                     value={vendorPhone}
                     maxLength={13}
                     onChange={(e) => {
@@ -4953,9 +4956,9 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">Address</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('inventoryPage.vendors.formModal.address', 'Address')}</label>
                 <textarea
-                  placeholder="Vendor address"
+                  placeholder={t('inventoryPage.vendors.formModal.addressPlaceholder', 'Vendor address')}
                   value={existingVendorAddress}
                   onChange={(e) => setExistingVendorAddress(e.target.value)}
                   rows={2}
@@ -4965,11 +4968,11 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  GST Number <span className="text-red-500">*</span>
+                  {t('inventoryPage.vendors.formModal.gstNumber', 'GST Number')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 27AABCM1234K1Z5"
+                  placeholder={t('inventoryPage.vendors.formModal.gstPlaceholder', 'e.g. 27AABCM1234K1Z5')}
                   value={vendorGst}
                   maxLength={15}
                   onChange={(e) => {
@@ -4989,7 +4992,7 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                  Status <span className="text-red-500">*</span>
+                  {t('inventoryPage.vendors.formModal.status', 'Status')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={vendorIsActive ? 'true' : 'false'}
@@ -4997,8 +5000,8 @@ export const InventoryPage: React.FC = () => {
                   required
                   className="w-full bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-white focus:outline-none focus:border-indigo-500 font-bold"
                 >
-                  <option value="true">Active</option>
-                  <option value="false">Inactive</option>
+                  <option value="true">{t('inventoryPage.status.active', 'Active')}</option>
+                  <option value="false">{t('inventoryPage.status.inactive', 'Inactive')}</option>
                 </select>
               </div>
 
@@ -5009,14 +5012,14 @@ export const InventoryPage: React.FC = () => {
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-200 cursor-pointer disabled:opacity-50"
                 >
-                  Cancel
+                  {t('inventoryPage.actions.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 text-center"
                 >
-                  {loading ? 'Saving...' : (vendorModalMode === 'edit' ? 'Update Vendor Profile' : 'Register Vendor Profile')}
+                  {loading ? t('inventoryPage.actions.saving', 'Saving...') : (vendorModalMode === 'edit' ? t('inventoryPage.vendors.formModal.updateButton', 'Update Vendor Profile') : t('inventoryPage.vendors.formModal.registerButton', 'Register Vendor Profile'))}
                 </button>
               </div>
             </form>
@@ -5040,10 +5043,16 @@ export const InventoryPage: React.FC = () => {
               </div>
               <div className="flex-1 min-w-0">
                 <h3 className="text-base font-black text-neutral-900 dark:text-white leading-snug">
-                  Delete {deleteTarget.type === 'item' ? 'Inventory SKU' : deleteTarget.type === 'transaction' ? 'Transaction Record' : deleteTarget.type === 'warehouse' ? 'Warehouse Unit' : 'Authorized Vendor'}?
+                  {t('inventoryPage.deleteModal.title', {
+                    type: deleteTarget.type === 'item' ? t('inventoryPage.deleteModal.types.item', 'Inventory SKU') : deleteTarget.type === 'transaction' ? t('inventoryPage.deleteModal.types.transaction', 'Transaction Record') : deleteTarget.type === 'warehouse' ? t('inventoryPage.deleteModal.types.warehouse', 'Warehouse Unit') : t('inventoryPage.deleteModal.types.vendor', 'Authorized Vendor'),
+                    defaultValue: `Delete ${deleteTarget.type === 'item' ? 'Inventory SKU' : deleteTarget.type === 'transaction' ? 'Transaction Record' : deleteTarget.type === 'warehouse' ? 'Warehouse Unit' : 'Authorized Vendor'}?`
+                  })}
                 </h3>
                 <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-1.5 leading-relaxed break-words">
-                  Are you sure you want to delete <span className="font-bold text-neutral-800 dark:text-white">{deleteTarget.name ? `"${deleteTarget.name}"` : 'this item'}</span>? This record will be permanently removed or soft-deleted from the system.
+                  {t('inventoryPage.deleteModal.description', {
+                    name: deleteTarget.name ? `"${deleteTarget.name}"` : t('inventoryPage.deleteModal.thisItem', 'this item'),
+                    defaultValue: `Are you sure you want to delete ${deleteTarget.name ? `"${deleteTarget.name}"` : 'this item'}? This record will be permanently removed or soft-deleted from the system.`
+                  })}
                 </p>
               </div>
             </div>
@@ -5055,7 +5064,7 @@ export const InventoryPage: React.FC = () => {
                 onClick={() => setDeleteTarget(null)}
                 className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 hover:dark:bg-white/5 dark:bg-white/5 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
               >
-                Cancel
+                {t('inventoryPage.actions.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -5066,12 +5075,12 @@ export const InventoryPage: React.FC = () => {
                 {isDeletingTarget ? (
                   <>
                     <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Deleting...
+                    {t('inventoryPage.actions.deleting', 'Deleting...')}
                   </>
                 ) : (
                   <>
                     <Trash2 size={14} />
-                    Confirm Delete
+                    {t('inventoryPage.actions.confirmDelete', 'Confirm Delete')}
                   </>
                 )}
               </button>

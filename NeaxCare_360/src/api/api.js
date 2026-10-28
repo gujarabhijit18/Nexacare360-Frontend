@@ -1959,6 +1959,28 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+export const exportBedAllocationApi = async (params = {}) => {
+  const queryParams = { ...params };
+  if (queryParams.format === 'xlsx' || queryParams.format === 'xls') {
+    queryParams.format = 'excel';
+  }
+  try {
+    const response = await api.get("/bed-allocation/export", {
+      params: queryParams,
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        `NexaCare_Bed_Allocation_Export_${new Date().toISOString().split('T')[0]}.${queryParams.format === 'excel' ? 'xlsx' : queryParams.format === 'json' ? 'json' : 'csv'}`,
+      contentType: response.headers?.['content-type'] || '',
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
 // ROOM TARIFF MASTER
 export const listRoomTariffsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/tariffs/rooms", { params }));
@@ -5630,7 +5652,7 @@ export const updateTransactionApi = async (id, payload) =>
 export const createTransactionApi = async (payload) =>
   handleApiRequest(() => api.post("/transactions", payload));
 
-const extractFilenameFromDisposition = (headers = {}) => {
+function extractFilenameFromDisposition(headers = {}) {
   const disposition = headers["content-disposition"] || headers["Content-Disposition"];
   if (!disposition || disposition.indexOf("attachment") === -1) return null;
   const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
@@ -5639,9 +5661,9 @@ const extractFilenameFromDisposition = (headers = {}) => {
     return matches[1].replace(/['"]/g, "");
   }
   return null;
-};
+}
 
-const parseBlobApiError = async (error) => {
+async function parseBlobApiError(error) {
   const data = error.response?.data;
   if (data instanceof Blob) {
     try {
@@ -5653,7 +5675,7 @@ const parseBlobApiError = async (error) => {
     }
   }
   return data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
-};
+}
 
 export const downloadTransactionsBulkTemplateApi = async () => {
   try {

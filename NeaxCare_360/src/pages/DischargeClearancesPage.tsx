@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import i18n, { normalizeAppLanguage } from '@/i18n';
 import {
   LogOut,
   Pill,
@@ -103,12 +105,18 @@ import {
 } from '@/shared/performance';
 
 
+const getCurrentLocale = (): string => {
+  const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+  return lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN';
+};
+
 // Utility functions
-const formatDateTime = (isoString: string | null | undefined): string => {
+const formatDateTime = (isoString: string | null | undefined, locale?: string): string => {
   if (!isoString) return '-';
   try {
+    const loc = locale || getCurrentLocale();
     const date = new Date(isoString);
-    return new Intl.DateTimeFormat('en-IN', {
+    return new Intl.DateTimeFormat(loc, {
       dateStyle: 'medium',
       timeStyle: 'short',
     }).format(date);
@@ -117,9 +125,10 @@ const formatDateTime = (isoString: string | null | undefined): string => {
   }
 };
 
-const formatCurrency = (amount: number | undefined | null): string => {
+const formatCurrency = (amount: number | undefined | null, locale?: string): string => {
   if (amount === null || amount === undefined) return '₹0.00';
-  return new Intl.NumberFormat('en-IN', {
+  const loc = locale || getCurrentLocale();
+  return new Intl.NumberFormat(loc, {
     style: 'currency',
     currency: 'INR',
     minimumFractionDigits: 2,
@@ -127,11 +136,12 @@ const formatCurrency = (amount: number | undefined | null): string => {
   }).format(amount);
 };
 
-const formatDate = (isoString: string | null | undefined): string => {
+const formatDate = (isoString: string | null | undefined, locale?: string): string => {
   if (!isoString) return '-';
   try {
+    const loc = locale || getCurrentLocale();
     const date = new Date(isoString);
-    return new Intl.DateTimeFormat('en-IN', {
+    return new Intl.DateTimeFormat(loc, {
       dateStyle: 'medium',
     }).format(date);
   } catch {
@@ -155,9 +165,19 @@ const formatPersonName = (person: Record<string, unknown> | null | undefined): s
   return cleanDisplayValue(person.patient_code);
 };
 
-const formatConditionLabel = (value: string | null | undefined): string => {
+const formatConditionLabel = (
+  value: string | null | undefined,
+  t?: TFunction
+): string => {
   const raw = String(value || '').trim();
   if (!raw) return '—';
+  const key = raw.toLowerCase();
+  if (t) {
+    const translated = t(`dischargeClearancesPage.conditions.${key}`);
+    if (translated && translated !== `dischargeClearancesPage.conditions.${key}`) {
+      return translated;
+    }
+  }
   return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
 };
 
@@ -573,16 +593,29 @@ const parseBedDisplayParts = (bedLine: string): string[] => {
 };
 
 const ActiveDischargeBedCell: React.FC<{ bedLine: string }> = ({ bedLine }) => {
+  const { t } = useTranslation();
   const parts = parseBedDisplayParts(bedLine);
   if (parts.length === 0) {
     return <span className="text-xs text-neutral-400 dark:text-neutral-500">—</span>;
   }
+  const getPartLabel = (index: number) => {
+    switch (index) {
+      case 0:
+        return t('dischargeClearancesPage.table.floor', 'Floor');
+      case 1:
+        return t('dischargeClearancesPage.table.room', 'Room');
+      case 2:
+        return t('dischargeClearancesPage.table.bed', 'Bed');
+      default:
+        return t('dischargeClearancesPage.table.info', 'Info');
+    }
+  };
   return (
     <div className="space-y-1 min-w-0">
       {parts.map((part, index) => (
         <div key={`${part}-${index}`} className="flex gap-2 min-w-0 text-[11px] leading-snug">
           <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-10">
-            {BED_PART_LABELS[index] ?? 'Info'}
+            {getPartLabel(index)}
           </span>
           <span className="text-neutral-800 dark:text-neutral-200 font-medium break-words min-w-0">{part}</span>
         </div>
@@ -595,15 +628,34 @@ const ActiveDischargeStayCell: React.FC<{ admissionDate: string; dischargeDate: 
   admissionDate,
   dischargeDate,
 }) => {
-  const stayLabel = formatStayDuration(admissionDate, dischargeDate);
+  const { t } = useTranslation();
+  let stayLabel = '';
+  try {
+    const start = new Date(admissionDate).getTime();
+    const end = new Date(dischargeDate).getTime();
+    if (Number.isFinite(start) && Number.isFinite(end)) {
+      const days = Math.max(1, Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)));
+      stayLabel =
+        days === 1
+          ? t('dischargeClearancesPage.table.oneDayStay', '1 day stay')
+          : t('dischargeClearancesPage.table.daysStay', '{{count}} days stay', { count: days });
+    }
+  } catch {
+    stayLabel = '';
+  }
+
   return (
     <div className="space-y-1 min-w-0">
       <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
-        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">In</span>
+        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">
+          {t('dischargeClearancesPage.table.in', 'In')}
+        </span>
         <span className="text-neutral-800 dark:text-neutral-200 font-medium">{formatDate(admissionDate)}</span>
       </div>
       <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
-        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">Out</span>
+        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">
+          {t('dischargeClearancesPage.table.out', 'Out')}
+        </span>
         <span className="text-neutral-800 dark:text-neutral-200 font-medium">{formatDate(dischargeDate)}</span>
       </div>
       {stayLabel && (
@@ -619,20 +671,25 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
   discharge,
   compact = false,
 }) => {
+  const { t } = useTranslation();
   const steps = [
-    { done: discharge.pharmacy_cleared, label: 'Pharmacy', Icon: Pill },
-    { done: discharge.billing_cleared, label: 'Billing', Icon: Receipt },
-    { done: discharge.payment_cleared, label: 'Payment', Icon: CreditCard },
-    { done: discharge.doctor_approved, label: 'Doctor', Icon: UserCheck },
+    { done: discharge.pharmacy_cleared, label: t('dischargeClearancesPage.table.pharmacy', 'Pharmacy'), Icon: Pill },
+    { done: discharge.billing_cleared, label: t('dischargeClearancesPage.table.billing', 'Billing'), Icon: Receipt },
+    { done: discharge.payment_cleared, label: t('dischargeClearancesPage.table.payment', 'Payment'), Icon: CreditCard },
+    { done: discharge.doctor_approved, label: t('dischargeClearancesPage.table.doctor', 'Doctor'), Icon: UserCheck },
   ];
   const cleared = countActiveDischargeClearances(discharge);
   const progress = (cleared / 4) * 100;
+  const clearedText = t('dischargeClearancesPage.clearanceWorkflow.cleared', 'Cleared');
+  const pendingText = t('dischargeClearancesPage.clearanceWorkflow.pending', 'Pending');
 
   if (compact) {
     return (
       <div className="w-full min-w-0 flex flex-col items-stretch gap-1.5">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Clearances</span>
+          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+            {t('dischargeClearancesPage.clearanceWorkflow.clearances', 'Clearances')}
+          </span>
           <span
             className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600 dark:text-neutral-400'}`}
           >
@@ -649,7 +706,7 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
           {steps.map((step) => (
             <span
               key={step.label}
-              title={`${step.label}: ${step.done ? 'Cleared' : 'Pending'}`}
+              title={`${step.label}: ${step.done ? clearedText : pendingText}`}
               className={`flex-1 flex items-center justify-center py-1 rounded-md border ${
                 step.done
                   ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
@@ -667,7 +724,9 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
   return (
     <div className="w-full min-w-[148px] max-w-[220px] mx-auto">
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-500">Progress</span>
+        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-500">
+          {t('dischargeClearancesPage.table.progress', 'Progress')}
+        </span>
         <span
           className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600 dark:text-neutral-400'}`}
         >
@@ -684,7 +743,7 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
         {steps.map((step) => (
           <span
             key={step.label}
-            title={`${step.label}: ${step.done ? 'Cleared' : 'Pending'}`}
+            title={`${step.label}: ${step.done ? clearedText : pendingText}`}
             className={`inline-flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg border text-[9px] font-semibold leading-tight ${
               step.done
                 ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
@@ -699,15 +758,6 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
     </div>
   );
 };
-const FINAL_BILL_SR_CELL = 'px-3 py-3 align-middle text-center';
-const FINAL_BILL_TABLE_CELL = 'px-3 py-3 align-middle';
-const FINAL_BILL_TABLE_HEAD = DISCHARGE_TABLE_HEAD;
-const FINAL_BILL_COL_INDEX = '4%';
-const FINAL_BILL_COL_BILL = '12%';
-const FINAL_BILL_COL_PATIENT = '13%';
-const FINAL_BILL_COL_MONEY = '8.5%';
-const FINAL_BILL_COL_STATUS = '8%';
-const FINAL_BILL_COL_ACTION = '12%';
 
 const FinalBillAmountCell: React.FC<{
   amount: number;
@@ -729,38 +779,41 @@ const FinalBillMobileAmountGrid: React.FC<{
   advance: number;
   balance: number;
   refund: number;
-}> = ({ gross, discount, net, advance, balance, refund }) => (
-  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
-    {[
-      { label: 'Gross', value: gross },
-      { label: 'Discount', value: discount },
-      { label: 'Net', value: net, highlight: true },
-      { label: 'Advance', value: advance },
-      { label: 'Balance', value: balance, balance: true },
-      { label: 'Refund', value: refund },
-    ].map((item) => (
-      <div
-        key={item.label}
-        className="rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2 min-w-0"
-      >
-        <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{item.label}</p>
-        <p
-          className={`mt-0.5 tabular-nums truncate ${
-            item.balance
-              ? balance > 0
-                ? 'font-semibold text-amber-700 dark:text-amber-400'
-                : 'font-semibold text-emerald-700 dark:text-emerald-400'
-              : item.highlight
-                ? 'font-semibold text-neutral-900 dark:text-neutral-100'
-                : 'font-medium text-neutral-800 dark:text-neutral-200'
-          }`}
+}> = ({ gross, discount, net, advance, balance, refund }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+      {[
+        { label: t('dischargeClearancesPage.finalBill.gross', 'Gross'), value: gross },
+        { label: t('dischargeClearancesPage.finalBill.discount', 'Discount'), value: discount },
+        { label: t('dischargeClearancesPage.finalBill.net', 'Net'), value: net, highlight: true },
+        { label: t('dischargeClearancesPage.finalBill.advance', 'Advance'), value: advance },
+        { label: t('dischargeClearancesPage.finalBill.balance', 'Balance'), value: balance, balance: true },
+        { label: t('dischargeClearancesPage.finalBill.refund', 'Refund'), value: refund },
+      ].map((item) => (
+        <div
+          key={item.label}
+          className="rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2 min-w-0"
         >
-          {formatCurrency(item.value)}
-        </p>
-      </div>
-    ))}
-  </div>
-);
+          <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{item.label}</p>
+          <p
+            className={`mt-0.5 tabular-nums truncate ${
+              item.balance
+                ? balance > 0
+                  ? 'font-semibold text-amber-700 dark:text-amber-400'
+                  : 'font-semibold text-emerald-700 dark:text-emerald-400'
+                : item.highlight
+                  ? 'font-semibold text-neutral-900 dark:text-neutral-100'
+                  : 'font-medium text-neutral-800 dark:text-neutral-200'
+            }`}
+          >
+            {formatCurrency(item.value)}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const formatDoctorDisplayName = (raw: string): string => {
   const name = cleanDisplayValue(raw);
@@ -1025,7 +1078,15 @@ const nextActionToStepId = (action: DischargeNextAction): WorkflowStepId | null 
   }
 };
 
-const nextActionStatusHint = (action: DischargeNextAction): string => {
+const nextActionStatusHint = (
+  action: DischargeNextAction,
+  t?: TFunction
+): string => {
+  if (t) {
+    const key = `dischargeClearancesPage.workflow.hints.${action}`;
+    const translated = t(key);
+    if (translated && translated !== key) return translated;
+  }
   switch (action) {
     case 'clear_pharmacy':
       return 'Next: Clear pharmacy (verify returned/unbilled medications).';
@@ -1044,9 +1105,27 @@ const nextActionStatusHint = (action: DischargeNextAction): string => {
   }
 };
 
-const formatBillStatusLabel = (status: string | null | undefined): string => {
+const formatBillStatusLabel = (
+  status: string | null | undefined,
+  t?: TFunction
+): string => {
   const raw = cleanDisplayValue(status);
   if (!raw) return '—';
+  const key = raw.toLowerCase();
+  if (t) {
+    const map: Record<string, string> = {
+      pending: 'dischargeClearancesPage.finalBills.statusPending',
+      paid: 'dischargeClearancesPage.finalBills.statusPaid',
+      partial: 'dischargeClearancesPage.finalBills.statusPartial',
+      cancelled: 'dischargeClearancesPage.finalBills.statusCancelled',
+      completed: 'dischargeClearancesPage.statusBadge.cleared',
+      cleared: 'dischargeClearancesPage.statusBadge.cleared',
+    };
+    if (map[key]) {
+      const translated = t(map[key]);
+      if (translated && translated !== map[key]) return translated;
+    }
+  }
   return raw
     .replace(/_/g, ' ')
     .split(' ')
@@ -1086,7 +1165,7 @@ const FinalBillDetailView = ({
           <span
             className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}
           >
-            {formatBillStatusLabel(bill.status)}
+            {formatBillStatusLabel(bill.status, t)}
           </span>
         </div>
         {patientLabel && (
@@ -1102,13 +1181,13 @@ const FinalBillDetailView = ({
         {bill.payment_status && (
           <div>
             <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentStatus', 'Payment status')}</p>
-            <p className="text-neutral-900 dark:text-neutral-100">{formatBillStatusLabel(bill.payment_status)}</p>
+            <p className="text-neutral-900 dark:text-neutral-100">{formatBillStatusLabel(bill.payment_status, t)}</p>
           </div>
         )}
         {bill.payment_mode && (
           <div>
             <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentMode', 'Payment mode')}</p>
-            <p className="text-neutral-900 dark:text-neutral-100">{formatBillStatusLabel(bill.payment_mode)}</p>
+            <p className="text-neutral-900 dark:text-neutral-100">{formatBillStatusLabel(bill.payment_mode, t)}</p>
           </div>
         )}
         {bill.settled_at && (
@@ -1442,8 +1521,8 @@ const ClearanceWorkflow = ({
             <p>
               {nextAction
                 ? flowReady
-                  ? `✓ ${nextActionStatusHint(nextAction)}`
-                  : `⚠ ${nextActionStatusHint(nextAction)}`
+                  ? `✓ ${nextActionStatusHint(nextAction, t)}`
+                  : `⚠ ${nextActionStatusHint(nextAction, t)}`
                 : `⚠ ${t('dischargeClearancesPage.workflow.statusFallback', 'Complete all clearances before final approval.')}`}
             </p>
           </div>
@@ -3002,68 +3081,68 @@ const DischargeClearancesPage: React.FC = () => {
         <body>
           <div class="container">
             <div class="header">
-              <div class="title">🏥 GATE PASS</div>
-              <div class="subtitle">Hospital Discharge Authorization</div>
+              <div class="title">${t('dischargeClearancesPage.gatePassPrint.title', '🏥 GATE PASS')}</div>
+              <div class="subtitle">${t('dischargeClearancesPage.gatePassPrint.subtitle', 'Hospital Discharge Authorization')}</div>
             </div>
             <div class="section">
               <div class="field">
-                <span class="label">Gate Pass #:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.gatePassNum', 'Gate Pass #:')}</span>
                 <span class="value">${gatePass.gate_pass_number}</span>
               </div>
               <div class="field">
-                <span class="label">Discharge #:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.dischargeNum', 'Discharge #:')}</span>
                 <span class="value">${gatePass.discharge_number}</span>
               </div>
             </div>
             <div class="section">
               <div class="field">
-                <span class="label">Patient:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.patient', 'Patient:')}</span>
                 <span class="value">${gatePass.patient_name}</span>
               </div>
               <div class="field">
-                <span class="label">Patient Code:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.patientCode', 'Patient Code:')}</span>
                 <span class="value">${gatePass.patient_code}</span>
               </div>
               <div class="field">
-                <span class="label">Doctor:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.doctor', 'Doctor:')}</span>
                 <span class="value">${gatePass.doctor_name}</span>
               </div>
             </div>
             <div class="section">
               <div class="field">
-                <span class="label">Ward:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.ward', 'Ward:')}</span>
                 <span class="value">${gatePass.ward_name}</span>
               </div>
               <div class="field">
-                <span class="label">Bed:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.bed', 'Bed:')}</span>
                 <span class="value">${gatePass.bed_number}</span>
               </div>
               <div class="field">
-                <span class="label">Admission:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.admission', 'Admission:')}</span>
                 <span class="value">${formatDate(gatePass.admission_date)}</span>
               </div>
               <div class="field">
-                <span class="label">Discharge:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.discharge', 'Discharge:')}</span>
                 <span class="value">${formatDate(gatePass.discharge_date)}</span>
               </div>
             </div>
             <div class="section">
               <div class="field">
-                <span class="label">Payment Status:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.paymentStatus', 'Payment Status:')}</span>
                 <span class="value">${gatePass.payment_status}</span>
               </div>
               <div class="field">
-                <span class="label">Authorized By:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.authorizedBy', 'Authorized By:')}</span>
                 <span class="value">${gatePass.authorized_by}</span>
               </div>
               <div class="field">
-                <span class="label">Issued At:</span>
+                <span class="label">${t('dischargeClearancesPage.gatePassPrint.issuedAt', 'Issued At:')}</span>
                 <span class="value">${formatDateTime(gatePass.issued_at)}</span>
               </div>
             </div>
             <div class="footer">
-              <p>This gate pass authorizes the patient to proceed to the hospital exit.</p>
-              <p>Date Printed: ${new Date().toLocaleString()}</p>
+              <p>${t('dischargeClearancesPage.gatePassPrint.footerNotice', 'This gate pass authorizes the patient to proceed to the hospital exit.')}</p>
+              <p>${t('dischargeClearancesPage.gatePassPrint.datePrinted', 'Date Printed:')} ${new Date().toLocaleString()}</p>
             </div>
           </div>
         </body>
@@ -3269,7 +3348,7 @@ const DischargeClearancesPage: React.FC = () => {
 
       <div className="w-full space-y-6">
         {/* Statistics */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
             <StatCard
               title={t('dischargeClearancesPage.stats.activeDischarges', 'Active Discharges')}
               value={stats.active}
@@ -3308,7 +3387,7 @@ const DischargeClearancesPage: React.FC = () => {
               icon={UserCheck}
               color="emerald"
               onClick={() => { setSelectedTab('active'); setStatusFilter('doctor_pending'); }}
-              className="cursor-pointer hover:-translate-y-0.5 transition-all"
+              className="cursor-pointer hover:-translate-y-0.5 transition-all col-span-2 sm:col-span-1"
             />
           </div>
 
@@ -3346,6 +3425,18 @@ const DischargeClearancesPage: React.FC = () => {
               <div className="flex flex-wrap gap-1.5">
                 {ACTIVE_DISCHARGE_STATUS_FILTERS.map((filter) => {
                   const active = statusFilter === filter.value;
+                  const label =
+                    filter.value === 'all'
+                      ? t('dischargeClearancesPage.filters.all', 'All')
+                      : filter.value === 'pharmacy_pending'
+                        ? t('dischargeClearancesPage.filters.pharmacy', 'Pharmacy')
+                        : filter.value === 'billing_pending'
+                          ? t('dischargeClearancesPage.filters.billing', 'Billing')
+                          : filter.value === 'payment_pending'
+                            ? t('dischargeClearancesPage.filters.payment', 'Payment')
+                            : filter.value === 'doctor_pending'
+                              ? t('dischargeClearancesPage.filters.doctor', 'Doctor')
+                              : (filter as { label: string }).label;
                   return (
                     <button
                       key={filter.value}
@@ -3357,7 +3448,7 @@ const DischargeClearancesPage: React.FC = () => {
                           : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:border-blue-200 hover:text-blue-700 dark:text-blue-400'
                       }`}
                     >
-                      {filter.label}
+                      {label}
                     </button>
                   );
                 })}
@@ -3406,12 +3497,12 @@ const DischargeClearancesPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
+                <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 bg-neutral-50 dark:bg-neutral-800/50">
                   {paginatedDischarges.map((d, idx) => {
                     const row = d as ActiveDischarge & Record<string, unknown>;
                     const patientName = resolveDischargePatientName(row);
                     const bedLine = resolveDischargeBedLine(row);
-                    const conditionLabel = formatConditionLabel(d.condition_on_discharge);
+                    const conditionLabel = formatConditionLabel(d.condition_on_discharge, t);
 
                     return (
                       <motion.article
@@ -3419,36 +3510,38 @@ const DischargeClearancesPage: React.FC = () => {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                        className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 shadow-sm"
+                        className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 shadow-sm flex flex-col justify-between"
                       >
-                        <div className="mb-3 min-w-0">
-                          <p className="text-[10px] font-mono font-bold text-neutral-500 dark:text-neutral-500">{d.discharge_number}</p>
-                          <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mt-1 break-words">{patientName}</p>
-                        </div>
+                        <div>
+                          <div className="mb-3 min-w-0">
+                            <p className="text-[10px] font-mono font-bold text-neutral-500 dark:text-neutral-500">{d.discharge_number}</p>
+                            <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mt-1 break-words">{patientName}</p>
+                          </div>
 
-                        <div className="mb-3 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2">
-                          <ActiveDischargeBedCell bedLine={bedLine} />
-                        </div>
+                          <div className="mb-3 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2">
+                            <ActiveDischargeBedCell bedLine={bedLine} />
+                          </div>
 
-                        <div className="mb-3 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2">
-                          <ActiveDischargeStayCell admissionDate={d.admission_date} dischargeDate={d.discharge_date} />
-                        </div>
+                          <div className="mb-3 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2">
+                            <ActiveDischargeStayCell admissionDate={d.admission_date} dischargeDate={d.discharge_date} />
+                          </div>
 
-                        <div className="flex flex-wrap items-center gap-2 mb-3">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)}`}
-                          >
-                            {conditionLabel}
-                          </span>
-                          {d.gate_pass_number && (
-                            <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                              <BadgeCheck className="w-3 h-3" />
-                              {d.gate_pass_number}
+                          <div className="flex flex-wrap items-center gap-2 mb-3">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)}`}
+                            >
+                              {conditionLabel}
                             </span>
-                          )}
-                        </div>
+                            {d.gate_pass_number && (
+                              <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                                <BadgeCheck className="w-3 h-3" />
+                                {d.gate_pass_number}
+                              </span>
+                            )}
+                          </div>
 
-                        <ActiveDischargeClearanceStrip discharge={d} />
+                          <ActiveDischargeClearanceStrip discharge={d} />
+                        </div>
 
                         <button
                           type="button"
@@ -3464,92 +3557,84 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 <div className="hidden lg:block overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full table-fixed">
-                    <colgroup>
-                      <col style={{ width: '4%' }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
-                    </colgroup>
+                  <table className="w-full text-left border-collapse min-w-[1100px]">
                     <thead className="bg-neutral-50 dark:bg-neutral-800/90 border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-center`}>Sr.No</th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                        <th className="w-16 min-w-[64px] px-3 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
+                          {t('dischargeClearancesPage.table.srNo', 'Sr.No')}
+                        </th>
+                        <th className="min-w-[160px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.discharge', 'Discharge')}
                         </th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                        <th className="min-w-[160px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.patientName', 'Patient Name')}
                         </th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                        <th className="min-w-[130px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.bed', 'Bed')}
                         </th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                        <th className="min-w-[140px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.admission', 'Admission')}
                         </th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                        <th className="min-w-[140px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.condition', 'Condition')}
                         </th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                        <th className="min-w-[180px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.clearances', 'Clearances')}
                         </th>
-                        <th className={`${DISCHARGE_TABLE_HEAD} text-center`}>
+                        <th className="min-w-[110px] px-3.5 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.actions', 'Actions')}
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-neutral-100">
+                    <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                       {paginatedDischarges.map((d, idx) => {
                         const row = d as ActiveDischarge & Record<string, unknown>;
                         const patientName = resolveDischargePatientName(row);
                         const bedLine = resolveDischargeBedLine(row);
-                        const conditionLabel = formatConditionLabel(d.condition_on_discharge);
+                        const conditionLabel = formatConditionLabel(d.condition_on_discharge, t);
 
                         return (
                           <tr
                             key={d.id}
-                            className="hover:bg-blue-50 dark:hover:bg-neutral-800 transition-colors group even:bg-neutral-50 dark:even:bg-neutral-800/40"
+                            className="hover:bg-blue-50/70 dark:hover:bg-neutral-800/70 transition-colors group even:bg-neutral-50/50 dark:even:bg-neutral-800/30"
                           >
-                            <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums`}>
+                            <td className="w-16 min-w-[64px] px-3 py-3.5 text-center text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums whitespace-nowrap">
                               {(activePage - 1) * activePageSize + idx + 1}
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                            <td className="px-3.5 py-3.5 align-middle whitespace-nowrap">
                               <p
-                                className="font-mono text-[11px] font-bold text-neutral-900 dark:text-neutral-100 leading-snug break-all"
+                                className="font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100 leading-snug whitespace-nowrap"
                                 title={d.discharge_number}
                               >
                                 {d.discharge_number}
                               </p>
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
-                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug break-words">
+                            <td className="px-3.5 py-3.5 align-middle min-w-[160px]">
+                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug">
                                 {patientName}
                               </p>
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                            <td className="px-3.5 py-3.5 align-middle min-w-[130px]">
                               <ActiveDischargeBedCell bedLine={bedLine} />
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                            <td className="px-3.5 py-3.5 align-middle min-w-[140px] whitespace-nowrap">
                               <ActiveDischargeStayCell
                                 admissionDate={d.admission_date}
                                 dischargeDate={d.discharge_date}
                               />
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                            <td className="px-3.5 py-3.5 align-middle min-w-[140px]">
                               <div className="space-y-1.5 min-w-0">
                                 <span
-                                  className={`inline-flex w-fit max-w-full px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)}`}
+                                  className={`inline-flex w-fit max-w-full px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)} whitespace-nowrap`}
                                 >
                                   {conditionLabel}
                                 </span>
-                                <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug break-words">
+                                <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug">
                                   <span className="text-neutral-400 dark:text-neutral-500 block text-[9px] font-bold uppercase tracking-wide">
                                     {t('dischargeClearancesPage.table.followUp', 'Follow up')}
                                   </span>
-                                  <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                                  <span className="font-medium text-neutral-800 dark:text-neutral-200 whitespace-nowrap">
                                     {d.follow_up_date
                                       ? formatDate(d.follow_up_date)
                                       : t('dischargeClearancesPage.table.notScheduled', 'Not scheduled')}
@@ -3557,17 +3642,17 @@ const DischargeClearancesPage: React.FC = () => {
                                 </p>
                               </div>
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                            <td className="px-3.5 py-3.5 align-middle min-w-[180px]">
                               <ActiveDischargeClearanceStrip discharge={d} compact />
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center`}>
+                            <td className="px-3.5 py-3.5 align-middle text-center whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => openDischargeFromRow(d.id)}
-                                className="inline-flex items-center justify-center gap-1 w-full max-w-[88px] mx-auto px-2.5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-[11px] font-semibold shadow-sm"
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-xs font-semibold shadow-xs"
                               >
                                 <Eye className="w-3.5 h-3.5 shrink-0" />
-                                {t('dischargeClearancesPage.table.view', 'View')}
+                                <span>{t('dischargeClearancesPage.table.view', 'View')}</span>
                               </button>
                             </td>
                           </tr>
@@ -3607,8 +3692,8 @@ const DischargeClearancesPage: React.FC = () => {
                     </span>
                   </span>
                 </div>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="flex-1 min-w-[200px] sm:min-w-[220px]">
+                <div className="flex flex-wrap items-end gap-2.5 sm:gap-3 w-full lg:w-auto">
+                  <div className="flex-1 min-w-[180px] sm:min-w-[220px]">
                     <label className="block text-[10px] font-bold text-neutral-500 dark:text-neutral-500 uppercase tracking-wide mb-1">
                       {t('dischargeClearancesPage.finalBills.patientLabel', 'Patient')}
                     </label>
@@ -3641,31 +3726,33 @@ const DischargeClearancesPage: React.FC = () => {
                       <option value="cancelled">{t('dischargeClearancesPage.finalBills.statusCancelled', 'Cancelled')}</option>
                     </select>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => fetchFinalBills()}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-semibold shadow-sm"
-                  >
-                    {t('dischargeClearancesPage.finalBills.applyFilters', 'Apply Filters')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const cleared = { patient_id: '', status: 'all' };
-                      setFinalBillQuery(cleared);
-                      try {
-                        const response = await getFinalBillsApi(buildFinalBillsParams(cleared));
-                        const items = parseFinalBillsList(response.data);
-                        setFinalBills(items);
-                        setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
-                      } catch (error) {
-                        showApiError(error, 'Failed to load final bills');
-                      }
-                    }}
-                    className="px-4 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
-                  >
-                    {t('dischargeClearancesPage.finalBills.clear', 'Clear')}
-                  </button>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => fetchFinalBills()}
+                      className="flex-1 sm:flex-initial px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-semibold shadow-sm"
+                    >
+                      {t('dischargeClearancesPage.finalBills.applyFilters', 'Apply Filters')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const cleared = { patient_id: '', status: 'all' };
+                        setFinalBillQuery(cleared);
+                        try {
+                          const response = await getFinalBillsApi(buildFinalBillsParams(cleared));
+                          const items = parseFinalBillsList(response.data);
+                          setFinalBills(items);
+                          setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
+                        } catch (error) {
+                          showApiError(error, 'Failed to load final bills');
+                        }
+                      }}
+                      className="flex-1 sm:flex-initial px-4 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
+                    >
+                      {t('dischargeClearancesPage.finalBills.clear', 'Clear')}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -3696,12 +3783,12 @@ const DischargeClearancesPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
+                <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 bg-neutral-50 dark:bg-neutral-800/50">
                   {paginatedFinalBills.map((bill, idx) => {
                     const patientLabel =
                       cleanDisplayValue(bill.patient_name) ||
                       (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
-                    const statusLabel = formatBillStatusLabel(bill.status);
+                    const statusLabel = formatBillStatusLabel(bill.status, t);
                     const balance = bill.balance_amount ?? bill.balance ?? 0;
                     const discount = bill.discount_amount ?? bill.discount ?? 0;
 
@@ -3711,58 +3798,60 @@ const DischargeClearancesPage: React.FC = () => {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                        className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 shadow-sm"
+                        className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 shadow-sm flex flex-col justify-between"
                       >
-                        <div className="flex items-start justify-between gap-3 mb-3">
-                          <div className="min-w-0">
-                            <p className="font-mono text-[11px] font-bold text-neutral-800 dark:text-neutral-200 break-all">
-                              {bill.bill_number || '—'}
-                            </p>
-                            <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-1">{formatDate(bill.created_at)}</p>
-                            <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mt-2 break-words">{patientLabel}</p>
+                        <div>
+                          <div className="flex items-start justify-between gap-3 mb-3">
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs font-bold text-neutral-800 dark:text-neutral-200 break-all">
+                                {bill.bill_number || '—'}
+                              </p>
+                              <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-1">{formatDate(bill.created_at)}</p>
+                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mt-1.5 break-words">{patientLabel}</p>
+                            </div>
+                            <span
+                              className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${finalBillStatusClass(bill.status)}`}
+                            >
+                              {statusLabel}
+                            </span>
                           </div>
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${finalBillStatusClass(bill.status)}`}
-                          >
-                            {statusLabel}
-                          </span>
+
+                          <FinalBillMobileAmountGrid
+                            gross={bill.gross_total}
+                            discount={discount}
+                            net={bill.net_total}
+                            advance={bill.advance_adjusted}
+                            balance={balance}
+                            refund={bill.refund_amount ?? 0}
+                          />
                         </div>
 
-                        <FinalBillMobileAmountGrid
-                          gross={bill.gross_total}
-                          discount={discount}
-                          net={bill.net_total}
-                          advance={bill.advance_adjusted}
-                          balance={balance}
-                          refund={bill.refund_amount ?? 0}
-                        />
-
-                        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="mt-4 grid grid-cols-2 gap-2">
                           <button
                             type="button"
                             onClick={() => handleViewFinalBillFromList(bill)}
                             disabled={viewBillLoadingDischargeId === bill.discharge_id}
-                            className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
                           >
                             {viewBillLoadingDischargeId === bill.discharge_id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Receipt className="w-4 h-4" />
+                              <Receipt className="w-3.5 h-3.5" />
                             )}
-                            {t('dischargeClearancesPage.finalBillsTable.viewBill', 'View Bill')}
+                            <span className="truncate">{t('dischargeClearancesPage.finalBillsTable.viewBill', 'View Bill')}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleViewDischargeFromBill(bill)}
                             disabled={viewDischargeLoadingId === bill.discharge_id}
-                            className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-neutral-300 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 text-sm font-semibold hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50"
+                            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 text-xs font-semibold hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50"
                           >
                             {viewDischargeLoadingId === bill.discharge_id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <LogOut className="w-4 h-4" />
+                              <LogOut className="w-3.5 h-3.5" />
                             )}
-                            {t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'View Discharge')}
+                            <span className="truncate">{t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'Discharge')}</span>
                           </button>
                         </div>
                       </motion.article>
@@ -3771,141 +3860,132 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 <div className="hidden lg:block overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full table-fixed">
-                    <colgroup>
-                      <col style={{ width: FINAL_BILL_COL_INDEX }} />
-                      <col style={{ width: FINAL_BILL_COL_BILL }} />
-                      <col style={{ width: FINAL_BILL_COL_PATIENT }} />
-                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
-                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
-                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
-                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
-                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
-                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
-                      <col style={{ width: FINAL_BILL_COL_STATUS }} />
-                      <col style={{ width: FINAL_BILL_COL_ACTION }} />
-                    </colgroup>
+                  <table className="w-full text-left border-collapse min-w-[1260px]">
                     <thead className="bg-neutral-50 dark:bg-neutral-800/90 border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>Sr.No</th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-left`}>
+                        <th className="w-16 min-w-[64px] px-3 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
+                          {t('dischargeClearancesPage.finalBillsTable.srNo', 'Sr.No')}
+                        </th>
+                        <th className="min-w-[185px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.bill', 'Bill')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-left`}>
+                        <th className="min-w-[150px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.patient', 'Patient')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                        <th className="min-w-[105px] px-3.5 py-3.5 text-right text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.gross', 'Gross')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                        <th className="min-w-[100px] px-3.5 py-3.5 text-right text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.discount', 'Discount')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                        <th className="min-w-[105px] px-3.5 py-3.5 text-right text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.net', 'Net')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                        <th className="min-w-[105px] px-3.5 py-3.5 text-right text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.advance', 'Advance')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                        <th className="min-w-[105px] px-3.5 py-3.5 text-right text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.balance', 'Balance')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                        <th className="min-w-[100px] px-3.5 py-3.5 text-right text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.refund', 'Refund')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>
+                        <th className="min-w-[110px] px-3.5 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.status', 'Status')}
                         </th>
-                        <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>
+                        <th className="min-w-[190px] px-3.5 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.finalBillsTable.action', 'Action')}
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-neutral-100">
+                    <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                       {paginatedFinalBills.map((bill, idx) => {
                         const patientLabel =
                           cleanDisplayValue(bill.patient_name) ||
                           (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
-                        const statusLabel = formatBillStatusLabel(bill.status);
+                        const statusLabel = formatBillStatusLabel(bill.status, t);
                         const balance = bill.balance_amount ?? bill.balance ?? 0;
                         const discount = bill.discount_amount ?? bill.discount ?? 0;
 
                         return (
                           <tr
                             key={`${bill.id}-${bill.bill_number}-${idx}`}
-                            className="hover:bg-blue-50 dark:hover:bg-neutral-800 transition-colors even:bg-neutral-50 dark:even:bg-neutral-800/40"
+                            className="hover:bg-blue-50/70 dark:hover:bg-neutral-800/70 transition-colors even:bg-neutral-50/50 dark:even:bg-neutral-800/30"
                           >
-                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums`}>
+                            <td className="w-16 min-w-[64px] px-3 py-3.5 text-center text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums whitespace-nowrap">
                               {(finalBillsPage - 1) * finalBillsPageSize + idx + 1}
                             </td>
-                            <td className={FINAL_BILL_TABLE_CELL}>
+                            <td className="px-3.5 py-3.5 align-middle whitespace-nowrap">
                               <p
-                                className="font-mono text-[11px] font-bold text-neutral-900 dark:text-neutral-100 leading-snug break-all"
+                                className="font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100 leading-snug whitespace-nowrap"
                                 title={bill.bill_number}
                               >
                                 {bill.bill_number || '—'}
                               </p>
-                              <div className="flex gap-2 mt-1 text-[11px] leading-snug">
-                                <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">On</span>
-                                <span className="text-neutral-700 dark:text-neutral-300 font-medium">{formatDate(bill.created_at)}</span>
+                              <div className="flex items-center gap-1.5 mt-1 text-[11px] leading-snug whitespace-nowrap text-neutral-500 dark:text-neutral-400">
+                                <span className="font-semibold">
+                                  {t('dischargeClearancesPage.finalBillsTable.on', 'On')}
+                                </span>
+                                <span className="font-medium text-neutral-700 dark:text-neutral-300">{formatDate(bill.created_at)}</span>
                               </div>
                             </td>
-                            <td className={FINAL_BILL_TABLE_CELL}>
-                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug break-words">
+                            <td className="px-3.5 py-3.5 align-middle min-w-[150px]">
+                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug">
                                 {patientLabel}
                               </p>
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                            <td className="px-3.5 py-3.5 align-middle text-right whitespace-nowrap">
                               <FinalBillAmountCell amount={bill.gross_total} />
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                            <td className="px-3.5 py-3.5 align-middle text-right whitespace-nowrap">
                               <FinalBillAmountCell amount={discount} />
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                            <td className="px-3.5 py-3.5 align-middle text-right whitespace-nowrap">
                               <FinalBillAmountCell amount={bill.net_total} tone="net" />
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                            <td className="px-3.5 py-3.5 align-middle text-right whitespace-nowrap">
                               <FinalBillAmountCell amount={bill.advance_adjusted} />
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                            <td className="px-3.5 py-3.5 align-middle text-right whitespace-nowrap">
                               <FinalBillAmountCell amount={balance} tone="balance" />
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                            <td className="px-3.5 py-3.5 align-middle text-right whitespace-nowrap">
                               <FinalBillAmountCell amount={bill.refund_amount ?? 0} />
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-center`}>
+                            <td className="px-3.5 py-3.5 align-middle text-center whitespace-nowrap">
                               <span
-                                className={`inline-flex max-w-full px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${finalBillStatusClass(bill.status)} whitespace-nowrap`}
                               >
                                 {statusLabel}
                               </span>
                             </td>
-                            <td className={`${FINAL_BILL_TABLE_CELL} text-center`}>
-                              <div className="flex flex-col items-stretch gap-1.5 max-w-[132px] mx-auto">
+                            <td className="px-3.5 py-3.5 align-middle text-center whitespace-nowrap">
+                              <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleViewFinalBillFromList(bill)}
                                   disabled={viewBillLoadingDischargeId === bill.discharge_id}
-                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-[11px] font-semibold shadow-sm disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-xs font-semibold shadow-xs disabled:opacity-50 transition-colors"
                                 >
                                   {viewBillLoadingDischargeId === bill.discharge_id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                                   ) : (
-                                    <Receipt className="w-3 h-3 shrink-0" />
+                                    <Receipt className="w-3.5 h-3.5 shrink-0" />
                                   )}
-                                  {t('dischargeClearancesPage.finalBillsTable.viewBill', 'View Bill')}
+                                  <span>{t('dischargeClearancesPage.finalBillsTable.viewBill', 'View Bill')}</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleViewDischargeFromBill(bill)}
                                   disabled={viewDischargeLoadingId === bill.discharge_id}
-                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 border border-neutral-300 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 text-[11px] font-semibold disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 text-xs font-semibold disabled:opacity-50 transition-colors"
                                 >
                                   {viewDischargeLoadingId === bill.discharge_id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                                   ) : (
-                                    <LogOut className="w-3 h-3 shrink-0" />
+                                    <LogOut className="w-3.5 h-3.5 shrink-0" />
                                   )}
-                                  {t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'Discharge')}
+                                  <span>{t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'Discharge')}</span>
                                 </button>
                               </div>
                             </td>
@@ -3951,7 +4031,7 @@ const DischargeClearancesPage: React.FC = () => {
                     <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-800 dark:text-neutral-200 truncate max-w-[260px]">{resolveDischargePatientName(discharge as any)}</span>
                     <StatusBadge status={discharge.discharge_status} />
                   </div>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge, t)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
                 </div>
                 <SheetCloseButton />
               </SheetHeader>
@@ -4440,7 +4520,7 @@ const DischargeClearancesPage: React.FC = () => {
 
       {/* Clear Pharmacy Dialog */}
       <Dialog open={clearPharmacyDlgOpen} onOpenChange={setClearPharmacyDlgOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dischargeClearancesPage.dialogs.confirmPharmacyClearance', 'Confirm Pharmacy Clearance')}</DialogTitle>
             <DialogDescription>
@@ -4495,7 +4575,7 @@ const DischargeClearancesPage: React.FC = () => {
           }
         }}
       >
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dischargeClearancesPage.dialogs.generateFinalBillTitle', 'Generate Final Bill')}</DialogTitle>
             <DialogDescription>
@@ -4512,7 +4592,7 @@ const DischargeClearancesPage: React.FC = () => {
               <p className="mt-1">
                 <span className="font-semibold">{t('dischargeClearancesPage.dialogs.dischargeRef', 'Discharge')}:</span>{' '}
                 {discharge.discharge_number}
-                <span className="text-blue-700 dark:text-blue-400/80"> · ID {discharge.id}</span>
+                <span className="text-blue-700 dark:text-blue-400/80"> · {t('dischargeClearancesPage.dialogs.idLabel', 'ID')} {discharge.id}</span>
               </p>
             </div>
           )}
@@ -4535,13 +4615,13 @@ const DischargeClearancesPage: React.FC = () => {
                   </p>
                   {generateBillBedDetail.floor && (
                     <p className="text-[11px] text-neutral-700 dark:text-neutral-300">
-                      <span className="font-semibold text-neutral-500 dark:text-neutral-500">{t('dischargeClearancesPage.table.bed', 'Bed')} · Floor:</span>{' '}
+                      <span className="font-semibold text-neutral-500 dark:text-neutral-500">{t('dischargeClearancesPage.table.bed', 'Bed')} · {t('dischargeClearancesPage.table.floor', 'Floor')}:</span>{' '}
                       {generateBillBedDetail.floor}
                     </p>
                   )}
                   {generateBillBedDetail.room && (
                     <p className="text-[11px] text-neutral-700 dark:text-neutral-300">
-                      <span className="font-semibold text-neutral-500 dark:text-neutral-500">Room:</span> {generateBillBedDetail.room}
+                      <span className="font-semibold text-neutral-500 dark:text-neutral-500">{t('dischargeClearancesPage.table.room', 'Room')}:</span> {generateBillBedDetail.room}
                     </p>
                   )}
                   {generateBillBedDetail.bed && (
@@ -4569,7 +4649,7 @@ const DischargeClearancesPage: React.FC = () => {
                         bed_id: Number(e.target.value.replace(/\s/g, '')) || 0,
                       })
                     }
-                    placeholder="e.g. 11"
+                    placeholder={t('dischargeClearancesPage.dialogs.bedIdPlaceholder', 'e.g. 11')}
                     className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -4764,7 +4844,7 @@ const DischargeClearancesPage: React.FC = () => {
         open={clearBillingDlgOpen}
         onOpenChange={setClearBillingDlgOpen}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dischargeClearancesPage.dialogs.confirmBillingClearance', 'Confirm Billing Clearance')}</DialogTitle>
             <DialogDescription>
@@ -4813,7 +4893,7 @@ const DischargeClearancesPage: React.FC = () => {
         open={clearPaymentDlgOpen}
         onOpenChange={setClearPaymentDlgOpen}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dischargeClearancesPage.dialogs.confirmPaymentClearance', 'Confirm Payment Clearance')}</DialogTitle>
             <DialogDescription>
@@ -4893,7 +4973,7 @@ const DischargeClearancesPage: React.FC = () => {
 
       {/* Approve Discharge Dialog */}
       <Dialog open={approveDlgOpen} onOpenChange={setApproveDlgOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dischargeClearancesPage.dialogs.approveDischargeTitle', 'Approve Final Discharge')}</DialogTitle>
             <DialogDescription>
@@ -4942,7 +5022,7 @@ const DischargeClearancesPage: React.FC = () => {
           }
         }}
       >
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dischargeClearancesPage.dialogs.finalBillDetailsTitle', 'Final Bill Details')}</DialogTitle>
             <DialogDescription>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
@@ -98,7 +99,12 @@ function availabilityBadgeVariant(
   return 'secondary';
 }
 
-function formatAvailabilityLabel(status: AvailabilityStatus) {
+function formatAvailabilityLabel(status: AvailabilityStatus, t?: any) {
+  if (t) {
+    if (status === 'available') return t('doctorManagementPage.status.available', 'Available');
+    if (status === 'on_leave') return t('doctorManagementPage.status.onLeave', 'On Leave');
+    if (status === 'unavailable') return t('doctorManagementPage.status.unavailable', 'Unavailable');
+  }
   return status
     .split('_')
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -344,113 +350,113 @@ type AddDoctorFormState = {
   profileImage: string;
 };
 
-function getPhoneError(number: string): string | undefined {
-  if (!number.trim()) return 'Phone number is required.';
-  if (!/^\d{10}$/.test(number)) return 'Phone number must be exactly 10 digits.';
-  if (!/^[6-9]/.test(number)) return 'Phone number must start with 6, 7, 8, or 9.';
+function getPhoneError(number: string, t?: any): string | undefined {
+  if (!number.trim()) return t ? t('doctorManagementPage.validation.phoneRequired', 'Phone number is required.') : 'Phone number is required.';
+  if (!/^\d{10}$/.test(number)) return t ? t('doctorManagementPage.validation.phone10Digits', 'Phone number must be exactly 10 digits.') : 'Phone number must be exactly 10 digits.';
+  if (!/^[6-9]/.test(number)) return t ? t('doctorManagementPage.validation.phoneStartDigit', 'Phone number must start with 6, 7, 8, or 9.') : 'Phone number must start with 6, 7, 8, or 9.';
   return undefined;
 }
 
-function getEmailError(email: string): string | undefined {
+function getEmailError(email: string, t?: any): string | undefined {
   const trimmed = email.trim();
-  if (!trimmed) return 'Email address is required.';
+  if (!trimmed) return t ? t('doctorManagementPage.validation.emailRequired', 'Email address is required.') : 'Email address is required.';
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  if (!emailRegex.test(trimmed)) return 'Please enter a valid email address.';
+  if (!emailRegex.test(trimmed)) return t ? t('doctorManagementPage.validation.emailInvalid', 'Please enter a valid email address.') : 'Please enter a valid email address.';
   return undefined;
 }
 
-function getFirstNameError(value: string): string | undefined {
+function getFirstNameError(value: string, t?: any): string | undefined {
   const v = value.trim();
-  if (!v) return 'First name is required.';
-  if (!NAME_REGEX.test(v)) return 'First name must contain only letters.';
-  if (v.length < 2 || v.length > 50) return 'First name must be between 2 and 50 characters.';
+  if (!v) return t ? t('doctorManagementPage.validation.firstNameRequired', 'First name is required.') : 'First name is required.';
+  if (!NAME_REGEX.test(v)) return t ? t('doctorManagementPage.validation.firstNameLetters', 'First name must contain only letters.') : 'First name must contain only letters.';
+  if (v.length < 2 || v.length > 50) return t ? t('doctorManagementPage.validation.firstNameLength', 'First name must be between 2 and 50 characters.') : 'First name must be between 2 and 50 characters.';
   return undefined;
 }
 
-function getLastNameError(value: string): string | undefined {
+function getLastNameError(value: string, t?: any): string | undefined {
   const v = value.trim();
-  if (!v) return 'Last name is required.';
-  if (!NAME_REGEX.test(v)) return 'Last name must contain only letters.';
+  if (!v) return t ? t('doctorManagementPage.validation.lastNameRequired', 'Last name is required.') : 'Last name is required.';
+  if (!NAME_REGEX.test(v)) return t ? t('doctorManagementPage.validation.lastNameLetters', 'Last name must contain only letters.') : 'Last name must contain only letters.';
   return undefined;
 }
 
-function getGenderError(value: string): string | undefined {
-  if (!value || !['MALE', 'FEMALE', 'OTHER'].includes(value)) return 'Please select gender.';
+function getGenderError(value: string, t?: any): string | undefined {
+  if (!value || !['MALE', 'FEMALE', 'OTHER'].includes(value)) return t ? t('doctorManagementPage.validation.genderSelect', 'Please select gender.') : 'Please select gender.';
   return undefined;
 }
 
-function getDateOfBirthError(value: string): string | undefined {
-  if (!value) return 'Date of birth is required.';
+function getDateOfBirthError(value: string, t?: any): string | undefined {
+  if (!value) return t ? t('doctorManagementPage.validation.dobRequired', 'Date of birth is required.') : 'Date of birth is required.';
   const dob = new Date(value);
-  if (Number.isNaN(dob.getTime())) return 'Please select a valid date of birth.';
+  if (Number.isNaN(dob.getTime())) return t ? t('doctorManagementPage.validation.dobInvalid', 'Please select a valid date of birth.') : 'Please select a valid date of birth.';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  if (dob > today) return 'Please select a valid date of birth.';
+  if (dob > today) return t ? t('doctorManagementPage.validation.dobInvalid', 'Please select a valid date of birth.') : 'Please select a valid date of birth.';
   const age =
     today.getFullYear() -
     dob.getFullYear() -
     (today < new Date(today.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0);
-  if (age < 21) return 'Doctor must be at least 21 years old.';
+  if (age < 21) return t ? t('doctorManagementPage.validation.age21', 'Doctor must be at least 21 years old.') : 'Doctor must be at least 21 years old.';
   return undefined;
 }
 
-function getDepartmentError(value: string): string | undefined {
-  if (!value.trim()) return 'Please select a department.';
+function getDepartmentError(value: string, t?: any): string | undefined {
+  if (!value.trim()) return t ? t('doctorManagementPage.validation.departmentSelect', 'Please select a department.') : 'Please select a department.';
   return undefined;
 }
 
-function getSpecializationError(value: string): string | undefined {
+function getSpecializationError(value: string, t?: any): string | undefined {
   const v = value.trim();
-  if (!v) return 'Specialization is required.';
-  if (v.length > 100) return 'Specialization is required.';
+  if (!v) return t ? t('doctorManagementPage.validation.specializationRequired', 'Specialization is required.') : 'Specialization is required.';
+  if (v.length > 100) return t ? t('doctorManagementPage.validation.specializationRequired', 'Specialization is required.') : 'Specialization is required.';
   return undefined;
 }
 
-function getQualificationError(value: string): string | undefined {
+function getQualificationError(value: string, t?: any): string | undefined {
   const v = value.trim();
-  if (!v) return 'Qualification is required.';
-  if (v.length > 150) return 'Qualification is required.';
+  if (!v) return t ? t('doctorManagementPage.validation.qualificationRequired', 'Qualification is required.') : 'Qualification is required.';
+  if (v.length > 150) return t ? t('doctorManagementPage.validation.qualificationRequired', 'Qualification is required.') : 'Qualification is required.';
   return undefined;
 }
 
-function getExperienceError(value: string): string | undefined {
-  if (!value.trim()) return 'Experience is required.';
+function getExperienceError(value: string, t?: any): string | undefined {
+  if (!value.trim()) return t ? t('doctorManagementPage.validation.experienceRequired', 'Experience is required.') : 'Experience is required.';
   const num = Number(value);
   if (!Number.isFinite(num) || num < 0 || num > 60) {
-    return 'Experience must be between 0 and 60 years.';
+    return t ? t('doctorManagementPage.validation.experienceRange', 'Experience must be between 0 and 60 years.') : 'Experience must be between 0 and 60 years.';
   }
   return undefined;
 }
 
-function getLicenseError(value: string): string | undefined {
+function getLicenseError(value: string, t?: any): string | undefined {
   const v = value.trim();
-  if (!v) return 'License number is required.';
-  if (v.length > 50) return 'License number is required.';
+  if (!v) return t ? t('doctorManagementPage.validation.licenseRequired', 'License number is required.') : 'License number is required.';
+  if (v.length > 50) return t ? t('doctorManagementPage.validation.licenseRequired', 'License number is required.') : 'License number is required.';
   return undefined;
 }
 
-function getConsultationFeeError(value: string): string | undefined {
-  if (!value.trim()) return 'Consultation fee is required.';
+function getConsultationFeeError(value: string, t?: any): string | undefined {
+  if (!value.trim()) return t ? t('doctorManagementPage.validation.feeRequired', 'Consultation fee is required.') : 'Consultation fee is required.';
   const num = Number(value);
-  if (!Number.isFinite(num) || num < 0) return 'Consultation fee must be a valid amount.';
+  if (!Number.isFinite(num) || num < 0) return t ? t('doctorManagementPage.validation.feeValid', 'Consultation fee must be a valid amount.') : 'Consultation fee must be a valid amount.';
   return undefined;
 }
 
-function getPasswordError(value: string): string | undefined {
-  if (!value.trim()) return 'Password is required.';
-  if (value.length < 8) return 'Password must be at least 8 characters long.';
+function getPasswordError(value: string, t?: any): string | undefined {
+  if (!value.trim()) return t ? t('doctorManagementPage.validation.passwordRequired', 'Password is required.') : 'Password is required.';
+  if (value.length < 8) return t ? t('doctorManagementPage.validation.passwordMin8', 'Password must be at least 8 characters long.') : 'Password must be at least 8 characters long.';
   return undefined;
 }
 
-function getAvailabilityError(value: string): string | undefined {
+function getAvailabilityError(value: string, t?: any): string | undefined {
   if (!value || !['available', 'unavailable', 'on_leave'].includes(value)) {
-    return 'Please select availability status.';
+    return t ? t('doctorManagementPage.validation.availabilitySelect', 'Please select availability status.') : 'Please select availability status.';
   }
   return undefined;
 }
 
-function getBioError(value: string): string | undefined {
-  if (value.trim().length > 500) return 'Bio cannot exceed 500 characters.';
+function getBioError(value: string, t?: any): string | undefined {
+  if (value.trim().length > 500) return t ? t('doctorManagementPage.validation.bioMax500', 'Bio cannot exceed 500 characters.') : 'Bio cannot exceed 500 characters.';
   return undefined;
 }
 
@@ -462,34 +468,34 @@ function profileImageForOnboard(value: string): string {
   return '';
 }
 
-function validateProfileImageFile(file: File): string | undefined {
+function validateProfileImageFile(file: File, t?: any): string | undefined {
   const normalizedType = file.type.toLowerCase();
   const ext = file.name.split('.').pop()?.toLowerCase();
   const allowedByExt = ext && ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
   if (!ALLOWED_IMAGE_TYPES.has(normalizedType) && !allowedByExt) {
-    return 'Only JPG, PNG, or WEBP images are allowed.';
+    return t ? t('doctorManagementPage.validation.imageTypes', 'Only JPG, PNG, or WEBP images are allowed.') : 'Only JPG, PNG, or WEBP images are allowed.';
   }
-  if (file.size > PROFILE_IMAGE_MAX_FILE) return 'Image size must be less than 2 MB.';
+  if (file.size > PROFILE_IMAGE_MAX_FILE) return t ? t('doctorManagementPage.validation.imageSize2MB', 'Image size must be less than 2 MB.') : 'Image size must be less than 2 MB.';
   return undefined;
 }
 
-function validateAddDoctorForm(state: AddDoctorFormState): StaffFormErrors {
+function validateAddDoctorForm(state: AddDoctorFormState, t?: any): StaffFormErrors {
   return {
-    firstName: getFirstNameError(state.firstName),
-    lastName: getLastNameError(state.lastName),
-    gender: getGenderError(state.staffGender),
-    dateOfBirth: getDateOfBirthError(state.staffDateOfBirth),
-    department: getDepartmentError(state.department),
-    specialization: getSpecializationError(state.staffSpecialization),
-    qualification: getQualificationError(state.qualification),
-    experience: getExperienceError(state.experience),
-    licenseNumber: getLicenseError(state.licenseNumber),
-    consultationFee: getConsultationFeeError(state.consultationFee),
-    email: getEmailError(state.staffEmail),
-    phone: getPhoneError(state.staffPhone),
-    password: getPasswordError(state.staffPassword),
-    availabilityStatus: getAvailabilityError(state.availabilityStatus),
-    bio: getBioError(state.bio),
+    firstName: getFirstNameError(state.firstName, t),
+    lastName: getLastNameError(state.lastName, t),
+    gender: getGenderError(state.staffGender, t),
+    dateOfBirth: getDateOfBirthError(state.staffDateOfBirth, t),
+    department: getDepartmentError(state.department, t),
+    specialization: getSpecializationError(state.staffSpecialization, t),
+    qualification: getQualificationError(state.qualification, t),
+    experience: getExperienceError(state.experience, t),
+    licenseNumber: getLicenseError(state.licenseNumber, t),
+    consultationFee: getConsultationFeeError(state.consultationFee, t),
+    email: getEmailError(state.staffEmail, t),
+    phone: getPhoneError(state.staffPhone, t),
+    password: getPasswordError(state.staffPassword, t),
+    availabilityStatus: getAvailabilityError(state.availabilityStatus, t),
+    bio: getBioError(state.bio, t),
     // Profile photo is optional — never block create submit
     profileImage: undefined,
   };
@@ -539,10 +545,11 @@ function matchesStatusFilter(doctor: Doctor, filter: 'All' | AvailabilityStatus)
 }
 
 export function DoctorManagementPage() {
+  const { t } = useTranslation();
   const pageBg = 'bg-sky-50 dark:bg-neutral-950';
-  const pageTitle = 'Doctor Management';
-  const pageSubtitle = 'Admin Portal • Manage clinicians, shifts and availability';
-  const totalCountLabel = 'Total Doctors';
+  const pageTitle = t('doctorManagementPage.header.title', 'Doctor Management');
+  const pageSubtitle = t('doctorManagementPage.header.subtitle', 'Admin Portal • Manage clinicians, shifts and availability');
+  const totalCountLabel = t('doctorManagementPage.kpi.totalDoctors', 'Total Doctors');
 
   const { currentUser, theme } = useApp();
 
@@ -737,9 +744,9 @@ export function DoctorManagementPage() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      toast.success('Template downloaded successfully');
+      toast.success(t('doctorManagementPage.toasts.templateDownloaded', 'Template downloaded successfully'));
     } catch (err: any) {
-      showApiError(err, 'Failed to download template');
+      showApiError(err, t('doctorManagementPage.toasts.templateDownloadFailed', 'Failed to download template'));
     } finally {
       setIsDownloadingTemplate(false);
     }
@@ -751,10 +758,10 @@ export function DoctorManagementPage() {
     setIsUploading(true);
     try {
       await uploadBulkDoctorsApi(file);
-      toast.success('Doctors uploaded successfully');
+      toast.success(t('doctorManagementPage.toasts.doctorsUploaded', 'Doctors uploaded successfully'));
       fetchDoctors();
     } catch (err: any) {
-      showApiError(err, 'Failed to upload doctors');
+      showApiError(err, t('doctorManagementPage.toasts.uploadFailed', 'Failed to upload doctors'));
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {
@@ -787,10 +794,10 @@ export function DoctorManagementPage() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      toast.success('Doctors exported successfully');
+      toast.success(t('doctorManagementPage.toasts.doctorsExported', 'Doctors exported successfully'));
       setShowExportModal(false);
     } catch (err: any) {
-      showApiError(err, 'Failed to export doctors');
+      showApiError(err, t('doctorManagementPage.toasts.exportFailed', 'Failed to export doctors'));
     } finally {
       setIsExporting(false);
     }
@@ -872,7 +879,7 @@ export function DoctorManagementPage() {
       setDoctors([]);
       setAllDoctors([]);
       if (msg.toLowerCase().includes('authenticated')) {
-        showToast('Please log in to view doctors.', 'error');
+        showToast(t('doctorManagementPage.toasts.loginRequired', 'Please log in to view doctors.'), 'error');
       }
     } finally {
       setLoading(false);
@@ -886,6 +893,7 @@ export function DoctorManagementPage() {
     statusFilter,
     deptFilter,
     showToast,
+    t,
   ]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -917,14 +925,14 @@ export function DoctorManagementPage() {
         Object.fromEntries(results.map((r) => [r.id, r.slots]))
       );
       if (results.length > 0 && results.every((r) => !r.ok)) {
-        setSchedulesError('Failed to load schedules. Please try again.');
+        setSchedulesError(t('doctorManagementPage.toasts.schedulesLoadFailed', 'Failed to load schedules. Please try again.'));
       }
     } catch {
-      setSchedulesError('Failed to load schedules. Please try again.');
+      setSchedulesError(t('doctorManagementPage.toasts.schedulesLoadFailed', 'Failed to load schedules. Please try again.'));
     } finally {
       setSchedulesLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const fetchAllDoctorsForSchedule = useCallback(async () => {
     setScheduleDoctorsLoading(true);
@@ -1054,9 +1062,9 @@ export function DoctorManagementPage() {
 
   const isAddFormValid = useMemo(() => {
     if (staffModalMode !== 'add') return true;
-    const errors = validateAddDoctorForm(addDoctorFormState);
+    const errors = validateAddDoctorForm(addDoctorFormState, t);
     return !Object.values(errors).some(Boolean);
-  }, [staffModalMode, addDoctorFormState]);
+  }, [staffModalMode, addDoctorFormState, t]);
 
   const setFieldError = useCallback(
     <K extends keyof StaffFormErrors>(field: K, error: StaffFormErrors[K]) => {
@@ -1076,12 +1084,12 @@ export function DoctorManagementPage() {
     const digits = raw.replace(/\D/g, '').slice(0, 10);
     if (digits.length > 0 && !['6', '7', '8', '9'].includes(digits[0])) return;
     setStaffPhone(digits);
-    if (!getPhoneError(digits)) clearFieldError('phone');
+    if (!getPhoneError(digits, t)) clearFieldError('phone');
   };
 
   const handleEmailChange = (value: string) => {
     setStaffEmail(value);
-    if (!getEmailError(value)) clearFieldError('email');
+    if (!getEmailError(value, t)) clearFieldError('email');
   };
 
   const formPhotoInitials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() || 'DR';
@@ -1089,7 +1097,7 @@ export function DoctorManagementPage() {
   const handleProfilePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const fileError = validateProfileImageFile(file);
+    const fileError = validateProfileImageFile(file, t);
     if (fileError) {
       setFieldError('profileImage', fileError);
       e.target.value = '';
@@ -1102,7 +1110,7 @@ export function DoctorManagementPage() {
       setProfileImage(compressed);
       clearFieldError('profileImage');
     } catch {
-      setFieldError('profileImage', 'Image size must be less than 2 MB.');
+      setFieldError('profileImage', t('doctorManagementPage.validation.imageSize2MB', 'Image size must be less than 2 MB.'));
     } finally {
       setPhotoCompressing(false);
       e.target.value = '';
@@ -1226,23 +1234,23 @@ export function DoctorManagementPage() {
     e.preventDefault();
 
     if (staffModalMode === 'add') {
-      const errors = validateAddDoctorForm(addDoctorFormState);
+      const errors = validateAddDoctorForm(addDoctorFormState, t);
       if (Object.values(errors).some(Boolean)) {
         setStaffFormErrors(errors);
         return;
       }
     } else {
-      const phoneError = getPhoneError(staffPhone);
-      const emailError = getEmailError(staffEmail);
+      const phoneError = getPhoneError(staffPhone, t);
+      const emailError = getEmailError(staffEmail, t);
       const errors: StaffFormErrors = {
         phone: phoneError,
         email: emailError,
-        firstName: !firstName.trim() ? 'First name is required.' : undefined,
-        lastName: !lastName.trim() ? 'Last name is required.' : undefined,
+        firstName: !firstName.trim() ? t('doctorManagementPage.validation.firstNameRequired', 'First name is required.') : undefined,
+        lastName: !lastName.trim() ? t('doctorManagementPage.validation.lastNameRequired', 'Last name is required.') : undefined,
         specialization: !staffSpecialization.trim()
-          ? 'Specialization is required.'
+          ? t('doctorManagementPage.validation.specializationRequired', 'Specialization is required.')
           : undefined,
-        department: !department.trim() ? 'Department is required.' : undefined,
+        department: !department.trim() ? t('doctorManagementPage.validation.departmentSelect', 'Please select a department.') : undefined,
       };
       if (Object.values(errors).some(Boolean)) {
         setStaffFormErrors(errors);
@@ -1250,7 +1258,7 @@ export function DoctorManagementPage() {
       }
       if (profileImage.trim() && !profileImageForApi(profileImage)) {
         showToast(
-          'Photo is too large to upload. Remove it or choose another image.',
+          t('doctorManagementPage.toasts.photoTooLarge', 'Photo is too large to upload. Remove it or choose another image.'),
           'error'
         );
         return;
@@ -1290,12 +1298,12 @@ export function DoctorManagementPage() {
 
         const doctor = res?.data;
         showToast(
-          res?.message ?? 'Doctor registered successfully.',
+          res?.message ?? t('doctorManagementPage.toasts.doctorRegistered', 'Doctor registered successfully.'),
           'success'
         );
         if (doctor) {
           setSuccessPopupConfig({
-            title: 'Doctor Onboarded Successfully!',
+            title: t('doctorManagementPage.successPopups.createTitle', 'Doctor Onboarded Successfully!'),
             type: 'create',
             doctorInfo: doctor,
           });
@@ -1344,7 +1352,7 @@ export function DoctorManagementPage() {
         };
 
         setSuccessPopupConfig({
-          title: 'Doctor Profile Updated!',
+          title: t('doctorManagementPage.successPopups.updateTitle', 'Doctor Profile Updated!'),
           type: 'update',
           doctorInfo: updatedDoctorData,
         });
@@ -1389,13 +1397,13 @@ export function DoctorManagementPage() {
       }
       if (targetDoctor) {
         setSuccessPopupConfig({
-          title: 'Doctor Removed Successfully!',
+          title: t('doctorManagementPage.successPopups.deleteTitle', 'Doctor Removed Successfully!'),
           type: 'delete',
           doctorInfo: targetDoctor,
         });
         setSuccessPopupOpen(true);
       } else {
-        showToast(res?.message ?? 'Doctor removed', 'success');
+        showToast(res?.message ?? t('doctorManagementPage.toasts.doctorRemoved', 'Doctor removed'), 'success');
       }
     } catch (err) {
       showApiError(err);
@@ -1522,11 +1530,11 @@ export function DoctorManagementPage() {
     e.preventDefault();
     if (scheduleDoctorId == null) return;
     if (selectedScheduleDays.length === 0) {
-      showToast('Select at least one day.', 'error');
+      showToast(t('doctorManagementPage.toasts.selectAtLeastOneDay', 'Select at least one day.'), 'error');
       return;
     }
     if (timeToMinutes(scheduleStart) >= timeToMinutes(scheduleEnd)) {
-      showToast('End time must be after start time.', 'error');
+      showToast(t('doctorManagementPage.toasts.endTimeAfterStart', 'End time must be after start time.'), 'error');
       return;
     }
     setScheduleSubmitting(true);
@@ -1539,7 +1547,7 @@ export function DoctorManagementPage() {
           slot_duration_minutes: scheduleSlotMinutes,
         }))
       );
-      showToast('Schedule slot added', 'success');
+      showToast(t('doctorManagementPage.toasts.slotAdded', 'Schedule slot added'), 'success');
       setShowScheduleModal(false);
 
       // Only reload this one doctor's slots — no full page reload
@@ -1581,7 +1589,7 @@ export function DoctorManagementPage() {
     e.preventDefault();
     if (editSlotDoctorId == null || editSlotId == null) return;
     if (timeToMinutes(editSlotStart) >= timeToMinutes(editSlotEnd)) {
-      showToast('End time must be after start time.', 'error');
+      showToast(t('doctorManagementPage.toasts.endTimeAfterStart', 'End time must be after start time.'), 'error');
       return;
     }
     setEditSlotSubmitting(true);
@@ -1593,7 +1601,7 @@ export function DoctorManagementPage() {
         slot_duration_minutes: editSlotMinutes,
         is_active: editSlotIsActive,
       });
-      showToast('Schedule slot updated', 'success');
+      showToast(t('doctorManagementPage.toasts.slotUpdated', 'Schedule slot updated'), 'success');
       setShowEditSlotModal(false);
 
       const schedRes = await getDoctorScheduleApi(editSlotDoctorId);
@@ -1612,7 +1620,7 @@ export function DoctorManagementPage() {
       await deleteDoctorScheduleApi(doctorId);
       setSchedulesByDoctorId((prev) => ({ ...prev, [String(doctorId)]: [] }));
       if (selectedDoctorId === doctorId) setDrawerSchedule([]);
-      showToast('All schedule slots removed', 'success');
+      showToast(t('doctorManagementPage.toasts.allSlotsRemoved', 'All schedule slots removed'), 'success');
     } catch (err) {
       showApiError(err);
     }
@@ -1620,7 +1628,7 @@ export function DoctorManagementPage() {
 
   const requestRemoveSlot = (doctorId: number, dayLabel: string, slot: DoctorScheduleSlot) => {
     if (slot.id == null) {
-      showToast('No removable slot found.', 'error');
+      showToast(t('doctorManagementPage.toasts.noRemovableSlot', 'No removable slot found.'), 'error');
       return;
     }
     setScheduleDeleteConfirm({
@@ -1644,7 +1652,7 @@ export function DoctorManagementPage() {
       if (selectedDoctorId === doctorId) {
         setDrawerSchedule(updatedSlots);
       }
-      showToast(`${dayLabel} slot removed`, 'success');
+      showToast(t('doctorManagementPage.toasts.daySlotRemoved', { day: dayLabel, defaultValue: `${dayLabel} slot removed` }), 'success');
     } catch (err) {
       showApiError(err);
     } finally {
@@ -1669,9 +1677,9 @@ export function DoctorManagementPage() {
           await loadSchedulesForDoctors(paginatedScheduleDoctors);
         }
       }
-      toast.success('Doctor management data refreshed');
+      toast.success(t('doctorManagementPage.toasts.dataRefreshed', 'Doctor management data refreshed'));
     } catch {
-      toast.error('Failed to refresh doctor data');
+      toast.error(t('doctorManagementPage.toasts.refreshFailed', 'Failed to refresh doctor data'));
     }
   }, [
     activeTab,
@@ -1680,6 +1688,7 @@ export function DoctorManagementPage() {
     paginatedScheduleDoctors,
     loadSchedulesForDoctors,
     toast,
+    t,
   ]);
 
   return (
@@ -1701,8 +1710,8 @@ export function DoctorManagementPage() {
           />
           <div className="flex flex-wrap w-full sm:w-auto bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
             {[
-              { id: 'staff', label: 'Doctor Directory', icon: UserCheck },
-              { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
+              { id: 'staff', label: t('doctorManagementPage.tabs.directory', 'Doctor Directory'), icon: UserCheck },
+              { id: 'schedule', label: t('doctorManagementPage.tabs.schedule', 'Duty Schedule'), icon: Calendar },
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -1751,7 +1760,7 @@ export function DoctorManagementPage() {
         </BentoCell>
         <BentoCell className="min-w-0 w-[9.75rem] sm:w-[10.75rem] md:w-[13.5rem]">
           <StatCard
-            title="Available Now"
+            title={t('doctorManagementPage.kpi.availableNow', 'Available Now')}
             value={availableCount}
             icon={CheckCircle2}
             color="emerald"
@@ -1773,7 +1782,7 @@ export function DoctorManagementPage() {
         </BentoCell>
         <BentoCell className="min-w-0 w-[9.75rem] sm:w-[10.75rem] md:w-[13.5rem]">
           <StatCard
-            title="On Leave"
+            title={t('doctorManagementPage.kpi.onLeave', 'On Leave')}
             value={onLeaveCount}
             icon={Clock}
             color="amber"
@@ -1803,7 +1812,7 @@ export function DoctorManagementPage() {
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
               <Input
                 className="pl-10 bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
-                placeholder="Search doctors by name, specialty, department, phone..."
+                placeholder={t('doctorManagementPage.directory.searchPlaceholder', 'Search doctors by name, specialty, department, phone...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -1817,7 +1826,7 @@ export function DoctorManagementPage() {
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
             >
-              <option value="All">All Departments</option>
+              <option value="All">{t('doctorManagementPage.filters.allDepartments', 'All Departments')}</option>
               {filterDepartments.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -1832,9 +1841,9 @@ export function DoctorManagementPage() {
                 setStatusFilter(e.target.value as 'All' | AvailabilityStatus)
               }
             >
-              <option value="All">All Statuses</option>
-              <option value="available">Available</option>
-              <option value="on_leave">On Leave</option>
+              <option value="All">{t('doctorManagementPage.filters.allStatuses', 'All Statuses')}</option>
+              <option value="available">{t('doctorManagementPage.status.available', 'Available')}</option>
+              <option value="on_leave">{t('doctorManagementPage.status.onLeave', 'On Leave')}</option>
             </select>
 
             <div className="flex items-center gap-2 ml-auto">
@@ -1852,7 +1861,7 @@ export function DoctorManagementPage() {
                 className="bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-xs py-2 px-3 shadow-sm"
               >
                 {isDownloadingTemplate ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Download size={14} className="mr-1" />}
-                Template
+                {t('doctorManagementPage.actions.template', 'Template')}
               </Button>
               <Button
                 variant="outline"
@@ -1861,7 +1870,7 @@ export function DoctorManagementPage() {
                 className="bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-xs py-2 px-3 shadow-sm"
               >
                 {isUploading ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Upload size={14} className="mr-1" />}
-                Upload
+                {t('doctorManagementPage.actions.upload', 'Upload')}
               </Button>
               <Button
                 variant="outline"
@@ -1870,13 +1879,13 @@ export function DoctorManagementPage() {
                 className="bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-xs py-2 px-3 shadow-sm"
               >
                 {isExporting ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Download size={14} className="mr-1" />}
-                Export
+                {t('doctorManagementPage.actions.export', 'Export')}
               </Button>
               <Button
                 onClick={openAddStaffModal}
                 className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm"
               >
-                <Plus size={14} className="mr-1" /> Add Doctor
+                <Plus size={14} className="mr-1" /> {t('doctorManagementPage.actions.addDoctor', 'Add Doctor')}
               </Button>
             </div>
           </div>
@@ -1890,7 +1899,7 @@ export function DoctorManagementPage() {
                 onClick={fetchDoctors}
                 className="border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-400 shrink-0"
               >
-                <RefreshCw size={14} className="mr-1" /> Retry
+                <RefreshCw size={14} className="mr-1" /> {t('doctorManagementPage.actions.retry', 'Retry')}
               </Button>
             </div>
           )}
@@ -1911,18 +1920,18 @@ export function DoctorManagementPage() {
                     )}
                   </div>
                   <p className="font-semibold text-neutral-600 dark:text-neutral-400 text-sm">
-                    No {statusFilter === 'available' ? 'Available' : 'On Leave'} Doctors
+                    {statusFilter === 'available' ? t('doctorManagementPage.directory.noAvailableTitle', 'No Available Doctors') : t('doctorManagementPage.directory.noOnLeaveTitle', 'No On Leave Doctors')}
                   </p>
                   <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1 italic">
                     {statusFilter === 'available'
-                      ? 'All doctors are currently on leave or unavailable.'
-                      : 'No doctors are currently on leave.'}
+                      ? t('doctorManagementPage.directory.noAvailableDesc', 'All doctors are currently on leave or unavailable.')
+                      : t('doctorManagementPage.directory.noOnLeaveDesc', 'No doctors are currently on leave.')}
                   </p>
                   <button
                     onClick={() => setStatusFilter('All')}
                     className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 transition"
                   >
-                    Show All Doctors
+                    {t('doctorManagementPage.directory.showAll', 'Show All Doctors')}
                   </button>
                 </>
               ) : (
@@ -1930,17 +1939,17 @@ export function DoctorManagementPage() {
                   <Search size={36} className="mx-auto text-neutral-300 mb-2" />
                   <p className="italic">
                     {debouncedSearch.trim()
-                      ? `No doctors match "${debouncedSearch}".`
+                      ? t('doctorManagementPage.directory.noMatchSearch', { query: debouncedSearch, defaultValue: `No doctors match "${debouncedSearch}".` })
                       : deptFilter !== 'All'
-                        ? `No doctors found in the "${deptFilter}" department.`
-                        : 'No doctors found. Add your first doctor to get started.'}
+                        ? t('doctorManagementPage.directory.noMatchDept', { department: deptFilter, defaultValue: `No doctors found in the "${deptFilter}" department.` })
+                        : t('doctorManagementPage.directory.noDoctors', 'No doctors found. Add your first doctor to get started.')}
                   </p>
                   {(debouncedSearch.trim() || deptFilter !== 'All') && (
                     <button
                       onClick={() => { setSearchQuery(''); setDeptFilter('All'); }}
                       className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 transition"
                     >
-                      Clear Filters
+                      {t('doctorManagementPage.directory.clearFilters', 'Clear Filters')}
                     </button>
                   )}
                 </>
@@ -1952,17 +1961,17 @@ export function DoctorManagementPage() {
                 <table className="w-full min-w-[1100px] table-auto text-left border-collapse">
                   <thead>
                     <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider sticky top-0">
-                      <th className="p-4">Sr. No.</th>
-                      <th className="p-4">Doctor ID</th>
-                      <th className="p-4">Doctor Profile</th>
-                      <th className="p-4">Specialization</th>
-                      <th className="p-4">Department</th>
-                      <th className="p-4">Qualification</th>
-                      <th className="p-4">Experience</th>
-                      <th className="p-4">Fee</th>
-                      <th className="p-4">Availability</th>
-                      <th className="p-4">Phone</th>
-                      <th className="p-4 text-right">Actions</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.srNo', 'Sr. No.')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.doctorId', 'Doctor ID')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.profile', 'Doctor Profile')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.specialization', 'Specialization')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.department', 'Department')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.qualification', 'Qualification')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.experience', 'Experience')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.fee', 'Fee')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.availability', 'Availability')}</th>
+                      <th className="p-4">{t('doctorManagementPage.directory.table.phone', 'Phone')}</th>
+                      <th className="p-4 text-right">{t('doctorManagementPage.directory.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700 dark:text-neutral-300">
@@ -1999,7 +2008,7 @@ export function DoctorManagementPage() {
                           </td>
                           <td className="p-4">
                             <Badge variant="secondary" className="bg-cyan-50 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-400 border-0 rounded-full text-[10px] font-medium">
-                              <ExpandableText text={doctor.specialization || 'General'} maxLength={20} />
+                              <ExpandableText text={doctor.specialization || t('doctorManagementPage.drawer.general', 'General')} maxLength={20} />
                             </Badge>
                           </td>
                           <td className="p-4">
@@ -2007,7 +2016,7 @@ export function DoctorManagementPage() {
                           </td>
                           <td className="p-4 text-neutral-600 dark:text-neutral-400"><ExpandableText text={doctor.qualification || '—'} maxLength={20} /></td>
                           <td className="p-4">
-                            <span className="font-semibold text-neutral-700 dark:text-neutral-300">{doctor.experience ? `${doctor.experience} Years` : '—'}</span>
+                            <span className="font-semibold text-neutral-700 dark:text-neutral-300">{doctor.experience ? `${doctor.experience} ${t('doctorManagementPage.common.years', 'Years')}` : '—'}</span>
                           </td>
                           <td className="p-4">
                             <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(doctor.consultation_fee)}</span>
@@ -2017,7 +2026,7 @@ export function DoctorManagementPage() {
                               variant={availabilityBadgeVariant(doctor.availability_status)}
                               className="capitalize text-[10px] px-2.5 py-0.5 rounded-full"
                             >
-                              {formatAvailabilityLabel(doctor.availability_status)}
+                              {formatAvailabilityLabel(doctor.availability_status, t)}
                             </Badge>
                           </td>
                           <td className="p-4 font-mono">
@@ -2033,20 +2042,20 @@ export function DoctorManagementPage() {
                             <div className="flex justify-end gap-1">
                               <ViewActionButton
                                 onClick={() => openDoctorDrawer(doctor.id)}
-                                title="View Profile"
+                                title={t('doctorManagementPage.directory.actions.viewProfile', 'View Profile')}
                                 size={13}
                               />
                               <button
                                 onClick={(e) => openEditStaffModal(doctor, e)}
                                 className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
-                                title="Edit Details"
+                                title={t('doctorManagementPage.directory.actions.editDetails', 'Edit Details')}
                               >
                                 <Edit2 size={13} />
                               </button>
                               <button
                                 onClick={(e) => requestStaffDelete(doctor.id, e)}
                                 className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
-                                title="Delete Profile"
+                                title={t('doctorManagementPage.directory.actions.deleteProfile', 'Delete Profile')}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -2082,16 +2091,16 @@ export function DoctorManagementPage() {
           <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-5 rounded-2xl shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h3 className="font-bold text-lg text-neutral-900 dark:text-neutral-100">Weekly Availability Matrix</h3>
+                <h3 className="font-bold text-lg text-neutral-900 dark:text-neutral-100">{t('doctorManagementPage.schedule.title', 'Weekly Availability Matrix')}</h3>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Schedule slots from the API. Use day cells to add or update availability.
+                  {t('doctorManagementPage.schedule.subtitle', 'Schedule slots from the API. Use day cells to add or update availability.')}
                 </p>
               </div>
               <div className="relative w-full sm:w-72">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
                 <Input
                   className="pl-10 bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 text-xs"
-                  placeholder="Search doctors, specialization, department..."
+                  placeholder={t('doctorManagementPage.schedule.searchPlaceholder', 'Search doctors, specialization, department...')}
                   value={scheduleSearchQuery}
                   onChange={(e) => setScheduleSearchQuery(e.target.value)}
                 />
@@ -2108,7 +2117,7 @@ export function DoctorManagementPage() {
                   onClick={() => loadSchedulesForDoctors(paginatedScheduleDoctors)}
                   disabled={schedulesLoading}
                 >
-                  <RefreshCw size={12} className="mr-1" /> Retry
+                  <RefreshCw size={12} className="mr-1" /> {t('doctorManagementPage.actions.retry', 'Retry')}
                 </Button>
               </div>
             )}
@@ -2118,13 +2127,13 @@ export function DoctorManagementPage() {
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
-                      <th className="p-4 w-12">#</th>
-                      <th className="p-4">Clinician</th>
+                      <th className="p-4 w-12">{t('doctorManagementPage.schedule.table.srNo', '#')}</th>
+                      <th className="p-4">{t('doctorManagementPage.schedule.table.clinician', 'Clinician')}</th>
                       {DAYS.map((d) => (
-                        <th key={d} className="p-4 text-center">{d}</th>
+                        <th key={d} className="p-4 text-center">{t(`doctorManagementPage.days.${d}`, d)}</th>
                       ))}
-                      <th className="p-4 text-center">Doctor Status</th>
-                      <th className="p-4 text-right">Actions</th>
+                      <th className="p-4 text-center">{t('doctorManagementPage.schedule.table.doctorStatus', 'Doctor Status')}</th>
+                      <th className="p-4 text-right">{t('doctorManagementPage.schedule.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
@@ -2164,10 +2173,10 @@ export function DoctorManagementPage() {
                     <Calendar size={28} />
                   </div>
                   <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-                    No schedule has been added for this doctor.
+                    {t('doctorManagementPage.schedule.noScheduleDoctor', 'No schedule has been added for this doctor.')}
                   </p>
                   <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 max-w-sm">
-                    Click a day cell below to add shift timings, or open a clinician row to configure availability.
+                    {t('doctorManagementPage.schedule.noScheduleHint', 'Click a day cell below to add shift timings, or open a clinician row to configure availability.')}
                   </p>
                 </div>
               )}
@@ -2177,22 +2186,22 @@ export function DoctorManagementPage() {
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
-                      <th className="p-4 w-12">Sr.No</th>
-                      <th className="p-4">Doctors</th>
+                      <th className="p-4 w-12">{t('doctorManagementPage.schedule.table.srNo', 'Sr.No')}</th>
+                      <th className="p-4">{t('doctorManagementPage.schedule.table.doctor', 'Doctors')}</th>
                       {DAYS.map((d) => (
                         <th key={d} className="p-4 text-center">
-                          {d}
+                          {t(`doctorManagementPage.days.${d}`, d)}
                         </th>
                       ))}
-                      <th className="p-4 text-center">Doctor Status</th>
-                      <th className="p-4 text-right">Actions</th>
+                      <th className="p-4 text-center">{t('doctorManagementPage.schedule.table.doctorStatus', 'Doctor Status')}</th>
+                      <th className="p-4 text-right">{t('doctorManagementPage.schedule.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700 dark:text-neutral-300">
                     {paginatedScheduleDoctors.length === 0 ? (
                       <tr>
                         <td colSpan={10} className="p-8 text-center text-neutral-400 dark:text-neutral-500 italic">
-                          {scheduleDoctorsLoading ? 'Loading doctors...' : 'No doctors found.'}
+                          {scheduleDoctorsLoading ? t('doctorManagementPage.schedule.loadingDoctors', 'Loading doctors...') : t('doctorManagementPage.schedule.noDoctorsFound', 'No doctors found.')}
                         </td>
                       </tr>
                     ) : (
@@ -2210,7 +2219,7 @@ export function DoctorManagementPage() {
                                 {displayName(doctor)}
                               </div>
                               <div className="text-[10px] text-neutral-400 dark:text-neutral-500">
-                                Doctor • {doctor.specialization}
+                                {t('doctorManagementPage.schedule.doctorSubtitle', { specialization: doctor.specialization, defaultValue: `Doctor • ${doctor.specialization}` })}
                               </div>
                             </td>
                             {DAYS.map((d) => {
@@ -2220,12 +2229,12 @@ export function DoctorManagementPage() {
                                   {daySlots.length === 0 ? (
                                     <button
                                       type="button"
-                                      title={`Add slot for ${d}`}
+                                      title={t('doctorManagementPage.schedule.addSlotTooltip', { day: d, defaultValue: `Add slot for ${d}` })}
                                       disabled={schedulesLoading}
                                       onClick={(e) => openScheduleModal(doctor.id, e, d)}
                                       className="inline-flex items-center justify-center rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-medium text-neutral-400 dark:text-neutral-500 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 hover:text-emerald-600 dark:hover:text-emerald-400 disabled:opacity-50 disabled:pointer-events-none"
                                     >
-                                      Off
+                                      {t('doctorManagementPage.schedule.off', 'Off')}
                                     </button>
                                   ) : (
                                     <div className="flex flex-col gap-1 items-stretch">
@@ -2236,7 +2245,7 @@ export function DoctorManagementPage() {
                                         >
                                           <button
                                             type="button"
-                                            title={`Add another slot for ${d}`}
+                                            title={t('doctorManagementPage.schedule.addAnotherSlotTooltip', { day: d, defaultValue: `Add another slot for ${d}` })}
                                             disabled={schedulesLoading}
                                             onClick={(e) => openScheduleModal(doctor.id, e, d)}
                                             className="min-w-0 flex-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-400 leading-tight whitespace-normal break-words hover:bg-cyan-500/20 hover:border-cyan-500/50 disabled:opacity-50 disabled:pointer-events-none"
@@ -2245,7 +2254,7 @@ export function DoctorManagementPage() {
                                           </button>
                                           <button
                                             type="button"
-                                            title={`Edit ${formatShiftRange(slot)}`}
+                                            title={t('doctorManagementPage.schedule.editSlotTooltip', { slot: formatShiftRange(slot), defaultValue: `Edit ${formatShiftRange(slot)}` })}
                                             disabled={schedulesLoading || slot.id == null}
                                             onClick={(e) => openEditSlotModal(doctor.id, slot, d, e)}
                                             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white dark:bg-neutral-900 text-cyan-500 shadow-sm transition-colors hover:bg-cyan-50 dark:hover:bg-cyan-900/30 hover:border-cyan-400 disabled:opacity-50"
@@ -2254,7 +2263,7 @@ export function DoctorManagementPage() {
                                           </button>
                                           <button
                                             type="button"
-                                            title={`Remove ${formatShiftRange(slot)}`}
+                                            title={t('doctorManagementPage.schedule.removeSlotTooltip', { slot: formatShiftRange(slot), defaultValue: `Remove ${formatShiftRange(slot)}` })}
                                             disabled={schedulesLoading}
                                             onClick={(e) => {
                                               e.stopPropagation();
@@ -2275,7 +2284,7 @@ export function DoctorManagementPage() {
                               <span
                                 className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${availabilityStatusClasses(doctor.availability_status)}`}
                               >
-                                {formatAvailabilityLabel(doctor.availability_status)}
+                                {formatAvailabilityLabel(doctor.availability_status, t)}
                               </span>
                             </td>
                             <td className="p-4 text-right">
@@ -2287,11 +2296,11 @@ export function DoctorManagementPage() {
                                   className="text-[10px] h-7 border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 hover:border-rose-300"
                                   onClick={() => handleRemoveAllSlots(doctor.id)}
                                 >
-                                  <Trash2 size={11} className="mr-0.5" /> Remove All
+                                  <Trash2 size={11} className="mr-0.5" /> {t('doctorManagementPage.schedule.removeAll', 'Remove All')}
                                 </Button>
                               ) : (
                                 <span className="text-[10px] text-neutral-400 dark:text-neutral-500 italic max-w-[140px] inline-block leading-snug">
-                                  No schedule has been added for this doctor.
+                                  {t('doctorManagementPage.schedule.noScheduleDoctor', 'No schedule has been added for this doctor.')}
                                 </span>
                               )}
                             </td>
@@ -2324,7 +2333,7 @@ export function DoctorManagementPage() {
       <Sheet open={selectedDoctorId != null} onOpenChange={(open) => { if (!open) closeDrawer(); }}>
         <SheetContent className="max-w-lg">
           <SheetHeader>
-            <SheetTitle>Doctor Profile</SheetTitle>
+            <SheetTitle>{t('doctorManagementPage.drawer.title', 'Doctor Profile')}</SheetTitle>
             <div className="flex items-center gap-2">
               {selectedDoctor && (
                 <>
@@ -2334,7 +2343,7 @@ export function DoctorManagementPage() {
                     onClick={() => openEditStaffModal(selectedDoctor)}
                     className="border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
                   >
-                    <Edit2 size={12} className="mr-1" /> Edit
+                    <Edit2 size={12} className="mr-1" /> {t('doctorManagementPage.actions.edit', 'Edit')}
                   </Button>
                   <Button
                     size="sm"
@@ -2342,7 +2351,7 @@ export function DoctorManagementPage() {
                     onClick={() => requestStaffDelete(selectedDoctor.id)}
                     className="bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800"
                   >
-                    <Trash2 size={12} className="mr-1" /> Remove
+                    <Trash2 size={12} className="mr-1" /> {t('doctorManagementPage.actions.remove', 'Remove')}
                   </Button>
                 </>
               )}
@@ -2354,7 +2363,7 @@ export function DoctorManagementPage() {
             {drawerLoading && (
               <div className="flex items-center justify-center py-12 text-neutral-400 dark:text-neutral-500 gap-2">
                 <Loader2 size={20} className="animate-spin" />
-                <span className="text-sm">Loading profile...</span>
+                <span className="text-sm">{t('doctorManagementPage.drawer.loading', 'Loading profile...')}</span>
               </div>
             )}
 
@@ -2378,7 +2387,7 @@ export function DoctorManagementPage() {
                       {displayName(selectedDoctor)}
                     </h2>
                     <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
-                      {selectedDoctor.doctor_code ?? `#${selectedDoctor.id}`} • {selectedDoctor.specialization || 'General'}
+                      {selectedDoctor.doctor_code ?? `#${selectedDoctor.id}`} • {selectedDoctor.specialization || t('doctorManagementPage.drawer.general', 'General')}
                     </p>
                     <div className="mt-2 flex gap-1.5 flex-wrap">
                       <Badge
@@ -2386,10 +2395,10 @@ export function DoctorManagementPage() {
                           selectedDoctor.availability_status
                         )}
                       >
-                        {formatAvailabilityLabel(selectedDoctor.availability_status)}
+                        {formatAvailabilityLabel(selectedDoctor.availability_status, t)}
                       </Badge>
                       <Badge variant="secondary" className="bg-cyan-50 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-400 border-0">
-                        {selectedDoctor.department || 'Unassigned'}
+                        {selectedDoctor.department || t('doctorManagementPage.drawer.unassigned', 'Unassigned')}
                       </Badge>
                     </div>
                   </div>
@@ -2398,7 +2407,7 @@ export function DoctorManagementPage() {
                 {/* Status Toggle */}
                 <div className="flex items-center gap-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3">
                   <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider pl-1 shrink-0 flex items-center gap-2">
-                    Availability
+                    {t('doctorManagementPage.drawer.availability', 'Availability')}
                   </span>
                   <div className="flex gap-1.5 ml-auto">
                     <button
@@ -2414,7 +2423,7 @@ export function DoctorManagementPage() {
                         }`}
                     >
                       <div className={`w-2 h-2 rounded-full ${selectedDoctor.availability_status === 'available' ? 'bg-white dark:bg-neutral-900' : 'bg-emerald-500'}`} />
-                      Available
+                      {t('doctorManagementPage.status.available', 'Available')}
                     </button>
                     <button
                       type="button"
@@ -2429,7 +2438,7 @@ export function DoctorManagementPage() {
                         }`}
                     >
                       <div className={`w-2 h-2 rounded-full ${selectedDoctor.availability_status === 'on_leave' ? 'bg-white dark:bg-neutral-900' : 'bg-amber-500'}`} />
-                      On Leave
+                      {t('doctorManagementPage.status.onLeave', 'On Leave')}
                     </button>
                   </div>
                 </div>
@@ -2437,42 +2446,42 @@ export function DoctorManagementPage() {
                 {/* Card 1: Personal Information */}
                 <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="bg-neutral-50 dark:bg-neutral-800 px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">Personal Information</h3>
+                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">{t('doctorManagementPage.drawer.personalInfo', 'Personal Information')}</h3>
                   </div>
                   <div className="p-4 grid grid-cols-2 gap-4">
-                    <DetailViewField label="First Name" value={selectedDoctor.first_name || '—'} />
-                    <DetailViewField label="Last Name" value={selectedDoctor.last_name || '—'} />
-                    <DetailViewField label="Phone Number" value={format10DigitPhone(selectedDoctor.phone)} />
-                    <DetailViewField label="Email Address" value={selectedDoctor.email || '—'} fullWidth />
+                    <DetailViewField label={t('doctorManagementPage.form.firstName', 'First Name')} value={selectedDoctor.first_name || '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.lastName', 'Last Name')} value={selectedDoctor.last_name || '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.phone', 'Phone Number')} value={format10DigitPhone(selectedDoctor.phone)} />
+                    <DetailViewField label={t('doctorManagementPage.form.email', 'Email Address')} value={selectedDoctor.email || '—'} fullWidth />
                   </div>
                 </div>
 
                 {/* Card 2: Professional Information */}
                 <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="bg-neutral-50 dark:bg-neutral-800 px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">Professional Information</h3>
+                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">{t('doctorManagementPage.drawer.professionalInfo', 'Professional Information')}</h3>
                   </div>
                   <div className="p-4 grid grid-cols-2 gap-4">
-                    <DetailViewField label="Doctor Code" value={selectedDoctor.doctor_code ?? String(selectedDoctor.id)} variant="highlight" />
-                    <DetailViewField label="Specialization" value={selectedDoctor.specialization || '—'} />
-                    <DetailViewField label="Qualification" value={selectedDoctor.qualification || '—'} />
-                    <DetailViewField label="Experience" value={selectedDoctor.experience ? `${selectedDoctor.experience} Years` : '—'} />
-                    <DetailViewField label="Department" value={selectedDoctor.department || '—'} />
-                    <DetailViewField label="License Number" value={selectedDoctor.license_number || '—'} />
-                    <DetailViewField label="Consultation Fee" value={formatCurrency(selectedDoctor.consultation_fee)} variant="highlight" />
+                    <DetailViewField label={t('doctorManagementPage.form.doctorCode', 'Doctor Code')} value={selectedDoctor.doctor_code ?? String(selectedDoctor.id)} variant="highlight" />
+                    <DetailViewField label={t('doctorManagementPage.form.specialization', 'Specialization')} value={selectedDoctor.specialization || '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.qualification', 'Qualification')} value={selectedDoctor.qualification || '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.experience', 'Experience')} value={selectedDoctor.experience ? `${selectedDoctor.experience} ${t('doctorManagementPage.common.years', 'Years')}` : '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.department', 'Department')} value={selectedDoctor.department || '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.licenseNumber', 'License Number')} value={selectedDoctor.license_number || '—'} />
+                    <DetailViewField label={t('doctorManagementPage.form.consultationFee', 'Consultation Fee')} value={formatCurrency(selectedDoctor.consultation_fee)} variant="highlight" />
                   </div>
                 </div>
 
                 {/* Card 3: Biography */}
                 <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="bg-neutral-50 dark:bg-neutral-800 px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">Biography</h3>
+                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">{t('doctorManagementPage.drawer.bio', 'Biography')}</h3>
                   </div>
                   <div className="p-4 text-xs text-neutral-600 dark:text-neutral-400">
                     {selectedDoctor.bio ? (
                       <ExpandableText text={selectedDoctor.bio} maxLength={200} />
                     ) : (
-                      <span className="italic text-neutral-400 dark:text-neutral-500">No biography available.</span>
+                      <span className="italic text-neutral-400 dark:text-neutral-500">{t('doctorManagementPage.drawer.noBio', 'No biography available.')}</span>
                     )}
                   </div>
                 </div>
@@ -2480,12 +2489,12 @@ export function DoctorManagementPage() {
                 {/* Card 4: System Information */}
                 <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-sm">
                   <div className="bg-neutral-50 dark:bg-neutral-800 px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">System Information</h3>
+                    <h3 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">{t('doctorManagementPage.drawer.systemInfo', 'System Information')}</h3>
                   </div>
                   <div className="p-4 grid grid-cols-2 gap-4">
-                    <DetailViewField label="Doctor ID" value={selectedDoctor.id} variant="mono" />
-                    <DetailViewField label="Created Date" value={formatDate(selectedDoctor.created_at)} />
-                    <DetailViewField label="Last Updated" value={formatDate(selectedDoctor.updated_at || selectedDoctor.created_at)} />
+                    <DetailViewField label={t('doctorManagementPage.drawer.doctorId', 'Doctor ID')} value={selectedDoctor.id} variant="mono" />
+                    <DetailViewField label={t('doctorManagementPage.drawer.createdDate', 'Created Date')} value={formatDate(selectedDoctor.created_at)} />
+                    <DetailViewField label={t('doctorManagementPage.drawer.lastUpdated', 'Last Updated')} value={formatDate(selectedDoctor.updated_at || selectedDoctor.created_at)} />
                   </div>
                 </div>
               </DetailViewBody>
@@ -2500,7 +2509,7 @@ export function DoctorManagementPage() {
           <SheetHeader>
             <SheetTitle>
               <User className="text-cyan-600 dark:text-cyan-400 inline mr-2" size={18} />
-              {staffModalMode === 'add' ? 'Add Doctor' : 'Edit Doctor'}
+              {staffModalMode === 'add' ? t('doctorManagementPage.form.addTitle', 'Add Doctor') : t('doctorManagementPage.form.editTitle', 'Edit Doctor')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -2514,7 +2523,7 @@ export function DoctorManagementPage() {
                     onClick={() => !photoCompressing && profilePhotoInputRef.current?.click()}
                     disabled={photoCompressing}
                     className="h-24 w-24 rounded-full overflow-hidden border-2 border-cyan-200 bg-gradient-to-br from-cyan-50 to-neutral-50 flex items-center justify-center shadow-md hover:border-cyan-400 hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 disabled:opacity-70"
-                    aria-label="Upload profile photo"
+                    aria-label={t('doctorManagementPage.form.uploadPhoto', 'Upload profile photo')}
                   >
                     {photoCompressing ? (
                       <Loader2 size={28} className="animate-spin text-cyan-600 dark:text-cyan-400" />
@@ -2549,7 +2558,10 @@ export function DoctorManagementPage() {
                   onChange={handleProfilePhotoChange}
                 />
                 <p className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-                  Profile Photo <span className="font-normal normal-case text-neutral-400 dark:text-neutral-500">(Optional)</span>
+                  {t('doctorManagementPage.form.profilePhoto', 'Profile Photo')}{' '}
+                  <span className="font-normal normal-case text-neutral-400 dark:text-neutral-500">
+                    {t('doctorManagementPage.form.optional', '(Optional)')}
+                  </span>
                 </p>
                 <div className="flex gap-2">
                   <Button
@@ -2563,12 +2575,12 @@ export function DoctorManagementPage() {
                     {photoCompressing ? (
                       <>
                         <Loader2 size={12} className="mr-1 animate-spin" />
-                        Compressing...
+                        {t('doctorManagementPage.form.compressing', 'Compressing...')}
                       </>
                     ) : (
                       <>
                         <Camera size={12} className="mr-1" />
-                        {profileImage ? 'Change photo' : 'Upload photo'}
+                        {profileImage ? t('doctorManagementPage.form.changePhoto', 'Change photo') : t('doctorManagementPage.form.uploadPhoto', 'Upload photo')}
                       </>
                     )}
                   </Button>
@@ -2583,11 +2595,11 @@ export function DoctorManagementPage() {
                       }}
                       className="border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 text-[11px] h-8"
                     >
-                      Remove
+                      {t('doctorManagementPage.form.removePhoto', 'Remove')}
                     </Button>
                   )}
                 </div>
-                <p className="text-[10px] text-neutral-400 dark:text-neutral-500">Optional · JPG, PNG or WEBP · Max 2MB</p>
+                <p className="text-[10px] text-neutral-400 dark:text-neutral-500">{t('doctorManagementPage.form.photoHint', 'Optional · JPG, PNG or WEBP · Max 2MB')}</p>
                 {staffFormErrors.profileImage && (
                   <p className="text-[10px] text-rose-600 dark:text-rose-400">{staffFormErrors.profileImage}</p>
                 )}
@@ -2595,7 +2607,7 @@ export function DoctorManagementPage() {
 
               {staffModalMode === 'edit' && (
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Doctor Code / ID</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.doctorCode', 'Doctor Code / ID')}</label>
                   <Input
                     className="bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 font-mono"
                     value={editDoctorCode}
@@ -2606,15 +2618,15 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">First Name</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.firstName', 'First Name')}</label>
                   <Input
-                    placeholder="Amit"
+                    placeholder={t('doctorManagementPage.form.firstNamePlaceholder', 'Amit')}
                     value={firstName}
                     onChange={(e) => {
                       setFirstName(e.target.value);
-                      if (!getFirstNameError(e.target.value)) clearFieldError('firstName');
+                      if (!getFirstNameError(e.target.value, t)) clearFieldError('firstName');
                     }}
-                    onBlur={() => setFieldError('firstName', getFirstNameError(firstName))}
+                    onBlur={() => setFieldError('firstName', getFirstNameError(firstName, t))}
                     maxLength={50}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.firstName ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required
@@ -2624,15 +2636,15 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Last Name</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.lastName', 'Last Name')}</label>
                   <Input
-                    placeholder="Patil"
+                    placeholder={t('doctorManagementPage.form.lastNamePlaceholder', 'Patil')}
                     value={lastName}
                     onChange={(e) => {
                       setLastName(e.target.value);
-                      if (!getLastNameError(e.target.value)) clearFieldError('lastName');
+                      if (!getLastNameError(e.target.value, t)) clearFieldError('lastName');
                     }}
-                    onBlur={() => setFieldError('lastName', getLastNameError(lastName))}
+                    onBlur={() => setFieldError('lastName', getLastNameError(lastName, t))}
                     maxLength={50}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.lastName ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required
@@ -2645,36 +2657,36 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Gender</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.gender', 'Gender')}</label>
                   <select
                     value={staffGender}
                     onChange={(e) => {
                       setStaffGender(e.target.value);
-                      if (!getGenderError(e.target.value)) clearFieldError('gender');
+                      if (!getGenderError(e.target.value, t)) clearFieldError('gender');
                     }}
-                    onBlur={() => setFieldError('gender', getGenderError(staffGender))}
+                    onBlur={() => setFieldError('gender', getGenderError(staffGender, t))}
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border px-3 py-2 text-neutral-800 dark:text-neutral-200 ${staffFormErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required
                   >
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="OTHER">Other</option>
+                    <option value="MALE">{t('doctorManagementPage.drawer.male', 'Male')}</option>
+                    <option value="FEMALE">{t('doctorManagementPage.drawer.female', 'Female')}</option>
+                    <option value="OTHER">{t('doctorManagementPage.drawer.other', 'Other')}</option>
                   </select>
                   {staffFormErrors.gender && (
                     <p className="text-[10px] text-rose-600 dark:text-rose-400">{staffFormErrors.gender}</p>
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Date of Birth</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.dob', 'Date of Birth')}</label>
                   <Input
                     type="date"
                     value={staffDateOfBirth}
                     onChange={(e) => {
                       setStaffDateOfBirth(e.target.value);
-                      if (!getDateOfBirthError(e.target.value)) clearFieldError('dateOfBirth');
+                      if (!getDateOfBirthError(e.target.value, t)) clearFieldError('dateOfBirth');
                     }}
                     onBlur={() =>
-                      setFieldError('dateOfBirth', getDateOfBirthError(staffDateOfBirth))
+                      setFieldError('dateOfBirth', getDateOfBirthError(staffDateOfBirth, t))
                     }
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.dateOfBirth ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required
@@ -2687,19 +2699,19 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Department</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.department', 'Department')}</label>
                   <select
                     value={department}
                     onChange={(e) => {
                       setDepartment(e.target.value);
-                      if (!getDepartmentError(e.target.value)) clearFieldError('department');
+                      if (!getDepartmentError(e.target.value, t)) clearFieldError('department');
                     }}
-                    onBlur={() => setFieldError('department', getDepartmentError(department))}
+                    onBlur={() => setFieldError('department', getDepartmentError(department, t))}
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border px-3 py-2 text-neutral-800 dark:text-neutral-200 ${staffFormErrors.department ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'
                       }`}
                     required
                   >
-                    <option value="">Select department</option>
+                    <option value="">{t('doctorManagementPage.form.selectDepartment', 'Select department')}</option>
                     {departmentOptions.map((name) => (
                       <option key={name} value={name}>
                         {name}
@@ -2711,16 +2723,16 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Specialization</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.specialization', 'Specialization')}</label>
                   <Input
-                    placeholder="Cardiologist"
+                    placeholder={t('doctorManagementPage.form.specializationPlaceholder', 'Cardiologist')}
                     value={staffSpecialization}
                     onChange={(e) => {
                       setStaffSpecialization(e.target.value);
-                      if (!getSpecializationError(e.target.value)) clearFieldError('specialization');
+                      if (!getSpecializationError(e.target.value, t)) clearFieldError('specialization');
                     }}
                     onBlur={() =>
-                      setFieldError('specialization', getSpecializationError(staffSpecialization))
+                      setFieldError('specialization', getSpecializationError(staffSpecialization, t))
                     }
                     maxLength={100}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.specialization ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
@@ -2736,16 +2748,16 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Qualification</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.qualification', 'Qualification')}</label>
                   <Input
-                    placeholder="MBBS, MD"
+                    placeholder={t('doctorManagementPage.form.qualificationPlaceholder', 'MBBS, MD')}
                     value={qualification}
                     onChange={(e) => {
                       setQualification(e.target.value);
-                      if (!getQualificationError(e.target.value)) clearFieldError('qualification');
+                      if (!getQualificationError(e.target.value, t)) clearFieldError('qualification');
                     }}
                     onBlur={() =>
-                      setFieldError('qualification', getQualificationError(qualification))
+                      setFieldError('qualification', getQualificationError(qualification, t))
                     }
                     maxLength={150}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.qualification ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
@@ -2756,18 +2768,18 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Experience (Years)</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.experience', 'Experience (Years)')}</label>
                   <Input
                     type="number"
                     min={0}
                     max={60}
-                    placeholder="8"
+                    placeholder={t('doctorManagementPage.form.experiencePlaceholder', '8')}
                     value={experience}
                     onChange={(e) => {
                       setExperience(e.target.value);
-                      if (!getExperienceError(e.target.value)) clearFieldError('experience');
+                      if (!getExperienceError(e.target.value, t)) clearFieldError('experience');
                     }}
-                    onBlur={() => setFieldError('experience', getExperienceError(experience))}
+                    onBlur={() => setFieldError('experience', getExperienceError(experience, t))}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.experience ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required={staffModalMode === 'add'}
                   />
@@ -2779,15 +2791,15 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">License Number</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.licenseNumber', 'License Number')}</label>
                   <Input
-                    placeholder="DOC12345"
+                    placeholder={t('doctorManagementPage.form.licenseNumberPlaceholder', 'DOC12345')}
                     value={licenseNumber}
                     onChange={(e) => {
                       setLicenseNumber(e.target.value);
-                      if (!getLicenseError(e.target.value)) clearFieldError('licenseNumber');
+                      if (!getLicenseError(e.target.value, t)) clearFieldError('licenseNumber');
                     }}
-                    onBlur={() => setFieldError('licenseNumber', getLicenseError(licenseNumber))}
+                    onBlur={() => setFieldError('licenseNumber', getLicenseError(licenseNumber, t))}
                     maxLength={50}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.licenseNumber ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required={staffModalMode === 'add'}
@@ -2797,17 +2809,17 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Consultation Fee (₹)</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.consultationFee', 'Consultation Fee (₹)')}</label>
                   <Input
-                    placeholder="700"
+                    placeholder={t('doctorManagementPage.form.consultationFeePlaceholder', '700')}
                     value={consultationFee}
                     onChange={(e) => {
                       const next = e.target.value.replace(/\D/g, '');
                       setConsultationFee(next);
-                      if (!getConsultationFeeError(next)) clearFieldError('consultationFee');
+                      if (!getConsultationFeeError(next, t)) clearFieldError('consultationFee');
                     }}
                     onBlur={() =>
-                      setFieldError('consultationFee', getConsultationFeeError(consultationFee))
+                      setFieldError('consultationFee', getConsultationFeeError(consultationFee, t))
                     }
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.consultationFee ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     required={staffModalMode === 'add'}
@@ -2820,17 +2832,17 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Email</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.email', 'Email')}</label>
                   <Input
                     type="email"
                     autoComplete="off"
-                    placeholder="name@gmail.com"
+                    placeholder={t('doctorManagementPage.form.emailPlaceholder', 'name@gmail.com')}
                     value={staffEmail}
                     onChange={(e) => handleEmailChange(e.target.value)}
                     onBlur={() =>
                       setStaffFormErrors((prev) => ({
                         ...prev,
-                        email: getEmailError(staffEmail),
+                        email: getEmailError(staffEmail, t),
                       }))
                     }
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.email ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
@@ -2843,17 +2855,17 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Phone Number</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.phone', 'Phone Number')}</label>
                   <Input
                     type="tel"
                     inputMode="numeric"
-                    placeholder="9876543210"
+                    placeholder={t('doctorManagementPage.form.phonePlaceholder', '9876543210')}
                     value={staffPhone}
                     onChange={(e) => handlePhoneChange(e.target.value)}
                     onBlur={() =>
                       setStaffFormErrors((prev) => ({
                         ...prev,
-                        phone: getPhoneError(staffPhone),
+                        phone: getPhoneError(staffPhone, t),
                       }))
                     }
                     maxLength={10}
@@ -2871,12 +2883,12 @@ export function DoctorManagementPage() {
               <div className="grid gap-4 grid-cols-2">
                 <div className="space-y-1">
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400">
-                    Password {staffModalMode === 'edit' && <span className="font-normal text-xs">(Optional - send only if changed)</span>}
+                    {t('doctorManagementPage.form.password', 'Password')} {staffModalMode === 'edit' && <span className="font-normal text-xs">{t('doctorManagementPage.form.passwordOptional', '(Optional - send only if changed)')}</span>}
                   </label>
                   <Input
                     type="password"
                     autoComplete="new-password"
-                    placeholder="Min. 8 characters"
+                    placeholder={t('doctorManagementPage.form.passwordPlaceholder', 'Min. 8 characters')}
                     value={staffPassword}
                     onChange={(e) => {
                       setStaffPassword(e.target.value);
@@ -2888,9 +2900,9 @@ export function DoctorManagementPage() {
                     }}
                     onBlur={() => {
                       if (staffModalMode === 'add' && staffPassword.length < 8) {
-                        setFieldError('password', 'Password must be at least 8 characters');
+                        setFieldError('password', t('doctorManagementPage.validation.passwordMin8', 'Password must be at least 8 characters long.'));
                       } else if (staffModalMode === 'edit' && staffPassword.length > 0 && staffPassword.length < 8) {
-                        setFieldError('password', 'Password must be at least 8 characters');
+                        setFieldError('password', t('doctorManagementPage.validation.passwordMin8', 'Password must be at least 8 characters long.'));
                       }
                     }}
                     className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.password ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
@@ -2903,22 +2915,22 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Availability Status</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.availabilityStatus', 'Availability Status')}</label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border px-3 py-2 text-neutral-800 dark:text-neutral-200 ${staffFormErrors.availabilityStatus ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     value={availabilityStatus}
                     onChange={(e) => {
                       const next = e.target.value as AvailabilityStatus;
                       setAvailabilityStatus(next);
-                      if (!getAvailabilityError(next)) clearFieldError('availabilityStatus');
+                      if (!getAvailabilityError(next, t)) clearFieldError('availabilityStatus');
                     }}
                     onBlur={() =>
-                      setFieldError('availabilityStatus', getAvailabilityError(availabilityStatus))
+                      setFieldError('availabilityStatus', getAvailabilityError(availabilityStatus, t))
                     }
                     required={staffModalMode === 'add'}
                   >
-                    <option value="available">Available</option>
-                    <option value="on_leave">On Leave</option>
+                    <option value="available">{t('doctorManagementPage.directory.available', 'Available')}</option>
+                    <option value="on_leave">{t('doctorManagementPage.directory.onLeave', 'On Leave')}</option>
                   </select>
                   {staffFormErrors.availabilityStatus && (
                     <p className="text-[10px] text-rose-600 dark:text-rose-400">{staffFormErrors.availabilityStatus}</p>
@@ -2927,15 +2939,15 @@ export function DoctorManagementPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Bio</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.bio', 'Bio')}</label>
                 <Input
-                  placeholder="Experienced specialist..."
+                  placeholder={t('doctorManagementPage.form.bioPlaceholder', 'Experienced specialist...')}
                   value={bio}
                   onChange={(e) => {
                     setBio(e.target.value);
-                    if (!getBioError(e.target.value)) clearFieldError('bio');
+                    if (!getBioError(e.target.value, t)) clearFieldError('bio');
                   }}
-                  onBlur={() => setFieldError('bio', getBioError(bio))}
+                  onBlur={() => setFieldError('bio', getBioError(bio, t))}
                   maxLength={500}
                   className={`bg-neutral-50 dark:bg-neutral-800 ${staffFormErrors.bio ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                 />
@@ -2952,7 +2964,7 @@ export function DoctorManagementPage() {
                   className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300"
                   disabled={submitting || photoCompressing}
                 >
-                  Cancel
+                  {t('doctorManagementPage.actions.cancel', 'Cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -2962,12 +2974,12 @@ export function DoctorManagementPage() {
                   {submitting ? (
                     <>
                       <Loader2 size={14} className="mr-1 animate-spin" />{' '}
-                      {staffModalMode === 'add' ? 'Creating Doctor...' : 'Saving...'}
+                      {staffModalMode === 'add' ? t('doctorManagementPage.actions.creatingDoctor', 'Creating Doctor...') : t('doctorManagementPage.actions.saving', 'Saving...')}
                     </>
                   ) : staffModalMode === 'add' ? (
-                    'Save Doctor'
+                    t('doctorManagementPage.actions.saveDoctor', 'Save Doctor')
                   ) : (
-                    'Save Changes'
+                    t('doctorManagementPage.actions.saveChanges', 'Save Changes')
                   )}
                 </Button>
               </div>
@@ -2982,7 +2994,7 @@ export function DoctorManagementPage() {
           <SheetHeader>
             <SheetTitle>
               <Calendar className="text-cyan-600 dark:text-cyan-400 inline mr-2" size={18} />
-              Add Schedule Slot
+              {t('doctorManagementPage.scheduleModal.addTitle', 'Add Schedule Slot')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -2990,7 +3002,7 @@ export function DoctorManagementPage() {
           <SheetBody>
             <form onSubmit={handleScheduleSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Day of Week</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.dayOfWeek', 'Day of Week')}</label>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
@@ -3000,9 +3012,14 @@ export function DoctorManagementPage() {
                       {selectedScheduleDays.length > 0
                         ? selectedScheduleDays
                             .map((day) => Object.entries(DAY_TO_API).find(([, value]) => value === day)?.[0])
-                            .map((day) => day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday')
+                            .map((day) => {
+                              if (!day) return '';
+                              const dayKey = day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday';
+                              return t(`doctorManagementPage.days.${dayKey}`, dayKey);
+                            })
+                            .filter(Boolean)
                             .join(', ')
-                        : 'Select days'}
+                        : t('doctorManagementPage.scheduleModal.selectDays', 'Select days')}
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white dark:bg-neutral-900 !text-neutral-700 dark:text-neutral-300 p-1 shadow-md">
@@ -3029,13 +3046,14 @@ export function DoctorManagementPage() {
                               className="flex items-center gap-2 px-2 py-2 text-xs font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800 focus:bg-neutral-50 dark:bg-neutral-800 focus:outline-none cursor-pointer border-b border-neutral-100 dark:border-neutral-800 mb-1"
                             >
                               <input type="checkbox" checked={allAvailableSelected} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
-                              <span>Select All Available</span>
+                              <span>{t('doctorManagementPage.scheduleModal.selectAllAvailable', 'Select All Available')}</span>
                             </DropdownMenuItem>
                           )}
                           {daysList.map((day) => {
                             const dayValue = DAY_TO_API[day];
                             const checked = selectedScheduleDays.includes(dayValue);
                             const isDisabled = existingDays.includes(dayValue);
+                            const dayName = day === 'Mon' ? t('doctorManagementPage.days.Monday', 'Monday') : day === 'Tue' ? t('doctorManagementPage.days.Tuesday', 'Tuesday') : day === 'Wed' ? t('doctorManagementPage.days.Wednesday', 'Wednesday') : day === 'Thu' ? t('doctorManagementPage.days.Thursday', 'Thursday') : day === 'Fri' ? t('doctorManagementPage.days.Friday', 'Friday') : day === 'Sat' ? t('doctorManagementPage.days.Saturday', 'Saturday') : t('doctorManagementPage.days.Sunday', 'Sunday');
 
                             return (
                               <DropdownMenuItem
@@ -3051,7 +3069,7 @@ export function DoctorManagementPage() {
                                 className={`flex items-center gap-2 px-2 py-1.5 text-xs focus:outline-none ${isDisabled ? 'opacity-50 cursor-not-allowed text-neutral-400 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 focus:bg-neutral-50 dark:bg-neutral-800 cursor-pointer'}`}
                               >
                                 <input type="checkbox" checked={checked} disabled={isDisabled} readOnly className={`h-3.5 w-3.5 ${isDisabled ? 'accent-neutral-400' : 'accent-cyan-600'}`} />
-                                <span>{day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday'} {isDisabled && '(Scheduled)'}</span>
+                                <span>{dayName} {isDisabled && t('doctorManagementPage.scheduleModal.scheduled', '(Scheduled)')}</span>
                               </DropdownMenuItem>
                             );
                           })}
@@ -3063,7 +3081,7 @@ export function DoctorManagementPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Start Time</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.startTime', 'Start Time')}</label>
                   <Input
                     type="time"
                     value={scheduleStart}
@@ -3073,7 +3091,7 @@ export function DoctorManagementPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">End Time</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.endTime', 'End Time')}</label>
                   <Input
                     type="time"
                     value={scheduleEnd}
@@ -3084,7 +3102,7 @@ export function DoctorManagementPage() {
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Slot Duration (minutes)</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.slotDuration', 'Slot Duration (minutes)')}</label>
                 <Input
                   type="number"
                   min={5}
@@ -3103,14 +3121,14 @@ export function DoctorManagementPage() {
                   className="border-neutral-200 dark:border-neutral-800"
                   disabled={scheduleSubmitting}
                 >
-                  Cancel
+                  {t('doctorManagementPage.actions.cancel', 'Cancel')}
                 </Button>
                 <Button
                   type="submit"
                   disabled={scheduleSubmitting}
                   className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
                 >
-                  {scheduleSubmitting ? 'Adding...' : 'Add Slot'}
+                  {scheduleSubmitting ? t('doctorManagementPage.scheduleModal.addingSlot', 'Adding...') : t('doctorManagementPage.scheduleModal.addSlot', 'Add Slot')}
                 </Button>
               </div>
             </form>
@@ -3124,7 +3142,7 @@ export function DoctorManagementPage() {
           <SheetHeader>
             <SheetTitle>
               <Edit2 className="text-cyan-600 dark:text-cyan-400 inline mr-2" size={18} />
-              Edit Schedule Slot
+              {t('doctorManagementPage.scheduleModal.editTitle', 'Edit Schedule Slot')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -3132,24 +3150,24 @@ export function DoctorManagementPage() {
           <SheetBody>
             <form onSubmit={handleEditSlotSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Day of Week</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.dayOfWeek', 'Day of Week')}</label>
                 <select
                   className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2"
                   value={editSlotDay}
                   onChange={(e) => setEditSlotDay(Number(e.target.value))}
                 >
-                  <option value={7}>Sunday</option>
-                  <option value={1}>Monday</option>
-                  <option value={2}>Tuesday</option>
-                  <option value={3}>Wednesday</option>
-                  <option value={4}>Thursday</option>
-                  <option value={5}>Friday</option>
-                  <option value={6}>Saturday</option>
+                  <option value={7}>{t('doctorManagementPage.days.Sunday', 'Sunday')}</option>
+                  <option value={1}>{t('doctorManagementPage.days.Monday', 'Monday')}</option>
+                  <option value={2}>{t('doctorManagementPage.days.Tuesday', 'Tuesday')}</option>
+                  <option value={3}>{t('doctorManagementPage.days.Wednesday', 'Wednesday')}</option>
+                  <option value={4}>{t('doctorManagementPage.days.Thursday', 'Thursday')}</option>
+                  <option value={5}>{t('doctorManagementPage.days.Friday', 'Friday')}</option>
+                  <option value={6}>{t('doctorManagementPage.days.Saturday', 'Saturday')}</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Start Time</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.startTime', 'Start Time')}</label>
                   <Input
                     type="time"
                     value={editSlotStart}
@@ -3159,7 +3177,7 @@ export function DoctorManagementPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">End Time</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.endTime', 'End Time')}</label>
                   <Input
                     type="time"
                     value={editSlotEnd}
@@ -3170,7 +3188,7 @@ export function DoctorManagementPage() {
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Slot Duration (minutes)</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.slotDuration', 'Slot Duration (minutes)')}</label>
                 <Input
                   type="number"
                   min={5}
@@ -3182,7 +3200,7 @@ export function DoctorManagementPage() {
                 />
               </div>
               <div className="flex items-center gap-3 pt-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Active</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.scheduleModal.active', 'Active')}</label>
                 <button
                   type="button"
                   onClick={() => setEditSlotIsActive((v) => !v)}
@@ -3195,7 +3213,7 @@ export function DoctorManagementPage() {
                   />
                 </button>
                 <span className={`text-xs font-semibold ${editSlotIsActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-400 dark:text-neutral-500'}`}>
-                  {editSlotIsActive ? 'Active' : 'Inactive'}
+                  {editSlotIsActive ? t('doctorManagementPage.scheduleModal.active', 'Active') : t('doctorManagementPage.scheduleModal.inactive', 'Inactive')}
                 </span>
               </div>
               <div className="flex justify-end gap-2 pt-4">
@@ -3206,14 +3224,14 @@ export function DoctorManagementPage() {
                   className="border-neutral-200 dark:border-neutral-800"
                   disabled={editSlotSubmitting}
                 >
-                  Cancel
+                  {t('doctorManagementPage.actions.cancel', 'Cancel')}
                 </Button>
                 <Button
                   type="submit"
                   disabled={editSlotSubmitting}
                   className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
                 >
-                  {editSlotSubmitting ? 'Saving...' : 'Save Changes'}
+                  {editSlotSubmitting ? t('doctorManagementPage.actions.saving', 'Saving...') : t('doctorManagementPage.actions.saveChanges', 'Save Changes')}
                 </Button>
               </div>
             </form>
@@ -3223,18 +3241,18 @@ export function DoctorManagementPage() {
 
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
-        title="Remove doctor?"
-        description="This will permanently remove this doctor from the Doctor Directory. This action cannot be undone."
+        title={t('doctorManagementPage.deleteDoctor.title', 'Remove doctor?')}
+        description={t('doctorManagementPage.deleteDoctor.description', 'This will permanently remove this doctor from the Doctor Directory. This action cannot be undone.')}
         itemLabel={deleteConfirm?.label}
-        confirmLabel="Remove doctor"
+        confirmLabel={t('doctorManagementPage.deleteDoctor.confirmLabel', 'Remove doctor')}
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
 
       <ConfirmDeleteDialog
         open={scheduleDeleteConfirm !== null}
-        title="Remove schedule slot?"
-        description="This will remove this doctor's time slot for the selected day."
+        title={t('doctorManagementPage.deleteSlot.title', 'Remove schedule slot?')}
+        description={t('doctorManagementPage.deleteSlot.description', "This will remove this doctor's time slot for the selected day.")}
         itemLabel={
           scheduleDeleteConfirm
             ? `${displayName(
@@ -3245,7 +3263,7 @@ export function DoctorManagementPage() {
             )} · ${scheduleDeleteConfirm.dayLabel} · ${scheduleDeleteConfirm.slotLabel}`
             : undefined
         }
-        confirmLabel="Remove slot"
+        confirmLabel={t('doctorManagementPage.deleteSlot.confirmLabel', 'Remove slot')}
         onConfirm={handleRemoveScheduleSlot}
         onCancel={() => setScheduleDeleteConfirm(null)}
       />
@@ -3260,19 +3278,19 @@ export function DoctorManagementPage() {
       <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
         <DialogContent className="max-w-md bg-white dark:bg-neutral-900 rounded-2xl shadow-xl border-0 p-6">
           <DialogHeader className="mb-4">
-            <DialogTitle className="text-xl text-neutral-800 dark:text-neutral-200">Export Doctors</DialogTitle>
+            <DialogTitle className="text-xl text-neutral-800 dark:text-neutral-200">{t('doctorManagementPage.exportModal.title', 'Export Doctors')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">
-                Department
+                {t('doctorManagementPage.exportModal.department', 'Department')}
               </label>
               <select
                 className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 value={exportDeptFilter}
                 onChange={(e) => setExportDeptFilter(e.target.value)}
               >
-                <option value="All">All Departments</option>
+                <option value="All">{t('doctorManagementPage.directory.allDepartments', 'All Departments')}</option>
                 {departments.map((dept) => (
                   <option key={dept.department_id} value={dept.department_id}>
                     {dept.department_name}
@@ -3282,29 +3300,29 @@ export function DoctorManagementPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">
-                Availability Status
+                {t('doctorManagementPage.exportModal.availabilityStatus', 'Availability Status')}
               </label>
               <select
                 className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 value={exportStatusFilter}
                 onChange={(e) => setExportStatusFilter(e.target.value as 'All' | AvailabilityStatus)}
               >
-                <option value="All">All Statuses</option>
-                <option value="available">Available</option>
-                <option value="on_leave">On Leave</option>
+                <option value="All">{t('doctorManagementPage.directory.allStatuses', 'All Statuses')}</option>
+                <option value="available">{t('doctorManagementPage.directory.available', 'Available')}</option>
+                <option value="on_leave">{t('doctorManagementPage.directory.onLeave', 'On Leave')}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">
-                Format
+                {t('doctorManagementPage.exportModal.format', 'Format')}
               </label>
               <select
                 className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 value={exportFormat}
                 onChange={(e) => setExportFormat(e.target.value)}
               >
-                <option value="excel">Excel (.xlsx)</option>
-                <option value="pdf">PDF (.pdf)</option>
+                <option value="excel">{t('doctorManagementPage.exportModal.excel', 'Excel (.xlsx)')}</option>
+                <option value="pdf">{t('doctorManagementPage.exportModal.pdf', 'PDF (.pdf)')}</option>
               </select>
             </div>
           </div>
@@ -3315,7 +3333,7 @@ export function DoctorManagementPage() {
               onClick={() => setShowExportModal(false)}
               className="rounded-xl px-5 text-sm"
             >
-              Cancel
+              {t('doctorManagementPage.actions.cancel', 'Cancel')}
             </Button>
             <Button
               onClick={handleExportDoctors}
@@ -3323,7 +3341,7 @@ export function DoctorManagementPage() {
               className="rounded-xl px-5 text-sm bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm"
             >
               {isExporting ? <Loader2 size={16} className="mr-2 animate-spin" /> : <Download size={16} className="mr-2" />}
-              Export
+              {t('doctorManagementPage.actions.export', 'Export')}
             </Button>
           </div>
         </DialogContent>

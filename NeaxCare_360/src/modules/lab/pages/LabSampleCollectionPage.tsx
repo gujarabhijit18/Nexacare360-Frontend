@@ -3,6 +3,7 @@
 /* eslint-disable no-useless-assignment */
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useMemo, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers, Trash2, Download } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -42,9 +43,40 @@ const isScanOrRay = (type: string) => {
 };
 
 export function LabSampleCollectionPage() {
+  const { t } = useTranslation();
   const { patients } = useApp();
   const { samples, testOrders, collectSample, refreshOrders, loading, getSample, deleteSample, updateSample } = useLab();
   const { toast } = useToast();
+
+  const getSampleTypeLabel = (type: string) => {
+    const tKey = String(type || '').toLowerCase();
+    if (tKey.includes('blood')) return t('labSampleCollectionPage.sampleTypes.blood', 'Blood');
+    if (tKey.includes('urine')) return t('labSampleCollectionPage.sampleTypes.urine', 'Urine');
+    if (tKey.includes('stool')) return t('labSampleCollectionPage.sampleTypes.stool', 'Stool');
+    if (tKey.includes('saliva')) return t('labSampleCollectionPage.sampleTypes.saliva', 'Saliva');
+    if (tKey.includes('sputum')) return t('labSampleCollectionPage.sampleTypes.sputum', 'Sputum');
+    if (tKey.includes('tissue') || tKey.includes('biopsy')) return t('labSampleCollectionPage.sampleTypes.tissue', 'Tissue');
+    if (tKey.includes('x-ray') || tKey.includes('xray')) return t('labSampleCollectionPage.sampleTypes.xray', 'X-Ray');
+    if (tKey.includes('mri')) return t('labSampleCollectionPage.sampleTypes.mri', 'MRI');
+    if (tKey.includes('ct')) return t('labSampleCollectionPage.sampleTypes.ctScan', 'CT Scan');
+    return type || t('labSampleCollectionPage.sampleTypes.other', 'Other');
+  };
+
+  const getConditionLabel = (cond: string) => {
+    const cKey = String(cond || '').toLowerCase();
+    if (cKey.includes('good') || cKey.includes('intact')) return t('labSampleCollectionPage.conditions.good', 'Good');
+    if (cKey.includes('leak')) return t('labSampleCollectionPage.conditions.leaking', 'Leaking');
+    if (cKey.includes('contam')) return t('labSampleCollectionPage.conditions.contaminated', 'Contaminated');
+    if (cKey.includes('insuffic')) return t('labSampleCollectionPage.conditions.insufficient', 'Insufficient');
+    return cond;
+  };
+
+  const getStatusLabel = (status: string) => {
+    const sKey = String(status || '').toLowerCase().replace(/\s+/g, '_');
+    if (sKey === 'collected' || sKey === 'completed') return t('labSampleCollectionPage.statuses.collected', 'Collected');
+    if (sKey === 'sent_to_lab') return t('labSampleCollectionPage.statuses.sentToLab', 'Sent to Lab');
+    return t('labSampleCollectionPage.statuses.pendingCollection', 'Pending Collection');
+  };
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -186,12 +218,12 @@ export function LabSampleCollectionPage() {
         return s;
       }));
 
-      toast.success(`Sample updated successfully`);
+      toast.success(t('labSampleCollectionPage.toasts.sampleUpdated', 'Sample updated successfully'));
       setShowEditModal(false);
       await fetchLiveSamples();
       await refreshOrders();
     } catch (err: any) {
-      showApiError(err, 'Failed to update sample.');
+      showApiError(err, t('labSampleCollectionPage.toasts.sampleUpdateFailed', 'Failed to update sample.'));
     }
   };
 
@@ -303,10 +335,10 @@ export function LabSampleCollectionPage() {
         setFetchedSampleDetails(details);
         setShowDetailModal(true);
       } else {
-        toast.error('Sample details not found.');
+        toast.error(t('labSampleCollectionPage.toasts.sampleDetailsNotFound', 'Sample details not found.'));
       }
     } catch (err) {
-      showApiError(err, 'Failed to fetch sample details.');
+      showApiError(err, t('labSampleCollectionPage.toasts.fetchDetailsFailed', 'Failed to fetch sample details.'));
     }
   };
 
@@ -331,7 +363,7 @@ export function LabSampleCollectionPage() {
       if (hasApiAccessToken() && dbId && !isNaN(Number(dbId))) {
         const res = await deleteLabSampleApi(Number(dbId));
         if (res?.success || (res as any)?.data?.success) {
-          toast.success(res?.message || `Sample ${sampleIdStr} deleted successfully.`);
+          toast.success(res?.message || t('labSampleCollectionPage.toasts.sampleDeleted', 'Sample {{id}} deleted successfully.', { id: sampleIdStr }));
           await fetchLiveSamples();
           setIsDeletingSample(false);
           setSampleToDelete(null);
@@ -340,10 +372,10 @@ export function LabSampleCollectionPage() {
       }
 
       await deleteSample(sampleIdStr);
-      toast.success(`Sample ${sampleIdStr} deleted successfully.`);
+      toast.success(t('labSampleCollectionPage.toasts.sampleDeleted', 'Sample {{id}} deleted successfully.', { id: sampleIdStr }));
       await fetchLiveSamples();
     } catch (err) {
-      showApiError(err, 'Failed to delete sample.');
+      showApiError(err, t('labSampleCollectionPage.toasts.deleteFailed', 'Failed to delete sample.'));
     } finally {
       setIsDeletingSample(false);
       setSampleToDelete(null);
@@ -415,7 +447,7 @@ export function LabSampleCollectionPage() {
          try {
              const res = await collectSampleApi(payload);
              if (res?.success || (res?.data as any)?.success || res?.message === "Success") {
-                toast.success(`Sample collected successfully!`);
+                toast.success(t('labSampleCollectionPage.toasts.sampleCollected', 'Sample collected successfully!'));
                 setShowCollectModal(false);
                 await fetchLiveSamples();
                 await refreshOrders();
@@ -424,7 +456,7 @@ export function LabSampleCollectionPage() {
          } catch(err: any) {
              const errMsg = err?.response?.data?.message || err?.data?.message || err?.message || String(err);
              if (errMsg.toLowerCase().includes('already been collected') || errMsg.toLowerCase().includes('already collected')) {
-               toast.info(`Sample ${selectedSample.id} is already marked as collected.`);
+               toast.info(t('labSampleCollectionPage.toasts.alreadyMarkedCollected', 'Sample {{id}} is already marked as collected.', { id: selectedSample.id }));
                setShowCollectModal(false);
                await fetchLiveSamples();
                await refreshOrders();
@@ -435,20 +467,20 @@ export function LabSampleCollectionPage() {
       }
 
       const result = await collectSample(String(sampleIdToCollect), collectedBy, quantity, condition, sampleType);
-      toast.success(`Sample ${result?.id || selectedSample.id} collected successfully!`);
+      toast.success(t('labSampleCollectionPage.toasts.sampleCollectedNamed', 'Sample {{id}} collected successfully!', { id: result?.id || selectedSample.id }));
       setShowCollectModal(false);
       await refreshOrders();
       await fetchLiveSamples();
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.data?.message || err?.message || String(err);
       if (errMsg.toLowerCase().includes('already been collected') || errMsg.toLowerCase().includes('already collected')) {
-        toast.info(`Sample ${selectedSample.id} is already marked as collected.`);
+        toast.info(t('labSampleCollectionPage.toasts.alreadyMarkedCollected', 'Sample {{id}} is already marked as collected.', { id: selectedSample.id }));
         setShowCollectModal(false);
         await fetchLiveSamples();
         await refreshOrders();
         return;
       }
-      showApiError(err, 'Failed to record collection.');
+      showApiError(err, t('labSampleCollectionPage.toasts.recordFailed', 'Failed to record collection.'));
     }
   };
 
@@ -478,9 +510,9 @@ Status      : ${sample.status}
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      toast.success(`Specimen label ${sample.id} downloaded successfully.`);
+      toast.success(t('labSampleCollectionPage.toasts.labelDownloaded', 'Specimen label {{id}} downloaded successfully.', { id: sample.id }));
     } catch (err) {
-      toast.error('Failed to download specimen label.');
+      toast.error(t('labSampleCollectionPage.toasts.labelDownloadFailed', 'Failed to download specimen label.'));
     }
   };
 
@@ -665,8 +697,8 @@ Status      : ${sample.status}
     <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <PageTitleBlock
-          title="Sample Collection & Tracking"
-          subtitle="View collected specimen records, labels, and clinical lab tracking details."
+          title={t('labSampleCollectionPage.title', 'Sample Collection & Tracking')}
+          subtitle={t('labSampleCollectionPage.subtitle', 'View collected specimen records, labels, and clinical lab tracking details.')}
         />
         <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSamples(); }} />
       </div>
@@ -678,7 +710,7 @@ Status      : ${sample.status}
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
-              placeholder="Search by patient name..."
+              placeholder={t('labSampleCollectionPage.searchPlaceholder', 'Search by patient name...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -690,14 +722,18 @@ Status      : ${sample.status}
           <AISmartTable
             title=""
             columns={[
-              { key: 'serialNumber', label: 'Sr. No.' },
-              { key: 'id', label: 'Sample ID' },
-              { key: 'orderId', label: 'Order ID' },
-              { key: 'patientName', label: 'Patient Name' },
-              { key: 'sampleType', label: 'Sample Type' },
+              { key: 'serialNumber', label: t('labSampleCollectionPage.table.srNo', 'Sr. No.') },
+              { key: 'id', label: t('labSampleCollectionPage.table.sampleId', 'Sample ID') },
+              { key: 'orderId', label: t('labSampleCollectionPage.table.orderId', 'Order ID') },
+              { key: 'patientName', label: t('labSampleCollectionPage.table.patientName', 'Patient Name') },
+              {
+                key: 'sampleType',
+                label: t('labSampleCollectionPage.table.sampleType', 'Sample Type'),
+                render: (row) => getSampleTypeLabel(row.sampleType)
+              },
               {
                 key: 'collectionDateTime',
-                label: 'Collected Date/Time',
+                label: t('labSampleCollectionPage.table.collectedDateTime', 'Collected Date/Time'),
                 render: (row) => {
                   const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
                   const isPending = statusLower === 'pending' || statusLower === 'pending_collection';
@@ -707,17 +743,17 @@ Status      : ${sample.status}
               },
               {
                 key: 'condition',
-                label: 'Condition',
+                label: t('labSampleCollectionPage.table.condition', 'Condition'),
                 render: (row) => (
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${row.condition === 'Good' ? 'text-emerald-400 bg-emerald-500/10' : 'text-rose-400 bg-rose-500/10'
                     }`}>
-                    {row.condition}
+                    {getConditionLabel(row.condition)}
                   </span>
                 )
               },
               {
                 key: 'actions',
-                label: 'Actions',
+                label: t('labSampleCollectionPage.table.actions', 'Actions'),
                 render: (row) => {
                   const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
                   const isCollected =
@@ -732,37 +768,37 @@ Status      : ${sample.status}
                     <div className="flex gap-2 items-center">
                       <ViewActionButton
                         onClick={() => handleViewDetails(row)}
-                        title="View Details"
+                        title={t('labSampleCollectionPage.tooltips.viewDetails', 'View Details')}
                         size={12}
                         variant="dark"
                       />
                       <button
                         onClick={() => handleEditSample(row)}
                         className="p-1 hover:bg-white/10 rounded-lg text-amber-400 hover:text-amber-500"
-                        title="Edit Sample"
+                        title={t('labSampleCollectionPage.tooltips.editSample', 'Edit Sample')}
                       >
                         <Edit size={12} />
                       </button>
                       <button
                         onClick={() => setSampleToDelete(row)}
                         className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
-                        title="Delete Sample"
+                        title={t('labSampleCollectionPage.tooltips.deleteSample', 'Delete Sample')}
                       >
                         <Trash2 size={12} />
                       </button>
                       {isCollected ? (
                         <span
-                          title="Sample already collected. Use edit to update sample details."
+                          title={t('labSampleCollectionPage.tooltips.alreadyCollected', 'Sample already collected. Use edit to update sample details.')}
                           className="inline-flex cursor-not-allowed"
                         >
                           <button
                             type="button"
                             disabled
                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-600/20 text-neutral-400 border border-neutral-600/30 text-[10px] font-bold pointer-events-none opacity-60 cursor-not-allowed"
-                            title="Sample already collected. Use edit to update sample details."
+                            title={t('labSampleCollectionPage.tooltips.alreadyCollected', 'Sample already collected. Use edit to update sample details.')}
                           >
                             <FlaskConical size={12} />
-                            Collected
+                            {t('labSampleCollectionPage.actions.collected', 'Collected')}
                           </button>
                         </span>
                       ) : (
@@ -783,10 +819,10 @@ Status      : ${sample.status}
                             setShowCollectModal(true);
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
-                          title="Collect Sample"
+                          title={t('labSampleCollectionPage.tooltips.collectSample', 'Collect Sample')}
                         >
                           <FlaskConical size={12} />
-                          Collect
+                          {t('labSampleCollectionPage.actions.collect', 'Collect')}
                         </button>
                       )}
                     </div>
@@ -805,7 +841,7 @@ Status      : ${sample.status}
           <SheetHeader>
             <SheetTitle className="flex items-center gap-1.5 text-sm">
               <FlaskConical className="text-cyan-400" size={16} />
-              Record Sample Collection
+              {t('labSampleCollectionPage.modals.recordCollection.title', 'Record Sample Collection')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -813,25 +849,25 @@ Status      : ${sample.status}
             {selectedSample && (
               <form onSubmit={handleCollect} className="space-y-4 text-xs">
                 <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
-                  <div className="text-[10px] text-neutral-400 font-semibold uppercase">Patient</div>
+                  <div className="text-[10px] text-neutral-400 font-semibold uppercase">{t('labSampleCollectionPage.modals.recordCollection.patient', 'Patient')}</div>
                   <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
-                  <div className="text-[10px] text-neutral-500">Order: {selectedSample.orderId}</div>
+                  <div className="text-[10px] text-neutral-500">{t('labSampleCollectionPage.modals.recordCollection.orderPrefix', 'Order: ')}{selectedSample.orderId}</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Test Order ID</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.testOrderId', 'Test Order ID')}</label>
                     <Input
                       type="text"
                       className="h-8 text-xs bg-white/5 border-white/10 text-cyan-400 font-mono"
                       value={collectOrderId}
                       onChange={(e) => setCollectOrderId(e.target.value)}
-                      placeholder="e.g. 1"
+                      placeholder={t('labSampleCollectionPage.modals.recordCollection.testOrderIdPlaceholder', 'e.g. 1')}
                       required
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Sample Type</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.sampleType', 'Sample Type')}</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={sampleType}
@@ -845,23 +881,23 @@ Status      : ${sample.status}
                         }
                       }}
                     >
-                      <option className="bg-[#0b0f19]" value="Blood">Blood</option>
-                      <option className="bg-[#0b0f19]" value="Urine">Urine</option>
-                      <option className="bg-[#0b0f19]" value="Stool">Stool</option>
-                      <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
-                      <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
-                      <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
-                      <option className="bg-[#0b0f19]" value="X-Ray">X-Ray (Film)</option>
-                      <option className="bg-[#0b0f19]" value="MRI">MRI Scan</option>
-                      <option className="bg-[#0b0f19]" value="CT Scan">CT Scan</option>
-                      <option className="bg-[#0b0f19]" value="Other">Other</option>
+                      <option className="bg-[#0b0f19]" value="Blood">{t('labSampleCollectionPage.sampleTypes.blood', 'Blood')}</option>
+                      <option className="bg-[#0b0f19]" value="Urine">{t('labSampleCollectionPage.sampleTypes.urine', 'Urine')}</option>
+                      <option className="bg-[#0b0f19]" value="Stool">{t('labSampleCollectionPage.sampleTypes.stool', 'Stool')}</option>
+                      <option className="bg-[#0b0f19]" value="Saliva">{t('labSampleCollectionPage.sampleTypes.saliva', 'Saliva')}</option>
+                      <option className="bg-[#0b0f19]" value="Sputum">{t('labSampleCollectionPage.sampleTypes.sputum', 'Sputum')}</option>
+                      <option className="bg-[#0b0f19]" value="Tissue">{t('labSampleCollectionPage.sampleTypes.tissue', 'Tissue')}</option>
+                      <option className="bg-[#0b0f19]" value="X-Ray">{t('labSampleCollectionPage.sampleTypes.xrayFilm', 'X-Ray (Film)')}</option>
+                      <option className="bg-[#0b0f19]" value="MRI">{t('labSampleCollectionPage.sampleTypes.mriScan', 'MRI Scan')}</option>
+                      <option className="bg-[#0b0f19]" value="CT Scan">{t('labSampleCollectionPage.sampleTypes.ctScan', 'CT Scan')}</option>
+                      <option className="bg-[#0b0f19]" value="Other">{t('labSampleCollectionPage.sampleTypes.other', 'Other')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Collection Date & Time</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.collectionDateTime', 'Collection Date & Time')}</label>
                     <Input
                       type="datetime-local"
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
@@ -871,25 +907,25 @@ Status      : ${sample.status}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Status</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.status', 'Status')}</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={collectStatus}
                       onChange={(e) => setCollectStatus(e.target.value)}
                     >
-                      <option className="bg-[#0b0f19]" value="pending">Pending Collection</option>
-                      <option className="bg-[#0b0f19]" value="collected">Collected</option>
-                      <option className="bg-[#0b0f19]" value="sent_to_lab">Sent to Lab</option>
+                      <option className="bg-[#0b0f19]" value="pending">{t('labSampleCollectionPage.statuses.pendingCollection', 'Pending Collection')}</option>
+                      <option className="bg-[#0b0f19]" value="collected">{t('labSampleCollectionPage.statuses.collected', 'Collected')}</option>
+                      <option className="bg-[#0b0f19]" value="sent_to_lab">{t('labSampleCollectionPage.statuses.sentToLab', 'Sent to Lab')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Volume</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.volume', 'Volume')}</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                      placeholder="E.g., 5 mL or 2 tubes"
+                      placeholder={t('labSampleCollectionPage.modals.recordCollection.volumePlaceholder', 'E.g., 5 mL or 2 tubes')}
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
                       required={!isScanOrRay(sampleType)}
@@ -897,25 +933,25 @@ Status      : ${sample.status}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Vial Condition</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.vialCondition', 'Vial Condition')}</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
                       onChange={(e) => setCondition(e.target.value as any)}
                     >
-                      <option className="bg-[#0b0f19]" value="Good">Good / Intact</option>
-                      <option className="bg-[#0b0f19]" value="Leaking">Leaking</option>
-                      <option className="bg-[#0b0f19]" value="Contaminated">Contaminated</option>
-                      <option className="bg-[#0b0f19]" value="Insufficient">Insufficient Qty</option>
+                      <option className="bg-[#0b0f19]" value="Good">{t('labSampleCollectionPage.conditions.goodIntact', 'Good / Intact')}</option>
+                      <option className="bg-[#0b0f19]" value="Leaking">{t('labSampleCollectionPage.conditions.leaking', 'Leaking')}</option>
+                      <option className="bg-[#0b0f19]" value="Contaminated">{t('labSampleCollectionPage.conditions.contaminated', 'Contaminated')}</option>
+                      <option className="bg-[#0b0f19]" value="Insufficient">{t('labSampleCollectionPage.conditions.insufficientQty', 'Insufficient Qty')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Notes</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.notes', 'Notes')}</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white placeholder:text-neutral-500"
-                    placeholder="E.g., Fasting specimen, collected by staff"
+                    placeholder={t('labSampleCollectionPage.modals.recordCollection.notesPlaceholder', 'E.g., Fasting specimen, collected by staff')}
                     value={collectionNotes}
                     onChange={(e) => setCollectionNotes(e.target.value)}
                   />
@@ -923,10 +959,10 @@ Status      : ${sample.status}
 
                 <div className="flex justify-end gap-2 pt-4 text-xs">
                   <Button variant="outline" size="sm" type="button" onClick={() => setShowCollectModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-                    Cancel
+                    {t('labSampleCollectionPage.actions.cancel', 'Cancel')}
                   </Button>
                   <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                    Confirm Collection
+                    {t('labSampleCollectionPage.actions.confirmCollection', 'Confirm Collection')}
                   </Button>
                 </div>
               </form>
@@ -941,7 +977,7 @@ Status      : ${sample.status}
           <SheetHeader>
             <SheetTitle className="flex items-center gap-1.5 text-sm">
               <FlaskConical className="text-cyan-400" size={16} />
-              Sample Specimen Information
+              {t('labSampleCollectionPage.modals.viewDetails.title', 'Sample Specimen Information')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -949,17 +985,17 @@ Status      : ${sample.status}
             {fetchedSampleDetails && (
               <DetailViewBody onClose={() => setShowDetailModal(false)}>
                 <DetailViewGrid>
-                  <DetailViewField label="Sample Code" value={fetchedSampleDetails.id} variant="highlight" />
-                  <DetailViewField label="Status" value={fetchedSampleDetails.status} />
-                  <DetailViewField label="Patient" value={fetchedSampleDetails.patientName} fullWidth />
-                  <DetailViewField label="Lab Order ID" value={fetchedSampleDetails.orderId} variant="mono" />
-                  <DetailViewField label="Specimen Type" value={fetchedSampleDetails.sampleType} />
-                  <DetailViewField label="Quantity" value={fetchedSampleDetails.quantity} />
-                  <DetailViewField label="Condition" value={fetchedSampleDetails.condition || 'Good'} />
-                  <DetailViewField label="Collected By" value={fetchedSampleDetails.collectedBy} />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.sampleCode', 'Sample Code')} value={fetchedSampleDetails.id} variant="highlight" />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.status', 'Status')} value={getStatusLabel(fetchedSampleDetails.status)} />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.patient', 'Patient')} value={fetchedSampleDetails.patientName} fullWidth />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.labOrderId', 'Lab Order ID')} value={fetchedSampleDetails.orderId} variant="mono" />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.specimenType', 'Specimen Type')} value={getSampleTypeLabel(fetchedSampleDetails.sampleType)} />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.quantity', 'Quantity')} value={fetchedSampleDetails.quantity} />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.condition', 'Condition')} value={getConditionLabel(fetchedSampleDetails.condition || 'Good')} />
+                  <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.collectedBy', 'Collected By')} value={fetchedSampleDetails.collectedBy} />
                   {fetchedSampleDetails.collectionDate && (
                     <DetailViewField
-                      label="Collected On"
+                      label={t('labSampleCollectionPage.modals.viewDetails.collectedOn', 'Collected On')}
                       value={`${fetchedSampleDetails.collectionDate} ${fetchedSampleDetails.collectionTime || ''}`.trim()}
                       variant="mono"
                       fullWidth
@@ -978,7 +1014,7 @@ Status      : ${sample.status}
           <SheetHeader>
             <SheetTitle className="flex items-center gap-1.5 text-sm">
               <Edit className="text-amber-400" size={16} />
-              Edit Sample Information
+              {t('labSampleCollectionPage.modals.editSample.title', 'Edit Sample Information')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -986,13 +1022,13 @@ Status      : ${sample.status}
             {selectedSample && (
               <form onSubmit={handleUpdate} className="space-y-4 text-xs">
                 <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
-                  <div className="text-[10px] text-neutral-400 font-semibold uppercase">Patient</div>
+                  <div className="text-[10px] text-neutral-400 font-semibold uppercase">{t('labSampleCollectionPage.modals.editSample.patient', 'Patient')}</div>
                   <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
-                  <div className="text-[10px] text-neutral-500">Order ID: {selectedSample.orderId}</div>
+                  <div className="text-[10px] text-neutral-500">{t('labSampleCollectionPage.modals.editSample.orderIdPrefix', 'Order ID: ')}{selectedSample.orderId}</div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Specimen Type</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.editSample.specimenType', 'Specimen Type')}</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={sampleType}
@@ -1006,25 +1042,25 @@ Status      : ${sample.status}
                       }
                     }}
                   >
-                    <option className="bg-[#0b0f19]" value="Blood">Blood</option>
-                    <option className="bg-[#0b0f19]" value="Urine">Urine</option>
-                    <option className="bg-[#0b0f19]" value="Stool">Stool</option>
-                    <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
-                    <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
-                    <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
-                    <option className="bg-[#0b0f19]" value="X-Ray">X-Ray (Film)</option>
-                    <option className="bg-[#0b0f19]" value="MRI">MRI Scan</option>
-                    <option className="bg-[#0b0f19]" value="CT Scan">CT Scan</option>
-                    <option className="bg-[#0b0f19]" value="Other">Other</option>
+                    <option className="bg-[#0b0f19]" value="Blood">{t('labSampleCollectionPage.sampleTypes.blood', 'Blood')}</option>
+                    <option className="bg-[#0b0f19]" value="Urine">{t('labSampleCollectionPage.sampleTypes.urine', 'Urine')}</option>
+                    <option className="bg-[#0b0f19]" value="Stool">{t('labSampleCollectionPage.sampleTypes.stool', 'Stool')}</option>
+                    <option className="bg-[#0b0f19]" value="Saliva">{t('labSampleCollectionPage.sampleTypes.saliva', 'Saliva')}</option>
+                    <option className="bg-[#0b0f19]" value="Sputum">{t('labSampleCollectionPage.sampleTypes.sputum', 'Sputum')}</option>
+                    <option className="bg-[#0b0f19]" value="Tissue">{t('labSampleCollectionPage.sampleTypes.tissue', 'Tissue')}</option>
+                    <option className="bg-[#0b0f19]" value="X-Ray">{t('labSampleCollectionPage.sampleTypes.xrayFilm', 'X-Ray (Film)')}</option>
+                    <option className="bg-[#0b0f19]" value="MRI">{t('labSampleCollectionPage.sampleTypes.mriScan', 'MRI Scan')}</option>
+                    <option className="bg-[#0b0f19]" value="CT Scan">{t('labSampleCollectionPage.sampleTypes.ctScan', 'CT Scan')}</option>
+                    <option className="bg-[#0b0f19]" value="Other">{t('labSampleCollectionPage.sampleTypes.other', 'Other')}</option>
                   </select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Quantity / Volume</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.editSample.quantityVolume', 'Quantity / Volume')}</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                      placeholder="E.g., 5 mL or 2 tubes"
+                      placeholder={t('labSampleCollectionPage.modals.editSample.volumePlaceholder', 'E.g., 5 mL or 2 tubes')}
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
                       required={!isScanOrRay(sampleType)}
@@ -1032,39 +1068,39 @@ Status      : ${sample.status}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Vial Condition</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.editSample.vialCondition', 'Vial Condition')}</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
                       onChange={(e) => setCondition(e.target.value as any)}
                     >
-                      <option className="bg-[#0b0f19]" value="Good">Good / Intact</option>
-                      <option className="bg-[#0b0f19]" value="Leaking">Leaking</option>
-                      <option className="bg-[#0b0f19]" value="Contaminated">Contaminated</option>
-                      <option className="bg-[#0b0f19]" value="Insufficient">Insufficient Qty</option>
+                      <option className="bg-[#0b0f19]" value="Good">{t('labSampleCollectionPage.conditions.goodIntact', 'Good / Intact')}</option>
+                      <option className="bg-[#0b0f19]" value="Leaking">{t('labSampleCollectionPage.conditions.leaking', 'Leaking')}</option>
+                      <option className="bg-[#0b0f19]" value="Contaminated">{t('labSampleCollectionPage.conditions.contaminated', 'Contaminated')}</option>
+                      <option className="bg-[#0b0f19]" value="Insufficient">{t('labSampleCollectionPage.conditions.insufficientQty', 'Insufficient Qty')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Status</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.editSample.status', 'Status')}</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
                   >
-                    <option className="bg-[#0b0f19]" value="pending">Pending Collection</option>
-                    <option className="bg-[#0b0f19]" value="collected">Collected</option>
-                    <option className="bg-[#0b0f19]" value="sent_to_lab">Sent to Lab</option>
+                    <option className="bg-[#0b0f19]" value="pending">{t('labSampleCollectionPage.statuses.pendingCollection', 'Pending Collection')}</option>
+                    <option className="bg-[#0b0f19]" value="collected">{t('labSampleCollectionPage.statuses.collected', 'Collected')}</option>
+                    <option className="bg-[#0b0f19]" value="sent_to_lab">{t('labSampleCollectionPage.statuses.sentToLab', 'Sent to Lab')}</option>
                   </select>
                 </div>
 
                 <div className="flex justify-end gap-2 pt-4 text-xs">
                   <Button variant="outline" size="sm" type="button" onClick={() => setShowEditModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-                    Cancel
+                    {t('labSampleCollectionPage.actions.cancel', 'Cancel')}
                   </Button>
                   <Button size="sm" type="submit" className="bg-amber-500 hover:bg-amber-600 text-white font-bold">
-                    Update Sample
+                    {t('labSampleCollectionPage.actions.updateSample', 'Update Sample')}
                   </Button>
                 </div>
               </form>
@@ -1075,8 +1111,8 @@ Status      : ${sample.status}
 
       <ConfirmDeleteDialog
         open={!!sampleToDelete}
-        title="Delete Sample"
-        description={`Are you sure you want to delete sample ${sampleToDelete?.id || sampleToDelete}? This action cannot be undone.`}
+        title={t('labSampleCollectionPage.modals.delete.title', 'Delete Sample')}
+        description={t('labSampleCollectionPage.modals.delete.description', 'Are you sure you want to delete sample {{id}}? This action cannot be undone.', { id: sampleToDelete?.id || sampleToDelete })}
         onConfirm={handleDeleteSample}
         onCancel={() => setSampleToDelete(null)}
         isDeleting={isDeletingSample}
