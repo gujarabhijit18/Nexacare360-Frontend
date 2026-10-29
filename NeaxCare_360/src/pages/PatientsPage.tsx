@@ -5,7 +5,7 @@ import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, LayoutGrid,
-  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
+  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye, Printer,
   Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -688,6 +688,11 @@ export function PatientsPage() {
     type: 'create' | 'update' | 'delete';
     patientInfo: PatientApi | null;
   } | null>(null);
+  const [patientPrintPending, setPatientPrintPending] = useState<(PatientApi & {
+    weight?: string;
+    blood_pressure?: string;
+  }) | null>(null);
+  const [printingPatientPdf, setPrintingPatientPdf] = useState(false);
 
   const documentInputRef = useRef<HTMLInputElement>(null);
 
@@ -709,8 +714,10 @@ export function PatientsPage() {
   const [medicalHistory, setMedicalHistory] = useState('');
   const [chronicDisease, setChronicDisease] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
+  const [weight, setWeight] = useState('');
+  const [bloodPressure, setBloodPressure] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState('English');
-  const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
+  const [patientStatus, setPatientStatus] = useState<PatientStatus | ''>('');
 
   const [familyName, setFamilyName] = useState('');
   const [familyRelationship, setFamilyRelationship] = useState('Spouse');
@@ -1325,8 +1332,10 @@ export function PatientsPage() {
     setMedicalHistory('');
     setChronicDisease('');
     setDiagnosis('');
+    setWeight('');
+    setBloodPressure('');
     setPreferredLanguage('');
-    setPatientStatus('active');
+    setPatientStatus('');
     setConsentFormFile(null);
     setFormErrors({});
     editingPatientSnapshotRef.current = null;
@@ -1369,9 +1378,9 @@ export function PatientsPage() {
   }, consentFile?: File | null) => {
     formData.append('first_name', (source.first_name || '').trim());
     formData.append('last_name', (source.last_name || '').trim());
-    formData.append('gender', source.gender || '');
-    formData.append('dob', source.dob?.split('T')[0] ?? source.dob ?? '');
-    formData.append('status', source.status || 'active');
+    appendOptionalField(formData, 'gender', source.gender);
+    appendOptionalField(formData, 'dob', source.dob?.split('T')[0] ?? source.dob);
+    appendOptionalField(formData, 'status', source.status);
     formData.append('diagnosis', (source.diagnosis || '').trim());
     appendOptionalField(formData, 'blood_group', source.blood_group);
     appendOptionalField(formData, 'marital_status', source.marital_status);
@@ -1450,7 +1459,7 @@ export function PatientsPage() {
     const validBloodGroup =
       patient.blood_group && (BLOOD_GROUPS as readonly string[]).includes(patient.blood_group)
         ? patient.blood_group
-        : BLOOD_GROUPS[0];
+        : '';
     setBloodGroup(validBloodGroup);
     setMaritalStatus(patient.marital_status ?? '');
     let cleanPhone = (patient.phone || '').replace(/\D/g, '');
@@ -1480,8 +1489,10 @@ export function PatientsPage() {
     setMedicalHistory(patient.medical_history ?? '');
     setChronicDisease(patient.chronic_disease ?? '');
     setDiagnosis(patient.diagnosis ?? '');
+    setWeight(String((patient as any).weight ?? ''));
+    setBloodPressure(String((patient as any).blood_pressure ?? (patient as any).bp ?? ''));
     setPreferredLanguage(patient.preferred_language ?? 'English');
-    setPatientStatus((patient.status as PatientStatus) || 'active');
+    setPatientStatus((patient.status as PatientStatus) || '');
     editingPatientSnapshotRef.current = patient;
   };
 
@@ -1510,12 +1521,9 @@ export function PatientsPage() {
       lastName: !lastName.trim() ? 'Last name is required.' : undefined,
       phone: getPhoneError(phone),
       email: getEmailError(email),
-      address: getAddressError(address),
+      address: address.trim() ? getAddressError(address) : undefined,
       pincode: getPincodeError(pincode),
-      dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
-      gender: !gender ? 'Gender is required.' : undefined,
-      bloodGroup: !bloodGroup ? 'Blood group is required.' : undefined,
       diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
     };
     if (dob && new Date(dob) > new Date()) {
@@ -1536,12 +1544,31 @@ export function PatientsPage() {
         const res = await createPatientApi(payload);
         const patient = normalizePatientRecord(res?.data ?? res);
         if (res?.success !== false && patient) {
-          setSuccessPopupConfig({
-            title: 'Patient Registered Successfully!',
-            type: 'create',
-            patientInfo: patient,
+          setPatientPrintPending({
+            ...patient,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            preferred_language: preferredLanguage,
+            status: patientStatus || patient.status,
+            weight,
+            blood_pressure: bloodPressure,
           });
-          setSuccessPopupOpen(true);
         } else {
           showToast(res?.message ?? 'Patient registered successfully', 'success');
         }
@@ -1556,12 +1583,31 @@ export function PatientsPage() {
           }
         }
         if (res?.success !== false && patient) {
-          setSuccessPopupConfig({
-            title: 'Patient Record Updated!',
-            type: 'update',
-            patientInfo: patient,
+          setPatientPrintPending({
+            ...patient,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            preferred_language: preferredLanguage,
+            status: patientStatus || patient.status,
+            weight,
+            blood_pressure: bloodPressure,
           });
-          setSuccessPopupOpen(true);
         } else {
           showToast(res?.message ?? getUpdateSuccessMessage('Patient'), 'success');
         }
@@ -1577,6 +1623,82 @@ export function PatientsPage() {
       showApiError(err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePrintPatientRecord = async () => {
+    if (!patientPrintPending) return;
+    setPrintingPatientPdf(true);
+    try {
+      const { default: jsPDF } = await import('jspdf');
+      const autoTable = (await import('jspdf-autotable')).default;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const patient = patientPrintPending;
+      const fullName = `${patient.first_name || ''} ${patient.last_name || ''}`.trim();
+      const value = (input: unknown) => {
+        if (input == null || String(input).trim() === '') return 'Not provided';
+        return String(input);
+      };
+      const rows = [
+        ['Patient ID', value(patient.patient_code || patient.id)],
+        ['Full name', value(fullName)],
+        ['Date of birth', value(patient.dob ? formatDate(patient.dob) : '')],
+        ['Gender', value(patient.gender)],
+        ['Blood group', value(patient.blood_group)],
+        ['Marital status', value(patient.marital_status)],
+        ['Phone', value(patient.phone)],
+        ['Email', value(patient.email)],
+        ['Address', value([patient.address, patient.city, patient.state, patient.pincode].filter(Boolean).join(', '))],
+        ['Emergency contact', value([patient.emergency_contact_name, patient.emergency_contact_number].filter(Boolean).join(' · '))],
+        ['Patient status', value(patient.status)],
+        ['Weight (kg)', value(patient.weight)],
+        ['Blood pressure', value(patient.blood_pressure)],
+        ['Allergies', value(patient.allergies)],
+        ['Medical history', value(patient.medical_history)],
+        ['Chronic disease', value(patient.chronic_disease)],
+        ['Diagnosis', value(patient.diagnosis)],
+        ['Preferred language', value(patient.preferred_language)],
+        ['Registered', value(patient.created_at ? formatDateTime(patient.created_at) : '')],
+      ];
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.setTextColor(8, 145, 178);
+      doc.text('Patient Record', 18, 22);
+      doc.setFontSize(11);
+      doc.setTextColor(35, 45, 55);
+      doc.text(fullName || 'Patient', 18, 31);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 110, 120);
+      doc.text(`Generated ${formatDateTime(new Date().toISOString())}`, 18, 38);
+
+      autoTable(doc, {
+        startY: 45,
+        head: [['Field', 'Patient details']],
+        body: rows,
+        theme: 'grid',
+        margin: { left: 18, right: 18, top: 18, bottom: 20 },
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: 3, overflow: 'linebreak' },
+        headStyles: { fillColor: [8, 145, 178], textColor: [255, 255, 255] },
+        columnStyles: { 0: { cellWidth: 48, fontStyle: 'bold' }, 1: { cellWidth: 'auto' } },
+        didDrawPage: () => {
+          const pageWidth = doc.internal.pageSize.getWidth();
+          const pageHeight = doc.internal.pageSize.getHeight();
+          doc.setFontSize(8);
+          doc.setTextColor(120, 130, 140);
+          doc.text('Confidential patient information', 18, pageHeight - 9);
+          doc.text(`Page ${doc.getNumberOfPages()}`, pageWidth - 18, pageHeight - 9, { align: 'right' });
+        },
+      });
+
+      const safeName = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'patient';
+      doc.save(`${safeName}_record.pdf`);
+      setPatientPrintPending(null);
+    } catch (error) {
+      showApiError(error);
+    } finally {
+      setPrintingPatientPdf(false);
     }
   };
 
@@ -1939,6 +2061,14 @@ export function PatientsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+          {activeRole !== 'nurse' && (
+            <Button
+              onClick={openAddModal}
+              className="h-9 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs px-3 sm:px-4 shadow-sm rounded-xl whitespace-nowrap"
+            >
+              <Plus size={14} className="mr-1 shrink-0" /> {t('patientsPage.actions.addPatient')}
+            </Button>
+          )}
           <RefreshButton
             onRefresh={() => fetchPatients(true)}
             loading={loading}
@@ -2310,14 +2440,6 @@ export function PatientsPage() {
           />
 
           <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
-            {activeRole !== 'nurse' && (
-              <Button
-                onClick={openAddModal}
-                className="h-9 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs px-3 sm:px-4 shadow-sm rounded-xl whitespace-nowrap"
-              >
-                <Plus size={14} className="mr-1 shrink-0" /> {t('patientsPage.actions.addPatient')}
-              </Button>
-            )}
             <Button
               variant="outline"
               disabled={downloadingTemplate}
@@ -2396,6 +2518,40 @@ export function PatientsPage() {
             >
               {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Download size={14} className="mr-1.5" />}
               {t('patientsPage.export.export')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={patientPrintPending !== null}
+        onOpenChange={(open) => { if (!open && !printingPatientPdf) setPatientPrintPending(null); }}
+      >
+        <DialogContent className="w-[min(100%,25rem)] max-w-[calc(100vw-2rem)] sm:max-w-sm dark:bg-slate-900 dark:border-white/10">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-neutral-900 dark:text-white">
+              Patient saved successfully
+            </DialogTitle>
+            <p className="text-sm text-neutral-600 dark:text-neutral-300">
+              Would you like to print or download this patient record as a PDF?
+            </p>
+          </DialogHeader>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              disabled={printingPatientPdf}
+              onClick={() => setPatientPrintPending(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={printingPatientPdf}
+              onClick={handlePrintPatientRecord}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white w-full sm:w-auto"
+            >
+              {printingPatientPdf ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Printer size={14} className="mr-1.5" />}
+              {printingPatientPdf ? 'Preparing PDF…' : 'Print PDF'}
             </Button>
           </div>
         </DialogContent>
@@ -2498,6 +2654,7 @@ export function PatientsPage() {
                   },
                 ]}
                 data={tableData}
+                onRowClick={(row) => openPatientDrawer(row.numericId)}
                 hidePagination
               />
             </div>
@@ -3295,7 +3452,7 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.dateOfBirth')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.dateOfBirth')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <Input
                     type="date"
@@ -3303,7 +3460,6 @@ export function PatientsPage() {
                     value={dob}
                     onChange={(e) => setDob(e.target.value)}
                     className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.dob ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                    required
                   />
                   {formErrors.dob && (
                     <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.dob}</p>
@@ -3311,7 +3467,7 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.gender')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.gender')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
@@ -3332,7 +3488,7 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.bloodGroup')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.bloodGroup')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.bloodGroup ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
@@ -3340,7 +3496,7 @@ export function PatientsPage() {
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                   >
-                    {modalMode !== 'edit' && <option value="">{t('patientsPage.form.fields.selectBloodGroup')}</option>}
+                    <option value="">{t('patientsPage.form.fields.selectBloodGroup')}</option>
                     {BLOOD_GROUPS.map((b) => (
                       <option key={b} value={b}>
                         {b}
@@ -3367,20 +3523,21 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.status')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.status')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <select
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-800 dark:text-white"
                     value={patientStatus}
                     onChange={(e) => setPatientStatus(e.target.value as PatientStatus)}
                   >
+                    <option value="">{t('patientsPage.form.fields.selectStatus', 'Select Status')}</option>
                     <option value="active">{t('patientsPage.filters.active')}</option>
                     <option value="inactive">{t('patientsPage.filters.inactive')}</option>
                   </select>
                 </div>
                 <div className="md:col-span-2">
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.address')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.address')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <Input
                     value={address}
@@ -3390,6 +3547,32 @@ export function PatientsPage() {
                   {formErrors.address && (
                     <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.address}</p>
                   )}
+                </div>
+                <div>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.weight', 'Weight (kg)')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={weight}
+                    onChange={(e) => setWeight(e.target.value)}
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.bloodPressure', 'Blood Pressure (BP)')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
+                  </label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="120/80"
+                    value={bloodPressure}
+                    onChange={(e) => setBloodPressure(e.target.value)}
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                  />
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.city')}</label>
