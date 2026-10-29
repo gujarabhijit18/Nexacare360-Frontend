@@ -629,28 +629,6 @@ export function ReceptionBillingPage() {
       });
 
       if (success) {
-        setBills((prev) =>
-          prev.map((b) =>
-            b.billId === editingBill.billId ||
-            b.billNumber === editingBill.billNumber ||
-            (editingBill.id != null && String(b.id) === String(editingBill.id))
-              ? {
-                  ...b,
-                  consultationFee: fee,
-                  tax: gstRate,
-                  discount,
-                  discountPercent,
-                  totalAmount: currentTotal,
-                  paidAmount: netPaid,
-                  balanceAmount: currentBalance,
-                  paymentStatus: finalStatus,
-                  paymentMode: editPaymentMode,
-                  notes: editNotes.trim(),
-                  dueDate: editDueDate,
-                }
-              : b
-          )
-        );
         showSuccess(`Bill #${editingBill.billNumber || editingBill.billId} updated successfully`);
         setEditModalOpen(false);
         setEditingBill(null);
@@ -658,9 +636,25 @@ export function ReceptionBillingPage() {
         loadDailyReport(dailyReportDate);
       } else {
         setError('Failed to update bill. Please try again.');
+        await loadBills(false);
+        loadDailyReport(dailyReportDate);
       }
-    } catch (err) {
-      setError(getApiErrorMessage(err));
+    } catch (err: any) {
+      const errMsg = getApiErrorMessage(err);
+      const partialBill: ReceptionBill | undefined = err?.partialBill;
+      await loadBills(false);
+      loadDailyReport(dailyReportDate);
+      if (partialBill) {
+        setEditingBill(partialBill);
+        setEditPaidAmount('0');
+        setEditPaymentStatus(partialBill.paymentStatus);
+        const stuckMsg = `Billing update stopped at backend state (Paid: Rs. ${partialBill.paidAmount}, Balance: Rs. ${partialBill.balanceAmount}, Status: ${partialBill.paymentStatus}). ${errMsg}`;
+        setError(stuckMsg);
+        toast.error(stuckMsg);
+      } else {
+        setError(errMsg);
+        toast.error(errMsg);
+      }
     } finally {
       setActionLoading(false);
     }
@@ -2160,14 +2154,30 @@ export function ReceptionBillingPage() {
           setStatusFilter('All');
         }
         await loadBills(false);
-        setBills((prev) => {
-          const exists = prev.some(b => b.billId === created.billId || b.billNumber === created.billNumber || (created.id != null && b.id === created.id));
-          return exists ? prev : [created, ...prev];
-        });
         loadDailyReport(dailyReportDate);
       }
-    } catch (err) {
-      setError(getApiErrorMessage(err));
+    } catch (err: any) {
+      const errMsg = getApiErrorMessage(err);
+      const partialBill: ReceptionBill | undefined = err?.partialBill;
+      if (partialBill) {
+        handleCloseGenerateModal();
+        setSearch('');
+        if (dateFilter !== 'All' && dateFilter !== 'Today') {
+          setDateFilter('Today');
+        }
+        if (statusFilter !== 'All' && statusFilter !== partialBill.paymentStatus) {
+          setStatusFilter('All');
+        }
+        await loadBills(false);
+        loadDailyReport(dailyReportDate);
+        const stuckMsg = `Bill created on server (Paid: Rs. ${partialBill.paidAmount}, Balance: Rs. ${partialBill.balanceAmount}, Status: ${partialBill.paymentStatus}), but payment collection failed: ${errMsg}`;
+        setError(stuckMsg);
+        toast.error(stuckMsg);
+      } else {
+        await loadBills(false);
+        setError(errMsg);
+        toast.error(errMsg);
+      }
     } finally {
       setActionLoading(false);
     }

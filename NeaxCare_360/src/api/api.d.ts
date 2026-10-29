@@ -2603,9 +2603,24 @@ export interface EmergencyAlertPayload {
   message: string;
 }
 
+export interface EmergencyAlertResponseItem {
+  id: number;
+  patient_id: number;
+  nurse_id: number;
+  emergency_type: string;
+  message: string;
+  created_at: string;
+}
+
 export declare const createEmergencyAlertApi: (
   payload: EmergencyAlertPayload
-) => Promise<ApiResponse<any>>;
+) => Promise<ApiResponse<EmergencyAlertResponseItem>>;
+
+export declare const listNurseEmergencyAlertsApi: () => Promise<ApiResponse<EmergencyAlertResponseItem[]>>;
+
+export declare const getNurseEmergencyAlertByIdApi: (
+  alertId: number | string
+) => Promise<ApiResponse<EmergencyAlertResponseItem>>;
 
 export declare const listNursePrescriptionsApi: (
   params?: { patient_id?: number | string; page?: number; size?: number }

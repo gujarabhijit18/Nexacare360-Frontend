@@ -141,6 +141,14 @@ const removeStoredMedLog = (prescriptionDbId: string | number, timeSlot: string)
   }
 };
 
+// Helper to format a Date or ISO timestamp into local datetime-local input format (YYYY-MM-DDTHH:mm)
+const toLocalDateTimeInputValue = (dateInput?: string | Date): string => {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const validDate = isNaN(d.getTime()) ? new Date() : d;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${validDate.getFullYear()}-${pad(validDate.getMonth() + 1)}-${pad(validDate.getDate())}T${pad(validDate.getHours())}:${pad(validDate.getMinutes())}`;
+};
+
 export function NurseMedicationsPage() {
   const { currentUser } = useApp();
   const { toast } = useToast();
@@ -187,6 +195,7 @@ export function NurseMedicationsPage() {
     availableSlots?: string[];
     status: 'Administered' | 'Missed';
     notes: string;
+    timestamp: string;
   } | null>(null);
   const [isSubmittingLog, setIsSubmittingLog] = useState(false);
 
@@ -526,11 +535,30 @@ export function NurseMedicationsPage() {
           String(s.time_of_day_slot || s.timeSlot || '').toLowerCase() === slot.toLowerCase()
         );
 
-        const matchingLog = logFromPrescription || logFromStored || logFromSchedule;
+        const matchingLog = logFromStored || logFromPrescription || logFromSchedule;
 
         const rawStatus = String(matchingLog?.status || '').toLowerCase();
         const isGiven = rawStatus === 'administered' || rawStatus === 'given';
         const isMissed = rawStatus === 'missed';
+
+        const rawTimestamp =
+          matchingLog?.timestamp ||
+          matchingLog?.administered_at ||
+          matchingLog?.administered_time ||
+          matchingLog?.created_at ||
+          '';
+
+        const formatAdministeredTimestamp = (ts?: string) => {
+          if (!ts) return isGiven ? 'Done' : '—';
+          const d = new Date(ts);
+          if (isNaN(d.getTime())) return String(ts);
+          return d.toLocaleString([], {
+            month: 'short',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        };
 
         schedules.push({
           id: `sched-${doseKey}`,
@@ -547,7 +575,9 @@ export function NurseMedicationsPage() {
           scheduledTime: schedTime,
           nurse_name: matchingLog?.nurse_name || (isGiven ? (currentUser?.name || 'Duty Nurse') : '—'),
           nurse_id: matchingLog?.nurse_id || (isGiven ? 'NUR' : '—'),
-          administered_time: matchingLog?.timestamp ? new Date(matchingLog.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : (isGiven ? 'Done' : '—'),
+          administered_time: formatAdministeredTimestamp(rawTimestamp),
+          raw_timestamp: rawTimestamp || undefined,
+          notes: matchingLog?.notes || '',
           status: isGiven ? 'Administered' : isMissed ? 'Missed' : 'Due',
           log_id: matchingLog?.id || matchingLog?.log_id,
           special_instructions: p.special_instructions,
@@ -1396,6 +1426,7 @@ export function NurseMedicationsPage() {
       availableSlots: ['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime', 'As Needed'],
       status: row.status === 'Missed' ? 'Missed' : 'Administered',
       notes: row.notes || (row.status === 'Administered' ? 'Administered on time' : ''),
+      timestamp: toLocalDateTimeInputValue(row.raw_timestamp),
     });
   };
 
@@ -1404,6 +1435,12 @@ export function NurseMedicationsPage() {
     const slots = Array.isArray(row.time_of_day) && row.time_of_day.length > 0
       ? row.time_of_day
       : ['Morning', 'Afternoon', 'Evening', 'Night'];
+    const defaultSlot = slots[0] || 'Morning';
+    const existingLog =
+      getStoredMedLog(rawId, defaultSlot) ||
+      (Array.isArray(row.logs)
+        ? row.logs.find((l: any) => String(l.time_of_day_slot || '').toLowerCase() === String(defaultSlot).toLowerCase())
+        : null);
     setLogModalData({
       prescriptionDbId: rawId,
       medicationId: row.medication_id,
@@ -1411,10 +1448,11 @@ export function NurseMedicationsPage() {
       room: row.room,
       medicineName: row.medicine_name,
       dosage: row.dosage,
-      timeSlot: slots[0] || 'Morning',
+      timeSlot: defaultSlot,
       availableSlots: slots,
-      status: 'Administered',
-      notes: '',
+      status: existingLog?.status === 'Missed' ? 'Missed' : 'Administered',
+      notes: existingLog?.notes || '',
+      timestamp: toLocalDateTimeInputValue(existingLog?.timestamp),
     });
   };
 
@@ -1423,7 +1461,8 @@ export function NurseMedicationsPage() {
     if (!logModalData) return;
 
     setIsSubmittingLog(true);
-    const timestamp = new Date().toISOString();
+    const parsedDate = logModalData.timestamp ? new Date(logModalData.timestamp) : new Date();
+    const timestamp = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString();
     const newLog: StoredMedLog = {
       prescription_db_id: logModalData.prescriptionDbId,
       time_of_day_slot: logModalData.timeSlot,
@@ -2234,7 +2273,17 @@ export function NurseMedicationsPage() {
                       <select
                         className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
                         value={logModalData.timeSlot}
-                        onChange={e => setLogModalData({ ...logModalData, timeSlot: e.target.value })}
+                        onChange={e => {
+                          const newSlot = e.target.value;
+                          const existingSlotLog = getStoredMedLog(logModalData.prescriptionDbId, newSlot);
+                          setLogModalData({
+                            ...logModalData,
+                            timeSlot: newSlot,
+                            timestamp: existingSlotLog?.timestamp
+                              ? toLocalDateTimeInputValue(existingSlotLog.timestamp)
+                              : logModalData.timestamp,
+                          });
+                        }}
                       >
                         {(logModalData.availableSlots && logModalData.availableSlots.length > 0
                           ? logModalData.availableSlots
@@ -2259,6 +2308,34 @@ export function NurseMedicationsPage() {
                         <option value="Missed">Missed / Delayed</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                        <Clock size={11} className="text-cyan-600 dark:text-cyan-400" />
+                        Administration Timestamp (Date & Time) *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLogModalData({
+                            ...logModalData,
+                            timestamp: toLocalDateTimeInputValue(),
+                          })
+                        }
+                        className="text-[10px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                      >
+                        Set to Now
+                      </button>
+                    </div>
+                    <input
+                      type="datetime-local"
+                      required
+                      className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={logModalData.timestamp}
+                      onChange={e => setLogModalData({ ...logModalData, timestamp: e.target.value })}
+                    />
                   </div>
 
                   <div>

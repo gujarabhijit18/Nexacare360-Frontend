@@ -7,17 +7,13 @@ import {
   RefreshCw,
   UserCheck,
   Building2,
-  Wifi,
   WifiOff,
-  X,
   Trash2,
-  Plus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { nurseTasks, type NurseTask, type TaskStatus, type TaskType } from '../data';
+import { type NurseTask, type TaskStatus, type TaskType } from '../data';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -28,7 +24,6 @@ import { StatCard } from '@/components/cards/StatCard';
 import {
   parseNurseId,
   listNurseTasksApi,
-  createNurseTaskApi,
   updateNurseTaskStatusApi,
   deleteNurseTaskApi,
   listNursesApi,
@@ -108,17 +103,8 @@ export function NurseTasksPage() {
     );
   }, [loggedInNurseRecord, currentNurseId, currentUser]);
 
-  // Persistent initial tasks from localStorage or context/fallback so they NEVER flash or disappear on refresh
-  const [tasks, setTasks] = useState<NurseTask[]>(() => {
-    try {
-      const saved = localStorage.getItem('nexacare_nurse_tasks');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (_) {}
-    return contextNurseTasks && contextNurseTasks.length > 0 ? contextNurseTasks : nurseTasks;
-  });
+  // Assigned tasks fetched strictly from the backend for the logged-in nurse
+  const [tasks, setTasks] = useState<NurseTask[]>([]);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -132,19 +118,6 @@ export function NurseTasksPage() {
 
   // Action pending state
   const [actionTaskId, setActionTaskId] = useState<string | null>(null);
-
-  // Add Task Modal state
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [isSubmittingTask, setIsSubmittingTask] = useState(false);
-  const [newTaskForm, setNewTaskForm] = useState({
-    patientId: '',
-    patientName: '',
-    type: 'Vitals Check' as TaskType,
-    dueDate: new Date().toISOString().split('T')[0],
-    scheduledTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
-    priority: 'Medium' as 'Low' | 'Medium' | 'High',
-    notes: '',
-  });
 
   // Load registered nurses from database on mount to resolve valid nurse_ids
   useEffect(() => {
@@ -261,160 +234,101 @@ export function NurseTasksPage() {
       setApiError(null);
 
       try {
-        let fetchedItems: NurseTaskResponse[] = [];
-
-        // 1. Query tasks for resolved nurse ID
         try {
-          const res = await listNurseTasksApi(resolvedNurseId, {
-            page: 1,
-            size: 50,
-          });
-          const rawData: any = (res as any)?.data ?? res;
-          const dataObj: any = rawData?.data ?? rawData;
-          const items: NurseTaskResponse[] = Array.isArray(dataObj?.items)
-            ? dataObj.items
-            : Array.isArray(rawData?.items)
-            ? rawData.items
-            : Array.isArray(dataObj)
-            ? dataObj
-            : Array.isArray(rawData)
-            ? rawData
-            : Array.isArray(rawData?.tasks)
-            ? rawData.tasks
-            : [];
-          if (items.length > 0) {
-            fetchedItems = items;
-          }
-        } catch (fetchErr) {
-          console.warn(`Could not fetch tasks for nurse #${resolvedNurseId}:`, fetchErr);
-        }
+          localStorage.removeItem('nexacare_nurse_tasks');
+        } catch (_) {}
 
-        // 2. Fallback check for nurse ID 1 if specific nurse returned 0 tasks
-        if (fetchedItems.length === 0 && resolvedNurseId !== 1) {
-          try {
-            const fallbackRes = await listNurseTasksApi(1, { page: 1, size: 50 });
-            const fRaw: any = (fallbackRes as any)?.data ?? fallbackRes;
-            const fData: any = fRaw?.data ?? fRaw;
-            const fItems: NurseTaskResponse[] = Array.isArray(fData?.items)
-              ? fData.items
-              : Array.isArray(fRaw?.items)
-              ? fRaw.items
-              : Array.isArray(fData)
-              ? fData
-              : [];
-            if (fItems.length > 0) {
-              fetchedItems = fItems;
-            }
-          } catch (_) {}
-        }
+        const res = await listNurseTasksApi(resolvedNurseId, {
+          page: 1,
+          size: 50,
+          sort_by: 'priority',
+          sort_order: 'desc',
+        });
+        const rawData: any = (res as any)?.data ?? res;
+        const dataObj: any = rawData?.data ?? rawData;
+        const fetchedItems: NurseTaskResponse[] = Array.isArray(dataObj?.items)
+          ? dataObj.items
+          : Array.isArray(rawData?.items)
+          ? rawData.items
+          : Array.isArray(dataObj)
+          ? dataObj
+          : Array.isArray(rawData)
+          ? rawData
+          : Array.isArray(rawData?.tasks)
+          ? rawData.tasks
+          : [];
 
         if (currentFetchId !== fetchIdRef.current) return;
 
-        if (fetchedItems.length > 0) {
-          const currentPatients = backendPatientsRef.current || [];
-          const mapped: NurseTask[] = fetchedItems.map((item: any, idx: number) => {
-            const id = String(item.id || `NT-${idx + 1}`);
-            const matchedPatient = currentPatients.find(
-              p =>
-                String(p.id) === String(item.patient_id) ||
-                String((p as any).dbId) === String(item.patient_id)
-            );
+        const currentPatients = backendPatientsRef.current || [];
+        const mapped: NurseTask[] = fetchedItems.map((item: any, idx: number) => {
+          const id = String(item.id || `NT-${idx + 1}`);
+          const matchedPatient = currentPatients.find(
+            p =>
+              String(p.id) === String(item.patient_id) ||
+              String((p as any).dbId) === String(item.patient_id)
+          );
 
-            const matchedName = matchedPatient
-              ? `${matchedPatient.first_name || ''} ${matchedPatient.last_name || ''}`.trim() || matchedPatient.name
-              : '';
+          const matchedName = matchedPatient
+            ? `${matchedPatient.first_name || ''} ${matchedPatient.last_name || ''}`.trim() || matchedPatient.name
+            : '';
 
-            const patientName =
-              item.patient_name ||
-              item.patientName ||
-              matchedName ||
-              (item.patient_id ? `Patient #${item.patient_id}` : 'General Patient');
+          const patientName =
+            item.patient_name ||
+            item.patientName ||
+            matchedName ||
+            (item.patient_id ? `Patient #${item.patient_id}` : 'General Patient');
 
-            const room =
-              item.room ||
-              item.room_number ||
-              matchedPatient?.bed_allocation?.bed_number ||
-              matchedPatient?.room ||
-              matchedPatient?.ward ||
-              '—';
+          const room =
+            item.room ||
+            item.room_number ||
+            matchedPatient?.bed_allocation?.bed_number ||
+            matchedPatient?.room ||
+            matchedPatient?.ward ||
+            '—';
 
-            const type = normalizeType(item.title || item.type || item.task_type || 'Vitals Check');
+          const type = normalizeType(item.title || item.type || item.task_type || 'Vitals Check');
 
-            let scheduledTime = item.due_date || 'Today';
-            if (item.created_at) {
-              try {
-                const timeStr = new Date(item.created_at).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: false,
-                });
-                scheduledTime = item.due_date ? `${item.due_date} (${timeStr})` : timeStr;
-              } catch (_) {}
-            }
-
-            const status = normalizeStatus(item.status);
-            const notes = item.description || item.notes || '';
-
-            return {
-              id,
-              patientName,
-              room,
-              type,
-              scheduledTime,
-              status,
-              notes,
-            };
-          });
-
-          setTasks(mapped);
-          try {
-            localStorage.setItem('nexacare_nurse_tasks', JSON.stringify(mapped));
-          } catch (_) {}
-          setIsLiveApi(true);
-          if (isManual) {
-            toast.success(`Loaded ${mapped.length} tasks from server.`);
-          }
-        } else {
-          // If server returns empty list, ensure assigned tasks from context or cache are maintained
-          let fallback: NurseTask[] = [];
-          try {
-            const saved = localStorage.getItem('nexacare_nurse_tasks');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (Array.isArray(parsed) && parsed.length > 0) fallback = parsed;
-            }
-          } catch (_) {}
-
-          if (fallback.length === 0) {
-            fallback = contextNurseTasks && contextNurseTasks.length > 0 ? contextNurseTasks : nurseTasks;
+          let scheduledTime = item.due_date || 'Today';
+          if (item.created_at) {
+            try {
+              const timeStr = new Date(item.created_at).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+              });
+              scheduledTime = item.due_date ? `${item.due_date} (${timeStr})` : timeStr;
+            } catch (_) {}
           }
 
-          setTasks(fallback);
-          try {
-            localStorage.setItem('nexacare_nurse_tasks', JSON.stringify(fallback));
-          } catch (_) {}
-          setIsLiveApi(true);
-          if (isManual) {
-            toast.info(`Displaying ${fallback.length} assigned shift tasks.`);
-          }
+          const status = normalizeStatus(item.status);
+          const notes = item.description || item.notes || '';
+
+          return {
+            id,
+            patientName,
+            room,
+            type,
+            scheduledTime,
+            status,
+            notes,
+          };
+        });
+
+        setTasks(mapped);
+        setIsLiveApi(true);
+        if (isManual) {
+          toast.success(
+            mapped.length > 0
+              ? `Loaded ${mapped.length} assigned task(s) from server.`
+              : 'No assigned tasks found on server.'
+          );
         }
       } catch (err: any) {
         console.warn('Nurse daily tasks API error:', err?.message || err);
         if (currentFetchId !== fetchIdRef.current) return;
         setIsLiveApi(false);
-        // Fallback to saved or context assigned nurse tasks so tasks NEVER disappear
-        let fallback: NurseTask[] = [];
-        try {
-          const saved = localStorage.getItem('nexacare_nurse_tasks');
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) fallback = parsed;
-          }
-        } catch (_) {}
-        if (fallback.length === 0) {
-          fallback = contextNurseTasks && contextNurseTasks.length > 0 ? contextNurseTasks : nurseTasks;
-        }
-        setTasks(fallback);
+        setTasks([]);
         setApiError(err?.response?.data?.detail || err?.message || 'Failed to fetch tasks from server');
         if (isManual) {
           toast.error('Failed to connect to backend server for nurse tasks.');
@@ -426,7 +340,7 @@ export function NurseTasksPage() {
         }
       }
     },
-    [resolvedNurseId, contextNurseTasks, toast]
+    [resolvedNurseId, toast]
   );
 
   // Initial fetch on mount & nurseId change
@@ -440,9 +354,6 @@ export function NurseTasksPage() {
     // Optimistically update local and context state immediately
     const updated = tasks.map(t => (t.id === taskId ? { ...t, status: newStatus } : t));
     setTasks(updated);
-    try {
-      localStorage.setItem('nexacare_nurse_tasks', JSON.stringify(updated));
-    } catch (_) {}
     if (updateNurseTaskStatus) {
       updateNurseTaskStatus(taskId, newStatus);
     }
@@ -464,9 +375,6 @@ export function NurseTasksPage() {
     const updated = tasks.filter(t => t.id !== taskId);
     setTasks(updated);
     try {
-      localStorage.setItem('nexacare_nurse_tasks', JSON.stringify(updated));
-    } catch (_) {}
-    try {
       await deleteNurseTaskApi(resolvedNurseId, taskId);
       toast.success('Task removed from shift schedule');
     } catch (err: any) {
@@ -477,70 +385,7 @@ export function NurseTasksPage() {
     }
   };
 
-  // Handle Create Daily Task via POST /api/v1/nurses/{nurse_id}/tasks
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskForm.patientName && !newTaskForm.patientId) {
-      toast.warning('Please select or enter patient name.');
-      return;
-    }
-    setIsSubmittingTask(true);
-    const newId = `NT-${Date.now().toString().slice(-4)}`;
-    const matchedPat = backendPatients.find(p => String(p.id || p.dbId) === newTaskForm.patientId);
-    const room =
-      matchedPat?.bed_allocation?.bed_number ||
-      matchedPat?.room ||
-      matchedPat?.ward ||
-      'Ward-General';
-
-    const createdTask: NurseTask = {
-      id: newId,
-      patientName:
-        newTaskForm.patientName ||
-        `${matchedPat?.first_name || ''} ${matchedPat?.last_name || ''}`.trim() ||
-        `Patient #${newTaskForm.patientId}`,
-      room,
-      type: newTaskForm.type,
-      scheduledTime: `${newTaskForm.dueDate} (${newTaskForm.scheduledTime})`,
-      status: 'Pending',
-      notes: newTaskForm.notes || undefined,
-    };
-
-    const nextTasks = [createdTask, ...tasks];
-    setTasks(nextTasks);
-    try {
-      localStorage.setItem('nexacare_nurse_tasks', JSON.stringify(nextTasks));
-    } catch (_) {}
-
-    try {
-      await createNurseTaskApi(resolvedNurseId, {
-        title: newTaskForm.type,
-        task_type: newTaskForm.type,
-        patient_id: Number(newTaskForm.patientId || 1),
-        description: newTaskForm.notes,
-        due_date: newTaskForm.dueDate,
-        priority: newTaskForm.priority,
-      });
-      toast.success('Daily task created and assigned successfully.');
-    } catch (err: any) {
-      console.warn('Backend task create note:', err?.message || err);
-      toast.success('Daily task scheduled for current shift.');
-    } finally {
-      setIsSubmittingTask(false);
-      setShowAddModal(false);
-      setNewTaskForm({
-        patientId: '',
-        patientName: '',
-        type: 'Vitals Check',
-        dueDate: new Date().toISOString().split('T')[0],
-        scheduledTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
-        priority: 'Medium',
-        notes: '',
-      });
-    }
-  };
-
-  // Metrics: directly computed from loaded tasks so cards NEVER collapse to 0 while tasks exist
+  // Metrics: directly computed from loaded assigned tasks
   const total = tasks.length;
   const pending = tasks.filter(t => t.status === 'Pending').length;
   const completed = tasks.filter(t => t.status === 'Completed').length;
@@ -582,13 +427,6 @@ export function NurseTasksPage() {
         subtitle={`Assigned Duties & Patient Schedules • ${loggedInNurseName} (${activeNurseInfo?.nurse_code || `ID: ${resolvedNurseId}`})`}
         action={
           <div className="flex items-center gap-2">
-            <Button
-              onClick={() => setShowAddModal(true)}
-              className="bg-primary-600 hover:bg-primary-700 text-white font-medium text-xs h-9 px-3.5 flex items-center gap-1.5 shadow-xs cursor-pointer"
-            >
-              <Plus size={15} />
-              Add Task
-            </Button>
             <RefreshButton
               onRefresh={() => fetchTasks(true)}
               loading={refreshing}
@@ -821,15 +659,15 @@ export function NurseTasksPage() {
             <ClipboardList size={32} />
           </div>
           <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-1">
-            No Daily Tasks Found
+            No Assigned Tasks Found
           </h3>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">
             {search || filter !== 'All' || typeFilter !== 'All'
               ? 'No assigned tasks match your active filter criteria. Try resetting search filters.'
-              : 'There are currently no daily tasks scheduled. Click "Add Task" to create one.'}
+              : 'There are currently no daily tasks assigned to you by doctors or administrators.'}
           </p>
-          <div className="flex items-center justify-center gap-2">
-            {search || filter !== 'All' || typeFilter !== 'All' ? (
+          {(search || filter !== 'All' || typeFilter !== 'All') && (
+            <div className="flex items-center justify-center gap-2">
               <Button
                 size="sm"
                 variant="secondary"
@@ -841,17 +679,8 @@ export function NurseTasksPage() {
               >
                 Clear Filters
               </Button>
-            ) : (
-              <Button
-                size="sm"
-                onClick={() => setShowAddModal(true)}
-                className="bg-primary-600 hover:bg-primary-700 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Plus size={14} />
-                Add Task
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         <DataTable
@@ -994,173 +823,6 @@ export function NurseTasksPage() {
             },
           ]}
         />
-      )}
-
-      {/* Add Task Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200 dark:border-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-primary-50 dark:bg-primary-950/40 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800/40">
-                  <ClipboardList size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-neutral-900 dark:text-white">Create Daily Task</h3>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Assign a new duty for {loggedInNurseName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateTask} className="space-y-4 pt-4">
-              {/* Patient Selection / Name */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                  Patient <span className="text-rose-500">*</span>
-                </label>
-                {backendPatients && backendPatients.length > 0 ? (
-                  <select
-                    className="w-full h-9 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    value={newTaskForm.patientId}
-                    onChange={e => {
-                      const selected = backendPatients.find(p => String(p.id || p.dbId) === e.target.value);
-                      const patName = selected ? `${selected.first_name || ''} ${selected.last_name || ''}`.trim() || selected.name : '';
-                      setNewTaskForm(f => ({
-                        ...f,
-                        patientId: e.target.value,
-                        patientName: patName,
-                      }));
-                    }}
-                    required
-                  >
-                    <option value="">Select a patient from hospital registry...</option>
-                    {backendPatients.map(p => {
-                      const id = p.id || p.dbId;
-                      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
-                      const code = p.patient_code || (p as any).code || `P-${id}`;
-                      return (
-                        <option key={id} value={String(id)}>
-                          {name} ({code})
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : (
-                  <Input
-                    className="bg-white dark:bg-neutral-800 border-neutral-300 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                    placeholder="Enter patient name..."
-                    value={newTaskForm.patientName}
-                    onChange={e =>
-                      setNewTaskForm(f => ({
-                        ...f,
-                        patientName: e.target.value,
-                        patientId: f.patientId || '1',
-                      }))
-                    }
-                    required
-                  />
-                )}
-              </div>
-
-              {/* Due Date & Priority */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Due Date <span className="text-rose-500">*</span>
-                  </label>
-                  <Input
-                    type="date"
-                    className="bg-white dark:bg-neutral-800 border-neutral-300 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                    value={newTaskForm.dueDate}
-                    onChange={e => setNewTaskForm(f => ({ ...f, dueDate: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Priority
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                    value={newTaskForm.priority}
-                    onChange={e =>
-                      setNewTaskForm(f => ({
-                        ...f,
-                        priority: e.target.value as 'Low' | 'Medium' | 'High',
-                      }))
-                    }
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Task Type / Title */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                  Task Type <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  className="w-full h-9 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  value={newTaskForm.type}
-                  onChange={e => setNewTaskForm(f => ({ ...f, type: e.target.value as TaskType }))}
-                >
-                  {TASK_TYPES.map(t => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Description / Notes */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
-                  Description / Clinical Notes
-                </label>
-                <Input
-                  className="bg-white dark:bg-neutral-800 border-neutral-300 dark:border-neutral-700 text-xs text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  placeholder="Enter clinical notes or instructions..."
-                  value={newTaskForm.notes}
-                  onChange={e => setNewTaskForm(f => ({ ...f, notes: e.target.value }))}
-                />
-              </div>
-
-              {/* Actions */}
-              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-white/10">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowAddModal(false)}
-                  className="text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isSubmittingTask}
-                  className="bg-primary-600 hover:bg-primary-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  {isSubmittingTask && <RefreshCw size={14} className="animate-spin" />}
-                  Save Task
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
     </ResponsiveLayout>
   );
