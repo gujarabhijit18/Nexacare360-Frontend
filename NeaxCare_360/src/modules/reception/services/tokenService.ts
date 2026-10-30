@@ -728,7 +728,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           const mapped = mapQueueStatus(apptStatusRaw);
           derivedApptStatus = mapped === 'Waiting' ? 'Pending' : mapped;
         }
-        if (derivedApptStatus === 'Waiting' || derivedApptStatus === 'Scheduled') {
+        if ((derivedApptStatus as string) === 'Waiting' || derivedApptStatus === 'Scheduled') {
           derivedApptStatus = 'Pending';
         }
 

@@ -13,7 +13,7 @@ import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi, clearApiCache } from '@/api/api';
 import { showApiError } from '@/utils/showApiError';
 import * as XLSX from 'xlsx';
 import { demoDoctors } from '@/data/doctors';

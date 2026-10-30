@@ -466,7 +466,7 @@ export async function fetchTodayVisits(filters?: VisitFilterOptions): Promise<Vi
 
     if (!isFromTodayApi || rawItems.length === 0) {
       try {
-        const res: any = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' });
+        const res: any = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' } as any);
         const raw = res?.data ?? res;
         const rawObj = raw as any;
         let allItems: any[] = [];
