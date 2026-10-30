@@ -726,7 +726,16 @@ export function DoctorManagementPage() {
     try {
       const res = await listDepartmentsApi({ page: 1, size: 100 });
       const paginated = unwrapDepartmentsPaginated(res);
-      setDepartments(paginated.items);
+      setDepartments((previous) => {
+        const unchanged =
+          previous.length === paginated.items.length &&
+          previous.every(
+            (department, index) =>
+              department.department_id === paginated.items[index].department_id &&
+              department.department_name === paginated.items[index].department_name
+          );
+        return unchanged ? previous : paginated.items;
+      });
       return paginated.items;
     } catch {
       return [];
