@@ -733,6 +733,7 @@ export function NurseMedicationsPage() {
             (patCodeLower && activePatientCodes.has(patCodeLower)) ||
             (patNameLower && activePatientNames.has(patNameLower)) ||
             (matchedPat && activePatientIds.has(String(matchedPat.id)));
+          const isAssigned = Boolean(isRecordForActiveNursePatient);
 
           if (activePatientIds.size > 0 && !isRecordForActiveNursePatient) {
             return;
@@ -918,6 +919,7 @@ export function NurseMedicationsPage() {
               (patCodeLower && activePatientCodes.has(patCodeLower)) ||
               (patNameLower && activePatientNames.has(patNameLower)) ||
               (matchedPat && activePatientIds.has(String(matchedPat.id)));
+            const isAssigned = Boolean(isRecordForActiveNursePatient);
 
             if (activePatientIds.size > 0 && !isRecordForActiveNursePatient) {
               return;
