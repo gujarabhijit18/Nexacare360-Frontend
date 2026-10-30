@@ -100,6 +100,32 @@ function displayName(p: PatientApi) {
     .join(' ');
 }
 
+function formatDoctorDisplayName(raw: string): string {
+  const name = raw.trim();
+  if (!name || /^doctor\s*#/i.test(name) || name === '—') return '';
+  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+}
+
+function resolveAppointmentDoctorName(appt: any, doctors: any[]): string {
+  const nested = appt?.doctor || appt?.doctor_details;
+  const nestedName = nested
+    ? `${nested.first_name || nested.firstName || ''} ${nested.last_name || nested.lastName || ''}`.trim()
+      || nested.name
+      || nested.full_name
+      || nested.doctor_name
+    : '';
+  const direct = appt?.doctor_name || appt?.doctorName;
+  const fromFields = formatDoctorDisplayName(String(nestedName || direct || ''));
+  if (fromFields) return fromFields;
+
+  const docId = appt?.doctor_id ?? appt?.doctorId ?? nested?.id;
+  if (docId == null || !doctors?.length) return '—';
+  const match = doctors.find((d) => d && String(d.id) === String(docId));
+  if (!match) return '—';
+  const lookedUp = `${match.first_name || ''} ${match.last_name || ''}`.trim() || match.name || match.full_name || '';
+  return formatDoctorDisplayName(String(lookedUp)) || '—';
+}
+
 function ageFromDob(dob?: string): number {
   if (!dob) return 0;
   const birth = new Date(dob);
@@ -2910,6 +2936,14 @@ export function PatientsPage() {
                       const res = await getPatientAppointmentsApi(selectedPatient.id);
                       const items = res?.data ?? [];
                       setPatientAppointments(items);
+                      if ((dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors).length === 0) {
+                        try {
+                          const docRes = await listDoctorsApi({ page: 1, size: 200 });
+                          const docItems = unwrapPaginated(docRes).items || [];
+                          dbDoctorsRef.current = docItems;
+                          setDbDoctors(docItems);
+                        } catch { }
+                      }
                       setShowAppointmentsView(true);
                     } catch {
                       setPatientAppointments([]);
@@ -3534,7 +3568,10 @@ export function PatientsPage() {
                       const dateStr = appt.appointment_date || '';
                       const timeStr = appt.appointment_time || '';
                       const status = appt.appointment_status || 'Scheduled';
-                      const docName = '—';
+                      const docName = resolveAppointmentDoctorName(
+                        appt,
+                        dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors
+                      );
                       const typeLabel = appt.appointment_type || 'Consultation';
                       const notes = appt.notes || '';
                       const statusColor =
