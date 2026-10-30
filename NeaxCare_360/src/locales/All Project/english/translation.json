@@ -27,7 +27,7 @@
     "required": "*",
     "refresh": "Refresh",
     "refreshing": "Refreshing...",
-    "clearFilters": "Clear Filter",
+    "clearFilters": "Clear Filters",
     "pagination": {
       "showing": "Showing {{start}}–{{end}} of {{total}} records",
       "show": "Show:",
