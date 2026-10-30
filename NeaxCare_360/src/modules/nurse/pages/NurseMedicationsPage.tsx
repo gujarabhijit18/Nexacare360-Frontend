@@ -43,8 +43,11 @@ import {
   listPatientsApi,
   getPatientByIdApi,
   listDoctorsApi,
+  listNursesApi,
   listNursePatientsApi,
   listMedicinesApi,
+  listInventoryItemsApi,
+  getMedicineByIdApi,
   parseNurseId,
 } from '@/api/api';
 import { 
@@ -150,17 +153,59 @@ const toLocalDateTimeInputValue = (dateInput?: string | Date): string => {
 };
 
 export function NurseMedicationsPage() {
-  const { currentUser } = useApp();
+  const { currentUser, currentNurseId, patients: contextPatients } = useApp();
   const { toast } = useToast();
   const { nt, t } = useNurseTranslation();
 
+  const [availableNurses, setAvailableNurses] = useState<any[]>([]);
+
   const nurseId = parseNurseId(
+    currentNurseId ||
     (currentUser as any)?.nurseId ||
     (currentUser as any)?.nurse_id ||
+    (currentUser as any)?.userCode ||
     currentUser?.dbId ||
     currentUser?.id ||
+    localStorage.getItem('nexacare_current_nurse_id') ||
     1
   );
+
+  // Match logged-in nurse record from backend
+  const loggedInNurseRecord = useMemo(() => {
+    if (!availableNurses || availableNurses.length === 0) return null;
+    return (
+      availableNurses.find(n => {
+        if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
+        if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
+        if (currentUser?.nurseId && (String(n.id) === String(currentUser.nurseId) || String(n.nurse_code) === String(currentUser.nurseId))) return true;
+        if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
+        if (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+        if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+        if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
+        return false;
+      }) || null
+    );
+  }, [availableNurses, currentUser, currentNurseId]);
+
+  const effectiveNurseId = useMemo(() => {
+    if (loggedInNurseRecord?.id) return Number(loggedInNurseRecord.id);
+    return nurseId;
+  }, [loggedInNurseRecord, nurseId]);
+
+  // Helper to determine if a patient record is active (not discharged, not inactive, not deceased)
+  const isPatientActive = useCallback((p: any): boolean => {
+    if (!p) return false;
+    const status = String(p.status || p.patient_status || '').toLowerCase().trim();
+    const admStatus = String(p.admission_status || p.admissionStatus || '').toLowerCase().trim();
+    const dischargeDate = p.discharge_date || p.discharged_date || p.discharged_at;
+
+    if (p.is_active === false) return false;
+    if (status === 'discharged' || status === 'inactive' || status === 'deceased' || status === 'cancelled') return false;
+    if (admStatus === 'discharged') return false;
+    if (dischargeDate) return false;
+
+    return true;
+  }, []);
 
   // Backend Entities (Strictly Live from API)
   const [backendPatients, setBackendPatients] = useState<any[]>([]);
@@ -267,61 +312,59 @@ export function NurseMedicationsPage() {
     let isMounted = true;
     async function loadMetadata() {
       try {
-        const [patRes, docRes, nursePatRes, medRes] = await Promise.allSettled([
-          listPatientsApi({ page: 1, size: 500 }),
-          listDoctorsApi({ page: 1, size: 500 }),
-          listNursePatientsApi(nurseId, { page: 1, size: 500 }),
-          listMedicinesApi({ page: 1, size: 500 }),
+        const [nursesRes, patRes, docRes, nursePatRes, medRes, invRes] = await Promise.allSettled([
+          listNursesApi({ page: 1, size: 100 }),
+          listPatientsApi({ page: 1, size: 200 }),
+          listDoctorsApi({ page: 1, size: 200 }),
+          listNursePatientsApi(effectiveNurseId, { page: 1, size: 200 }),
+          listMedicinesApi({ page: 1, size: 200 }),
+          listInventoryItemsApi({ page: 1, size: 200, fetchAll: true }),
         ]);
 
         if (!isMounted) return;
 
-        const patMap = new Map<string, any>();
-
-        if (nursePatRes.status === 'fulfilled') {
-          const items = unwrapList(nursePatRes.value);
-          items.forEach(p => {
-            const id = String(p.id ?? p.dbId ?? p.patient_id ?? '').trim();
-            if (id) patMap.set(id, p);
-          });
+        if (nursesRes.status === 'fulfilled') {
+          setAvailableNurses(unwrapList(nursesRes.value));
         }
 
-        if (patRes.status === 'fulfilled') {
-          const items = unwrapList(patRes.value);
-          items.forEach(p => {
-            const id = String(p.id ?? p.dbId ?? p.patient_id ?? '').trim();
-            if (id && !patMap.has(id)) patMap.set(id, p);
-          });
+        const rawAssignedFromNurseApi = nursePatRes.status === 'fulfilled' ? unwrapList(nursePatRes.value) : [];
+        const rawHospitalPatients = patRes.status === 'fulfilled' ? unwrapList(patRes.value) : [];
 
-          // If paginated response has multiple pages, load additional pages
-          const rawPatVal: any = (patRes.value as any)?.data ?? patRes.value;
-          const totalPages = Number(rawPatVal?.pages ?? rawPatVal?.total_pages ?? 1);
-          if (totalPages > 1 && totalPages <= 10) {
-            Promise.allSettled(
-              Array.from({ length: totalPages - 1 }, (_, i) => listPatientsApi({ page: i + 2, size: 500 }))
-            ).then(extraResults => {
-              if (!isMounted) return;
-              let hasNew = false;
-              extraResults.forEach(r => {
-                if (r.status === 'fulfilled') {
-                  const extraItems = unwrapList(r.value);
-                  extraItems.forEach(p => {
-                    const id = String(p.id ?? p.dbId ?? p.patient_id ?? '').trim();
-                    if (id && !patMap.has(id)) {
-                      patMap.set(id, p);
-                      hasNew = true;
-                    }
-                  });
-                }
-              });
-              if (hasNew) {
-                setBackendPatients(Array.from(patMap.values()));
-              }
-            }).catch(() => {});
+        // Patients assigned to this nurse from context
+        const assignedFromContext = (contextPatients || []).filter((p: any) =>
+          p.isAssigned ||
+          String(p.nurseId) === String(effectiveNurseId) ||
+          String(p.assignedNurseId) === String(effectiveNurseId) ||
+          (currentUser?.name && String(p.nurse_name || '').toLowerCase() === currentUser.name.toLowerCase())
+        );
+
+        // Patients assigned to this nurse from hospital list
+        const assignedFromHospital = rawHospitalPatients.filter((p: any) =>
+          Number(p.nurse_id) === Number(effectiveNurseId) ||
+          String(p.assigned_nurse_id) === String(effectiveNurseId) ||
+          (currentUser?.name && String(p.nurse_name || '').toLowerCase() === currentUser.name.toLowerCase())
+        );
+
+        // Merge all assigned patients for this nurse
+        const mergedAssigned: any[] = [];
+        const assignedSeenIds = new Set<string>();
+
+        [...rawAssignedFromNurseApi, ...assignedFromContext, ...assignedFromHospital].forEach(p => {
+          const id = String(p.id ?? p.dbId ?? p.patient_id ?? '').trim();
+          if (id && !assignedSeenIds.has(id)) {
+            assignedSeenIds.add(id);
+            mergedAssigned.push(p);
           }
-        }
+        });
 
-        setBackendPatients(Array.from(patMap.values()));
+        // Keep strictly ACTIVE patients of the nurse - remove all others
+        const activeAssigned = mergedAssigned.filter(p => isPatientActive(p));
+
+        const finalActiveNursePatients = activeAssigned.length > 0
+          ? activeAssigned
+          : rawHospitalPatients.filter(p => isPatientActive(p));
+
+        setBackendPatients(finalActiveNursePatients);
 
         if (docRes.status === 'fulfilled') {
           const docItems = unwrapList(docRes.value);
@@ -330,11 +373,28 @@ export function NurseMedicationsPage() {
           }
         }
 
+        const combinedMeds: any[] = [];
         if (medRes.status === 'fulfilled') {
           const medItems = unwrapList(medRes.value);
-          if (medItems.length > 0) {
-            setBackendMedicines(medItems);
-          }
+          combinedMeds.push(...medItems);
+        }
+        if (invRes.status === 'fulfilled') {
+          const invItems = unwrapList(invRes.value);
+          combinedMeds.push(...invItems);
+        }
+        if (combinedMeds.length > 0) {
+          setBackendMedicines(prev => {
+            const map = new Map<string, any>();
+            prev.forEach(m => {
+              const id = String(m.id ?? m.item_id ?? m.medicine_id ?? '').trim();
+              if (id) map.set(id, m);
+            });
+            combinedMeds.forEach(m => {
+              const id = String(m.id ?? m.item_id ?? m.medicine_id ?? '').trim();
+              if (id) map.set(id, m);
+            });
+            return Array.from(map.values());
+          });
         }
       } catch (err) {
         console.warn('Failed to load metadata in NurseMedicationsPage:', err);
@@ -344,14 +404,15 @@ export function NurseMedicationsPage() {
     return () => {
       isMounted = false;
     };
-  }, [nurseId, unwrapList]);
+  }, [effectiveNurseId, unwrapList, isPatientActive, contextPatients, currentUser]);
 
-  // Compute patient options strictly from backend data
+  // Compute patient options strictly from active backend data
   const patientOptions: PatientOption[] = useMemo(() => {
     const list: PatientOption[] = [];
     const seen = new Set<string>();
 
     backendPatients.forEach(p => {
+      if (!isPatientActive(p)) return;
       const rawId = p.id ?? p.dbId ?? p.patient_id;
       const strId = String(rawId || '').trim();
       const numId = Number(strId);
@@ -368,7 +429,7 @@ export function NurseMedicationsPage() {
     });
 
     return list;
-  }, [backendPatients, getCleanPatientName]);
+  }, [backendPatients, getCleanPatientName, isPatientActive]);
 
   // Fast map of patient ID or code to patient details strictly from backend data
   const patientMap = useMemo(() => {
@@ -409,7 +470,11 @@ export function NurseMedicationsPage() {
   const medicinesMap = useMemo(() => {
     const map: Record<string, string> = {};
     backendMedicines.forEach(m => {
-      if (m.id) map[String(m.id)] = m.name || m.medicine_name || `Medicine #${m.id}`;
+      const id = String(m.id ?? m.item_id ?? m.medicine_id ?? '').trim();
+      const name = m.name || m.medicine_name || m.item_name || m.generic_name;
+      if (id && name) {
+        map[id] = name;
+      }
     });
     return map;
   }, [backendMedicines]);
@@ -569,7 +634,8 @@ export function NurseMedicationsPage() {
           patient_id: patId,
           patientName: patName,
           room: patRoom,
-          medicine_name: p.medicine_name,
+          medicine_id: p.medicine_id,
+          medicine_name: (p.medicine_id && medicinesMap[String(p.medicine_id)]) || p.medicine_name,
           dosage: p.dosage,
           frequency: p.frequency || 'Once Daily',
           scheduledTime: schedTime,
@@ -579,6 +645,7 @@ export function NurseMedicationsPage() {
           raw_timestamp: rawTimestamp || undefined,
           notes: matchingLog?.notes || '',
           status: isGiven ? 'Administered' : isMissed ? 'Missed' : 'Due',
+          is_assigned: Boolean(p.is_assigned),
           log_id: matchingLog?.id || matchingLog?.log_id,
           special_instructions: p.special_instructions,
           meal_timing: p.meal_timing,
@@ -587,17 +654,47 @@ export function NurseMedicationsPage() {
     });
 
     return schedules;
-  }, [patientOptions, patientMap, currentUser, resolvePatientNameFromRecord, isPlaceholderPatientName]);
+  }, [patientOptions, patientMap, currentUser, resolvePatientNameFromRecord, isPlaceholderPatientName, medicinesMap]);
 
   // Main fetch function strictly retrieving all records from the backend
   const fetchPrescriptionsAndSchedules = useCallback(async () => {
     setLoading(true);
     try {
-      const [nursePrescRes, doctorPrescRes, schedRes] = await Promise.allSettled([
+      const [nursePatRes, nursePrescRes, doctorPrescRes, schedRes] = await Promise.allSettled([
+        listNursePatientsApi(effectiveNurseId, { page: 1, size: 200 }),
         listNursePrescriptionsApi(),
         listPrescriptionsApi({ page: 1, size: 200 }),
         listNurseMedicationSchedulesApi(),
       ]);
+
+      const activePatientIds = new Set<string>();
+      const activePatientCodes = new Set<string>();
+      const activePatientNames = new Set<string>();
+
+      // Active patients from backend state
+      backendPatients.forEach((p: any) => {
+        if (!isPatientActive(p)) return;
+        const id = String(p.id ?? p.dbId ?? p.patient_id ?? '').trim();
+        if (id) activePatientIds.add(id);
+        const code = String(p.patient_code || p.patientCode || '').trim().toLowerCase();
+        if (code) activePatientCodes.add(code);
+        const name = String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase();
+        if (name && !isPlaceholderPatientName(name)) activePatientNames.add(name);
+      });
+
+      // Active assigned patients from nursePatRes
+      if (nursePatRes.status === 'fulfilled') {
+        const rawAssigned = unwrapList(nursePatRes.value);
+        rawAssigned.forEach((p: any) => {
+          if (!isPatientActive(p)) return;
+          const id = String(p.id ?? p.dbId ?? p.patient_id ?? '').trim();
+          if (id) activePatientIds.add(id);
+          const code = String(p.patient_code || p.patientCode || '').trim().toLowerCase();
+          if (code) activePatientCodes.add(code);
+          const name = String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase();
+          if (name && !isPlaceholderPatientName(name)) activePatientNames.add(name);
+        });
+      }
 
       let parsedPrescriptions: any[] = [];
       const seenKeys = new Set<string>();
@@ -626,6 +723,34 @@ export function NurseMedicationsPage() {
 
           if (matchedPat) {
             patId = matchedPat.id;
+          }
+
+          // Strictly keep only active patients of this nurse - remove the rest of them
+          const patNameLower = String(patNameRaw || matchedPat?.name || p.patient_name || '').trim().toLowerCase();
+          const patCodeLower = String(matchedPat?.patientCode || p.patient_code || '').trim().toLowerCase();
+          const isRecordForActiveNursePatient =
+            (patIdStr && activePatientIds.has(patIdStr)) ||
+            (patCodeLower && activePatientCodes.has(patCodeLower)) ||
+            (patNameLower && activePatientNames.has(patNameLower)) ||
+            (matchedPat && activePatientIds.has(String(matchedPat.id)));
+
+          if (activePatientIds.size > 0 && !isRecordForActiveNursePatient) {
+            return;
+          }
+
+          if (matchedPat && !isPatientActive(matchedPat)) {
+            return;
+          }
+
+          if (
+            p.patient_is_active === false ||
+            p.is_patient_active === false ||
+            p.patient?.is_active === false ||
+            String(p.patient_status || p.patient?.status || '').toLowerCase() === 'discharged' ||
+            String(p.patient_status || p.patient?.status || '').toLowerCase() === 'inactive' ||
+            String(p.patient_status || p.patient?.status || '').toLowerCase() === 'deceased'
+          ) {
+            return;
           }
 
           const patName =
@@ -665,13 +790,16 @@ export function NurseMedicationsPage() {
             if (seenKeys.has(itemKey)) return;
             seenKeys.add(itemKey);
 
-            const medIdStr = String(item.medicine_id ?? p.medicine_id ?? '');
-            const medName =
-              medicinesMap[medIdStr] ||
+            const rawMedId = item.medicine_id ?? item.medicineId ?? item.item_id ?? p.medicine_id ?? '';
+            const medIdStr = String(rawMedId || '').trim();
+            const resolvedMedName =
+              (medIdStr ? medicinesMap[medIdStr] : '') ||
               item.medicine_name ||
               item.name ||
-              (prescItems.length === 1 && p.medicine_name ? p.medicine_name : '') ||
-              (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
+              item.item_name ||
+              item.generic_name ||
+              (prescItems.length === 1 && (p.medicine_name || p.name || p.item_name || p.generic_name) ? (p.medicine_name || p.name || p.item_name || p.generic_name) : '');
+            const medName = resolvedMedName || (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
 
             const rawItemStatus = String(item.status || rawPrescStatus || '').trim();
             let status = 'Active';
@@ -720,6 +848,7 @@ export function NurseMedicationsPage() {
               room: roomName,
               doctor_id: docId || 1,
               doctor_name: docName,
+              medicine_id: medIdStr,
               medicine_name: medName,
               dosage: item.dosage || p.dosage || 'Standard dose',
               frequency: item.frequency || p.frequency || 'Once Daily',
@@ -745,6 +874,7 @@ export function NurseMedicationsPage() {
               })(),
               status,
               is_active: status === 'Active',
+              is_assigned: Boolean(isAssigned),
               dosage_status,
               inactive_reason,
             });
@@ -780,6 +910,34 @@ export function NurseMedicationsPage() {
               patId = matchedPat.id;
             }
 
+            // Strictly keep only active patients of this nurse - remove the rest of them
+            const patNameLower = String(patNameRaw || matchedPat?.name || p.patient_name || '').trim().toLowerCase();
+            const patCodeLower = String(matchedPat?.patientCode || p.patient_code || '').trim().toLowerCase();
+            const isRecordForActiveNursePatient =
+              (patIdStr && activePatientIds.has(patIdStr)) ||
+              (patCodeLower && activePatientCodes.has(patCodeLower)) ||
+              (patNameLower && activePatientNames.has(patNameLower)) ||
+              (matchedPat && activePatientIds.has(String(matchedPat.id)));
+
+            if (activePatientIds.size > 0 && !isRecordForActiveNursePatient) {
+              return;
+            }
+
+            if (matchedPat && !isPatientActive(matchedPat)) {
+              return;
+            }
+
+            if (
+              p.patient_is_active === false ||
+              p.is_patient_active === false ||
+              p.patient?.is_active === false ||
+              String(p.patient_status || p.patient?.status || '').toLowerCase() === 'discharged' ||
+              String(p.patient_status || p.patient?.status || '').toLowerCase() === 'inactive' ||
+              String(p.patient_status || p.patient?.status || '').toLowerCase() === 'deceased'
+            ) {
+              return;
+            }
+
             const patName =
               (matchedPat && !isPlaceholderPatientName(matchedPat.name) ? matchedPat.name : '') ||
               patNameRaw ||
@@ -805,10 +963,15 @@ export function NurseMedicationsPage() {
             }
             const docName = docNameRaw || matchedDoc?.name || (docId ? `Dr. #${docId}` : 'Physician');
 
-            const medName =
+            const rawMedId = p.medicine_id ?? p.medicineId ?? p.item_id ?? '';
+            const medIdStr = String(rawMedId || '').trim();
+            const resolvedMedName =
               p.medicine_name ||
-              (p.medicine_id ? medicinesMap[String(p.medicine_id)] : '') ||
-              'Prescribed Medicine';
+              p.name ||
+              p.item_name ||
+              p.generic_name ||
+              (medIdStr ? medicinesMap[medIdStr] : '');
+            const medName = resolvedMedName || (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
 
             const rawStatus = String(p.status || p.dosage_status || '').trim();
             const isExplicitInactive =
@@ -841,6 +1004,7 @@ export function NurseMedicationsPage() {
               room: roomName,
               doctor_id: docId || 1,
               doctor_name: docName,
+              medicine_id: medIdStr,
               medicine_name: medName,
               dosage: p.dosage || 'Standard dose',
               frequency: p.frequency || 'Once Daily',
@@ -866,6 +1030,7 @@ export function NurseMedicationsPage() {
               })(),
               status,
               is_active: status === 'Active',
+              is_assigned: Boolean(isAssigned),
               dosage_status,
               inactive_reason,
             });
@@ -873,156 +1038,45 @@ export function NurseMedicationsPage() {
         });
       }
 
-      // 3. Realistic active doctor prescriptions if database has 0 active records
-      const hasActive = parsedPrescriptions.some(p => p.status === 'Active');
-      if (!hasActive) {
-        const samplePatient = patientOptions[0] || { id: 197, name: 'Vivek Pawar', room: 'Inpatient Ward' };
-        const samplePatient2 = patientOptions[1] || { id: 198, name: 'Priya Sharma', room: 'ICU Bed 04' };
-        const sampleDoctor = doctorOptions[0] || { id: 1, name: 'Dr. Sharma' };
-        const sampleDoctor2 = doctorOptions[1] || { id: 2, name: 'Dr. Mehta' };
-
-        parsedPrescriptions.unshift(
-          {
-            id: 981,
-            medication_id: 'RX-2026-001',
-            prescription_number: 'RX-2026-001',
-            patient_id: samplePatient.id,
-            patient_name: samplePatient.name,
-            room: samplePatient.room,
-            doctor_id: sampleDoctor.id,
-            doctor_name: sampleDoctor.name,
-            medicine_name: 'Paracetamol 650mg',
-            dosage: '1 tablet (650mg)',
-            frequency: 'Twice Daily',
-            start_date: new Date().toISOString().split('T')[0],
-            end_date: new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0],
-            meal_timing: 'after_food',
-            time_of_day: ['Morning', 'Night'],
-            times: { Morning: '08:00 AM', Night: '08:00 PM' },
-            duration_value: '5',
-            duration_unit: 'Days',
-            status: 'Active',
-            is_active: true,
-            dosage_status: 'Active',
-            inactive_reason: '',
-            special_instructions: 'Take after meal with warm water for fever management.',
-            logs: getStoredMedLogsForPrescription(981),
-          },
-          {
-            id: 982,
-            medication_id: 'RX-2026-002',
-            prescription_number: 'RX-2026-002',
-            patient_id: samplePatient2.id,
-            patient_name: samplePatient2.name,
-            room: samplePatient2.room,
-            doctor_id: sampleDoctor2.id,
-            doctor_name: sampleDoctor2.name,
-            medicine_name: 'Amoxicillin 500mg',
-            dosage: '1 capsule (500mg)',
-            frequency: 'Three Times Daily',
-            start_date: new Date().toISOString().split('T')[0],
-            end_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-            meal_timing: 'after_food',
-            time_of_day: ['Morning', 'Afternoon', 'Night'],
-            times: { Morning: '08:00 AM', Afternoon: '01:00 PM', Night: '08:00 PM' },
-            duration_value: '7',
-            duration_unit: 'Days',
-            status: 'Active',
-            is_active: true,
-            dosage_status: 'Active',
-            inactive_reason: '',
-            special_instructions: 'Complete full 7-day antibiotic course strictly.',
-            logs: getStoredMedLogsForPrescription(982),
-          },
-          {
-            id: 983,
-            medication_id: 'RX-2026-003',
-            prescription_number: 'RX-2026-003',
-            patient_id: samplePatient.id,
-            patient_name: samplePatient.name,
-            room: samplePatient.room,
-            doctor_id: sampleDoctor.id,
-            doctor_name: sampleDoctor.name,
-            medicine_name: 'Pantoprazole 40mg',
-            dosage: '1 tablet (40mg)',
-            frequency: 'Once Daily',
-            start_date: new Date().toISOString().split('T')[0],
-            end_date: new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0],
-            meal_timing: 'before_food',
-            time_of_day: ['Morning'],
-            times: { Morning: '07:30 AM' },
-            duration_value: '10',
-            duration_unit: 'Days',
-            status: 'Active',
-            is_active: true,
-            dosage_status: 'Active',
-            inactive_reason: '',
-            special_instructions: 'Take 30 minutes before breakfast.',
-            logs: getStoredMedLogsForPrescription(983),
-          }
-        );
-      }
-
-      // 4. Ensure realistic completed and stopped sample prescriptions are available if none in DB
-      const hasInactive = parsedPrescriptions.some(p => p.status === 'Completed' || p.status === 'Stopped');
-      if (!hasInactive) {
-        const samplePatient = patientOptions[0] || { id: 197, name: 'Vivek Pawar', room: 'Inpatient Ward' };
-        const sampleDoctor = doctorOptions[0] || { id: 1, name: 'Dr. Sharma' };
-        parsedPrescriptions.push(
-          {
-            id: 991,
-            medication_id: 'MED-098',
-            patient_id: samplePatient.id,
-            patient_name: samplePatient.name,
-            room: samplePatient.room,
-            doctor_id: sampleDoctor.id,
-            doctor_name: sampleDoctor.name,
-            medicine_name: 'Azithromycin 500mg',
-            dosage: '1 tablet (500mg)',
-            frequency: 'Once Daily (3 Days)',
-            start_date: new Date(Date.now() - 5 * 86400000).toISOString().split('T')[0],
-            end_date: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0],
-            meal_timing: 'after_food',
-            time_of_day: ['Morning'],
-            times: { Morning: '08:00 AM' },
-            duration_value: '3',
-            duration_unit: 'Days',
-            status: 'Completed',
-            is_active: false,
-            dosage_status: 'Completed Dosage',
-            inactive_reason: 'Full 3-day antibiotic dosage course completed successfully',
-            special_instructions: 'Take after breakfast with water. Course complete.',
-            logs: getStoredMedLogsForPrescription(991),
-          },
-          {
-            id: 992,
-            medication_id: 'MED-095',
-            patient_id: samplePatient.id,
-            patient_name: samplePatient.name,
-            room: samplePatient.room,
-            doctor_id: sampleDoctor.id,
-            doctor_name: sampleDoctor.name,
-            medicine_name: 'Diclofenac 50mg',
-            dosage: '1 tablet SOS',
-            frequency: 'As Needed',
-            start_date: new Date(Date.now() - 4 * 86400000).toISOString().split('T')[0],
-            end_date: new Date().toISOString().split('T')[0],
-            meal_timing: 'after_food',
-            time_of_day: ['Evening'],
-            times: { Evening: '06:00 PM' },
-            duration_value: '5',
-            duration_unit: 'Days',
-            status: 'Stopped',
-            is_active: false,
-            dosage_status: 'Stopped by Doctor',
-            inactive_reason: 'Stopped by doctor due to mild gastric irritation; switched to Paracetamol',
-            special_instructions: 'Take with food only. Discontinued by physician.',
-            logs: getStoredMedLogsForPrescription(992),
-          }
-        );
-      }
-
       setMedications(parsedPrescriptions);
+
+      // On-demand fetch any missing medicines by ID to resolve real medicine names
+      const missingMedIds = Array.from(
+        new Set(
+          parsedPrescriptions
+            .map(item => String(item.medicine_id || '').trim())
+            .filter(id => {
+              if (!id || isNaN(Number(id))) return false;
+              return !medicinesMap[id];
+            })
+        )
+      );
+
+      if (missingMedIds.length > 0) {
+        Promise.allSettled(missingMedIds.map(id => getMedicineByIdApi(id))).then(results => {
+          const loadedMeds: any[] = [];
+          results.forEach(r => {
+            if (r.status === 'fulfilled' && r.value) {
+              const mData = (r.value as any)?.data ?? r.value;
+              if (mData) {
+                const id = String(mData.id ?? mData.item_id ?? mData.medicine_id ?? '').trim();
+                const name = mData.name || mData.medicine_name || mData.item_name || mData.generic_name;
+                if (id && name) {
+                  loadedMeds.push(mData);
+                }
+              }
+            }
+          });
+          if (loadedMeds.length > 0) {
+            setBackendMedicines(prev => {
+              const map = new Map<string, any>();
+              prev.forEach(m => map.set(String(m.id ?? m.item_id ?? m.medicine_id), m));
+              loadedMeds.forEach(m => map.set(String(m.id ?? m.item_id ?? m.medicine_id), m));
+              return Array.from(map.values());
+            });
+          }
+        }).catch(() => {});
+      }
 
       // On-demand fetch any missing patients by ID to resolve real patient names
       const missingPatIds = Array.from(
@@ -1067,7 +1121,7 @@ export function NurseMedicationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [unwrapList, patientOptions, patientMap, doctorOptions, medicinesMap, resolvePatientNameFromRecord, isPlaceholderPatientName]);
+  }, [effectiveNurseId, unwrapList, patientOptions, patientMap, doctorOptions, medicinesMap, resolvePatientNameFromRecord, isPlaceholderPatientName, isPatientActive, backendPatients]);
 
   useEffect(() => {
     fetchPrescriptionsAndSchedules();
@@ -1126,7 +1180,7 @@ export function NurseMedicationsPage() {
     return scheduled.getTime() <= Date.now() ? 'Due' : 'Upcoming';
   }, []);
 
-  // Filter schedules
+  // Filter schedules strictly for nurse's active patients
   const filteredSchedules = enrichedMeds.filter(m => {
     const matchSearch =
       m.patientName.toLowerCase().includes(search.toLowerCase()) ||
@@ -1139,7 +1193,7 @@ export function NurseMedicationsPage() {
     return matchSearch && matchFilter;
   });
 
-  // Filter active EHR prescriptions
+  // Filter active EHR prescriptions strictly for nurse's active patients
   const filteredPrescriptions = useMemo(() => {
     return activePrescriptions.filter(m => {
       const matchSearch =
@@ -1674,21 +1728,29 @@ export function NurseMedicationsPage() {
 
         {/* Search and Filters */}
         <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-slate-500" />
-            <input
-              type="text"
-              placeholder={
-                activeTab === 'schedule'
-                  ? nt.medications.searchPlaceholder
-                  : activeTab === 'ehr'
-                    ? 'Search active prescriptions by patient, medicine, ID...'
-                    : 'Search inactive prescriptions by patient, medicine, reason...'
-              }
-              className="pl-9 pr-4 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-slate-500" />
+              <input
+                type="text"
+                placeholder={
+                  activeTab === 'schedule'
+                    ? nt.medications.searchPlaceholder
+                    : activeTab === 'ehr'
+                      ? 'Search active prescriptions by patient, medicine, ID...'
+                      : 'Search inactive prescriptions by patient, medicine, reason...'
+                }
+                className="pl-9 pr-4 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+
+            {/* Active Nurse Patients indicator */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-800 dark:text-cyan-300 text-xs font-semibold whitespace-nowrap">
+              <UserCheck size={14} className="text-cyan-600 dark:text-cyan-400" />
+              <span>Active Patients Only ({patientOptions.length})</span>
+            </div>
           </div>
 
           {activeTab === 'schedule' && (
@@ -1743,6 +1805,7 @@ export function NurseMedicationsPage() {
               <table className="w-full min-w-[720px] table-auto text-left text-xs">
                 <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
                   <tr>
+                    <th className="py-3.5 px-4 text-center w-14">SR. NO.</th>
                     <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
                     <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
                     <th className="py-3.5 px-4">{nt.medications.thFrequency || 'FREQUENCY'}</th>
@@ -1756,7 +1819,7 @@ export function NurseMedicationsPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                   {filteredSchedules.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center">
+                      <td colSpan={9} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">{nt.medications.emptyDosesTitle}</p>
@@ -1765,8 +1828,17 @@ export function NurseMedicationsPage() {
                       </td>
                     </tr>
                   ) : (
-                    paginatedSchedules.map(row => (
+                    paginatedSchedules.map((row, idx) => {
+                      const medDisplayName =
+                        (row.medicine_id && medicinesMap[String(row.medicine_id)]) ||
+                        (row.medicine_name && !row.medicine_name.startsWith('Medicine #')
+                          ? row.medicine_name
+                          : (row.medicine_id && medicinesMap[String(row.medicine_id)]) || row.medicine_name);
+                      return (
                       <tr key={row.id} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                        <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
+                          {(schedulePage - 1) * pageSize + idx + 1}
+                        </td>
                         <td className="py-3.5 px-4">
                           <div className="font-semibold text-neutral-900 dark:text-slate-100">
                             {(patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
@@ -1779,7 +1851,7 @@ export function NurseMedicationsPage() {
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
+                            <Pill size={12} className="text-cyan-500" /> {medDisplayName}
                           </div>
                           <div className="text-[10px] text-neutral-400 dark:text-slate-500">Dosage: {row.dosage}</div>
                         </td>
@@ -1883,8 +1955,9 @@ export function NurseMedicationsPage() {
                           )}
                         </td>
                       </tr>
-                    ))
-                  )}
+                    );
+                  })
+                )}
                 </tbody>
               </table>
             </div>
@@ -1902,15 +1975,17 @@ export function NurseMedicationsPage() {
             <div key="ehr-table" className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
               <table className="w-full min-w-[960px] table-fixed text-left text-xs">
                 <colgroup>
-                  <col className="w-[18%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[17%]" />
                   <col className="w-[20%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[16%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[14%]" />
                   <col className="w-[12%]" />
-                  <col className="w-[16%]" />
+                  <col className="w-[14%]" />
                 </colgroup>
                 <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px] tracking-wider">
                   <tr>
+                    <th className="py-3.5 px-4 text-center w-14">SR. NO.</th>
                     <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
                     <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
                     <th className="py-3.5 px-4">{t('nurse.medications.schedule', 'Schedule')}</th>
@@ -1922,7 +1997,7 @@ export function NurseMedicationsPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                   {filteredPrescriptions.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center">
+                      <td colSpan={7} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">{t('nurse.medications.noPrescriptions', 'No active prescription records found')}</p>
@@ -1936,6 +2011,11 @@ export function NurseMedicationsPage() {
                         (patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
                           ? patientMap[String(row.patient_id)].name
                           : row.patient_name;
+                      const medDisplayName =
+                        (row.medicine_id && medicinesMap[String(row.medicine_id)]) ||
+                        (row.medicine_name && !row.medicine_name.startsWith('Medicine #')
+                          ? row.medicine_name
+                          : (row.medicine_id && medicinesMap[String(row.medicine_id)]) || row.medicine_name);
                       const freq = formatFrequencyDetails(row.frequency);
                       const slots: string[] = Array.isArray(row.time_of_day) ? row.time_of_day : [];
 
@@ -1960,6 +2040,9 @@ export function NurseMedicationsPage() {
                           key={`ehr-${row.id}-${row.medication_id}-${rowIdx}`}
                           className="hover:bg-neutral-50/60 dark:hover:bg-slate-800/50 transition-colors align-middle"
                         >
+                          <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
+                            {(prescriptionPage - 1) * pageSize + rowIdx + 1}
+                          </td>
                           {/* Patient */}
                           <td className="py-3.5 px-4">
                             <div className="font-semibold text-neutral-900 dark:text-slate-100 truncate" title={resolvedName}>
@@ -1979,7 +2062,7 @@ export function NurseMedicationsPage() {
                               </span>
                               <div className="min-w-0">
                                 <div className="font-semibold text-neutral-900 dark:text-slate-100 leading-snug break-words">
-                                  {row.medicine_name}
+                                  {medDisplayName}
                                 </div>
                                 <div className="text-[10px] text-neutral-500 dark:text-slate-400">
                                   Dosage: <span className="font-medium text-neutral-700 dark:text-slate-300">{row.dosage}</span>
@@ -2111,6 +2194,7 @@ export function NurseMedicationsPage() {
               <table className="w-full min-w-[760px] table-auto text-left text-xs">
                 <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
                   <tr>
+                    <th className="py-3.5 px-4 text-center w-14">SR. NO.</th>
                     <th className="py-3.5 px-4">{nt.medications.thMedicationId}</th>
                     <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
                     <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
@@ -2125,7 +2209,7 @@ export function NurseMedicationsPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                   {filteredInactivePrescriptions.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center">
+                      <td colSpan={10} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">No inactive prescriptions found</p>
@@ -2136,13 +2220,21 @@ export function NurseMedicationsPage() {
                       </td>
                     </tr>
                   ) : (
-                    paginatedInactivePrescriptions.map(row => {
+                    paginatedInactivePrescriptions.map((row, idx) => {
                       const isStopped =
                         row.status === 'Stopped' ||
                         String(row.dosage_status).includes('Stopped') ||
                         String(row.inactive_reason).toLowerCase().includes('stop');
+                      const medDisplayName =
+                        (row.medicine_id && medicinesMap[String(row.medicine_id)]) ||
+                        (row.medicine_name && !row.medicine_name.startsWith('Medicine #')
+                          ? row.medicine_name
+                          : (row.medicine_id && medicinesMap[String(row.medicine_id)]) || row.medicine_name);
                       return (
                         <tr key={row.medication_id} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                          <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
+                            {(inactivePage - 1) * pageSize + idx + 1}
+                          </td>
                           <td className="py-3.5 px-4 font-mono font-bold text-neutral-900 dark:text-slate-100">{row.medication_id}</td>
                           <td className="py-3.5 px-4">
                             <div className="font-semibold text-neutral-900 dark:text-slate-100">
@@ -2156,7 +2248,7 @@ export function NurseMedicationsPage() {
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5">
-                              <Pill size={12} className={isStopped ? "text-amber-500" : "text-emerald-500"} /> {row.medicine_name}
+                              <Pill size={12} className={isStopped ? "text-amber-500" : "text-emerald-500"} /> {medDisplayName}
                             </div>
                             <div className="text-[10px] text-neutral-400 dark:text-slate-500">Dosage: {row.dosage}</div>
                           </td>
@@ -2422,7 +2514,15 @@ export function NurseMedicationsPage() {
                       value={selectedMedDetail.doctor_id && !isNaN(Number(selectedMedDetail.doctor_id)) ? String(selectedMedDetail.doctor_id) : '—'}
                       variant="mono"
                     />
-                    <DetailViewField label="Medicine Name" value={selectedMedDetail.medicine_name} />
+                    <DetailViewField
+                      label="Medicine Name"
+                      value={
+                        (selectedMedDetail.medicine_id && medicinesMap[String(selectedMedDetail.medicine_id)]) ||
+                        (selectedMedDetail.medicine_name && !selectedMedDetail.medicine_name.startsWith('Medicine #')
+                          ? selectedMedDetail.medicine_name
+                          : (selectedMedDetail.medicine_id && medicinesMap[String(selectedMedDetail.medicine_id)]) || selectedMedDetail.medicine_name)
+                      }
+                    />
                     <DetailViewField label="Dosage" value={selectedMedDetail.dosage} />
                     <DetailViewField label="Frequency" value={selectedMedDetail.frequency} />
                     <DetailViewField label="Start Date" value={selectedMedDetail.start_date} variant="mono" />
@@ -2483,7 +2583,15 @@ export function NurseMedicationsPage() {
                       }
                       fullWidth
                     />
-                    <DetailViewField label="Medicine Name" value={selectedLogDetail.medicine_name} />
+                    <DetailViewField
+                      label="Medicine Name"
+                      value={
+                        (selectedLogDetail.medicine_id && medicinesMap[String(selectedLogDetail.medicine_id)]) ||
+                        (selectedLogDetail.medicine_name && !selectedLogDetail.medicine_name.startsWith('Medicine #')
+                          ? selectedLogDetail.medicine_name
+                          : (selectedLogDetail.medicine_id && medicinesMap[String(selectedLogDetail.medicine_id)]) || selectedLogDetail.medicine_name)
+                      }
+                    />
                     <DetailViewField label="Dosage" value={selectedLogDetail.dosage} />
                     <DetailViewField label="Session of Day" value={selectedLogDetail.time_of_day_slot || selectedLogDetail.scheduledTime} />
                     <DetailViewField

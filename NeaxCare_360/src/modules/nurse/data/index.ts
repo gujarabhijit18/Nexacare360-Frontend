@@ -9,13 +9,17 @@ import {
 export type PatientStatus = 'Critical' | 'Stable' | 'Discharged';
 export type TaskStatus = 'Pending' | 'Completed' | 'Delayed';
 export type TaskType = 'Dressing' | 'Injection' | 'Lab Sample Collection' | 'Vitals Check' | 'Medication';
+export type TaskPriority = 'High' | 'Medium' | 'Low';
 
 export interface NurseTask {
   id: string;
   patientName: string;
   room: string;
   type: TaskType;
+  priority?: TaskPriority | string;
   scheduledTime: string;
+  dueDate?: string;
+  createdAt?: string;
   status: TaskStatus;
   notes?: string;
 }
@@ -80,14 +84,7 @@ export interface HandoverNote {
   criticalPatients: string[];
 }
 
-export const nurseTasks: NurseTask[] = [
-  { id: 'NT-1', patientName: 'Eleanor Vance', room: 'ICU-B3', type: 'Dressing', scheduledTime: '08:00', status: 'Completed' },
-  { id: 'NT-2', patientName: 'Eleanor Vance', room: 'ICU-B3', type: 'Injection', scheduledTime: '10:00', status: 'Pending' },
-  { id: 'NT-3', patientName: 'Arthur Dent', room: 'Ward-A12', type: 'Lab Sample Collection', scheduledTime: '09:30', status: 'Delayed', notes: 'Patient fasting — delayed 30 min' },
-  { id: 'NT-4', patientName: 'Sarah Connor', room: 'Ward-C5', type: 'Vitals Check', scheduledTime: '11:00', status: 'Pending' },
-  { id: 'NT-5', patientName: 'Peter Parker', room: 'Ward-B8', type: 'Medication', scheduledTime: '12:00', status: 'Pending' },
-  { id: 'NT-6', patientName: 'Tony Stark', room: 'ICU-A1', type: 'Dressing', scheduledTime: '14:00', status: 'Pending' },
-];
+export const nurseTasks: NurseTask[] = [];
 
 export const nurseMedicationSchedule: MedicationSchedule[] = [
   { id: 'MED-1', patientId: 'P-1001', patientName: 'Eleanor Vance', room: 'ICU-B3', medicine: 'Metoprolol', dosage: '25mg', scheduledTime: '08:00', administered: true, missed: false },

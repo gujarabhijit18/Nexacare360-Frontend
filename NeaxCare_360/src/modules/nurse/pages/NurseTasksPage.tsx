@@ -9,11 +9,16 @@ import {
   Building2,
   WifiOff,
   Trash2,
+  SlidersHorizontal,
+  Calendar,
+  ArrowUpDown,
+  RotateCcw,
+  Flag,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Button } from '@/components/ui/button';
-import { type NurseTask, type TaskStatus, type TaskType } from '../data';
+import { type NurseTask, type TaskStatus, type TaskType, type TaskPriority } from '../data';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -56,7 +61,6 @@ export function NurseTasksPage() {
   const {
     currentUser,
     currentNurseId,
-    nurseTasks: contextNurseTasks,
     updateNurseTaskStatus,
   } = useApp();
 
@@ -111,10 +115,24 @@ export function NurseTasksPage() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
 
+  // Helper for today's date in YYYY-MM-DD (local / IST)
+  const getTodayDateStr = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
   // Search & Filter state
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
+  const [dateFilter, setDateFilter] = useState<string>(() => getTodayDateStr());
+  const [priorityFilter, setPriorityFilter] = useState<'All' | 'High' | 'Medium' | 'Low'>('All');
+  const [sortBy, setSortBy] = useState<'priority' | 'due_date' | 'created_at' | 'status'>('priority');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [isAdvanceFilterOpen, setIsAdvanceFilterOpen] = useState<boolean>(false);
 
   // Action pending state
   const [actionTaskId, setActionTaskId] = useState<string | null>(null);
@@ -222,6 +240,14 @@ export function NurseTasksPage() {
     return 'Vitals Check';
   };
 
+  // Helper to normalize task priority: 'High' | 'Medium' | 'Low'
+  const normalizePriority = (priorityRaw: any): TaskPriority => {
+    const p = String(priorityRaw || '').toLowerCase().trim();
+    if (p.includes('high') || p.includes('urgent') || p.includes('stat') || p.includes('crit')) return 'High';
+    if (p.includes('low') || p.includes('routine')) return 'Low';
+    return 'Medium';
+  };
+
   // Fetch Nurse daily tasks from GET /api/v1/nurses/{nurse_id}/tasks
   const fetchTasks = useCallback(
     async (isManual = false) => {
@@ -239,10 +265,12 @@ export function NurseTasksPage() {
         } catch (_) {}
 
         const res = await listNurseTasksApi(resolvedNurseId, {
+          date: dateFilter || undefined,
           page: 1,
           size: 50,
-          sort_by: 'priority',
-          sort_order: 'desc',
+          priority: priorityFilter !== 'All' ? priorityFilter.toLowerCase() : undefined,
+          sort_by: sortBy,
+          sort_order: sortOrder,
         });
         const rawData: any = (res as any)?.data ?? res;
         const dataObj: any = rawData?.data ?? rawData;
@@ -277,7 +305,7 @@ export function NurseTasksPage() {
             item.patient_name ||
             item.patientName ||
             matchedName ||
-            (item.patient_id ? `Patient #${item.patient_id}` : 'General Patient');
+            (item.patient_id ? `Patient #${item.patient_id}` : '—');
 
           const room =
             item.room ||
@@ -288,8 +316,9 @@ export function NurseTasksPage() {
             '—';
 
           const type = normalizeType(item.title || item.type || item.task_type || 'Vitals Check');
+          const priority = normalizePriority(item.priority);
 
-          let scheduledTime = item.due_date || 'Today';
+          let scheduledTime = item.due_date || '—';
           if (item.created_at) {
             try {
               const timeStr = new Date(item.created_at).toLocaleTimeString([], {
@@ -309,7 +338,10 @@ export function NurseTasksPage() {
             patientName,
             room,
             type,
+            priority,
             scheduledTime,
+            dueDate: item.due_date || '',
+            createdAt: item.created_at || '',
             status,
             notes,
           };
@@ -340,7 +372,7 @@ export function NurseTasksPage() {
         }
       }
     },
-    [resolvedNurseId, toast]
+    [resolvedNurseId, dateFilter, priorityFilter, sortBy, sortOrder, toast]
   );
 
   // Initial fetch on mount & nurseId change
@@ -391,21 +423,59 @@ export function NurseTasksPage() {
   const completed = tasks.filter(t => t.status === 'Completed').length;
   const delayed = tasks.filter(t => t.status === 'Delayed').length;
 
-  // Filtered rows
+  // Filtered & sorted rows
   const filteredRows = useMemo(() => {
-    return tasks.filter(t => {
+    const priorityRank: Record<string, number> = {
+      High: 3,
+      Medium: 2,
+      Low: 1,
+    };
+
+    const filtered = tasks.filter(t => {
       const matchSearch =
         (t.patientName || '').toLowerCase().includes(search.toLowerCase()) ||
         (t.type || '').toLowerCase().includes(search.toLowerCase()) ||
         (t.room || '').toLowerCase().includes(search.toLowerCase()) ||
+        (t.priority || '').toLowerCase().includes(search.toLowerCase()) ||
         (t.notes && t.notes.toLowerCase().includes(search.toLowerCase()));
 
       const matchStatus = filter === 'All' || t.status === filter;
       const matchType = typeFilter === 'All' || t.type === typeFilter;
+      const matchPriority =
+        priorityFilter === 'All' ||
+        String(t.priority || 'Medium').toLowerCase() === priorityFilter.toLowerCase();
 
-      return matchSearch && matchStatus && matchType;
+      return matchSearch && matchStatus && matchType && matchPriority;
     });
-  }, [tasks, search, filter, typeFilter]);
+
+    return [...filtered].sort((a, b) => {
+      let comparison = 0;
+      if (sortBy === 'priority') {
+        const rankA = priorityRank[a.priority || 'Medium'] || 2;
+        const rankB = priorityRank[b.priority || 'Medium'] || 2;
+        comparison = rankA - rankB;
+      } else if (sortBy === 'due_date') {
+        const dateA = a.dueDate || a.scheduledTime || '';
+        const dateB = b.dueDate || b.scheduledTime || '';
+        comparison = String(dateA).localeCompare(String(dateB));
+      } else if (sortBy === 'created_at') {
+        const createdA = a.createdAt || a.scheduledTime || '';
+        const createdB = b.createdAt || b.scheduledTime || '';
+        comparison = String(createdA).localeCompare(String(createdB));
+      } else if (sortBy === 'status') {
+        comparison = String(a.status).localeCompare(String(b.status));
+      }
+      return sortOrder === 'desc' ? -comparison : comparison;
+    });
+  }, [tasks, search, filter, typeFilter, priorityFilter, sortBy, sortOrder]);
+
+  const activeAdvanceFilterCount = useMemo(() => {
+    let count = 0;
+    if (dateFilter) count += 1;
+    if (priorityFilter !== 'All') count += 1;
+    if (sortBy !== 'priority' || sortOrder !== 'desc') count += 1;
+    return count;
+  }, [dateFilter, priorityFilter, sortBy, sortOrder]);
 
   const activeNurseInfo = availableNurses.find(n => n.id === resolvedNurseId);
   const loggedInNurseName =
@@ -413,7 +483,7 @@ export function NurseTasksPage() {
     (currentUser as any)?.full_name ||
     loggedInNurseRecord?.name ||
     activeNurseInfo?.name ||
-    'Sayali Sutar';
+    'Nurse';
 
   return (
     <ResponsiveLayout
@@ -610,15 +680,163 @@ export function NurseTasksPage() {
 
       {/* Search and Filters */}
       <div className="space-y-3">
-        <SearchFilterBar
-          searchValue={search}
-          onSearchChange={setSearch}
-          placeholder="Search patient, task type, room, or notes..."
-          filterLabel="Status"
-          filterValue={filter}
-          filterOptions={['All', 'Pending', 'Completed', 'Delayed']}
-          onFilterChange={setFilter}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-[260px]">
+            <SearchFilterBar
+              searchValue={search}
+              onSearchChange={setSearch}
+              placeholder="Search patient, task type, room, priority, or notes..."
+              filterLabel="Status"
+              filterValue={filter}
+              filterOptions={['All', 'Pending', 'Completed', 'Delayed']}
+              onFilterChange={setFilter}
+            />
+          </div>
+
+          {/* Advance Filter Icon Toggle Button */}
+          <button
+            type="button"
+            onClick={() => setIsAdvanceFilterOpen(prev => !prev)}
+            title="Advance Filters (Date, Priority, Sort By)"
+            className={cn(
+              'h-9 px-3 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-2xs',
+              isAdvanceFilterOpen || priorityFilter !== 'All' || sortBy !== 'priority' || sortOrder !== 'desc'
+                ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
+                : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+            )}
+          >
+            <SlidersHorizontal size={15} />
+            <span className="hidden sm:inline">Advance Filter</span>
+            {activeAdvanceFilterCount > 0 && (
+              <span
+                className={cn(
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  isAdvanceFilterOpen || priorityFilter !== 'All' || sortBy !== 'priority' || sortOrder !== 'desc'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300'
+                )}
+              >
+                {activeAdvanceFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Advance Filter Panel (Date Filter, Priority Filter, Sort By) */}
+        {isAdvanceFilterOpen && (
+          <div className="p-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/90 shadow-sm space-y-3 animate-in fade-in duration-150">
+            <div className="flex items-center justify-between border-b border-neutral-100 dark:border-white/10 pb-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                <SlidersHorizontal size={14} className="text-primary-600 dark:text-primary-400" />
+                <span>Advance Task Filters</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFilter(getTodayDateStr());
+                  setPriorityFilter('All');
+                  setSortBy('priority');
+                  setSortOrder('desc');
+                }}
+                className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                <span>Reset Defaults</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
+              {/* 1. Date Filter (Defaults to Today) */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center justify-between">
+                  <span className="flex items-center gap-1">
+                    <Calendar size={12} className="text-primary-600 dark:text-primary-400" />
+                    Date Filter
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDateFilter(getTodayDateStr())}
+                      className={cn(
+                        'text-[10px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors',
+                        dateFilter === getTodayDateStr()
+                          ? 'bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
+                          : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
+                      )}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDateFilter('')}
+                      className={cn(
+                        'text-[10px] px-1.5 py-0.5 rounded font-semibold cursor-pointer transition-colors',
+                        !dateFilter
+                          ? 'bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300'
+                          : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
+                      )}
+                    >
+                      All Dates
+                    </button>
+                  </div>
+                </label>
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={e => setDateFilter(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              {/* 2. Priority Filter (High, Medium, Low) */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">
+                  <Flag size={12} className="text-primary-600 dark:text-primary-400" />
+                  Priority
+                </label>
+                <select
+                  value={priorityFilter}
+                  onChange={e => setPriorityFilter(e.target.value as 'All' | 'High' | 'Medium' | 'Low')}
+                  className="w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                >
+                  <option value="All">All Priorities</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+
+              {/* 3. Sort By Filter */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">
+                  <ArrowUpDown size={12} className="text-primary-600 dark:text-primary-400" />
+                  Sort By
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={sortBy}
+                    onChange={e => setSortBy(e.target.value as 'priority' | 'due_date' | 'created_at' | 'status')}
+                    className="flex-1 h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                  >
+                    <option value="priority">Priority</option>
+                    <option value="due_date">Scheduled Date</option>
+                    <option value="created_at">Created Time</option>
+                    <option value="status">Status</option>
+                  </select>
+                  <select
+                    value={sortOrder}
+                    onChange={e => setSortOrder(e.target.value as 'desc' | 'asc')}
+                    aria-label="Sort Order"
+                    className="w-24 h-9 px-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                  >
+                    <option value="desc">Desc</option>
+                    <option value="asc">Asc</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
@@ -662,11 +880,11 @@ export function NurseTasksPage() {
             No Assigned Tasks Found
           </h3>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">
-            {search || filter !== 'All' || typeFilter !== 'All'
-              ? 'No assigned tasks match your active filter criteria. Try resetting search filters.'
+            {search || filter !== 'All' || typeFilter !== 'All' || priorityFilter !== 'All' || dateFilter
+              ? 'No assigned tasks match your active filter criteria. Try resetting filters or switching to All Dates.'
               : 'There are currently no daily tasks assigned to you by doctors or administrators.'}
           </p>
-          {(search || filter !== 'All' || typeFilter !== 'All') && (
+          {(search || filter !== 'All' || typeFilter !== 'All' || priorityFilter !== 'All' || dateFilter) && (
             <div className="flex items-center justify-center gap-2">
               <Button
                 size="sm"
@@ -675,6 +893,8 @@ export function NurseTasksPage() {
                   setSearch('');
                   setFilter('All');
                   setTypeFilter('All');
+                  setPriorityFilter('All');
+                  setDateFilter('');
                 }}
               >
                 Clear Filters
@@ -686,6 +906,16 @@ export function NurseTasksPage() {
         <DataTable
           rows={filteredRows}
           columns={[
+            {
+              key: 'srNo',
+              header: 'SR. NO.',
+              className: 'w-16 text-center whitespace-nowrap',
+              render: (_r, _idx, globalRowIndex) => (
+                <span className="font-mono text-xs text-neutral-500 dark:text-neutral-400 font-semibold block text-center">
+                  {globalRowIndex}
+                </span>
+              ),
+            },
             {
               key: 'patient',
               header: nt.tasks.thPatient,
@@ -740,6 +970,26 @@ export function NurseTasksPage() {
                     )}`}
                   >
                     {r.type}
+                  </span>
+                );
+              },
+            },
+            {
+              key: 'priority',
+              header: 'PRIORITY',
+              render: r => {
+                const p = String(r.priority || 'Medium');
+                const pLower = p.toLowerCase();
+                const priorityStyles = pLower.includes('high')
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40'
+                  : pLower.includes('low')
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
+                  : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40';
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${priorityStyles}`}
+                  >
+                    {p}
                   </span>
                 );
               },
