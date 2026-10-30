@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Plus, Calendar, Trash2, Clock, ShieldAlert,
   Loader2, RefreshCw, AlertCircle, Pencil, Search, X
@@ -156,6 +157,23 @@ export function StaffScheduleManagement({
   isAdmin = true,
   defaultPageSize = 20,
 }: StaffScheduleManagementProps) {
+  const { t } = useTranslation();
+  const dayName = (day: string) => t(`staffManagementPage.schedule.days.${day}`);
+  const dayShortName = (day: string) => t(`staffManagementPage.schedule.shortDays.${day}`);
+  const roleName = (role: string) => {
+    const roleKeys: Record<string, string> = {
+      Nurse: 'nurse',
+      Reception: 'receptionist',
+      Receptionist: 'receptionist',
+      Accountant: 'accountant',
+      Pharmacy: 'pharmacist',
+      Pharmacist: 'pharmacist',
+      Lab: 'labTechnician',
+      'Lab Technician': 'labTechnician',
+    };
+    const roleKey = roleKeys[role];
+    return roleKey ? t(`staffManagementPage.roles.${roleKey}`) : role;
+  };
   // API fetched staff list state
   const [apiStaffList, setApiStaffList] = useState<Staff[]>([]);
   const [staffListLoaded, setStaffListLoaded] = useState(false);
@@ -304,7 +322,7 @@ export function StaffScheduleManagement({
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg || 'Unable to load schedule.');
-      showApiError(err, 'Unable to load schedule. Please try again.');
+      showApiError(err, t('staffManagementPage.schedule.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -405,23 +423,23 @@ export function StaffScheduleManagement({
     const daysToSubmit = editingSlotId !== null ? [scheduleDay] : selectedDays;
 
     if (daysToSubmit.length === 0 || daysToSubmit.some((day) => day < 0 || day > 6)) {
-      errors.day_of_week = 'Day is not selected.';
+      errors.day_of_week = t('staffManagementPage.schedule.dayRequired');
     }
     if (!scheduleStart) {
-      errors.start_time = 'Start Time missing.';
+      errors.start_time = t('staffManagementPage.schedule.startRequired');
     }
     if (!scheduleEnd) {
-      errors.end_time = 'End Time missing.';
+      errors.end_time = t('staffManagementPage.schedule.endRequired');
     }
     if (!scheduleSlotMinutes || scheduleSlotMinutes <= 0) {
-      errors.slot_duration_minutes = 'Slot Duration missing.';
+      errors.slot_duration_minutes = t('staffManagementPage.schedule.durationRequired');
     }
 
     const startMins = timeToMinutes(scheduleStart);
     const endMins = timeToMinutes(scheduleEnd);
 
     if (scheduleStart && scheduleEnd && endMins <= startMins) {
-      errors.end_time = 'End Time must be after Start Time.';
+      errors.end_time = t('staffManagementPage.schedule.endAfterStart');
     }
 
     // Check duplicate or overlapping slots for each selected day.
@@ -436,7 +454,7 @@ export function StaffScheduleManagement({
         const sEnd = timeToMinutes(extractTimeHHMM(s.end_time));
 
         if (sStart === startMins && sEnd === endMins) {
-          errors.duplicate = 'Duplicate schedule slot exists for same day and time.';
+          errors.duplicate = t('staffManagementPage.schedule.duplicate');
           break;
         }
 
@@ -445,7 +463,7 @@ export function StaffScheduleManagement({
           (endMins > sStart && endMins <= sEnd) ||
           (startMins <= sStart && endMins >= sEnd)
         ) {
-          errors.overlap = 'Invalid overlapping slots exist for this time period.';
+          errors.overlap = t('staffManagementPage.schedule.overlap');
           break;
         }
       }
@@ -472,7 +490,7 @@ export function StaffScheduleManagement({
           ...payload,
           day_of_week: scheduleDay,
         });
-        toast.success('Schedule slot updated successfully.');
+        toast.success(t('staffManagementPage.schedule.slotUpdated'));
       } else {
         await Promise.all(
           daysToSubmit.map((day) => addStaffScheduleApi(modalStaffId, {
@@ -480,7 +498,7 @@ export function StaffScheduleManagement({
             day_of_week: day,
           }))
         );
-        toast.success('Schedule added successfully.');
+        toast.success(t('staffManagementPage.schedule.scheduleAdded'));
       }
 
       setShowAddModal(false);
@@ -488,7 +506,7 @@ export function StaffScheduleManagement({
     } catch (err) {
       showApiError(
         err,
-        editingSlotId !== null ? 'Failed to update schedule slot.' : 'Failed to create schedule.'
+        editingSlotId !== null ? t('staffManagementPage.schedule.updateFailed') : t('staffManagementPage.schedule.createFailed')
       );
     } finally {
       setSubmitting(false);
@@ -498,7 +516,7 @@ export function StaffScheduleManagement({
   // Delete Individual Slot
   const requestRemoveSlot = (staffId: number, slot: StaffScheduleSlot, dayLabel: string) => {
     if (!slot.id) {
-      toast.error('No removable slot found.');
+      toast.error(t('staffManagementPage.schedule.noRemovableSlot'));
       return;
     }
     setSlotDeleteConfirm({
@@ -515,10 +533,10 @@ export function StaffScheduleManagement({
     setDeleting(true);
     try {
       await deleteStaffScheduleSlotApi(staffId, slotId);
-      toast.success('Schedule slot removed successfully.');
+      toast.success(t('staffManagementPage.schedule.slotRemoved'));
       await reloadStaffSchedule(staffId);
     } catch (err) {
-      showApiError(err, 'Failed to delete schedule.');
+      showApiError(err, t('staffManagementPage.schedule.deleteFailed'));
     } finally {
       setDeleting(false);
       setSlotDeleteConfirm(null);
@@ -537,9 +555,9 @@ export function StaffScheduleManagement({
     try {
       await deleteStaffScheduleApi(staffId);
       setSchedulesByStaffId((prev) => ({ ...prev, [String(staffId)]: [] }));
-      toast.success('All schedule slots removed successfully.');
+      toast.success(t('staffManagementPage.schedule.allSlotsRemoved'));
     } catch (err) {
-      showApiError(err, 'Failed to delete schedule.');
+      showApiError(err, t('staffManagementPage.schedule.deleteFailed'));
     } finally {
       setDeleting(false);
       setAllDeleteConfirm(null);
@@ -549,30 +567,30 @@ export function StaffScheduleManagement({
   return (
     <div className="space-y-6">
       {/* Search & Status Filter Bar */}
-      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
+      <div className="min-w-0 bg-white border border-neutral-200 p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-xs flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+        <div className="flex min-w-0 w-full flex-wrap items-center gap-3 xl:flex-1">
           {/* Search Box */}
-          <div className="relative flex-1 min-w-[220px]">
+          <div className="relative w-full min-w-0 sm:flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-emerald-500 text-xs rounded-xl"
-              placeholder="Search staff by name, code or role..."
+              placeholder={t('staffManagementPage.schedule.search')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
 
           {/* Status Filter Select */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-neutral-500 whitespace-nowrap">Status Filter:</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-neutral-500 whitespace-nowrap">{t('staffManagementPage.schedule.statusFilter')}</span>
             <select
-              className="rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+              className="min-w-0 max-w-full flex-1 sm:flex-none rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
             >
-              <option value="All">All Statuses ({effectiveStaffList.length})</option>
-              <option value="Active">Active ({effectiveStaffList.filter(s => s.status === 1).length})</option>
-              <option value="Inactive">Inactive ({effectiveStaffList.filter(s => s.status !== 1).length})</option>
+              <option value="All">{t('staffManagementPage.schedule.allStatusesCount', { count: effectiveStaffList.length })}</option>
+              <option value="Active">{t('staffManagementPage.schedule.activeCount', { count: effectiveStaffList.filter(s => s.status === 1).length })}</option>
+              <option value="Inactive">{t('staffManagementPage.schedule.inactiveCount', { count: effectiveStaffList.filter(s => s.status !== 1).length })}</option>
             </select>
           </div>
 
@@ -584,55 +602,55 @@ export function StaffScheduleManagement({
               }}
               className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1 cursor-pointer"
             >
-              Clear Filters <X size={12} />
+              {t('staffManagementPage.schedule.clearFilters')} <X size={12} />
             </button>
           )}
         </div>
 
         {/* Quick Count Badges */}
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-            Active: {effectiveStaffList.filter(s => s.status === 1).length}
+            {t('staffManagementPage.schedule.activeCountLabel', { count: effectiveStaffList.filter(s => s.status === 1).length })}
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-600 font-bold border border-neutral-200">
-            Inactive: {effectiveStaffList.filter(s => s.status !== 1).length}
+            {t('staffManagementPage.schedule.inactiveCountLabel', { count: effectiveStaffList.filter(s => s.status !== 1).length })}
           </span>
         </div>
       </div>
 
       {/* Weekly Availability Matrix */}
-      <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-xs space-y-4">
-        <div className="flex justify-between items-center border-b border-neutral-100 pb-3">
-          <div>
+      <div className="min-w-0 bg-white border border-neutral-200 rounded-xl sm:rounded-2xl p-3 sm:p-4 lg:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 border-b border-neutral-100 pb-3">
+          <div className="min-w-0">
             <h3 className="font-extrabold text-sm text-neutral-900 uppercase tracking-wider flex items-center gap-2">
-              <Calendar size={16} className="text-emerald-600" /> Weekly Availability Matrix
+              <Calendar size={16} className="text-emerald-600" /> {t('staffManagementPage.schedule.matrixTitle')}
             </h3>
-            <p className="text-xs text-neutral-400 mt-0.5">Overview of staff schedule shifts across the week</p>
+            <p className="text-xs text-neutral-400 mt-0.5">{t('staffManagementPage.schedule.matrixSubtitle')}</p>
           </div>
         </div>
 
         {loading ? (
           <MatrixSkeleton />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[700px]">
+          <div className="max-w-full overflow-x-auto overscroll-x-contain">
+            <table className="w-full text-left border-collapse min-w-[1040px]">
               <thead>
                 <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
-                  <th className="p-4">Staff Member</th>
+                  <th className="p-4">{t('staffManagementPage.schedule.staffMember')}</th>
                   {DAYS.map((d) => (
                     <th key={d} className="p-4 text-center">
-                      {d}
+                      {dayShortName(d)}
                     </th>
                   ))}
-                  <th className="p-4 text-center">Status</th>
-                  <th className="p-4 text-right">Actions</th>
+                  <th className="p-4 text-center">{t('staffManagementPage.schedule.status')}</th>
+                  <th className="p-4 text-right">{t('staffManagementPage.schedule.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700">
                 {filteredStaffList.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="p-8 text-center text-neutral-400 italic">
-                      No staff members match the selected status or search filter.
+                      {t('staffManagementPage.schedule.noMatches')}
                     </td>
                   </tr>
                 ) : (
@@ -656,7 +674,7 @@ export function StaffScheduleManagement({
                             {staff.full_name}
                           </div>
                           <div className="text-[10px] text-neutral-400 font-mono">
-                            {staff.staff_code} • {staff.role_name}
+                            {staff.staff_code} • {roleName(staff.role_name)}
                           </div>
                         </td>
 
@@ -667,7 +685,7 @@ export function StaffScheduleManagement({
                               {daySlots.length === 0 ? (
                                 <button
                                   type="button"
-                                  title={`Add slot for ${d}`}
+                                  title={t('staffManagementPage.schedule.addSlotTitle', { day: dayName(d) })}
                                   disabled={!isAdmin}
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -675,7 +693,7 @@ export function StaffScheduleManagement({
                                   }}
                                   className="inline-flex items-center justify-center rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-medium text-neutral-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50 disabled:pointer-events-none"
                                 >
-                                  Off
+                                  {t('staffManagementPage.schedule.off')}
                                 </button>
                               ) : (
                                 <div className="flex flex-col gap-1 items-stretch">
@@ -709,7 +727,7 @@ export function StaffScheduleManagement({
                                                 openEditModal(staff.id, slot);
                                               }
                                             }}
-                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-600 shadow-sm transition-all duration-200 opacity-0 group-hover/slot:opacity-100 hover:bg-cyan-50 hover:border-cyan-300"
+                                            className="inline-flex h-8 w-8 sm:h-5 sm:w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-600 shadow-sm transition-all duration-200 opacity-100 sm:opacity-0 sm:group-hover/slot:opacity-100 hover:bg-cyan-50 hover:border-cyan-300"
                                           >
                                             <Pencil size={10} />
                                           </button>
@@ -718,9 +736,9 @@ export function StaffScheduleManagement({
                                             title={`Remove ${formatShiftRange(slot)}`}
                                             onClick={(e) => {
                                               e.stopPropagation();
-                                              requestRemoveSlot(staff.id, slot, DAY_FULL_NAMES[d]);
+                                              requestRemoveSlot(staff.id, slot, dayName(d));
                                             }}
-                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-all duration-200 opacity-0 group-hover/slot:opacity-100 hover:bg-rose-50 hover:border-rose-300"
+                                            className="inline-flex h-8 w-8 sm:h-5 sm:w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-all duration-200 opacity-100 sm:opacity-0 sm:group-hover/slot:opacity-100 hover:bg-rose-50 hover:border-rose-300"
                                           >
                                             <Trash2 size={10} />
                                           </button>
@@ -742,7 +760,7 @@ export function StaffScheduleManagement({
                                 : 'bg-neutral-100 border-neutral-200 text-neutral-500'
                             }`}
                           >
-                            {staff.status === 1 ? 'Active' : 'Inactive'}
+                            {staff.status === 1 ? t('staffManagementPage.stats.active') : t('staffManagementPage.stats.inactive')}
                           </span>
                         </td>
 
@@ -754,10 +772,10 @@ export function StaffScheduleManagement({
                               className="text-[10px] h-7 border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300"
                               onClick={() => requestRemoveAll(staff.id, staff.full_name)}
                             >
-                              <Trash2 size={11} className="mr-0.5" /> Delete All
+                              <Trash2 size={11} className="mr-0.5" /> {t('staffManagementPage.schedule.deleteAll')}
                             </Button>
                           ) : (
-                            <span className="text-[10px] text-neutral-400 italic">No schedule</span>
+                            <span className="text-[10px] text-neutral-400 italic">{t('staffManagementPage.schedule.noSchedule')}</span>
                           )}
                         </td>
                       </tr>
@@ -773,8 +791,11 @@ export function StaffScheduleManagement({
         {totalPages > 1 && (
           <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-4">
             <div className="text-xs text-neutral-500 font-medium">
-              Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1} to{' '}
-              {Math.min(currentPage * pageSize, totalItems)} of {totalItems} staff members
+              {t('staffManagementPage.schedule.showing', {
+                from: totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1,
+                to: Math.min(currentPage * pageSize, totalItems),
+                count: totalItems,
+              })}
             </div>
             <Pagination
               page={currentPage}
@@ -796,7 +817,7 @@ export function StaffScheduleManagement({
       <Sheet open={showAddModal} onOpenChange={(open) => { if (!open) setShowAddModal(false); }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>{editingSlotId ? 'Edit Staff Schedule Slot' : 'Add Staff Schedule'}</SheetTitle>
+            <SheetTitle>{editingSlotId ? t('staffManagementPage.schedule.editSlot') : t('staffManagementPage.schedule.addSchedule')}</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
 
@@ -805,7 +826,7 @@ export function StaffScheduleManagement({
               {/* Day of Week */}
               <div className="space-y-1">
                 <label className="font-semibold text-neutral-500">
-                  Day of Week <span className="text-rose-500">*</span>
+                  {t('staffManagementPage.schedule.dayOfWeek')} <span className="text-rose-500">*</span>
                 </label>
                 {editingSlotId === null ? (
                   <DropdownMenu>
@@ -819,9 +840,9 @@ export function StaffScheduleManagement({
                         {selectedDays.length > 0
                           ? selectedDays
                               .map((day) => Object.entries(DAY_TO_API).find(([, value]) => value === day)?.[0])
-                              .map((day) => day && DAY_FULL_NAMES[day])
+                              .map((day) => day && dayName(day))
                               .join(', ')
-                          : 'Select days'}
+                          : t('staffManagementPage.schedule.selectDays')}
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-neutral-700 p-1 shadow-md">
@@ -854,7 +875,7 @@ export function StaffScheduleManagement({
                                 className="flex items-center gap-2 px-2 py-2 text-xs font-bold text-neutral-800 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none cursor-pointer border-b border-neutral-100 mb-1"
                               >
                                 <input type="checkbox" checked={allAvailableSelected} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
-                                <span>Select All Available</span>
+                                <span>{t('staffManagementPage.schedule.selectAllAvailable')}</span>
                               </DropdownMenuItem>
                             )}
                             {DAYS.map((day) => {
@@ -883,7 +904,7 @@ export function StaffScheduleManagement({
                                   className={`flex items-center gap-2 px-2 py-1.5 text-xs focus:outline-none ${isDisabled ? 'opacity-50 cursor-not-allowed text-neutral-400' : 'text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 cursor-pointer'}`}
                                 >
                                   <input type="checkbox" checked={checked} disabled={isDisabled} readOnly className={`h-3.5 w-3.5 ${isDisabled ? 'accent-neutral-400' : 'accent-cyan-600'}`} />
-                                  <span>{DAY_FULL_NAMES[day]} {isDisabled && '(Scheduled)'}</span>
+                                  <span>{dayName(day)} {isDisabled && t('staffManagementPage.schedule.scheduled')}</span>
                                 </DropdownMenuItem>
                               );
                             })}
@@ -902,7 +923,7 @@ export function StaffScheduleManagement({
                   >
                     {DAYS.map((d) => (
                       <option key={d} value={DAY_TO_API[d]}>
-                        {DAY_FULL_NAMES[d]} ({d})
+                        {dayName(d)} ({d})
                       </option>
                     ))}
                   </select>
@@ -913,10 +934,10 @@ export function StaffScheduleManagement({
               </div>
 
               {/* Start & End Times */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-neutral-500">
-                    Start Time <span className="text-rose-500">*</span>
+                    {t('staffManagementPage.schedule.startTime')} <span className="text-rose-500">*</span>
                   </label>
                   <Input
                     type="time"
@@ -944,7 +965,7 @@ export function StaffScheduleManagement({
 
                 <div className="space-y-1">
                   <label className="font-semibold text-neutral-500">
-                    End Time <span className="text-rose-500">*</span>
+                    {t('staffManagementPage.schedule.endTime')} <span className="text-rose-500">*</span>
                   </label>
                   <Input
                     type="time"
@@ -971,10 +992,10 @@ export function StaffScheduleManagement({
               </div>
 
               {/* Slot Duration & Active Status */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-neutral-500">
-                    Slot Duration (Minutes) <span className="text-rose-500">*</span>
+                    {t('staffManagementPage.schedule.slotDuration')} <span className="text-rose-500">*</span>
                   </label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 border px-3 py-2 text-neutral-800 focus:outline-none focus:border-emerald-500 ${
@@ -992,10 +1013,10 @@ export function StaffScheduleManagement({
                       }
                     }}
                   >
-                    <option value={15}>15 Minutes</option>
-                    <option value={30}>30 Minutes</option>
-                    <option value={45}>45 Minutes</option>
-                    <option value={60}>60 Minutes</option>
+                    <option value={15}>{t('staffManagementPage.schedule.minutes', { count: 15 })}</option>
+                    <option value={30}>{t('staffManagementPage.schedule.minutes', { count: 30 })}</option>
+                    <option value={45}>{t('staffManagementPage.schedule.minutes', { count: 45 })}</option>
+                    <option value={60}>{t('staffManagementPage.schedule.minutes', { count: 60 })}</option>
                   </select>
                   {formErrors.slot_duration_minutes && (
                     <p className="text-[10px] text-rose-600 font-medium mt-0.5">
@@ -1005,7 +1026,7 @@ export function StaffScheduleManagement({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500">Active Toggle</label>
+                  <label className="font-semibold text-neutral-500">{t('staffManagementPage.schedule.activeToggle')}</label>
                   <div className="pt-1.5 flex items-center gap-3">
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input
@@ -1017,7 +1038,7 @@ export function StaffScheduleManagement({
                       <div className="w-9 h-5 bg-neutral-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
                     </label>
                     <span className="text-xs font-semibold text-neutral-700">
-                      {scheduleIsActive ? 'Active' : 'Inactive'}
+                      {scheduleIsActive ? t('staffManagementPage.stats.active') : t('staffManagementPage.stats.inactive')}
                     </span>
                   </div>
                 </div>
@@ -1045,7 +1066,7 @@ export function StaffScheduleManagement({
                   onClick={() => setShowAddModal(false)}
                   className="border-neutral-200 text-neutral-700"
                 >
-                  Cancel
+                  {t('staffManagementPage.actions.cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -1055,11 +1076,11 @@ export function StaffScheduleManagement({
                   {submitting && <Loader2 size={12} className="animate-spin" />}
                   {submitting
                     ? editingSlotId !== null
-                      ? 'Updating...'
-                      : 'Saving...'
+                      ? t('staffManagementPage.schedule.updating')
+                      : t('staffManagementPage.schedule.saving')
                     : editingSlotId !== null
-                    ? 'Update Schedule'
-                    : 'Save Schedule'}
+                    ? t('staffManagementPage.schedule.updateSchedule')
+                    : t('staffManagementPage.schedule.saveSchedule')}
                 </Button>
               </div>
             </form>
@@ -1070,10 +1091,10 @@ export function StaffScheduleManagement({
       {/* Confirmation Dialog: Delete Individual Slot */}
       <ConfirmDeleteDialog
         open={slotDeleteConfirm !== null}
-        title="Delete Schedule Slot?"
-        description="This slot will be permanently removed."
+        title={t('staffManagementPage.schedule.deleteSlotTitle')}
+        description={t('staffManagementPage.schedule.deleteSlotDescription')}
         itemLabel={slotDeleteConfirm ? `${slotDeleteConfirm.dayLabel}: ${slotDeleteConfirm.slotLabel}` : undefined}
-        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+        confirmLabel={deleting ? t('staffManagementPage.schedule.deleting') : t('staffManagementPage.schedule.delete')}
         onConfirm={handleRemoveSlotConfirmed}
         onCancel={() => setSlotDeleteConfirm(null)}
       />
@@ -1081,10 +1102,10 @@ export function StaffScheduleManagement({
       {/* Confirmation Dialog: Delete All Schedules */}
       <ConfirmDeleteDialog
         open={allDeleteConfirm !== null}
-        title="Delete All Schedule?"
-        description="This action will permanently remove every schedule slot for this staff member."
+        title={t('staffManagementPage.schedule.deleteAllTitle')}
+        description={t('staffManagementPage.schedule.deleteAllDescription')}
         itemLabel={allDeleteConfirm?.staffName}
-        confirmLabel={deleting ? 'Deleting...' : 'Delete All'}
+        confirmLabel={deleting ? t('staffManagementPage.schedule.deleting') : t('staffManagementPage.schedule.deleteAll')}
         onConfirm={handleRemoveAllConfirmed}
         onCancel={() => setAllDeleteConfirm(null)}
       />

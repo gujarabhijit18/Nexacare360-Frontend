@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
@@ -150,9 +151,24 @@ function stripCountryCode(phone: string | null | undefined): string {
 }
 
 export function StaffManagementPage() {
+  const { t } = useTranslation();
   const pageBg = 'bg-emerald-50 dark:bg-neutral-950';
-  const pageTitle = 'Staff Management';
-  const pageSubtitle = 'Admin Portal • Manage nurses, admin, lab and support staff';
+  const pageTitle = t('staffManagementPage.header.title');
+  const pageSubtitle = t('staffManagementPage.header.subtitle');
+  const roleLabel = (role: string) => {
+    const roleKeys: Record<string, string> = {
+      Nurse: 'nurse',
+      Reception: 'receptionist',
+      Receptionist: 'receptionist',
+      Accountant: 'accountant',
+      Pharmacy: 'pharmacist',
+      Pharmacist: 'pharmacist',
+      Lab: 'labTechnician',
+      'Lab Technician': 'labTechnician',
+    };
+    const key = roleKeys[role];
+    return key ? t(`staffManagementPage.roles.${key}`) : role;
+  };
 
   const { currentUser, theme } = useApp();
   const isAdmin = currentUser?.role === 'admin';
@@ -322,20 +338,20 @@ export function StaffManagementPage() {
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
-    if (!number.trim()) return 'Mobile number is required.';
+    if (!number.trim()) return t('staffManagementPage.validation.phoneRequired');
     if (!/^\d{10}$/.test(number)) {
-      if (!/^\d+$/.test(number)) return 'Only digits allowed — no letters or symbols.';
-      return 'Enter exactly 10 digits.';
+      if (!/^\d+$/.test(number)) return t('staffManagementPage.validation.phoneDigits');
+      return t('staffManagementPage.validation.phoneLength');
     }
-    if (!/^[6-9]/.test(number)) return 'Number must start with 6, 7, 8, or 9.';
+    if (!/^[6-9]/.test(number)) return t('staffManagementPage.validation.phoneStart');
     return undefined;
   };
 
   const getEmailError = (email: string): string | undefined => {
     const trimmed = email.trim();
-    if (!trimmed) return 'Email address is required.';
+    if (!trimmed) return t('staffManagementPage.validation.emailRequired');
     const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(trimmed)) return 'Enter a valid email address (e.g. name@gmail.com).';
+    if (!emailRegex.test(trimmed)) return t('staffManagementPage.validation.emailInvalid');
     return undefined;
   };
 
@@ -343,7 +359,7 @@ export function StaffManagementPage() {
   const handleToggleStatus = async (staff: Staff, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isAdmin) {
-      showToast('You do not have permission to change staff status.', 'error');
+      showToast(t('staffManagementPage.feedback.statusPermission'), 'error');
       return;
     }
     const newStatus = staff.status === 1 ? 0 : 1;
@@ -354,7 +370,7 @@ export function StaffManagementPage() {
 
     try {
       const res = await updateStaffStatusApi(staff.id, { status: newStatus });
-      showToast(res?.message || 'Status updated successfully', 'success');
+      showToast(res?.message || t('staffManagementPage.feedback.statusUpdated'), 'success');
       fetchStaff();
     } catch (err) {
       // Revert status on failure
@@ -414,25 +430,25 @@ export function StaffManagementPage() {
     if (!isAdmin) return;
 
     const errors: Record<string, string> = {};
-    if (!staffForm.fullName.trim()) errors.fullName = 'Full name is required.';
-    if (!staffForm.staffCode.trim()) errors.staffCode = 'Staff code is required.';
-    if (!staffForm.departmentId) errors.departmentId = 'Department is required.';
+    if (!staffForm.fullName.trim()) errors.fullName = t('staffManagementPage.validation.fullNameRequired');
+    if (!staffForm.staffCode.trim()) errors.staffCode = t('staffManagementPage.validation.staffCodeRequired');
+    if (!staffForm.departmentId) errors.departmentId = t('staffManagementPage.validation.departmentRequired');
     if (staffForm.roleName === 'Nurse' && !staffForm.licenseNumber.trim()) {
-      errors.licenseNumber = 'License number is required for nurses.';
+      errors.licenseNumber = t('staffManagementPage.validation.licenseRequired');
     }
 
     if (staffModalMode === 'add') {
       const pw = staffForm.password.trim();
       if (!pw) {
-        errors.password = 'Password is required.';
+        errors.password = t('staffManagementPage.validation.passwordRequired');
       } else if (!/(?=.*[a-z])/.test(pw)) {
-        errors.password = 'Password must contain at least one lowercase letter.';
+        errors.password = t('staffManagementPage.validation.passwordLowercase');
       } else if (!/(?=.*[A-Z])/.test(pw)) {
-        errors.password = 'Password must contain at least one uppercase letter.';
+        errors.password = t('staffManagementPage.validation.passwordUppercase');
       } else if (!/(?=.*\d)/.test(pw)) {
-        errors.password = 'Password must contain at least one number.';
+        errors.password = t('staffManagementPage.validation.passwordNumber');
       } else if (!/(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?])/.test(pw)) {
-        errors.password = 'Password must contain at least one special character.';
+        errors.password = t('staffManagementPage.validation.passwordSpecial');
       }
     }
 
@@ -462,7 +478,7 @@ export function StaffManagementPage() {
           ...(staffForm.roleName === 'Nurse' ? { license_number: staffForm.licenseNumber.trim() } : {}),
         };
         const res = await createStaffApi(payload);
-        showToast(res?.message || 'Staff created successfully', 'success');
+        showToast(res?.message || t('staffManagementPage.feedback.created'), 'success');
       } else if (editingStaffId !== null) {
         const payload: StaffUpdatePayload = {
           full_name: staffForm.fullName.trim(),
@@ -475,7 +491,7 @@ export function StaffManagementPage() {
           ...(staffForm.roleName === 'Nurse' ? { license_number: staffForm.licenseNumber.trim() } : {}),
         };
         const res = await updateStaffApi(editingStaffId, payload);
-        showToast(res?.message || 'Staff updated successfully', 'success');
+        showToast(res?.message || t('staffManagementPage.feedback.updated'), 'success');
       }
       setShowStaffModal(false);
       fetchStaff();
@@ -495,7 +511,7 @@ export function StaffManagementPage() {
   const requestStaffDelete = (staff: Staff, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (!isAdmin) {
-      showToast('You do not have permission to delete staff.', 'error');
+      showToast(t('staffManagementPage.feedback.deletePermission'), 'error');
       return;
     }
     setDeleteConfirm({
@@ -509,7 +525,7 @@ export function StaffManagementPage() {
     if (!deleteConfirm) return;
     try {
       const res = await deleteStaffApi(deleteConfirm.id);
-      showToast(res?.message || 'Staff deleted successfully', 'success');
+      showToast(res?.message || t('staffManagementPage.feedback.deleted'), 'success');
       fetchStaff();
       if (selectedStaff?.id === deleteConfirm.id) {
         setSelectedStaff(null);
@@ -536,15 +552,15 @@ export function StaffManagementPage() {
   };
 
   return (
-    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-neutral-800 dark:text-neutral-200 p-4 md:p-6`} fullWidth padding="none">
+    <ResponsiveLayout className={`min-h-full min-w-0 space-y-4 sm:space-y-6 ${pageBg} text-neutral-800 dark:text-neutral-200 p-3 sm:p-4 md:p-6`} fullWidth padding="none">
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
-        <div>
-          <div className="flex items-center gap-2.5">
+      <div className="flex min-w-0 flex-col xl:flex-row xl:justify-between xl:items-center gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <PageHeader title={pageTitle} />
             {!isAdmin && (
               <Badge variant="secondary" className="flex items-center gap-1 bg-neutral-200 text-neutral-600 dark:text-neutral-400 border-none px-2 py-0.5">
-                <Shield size={12} /> Viewer Mode
+                <Shield size={12} /> {t('staffManagementPage.header.viewerMode')}
               </Badge>
             )}
           </div>
@@ -552,7 +568,7 @@ export function StaffManagementPage() {
         </div>
 
         {/* View Mode & Actions */}
-        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:gap-3 xl:w-auto xl:justify-end">
           {activeTab === 'staff' && (
             <div className="flex bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
               <button
@@ -583,8 +599,8 @@ export function StaffManagementPage() {
 
           <div className="flex bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
             {[
-              { id: 'staff', label: 'Staff Directory', icon: UserCheck },
-              { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
+              { id: 'staff', label: t('staffManagementPage.tabs.directory'), icon: UserCheck },
+              { id: 'schedule', label: t('staffManagementPage.tabs.schedule'), icon: Calendar },
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -610,7 +626,7 @@ export function StaffManagementPage() {
               onClick={openAddStaffModal}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs py-2 px-4 shadow-sm"
             >
-              <Plus size={14} className="mr-1" /> Add Staff Member
+              <Plus size={14} className="mr-1" /> {t('staffManagementPage.actions.addStaff')}
             </Button>
           )}
         </div>
@@ -619,9 +635,9 @@ export function StaffManagementPage() {
       <div className={activeTab === 'staff' ? 'block space-y-3' : 'hidden'}>
         {/* Stats Cards */}
         {/* Unified Top Metric Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 md:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 gap-2 md:gap-3">
           <StatCard
-            title="Total"
+            title={t('staffManagementPage.stats.total')}
             value={stats.total_staff}
             icon={UserCheck}
             color="blue"
@@ -641,7 +657,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Active"
+            title={t('staffManagementPage.stats.active')}
             value={stats.active_staff}
             icon={CheckCircle2}
             color="emerald"
@@ -661,7 +677,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Inactive"
+            title={t('staffManagementPage.stats.inactive')}
             value={stats.inactive_staff}
             icon={ShieldAlert}
             color="rose"
@@ -681,7 +697,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Nurse"
+            title={roleLabel('Nurse')}
             value={roleCounts['Nurse'] ?? 0}
             icon={Heart}
             color="sky"
@@ -701,7 +717,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Reception"
+            title={roleLabel('Receptionist')}
             value={roleCounts['Receptionist'] ?? 0}
             icon={UsersRound}
             color="violet"
@@ -721,7 +737,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Accountant"
+            title={roleLabel('Accountant')}
             value={roleCounts['Accountant'] ?? 0}
             icon={Calculator}
             color="amber"
@@ -741,7 +757,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Pharmacist"
+            title={roleLabel('Pharmacist')}
             value={roleCounts['Pharmacist'] ?? 0}
             icon={Pill}
             color="teal"
@@ -761,7 +777,7 @@ export function StaffManagementPage() {
           />
 
           <StatCard
-            title="Lab Tech"
+            title={roleLabel('Lab Technician')}
             value={roleCounts['Lab Technician'] ?? 0}
             icon={FlaskConical}
             color="indigo"
@@ -783,11 +799,11 @@ export function StaffManagementPage() {
         {/* Filters Bar */}
         <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2.5 rounded-xl shadow-xs flex flex-wrap items-center gap-2 md:gap-3">
           {/* Search */}
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative w-full min-w-0 sm:flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
             <Input
               className="pl-9 h-9 text-xs bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus-visible:ring-emerald-500 rounded-lg"
-              placeholder="Search by ID, name, email or code..."
+              placeholder={t('staffManagementPage.filters.search')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -795,24 +811,24 @@ export function StaffManagementPage() {
 
           {/* Filters */}
           <select
-            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
+            className="w-full min-w-0 sm:flex-1 xl:w-auto xl:flex-none xl:min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
           >
-            <option value="All">All Roles</option>
+            <option value="All">{t('staffManagementPage.roles.all')}</option>
             {STAFF_ROLES.map((r) => (
               <option key={r} value={r}>
-                {ROLE_DISPLAY_NAMES[r] || r}
+                {roleLabel(r)}
               </option>
             ))}
           </select>
 
           <select
-            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
+            className="w-full min-w-0 sm:flex-1 xl:w-auto xl:flex-none xl:min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
           >
-            <option value="All">All Departments</option>
+            <option value="All">{t('staffManagementPage.filters.allDepartments')}</option>
             {departments.map((d) => (
               <option key={d.department_id} value={String(d.department_id)}>
                 {d.department_name}
@@ -821,13 +837,13 @@ export function StaffManagementPage() {
           </select>
 
           <select
-            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
+            className="w-full min-w-0 sm:flex-1 xl:w-auto xl:flex-none xl:min-w-[130px] h-9 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 text-xs font-semibold text-neutral-700 dark:text-neutral-300 focus:outline-none focus:border-emerald-500"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <option value="All">{t('staffManagementPage.filters.allStatuses')}</option>
+            <option value="Active">{t('staffManagementPage.stats.active')}</option>
+            <option value="Inactive">{t('staffManagementPage.stats.inactive')}</option>
           </select>
 
           {(searchQuery || roleFilter !== 'All' || deptFilter !== 'All' || statusFilter !== 'All') && (
@@ -840,7 +856,7 @@ export function StaffManagementPage() {
               }}
               className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-400 font-semibold flex items-center gap-1 h-9 px-2"
             >
-              Clear Filters <X size={12} />
+              {t('staffManagementPage.filters.clear')} <X size={12} />
             </button>
           )}
         </div>
@@ -855,31 +871,31 @@ export function StaffManagementPage() {
         ) : error ? (
           <div className="text-center py-16 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl text-rose-500">
             <ShieldAlert size={36} className="mx-auto mb-2" />
-            <p className="font-semibold">{error}</p>
+            <p className="font-semibold">{error || t('staffManagementPage.empty.loadError')}</p>
             <Button onClick={fetchStaff} className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700 text-xs">
-              Retry Loading
+              {t('staffManagementPage.empty.retry')}
             </Button>
           </div>
         ) : filteredStaffList.length === 0 ? (
           <div className="text-center py-16 bg-white dark:bg-neutral-900 border border-dashed border-neutral-200 dark:border-neutral-800 rounded-2xl text-neutral-400 dark:text-neutral-500">
             <Search size={36} className="mx-auto text-neutral-300 mb-2" />
-            <p className="italic">No staff members match the filters or search query.</p>
+            <p className="italic">{t('staffManagementPage.empty.noMatches')}</p>
           </div>
         ) : viewMode === 'table' ? (
           /* TABLE VIEW */
           <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] table-auto text-left border-collapse">
+            <div className="max-w-full overflow-x-auto overscroll-x-contain">
+              <table className="w-full min-w-[820px] table-auto text-left border-collapse">
                 <thead>
                   <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
-                    <th className="px-4 py-3">Sr. No.</th>
-                    <th className="px-4 py-3">Staff Code</th>
-                    <th className="px-4 py-3">Name & Email</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Department</th>
-                    <th className="px-4 py-3">Phone</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.srNo')}</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.staffCode')}</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.nameEmail')}</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.role')}</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.department')}</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.phone')}</th>
+                    <th className="px-4 py-3">{t('staffManagementPage.table.status')}</th>
+                    <th className="px-4 py-3 text-right">{t('staffManagementPage.table.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700 dark:text-neutral-300">
@@ -903,10 +919,10 @@ export function StaffManagementPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 font-medium text-neutral-700 dark:text-neutral-300">
-                          {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
+                          {roleLabel(staff.role_name)}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-neutral-800 dark:text-neutral-200"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
+                          <div className="font-medium text-neutral-800 dark:text-neutral-200"><ExpandableText text={dept?.department_name || t('staffManagementPage.details.noneAssigned')} maxLength={20} /></div>
                         </td>
                         <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400 font-medium">{stripCountryCode(staff.phone) || '—'}</td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -928,7 +944,7 @@ export function StaffManagementPage() {
                           <div className="flex justify-end gap-1.5">
                             <ViewActionButton
                               onClick={() => handleSelectStaff(staff)}
-                              title="View Details"
+                              title={t('staffManagementPage.actions.viewDetails')}
                               size={14}
                             />
                             {isAdmin && (
@@ -936,14 +952,14 @@ export function StaffManagementPage() {
                                 <button
                                   onClick={(e) => openEditStaffModal(staff, e)}
                                   className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
-                                  title="Edit Details"
+                                  title={t('staffManagementPage.actions.editDetails')}
                                 >
                                   <Edit2 size={13} />
                                 </button>
                                 <button
                                   onClick={(e) => requestStaffDelete(staff, e)}
                                   className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 rounded-lg transition"
-                                  title="Delete Profile"
+                                  title={t('staffManagementPage.actions.deleteProfile')}
                                 >
                                   <Trash2 size={13} />
                                 </button>
@@ -979,7 +995,7 @@ export function StaffManagementPage() {
                           {staff.full_name}
                         </h4>
                         <p className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-0.5">
-                          {staff.staff_code} • {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
+                          {staff.staff_code} • {roleLabel(staff.role_name)}
                         </p>
                       </div>
                     </div>
@@ -992,14 +1008,14 @@ export function StaffManagementPage() {
                         : 'bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500'
                         }`}
                     >
-                      {staff.status === 1 ? 'Active' : 'Inactive'}
+                      {staff.status === 1 ? t('staffManagementPage.stats.active') : t('staffManagementPage.stats.inactive')}
                     </button>
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800 space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                     <p className="flex items-center gap-2">
                       <Building size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
-                      <span className="font-medium text-neutral-800 dark:text-neutral-200">{dept?.department_name || 'Unassigned'}</span>
+                      <span className="font-medium text-neutral-800 dark:text-neutral-200">{dept?.department_name || t('staffManagementPage.details.noneAssigned')}</span>
                     </p>
                     <p className="flex items-center gap-2">
                       <Phone size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
@@ -1012,7 +1028,7 @@ export function StaffManagementPage() {
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800 flex justify-between items-center text-xs">
-                    <span className="text-[10px] text-neutral-400 dark:text-neutral-500">Created: {new Date(staff.created_at).toLocaleDateString()}</span>
+                    <span className="text-[10px] text-neutral-400 dark:text-neutral-500">{t('staffManagementPage.actions.created', { date: new Date(staff.created_at).toLocaleDateString() })}</span>
                     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                       {isAdmin && (
                         <>
@@ -1064,7 +1080,7 @@ export function StaffManagementPage() {
       <Sheet open={selectedStaff != null} onOpenChange={(open) => { if (!open) setSelectedStaff(null); }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Staff Details</SheetTitle>
+            <SheetTitle>{t('staffManagementPage.details.title')}</SheetTitle>
             <div className="flex items-center gap-2">
               {selectedStaff && isAdmin && (
                 <>
@@ -1102,11 +1118,11 @@ export function StaffManagementPage() {
                   <div>
                     <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100 leading-tight">{selectedStaff.full_name}</h2>
                     <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
-                      {selectedStaff.staff_code} • {ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}
+                      {selectedStaff.staff_code} • {roleLabel(selectedStaff.role_name)}
                     </p>
                     <div className="mt-2 flex gap-1.5">
                       <Badge variant={selectedStaff.status === 1 ? 'success' : 'secondary'}>
-                        {selectedStaff.status === 1 ? 'Active' : 'Inactive'}
+                        {selectedStaff.status === 1 ? t('staffManagementPage.stats.active') : t('staffManagementPage.stats.inactive')}
                       </Badge>
                     </div>
                   </div>
@@ -1114,15 +1130,15 @@ export function StaffManagementPage() {
 
                 <DetailViewGrid>
                   <DetailViewField
-                    label="Department"
-                    value={departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
+                    label={t('staffManagementPage.details.department')}
+                    value={departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || t('staffManagementPage.details.noneAssigned')}
                     variant="highlight"
                   />
-                  <DetailViewField label="Role" value={ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name} />
-                  <DetailViewField label="Phone" value={stripCountryCode(selectedStaff.phone)} variant="mono" />
-                  <DetailViewField label="Email" value={selectedStaff.email} />
-                  <DetailViewField label="Registered On" value={formatDetailDate(selectedStaff.created_at)} variant="mono" />
-                  <DetailViewField label="Last Updated" value={formatDetailDate(selectedStaff.updated_at)} variant="mono" />
+                  <DetailViewField label={t('staffManagementPage.details.role')} value={roleLabel(selectedStaff.role_name)} />
+                  <DetailViewField label={t('staffManagementPage.details.phone')} value={stripCountryCode(selectedStaff.phone)} variant="mono" />
+                  <DetailViewField label={t('staffManagementPage.details.email')} value={selectedStaff.email} />
+                  <DetailViewField label={t('staffManagementPage.details.registeredOn')} value={formatDetailDate(selectedStaff.created_at)} variant="mono" />
+                  <DetailViewField label={t('staffManagementPage.details.lastUpdated')} value={formatDetailDate(selectedStaff.updated_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             )}
@@ -1135,7 +1151,7 @@ export function StaffManagementPage() {
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
-              {staffModalMode === 'add' ? 'Add Staff Member' : 'Edit Staff Member'}
+              {staffModalMode === 'add' ? t('staffManagementPage.form.addTitle') : t('staffManagementPage.form.editTitle')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -1143,9 +1159,9 @@ export function StaffManagementPage() {
           <SheetBody>
             <form noValidate onSubmit={handleStaffSubmit} autoComplete="off" className="space-y-4 text-xs">
               {/* ID and Role Row */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Role Assign</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.role')}</label>
                   <select
                     className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500"
                     value={staffForm.roleName}
@@ -1156,13 +1172,13 @@ export function StaffManagementPage() {
                   >
                     {STAFF_ROLES.map((r) => (
                       <option key={r} value={r}>
-                        {ROLE_DISPLAY_NAMES[r] || r}
+                        {roleLabel(r)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Staff Code <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.staffCode')} <span className="text-rose-500">*</span></label>
                   <Input
                     className={`bg-neutral-50 dark:bg-neutral-800 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-neutral-200 dark:border-neutral-800'} font-mono`}
                     value={staffForm.staffCode}
@@ -1176,9 +1192,9 @@ export function StaffManagementPage() {
 
               {/* Name */}
               <div className="space-y-1">
-                <label className="font-semibold text-neutral-500 dark:text-neutral-400">Full Name <span className="text-rose-500">*</span></label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.fullName')} <span className="text-rose-500">*</span></label>
                 <Input
-                  placeholder="e.g. Clara Oswald"
+                  placeholder={t('staffManagementPage.form.namePlaceholder')}
                   value={staffForm.fullName}
                   maxLength={40}
                   onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value.slice(0, 41) }))}
@@ -1189,13 +1205,13 @@ export function StaffManagementPage() {
               </div>
 
               {/* Phone & Email */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Phone (10 digits) <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.phone')} <span className="text-rose-500">*</span></label>
                   <Input
                     type="tel"
                     inputMode="numeric"
-                    placeholder="e.g. 9876543210"
+                    placeholder={t('staffManagementPage.form.phonePlaceholder')}
                     value={staffForm.phone}
                     maxLength={10}
                     onChange={(e) => {
@@ -1225,12 +1241,12 @@ export function StaffManagementPage() {
                   {formErrors.phone && <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">{formErrors.phone}</p>}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Email Address <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.email')} <span className="text-rose-500">*</span></label>
                   <Input
                     type="email"
                     name="nexacare-staff-email"
                     autoComplete="off"
-                    placeholder="e.g. name@gmail.com"
+                    placeholder={t('staffManagementPage.form.emailPlaceholder')}
                     value={staffForm.email}
                     onChange={(e) => {
                       setStaffForm((prev) => ({ ...prev, email: e.target.value }));
@@ -1260,12 +1276,12 @@ export function StaffManagementPage() {
               {/* Password (only show in 'add' mode) */}
               {staffModalMode === 'add' && (
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Password <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.password')} <span className="text-rose-500">*</span></label>
                   <Input
                     type="password"
                     name="nexacare-staff-password"
                     autoComplete="new-password"
-                    placeholder="Enter password"
+                    placeholder={t('staffManagementPage.form.passwordPlaceholder')}
                     value={staffForm.password}
                     onChange={(e) => {
                       setStaffForm((prev) => ({ ...prev, password: e.target.value }));
@@ -1287,7 +1303,7 @@ export function StaffManagementPage() {
               {/* Department */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Department Assign <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.department')} <span className="text-rose-500">*</span></label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     value={staffForm.departmentId}
@@ -1302,7 +1318,7 @@ export function StaffManagementPage() {
                       }
                     }}
                   >
-                    <option value="">Select department</option>
+                    <option value="">{t('staffManagementPage.form.selectDepartment')}</option>
                     {departments.map((dept) => (
                       <option key={dept.department_id} value={String(dept.department_id)}>
                         {dept.department_name} ({dept.department_id})
@@ -1314,23 +1330,23 @@ export function StaffManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">Status</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.status')}</label>
                   <select
                     className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-emerald-500"
                     value={staffForm.status}
                     onChange={(e) => setStaffForm((prev) => ({ ...prev, status: Number(e.target.value) }))}
                   >
-                    <option value={1}>Active</option>
-                    <option value={0}>Inactive</option>
+                    <option value={1}>{t('staffManagementPage.stats.active')}</option>
+                    <option value={0}>{t('staffManagementPage.stats.inactive')}</option>
                   </select>
                 </div>
               </div>
 
               {staffForm.roleName === 'Nurse' && (
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">License Number <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('staffManagementPage.form.licenseNumber')} <span className="text-rose-500">*</span></label>
                   <Input
-                    placeholder="Enter license number"
+                    placeholder={t('staffManagementPage.form.licensePlaceholder')}
                     value={staffForm.licenseNumber}
                     onChange={(e) => {
                       setStaffForm((prev) => ({ ...prev, licenseNumber: e.target.value }));
@@ -1351,11 +1367,11 @@ export function StaffManagementPage() {
               {/* Submit footer */}
               <div className="flex justify-end gap-2 pt-4">
                 <Button type="button" variant="outline" onClick={() => setShowStaffModal(false)} className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300">
-                  Cancel
+                  {t('staffManagementPage.actions.cancel')}
                 </Button>
                 <Button type="submit" disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5">
                   {submitting && <Loader2 size={12} className="animate-spin" />}
-                  {staffModalMode === 'add' ? 'Confirm Addition' : 'Save Changes'}
+                  {staffModalMode === 'add' ? t('staffManagementPage.actions.confirmAddition') : t('staffManagementPage.actions.saveChanges')}
                 </Button>
               </div>
             </form>
@@ -1366,10 +1382,10 @@ export function StaffManagementPage() {
       {/* Delete Confirmation */}
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
-        title="Remove staff member?"
-        description="This will permanently delete this staff member from the database. This action cannot be undone."
+        title={t('staffManagementPage.delete.title')}
+        description={t('staffManagementPage.delete.description')}
         itemLabel={deleteConfirm?.label}
-        confirmLabel="Remove member"
+        confirmLabel={t('staffManagementPage.actions.removeMember')}
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
