@@ -63,6 +63,7 @@ import {
   downloadPatientsBulkTemplateApi,
   extractPatientRecord,
 } from '@/api/api';
+import { getActiveDischargesApi } from '@/api/discharge.api';
 import type {
   Patient as PatientApi,
   PaginatedPatients,
@@ -147,6 +148,30 @@ function formatBedAllocationLabel(bed?: PatientApi['bed_allocation']): string {
   return parts.join(' · ');
 }
 
+function isMeaningfulBedValue(value: unknown): boolean {
+  if (value == null || value === false) return false;
+  if (typeof value === 'number') return value !== 0 && !Number.isNaN(value);
+  const trimmed = String(value).trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return !['—', '-', '--', 'none', 'null', 'undefined', 'n/a', 'na', 'string', '0'].includes(lower);
+}
+
+function patientTypeToken(patient: PatientApi): string {
+  const pAny = patient as any;
+  return [
+    pAny.patient_type,
+    pAny.type,
+    pAny.visit_type,
+    pAny.care_type,
+    pAny.appointment_type,
+    pAny.patient_category,
+    pAny.admission_type,
+  ]
+    .map((value) => String(value || '').toUpperCase())
+    .join(' ');
+}
+
 function hasActiveBedAllocation(patient: PatientApi): boolean {
   if (!patient) return false;
   const pAny = patient as any;
@@ -164,32 +189,160 @@ function hasActiveBedAllocation(patient: PatientApi): boolean {
   return Boolean(bed.bed_id || bed.bed_name || bed.room_name || bed.room_number);
 }
 
+function isIpdPatient(patient: PatientApi): boolean {
+  if (!patient) return false;
+  const pAny = patient as any;
+  const typeToken = patientTypeToken(patient);
+  if (typeToken.includes('IPD') || typeToken.includes('INPATIENT')) return true;
+
+  const admStatus = String(pAny.admission_status || pAny.admit_status || '').toLowerCase();
+  if (!admStatus.includes('discharge') && (admStatus.includes('admit') || admStatus.includes('inpatient') || admStatus === 'ipd')) {
+    return true;
+  }
+
+  if (hasActiveBedAllocation(patient)) return true;
+
+  const altBed = pAny.current_bed ?? pAny.bed;
+  if (typeof altBed === 'string' && isMeaningfulBedValue(altBed)) return true;
+
+  return (patient.bed_history || []).some((entry: any) => {
+    const admitted = entry?.admitted_date || entry?.admission_date || entry?.admitted_at;
+    const discharged = entry?.discharged_date || entry?.discharge_date || entry?.discharged_at;
+    return Boolean(admitted) && !discharged;
+  });
+}
+
+function isOpdPatient(patient: PatientApi): boolean {
+  if (!patient) return false;
+  const typeToken = patientTypeToken(patient);
+  if (typeToken.includes('IPD') || typeToken.includes('INPATIENT')) return false;
+  return typeToken.includes('OPD') || typeToken.includes('OUTPATIENT');
+}
+
+function isSameCalendarDay(d: any, todayStr: string): boolean {
+  if (d == null || d === '') return false;
+  if (typeof d === 'number' && Number.isFinite(d)) {
+    const ms = d > 1e12 ? d : d > 1e9 ? d * 1000 : NaN;
+    if (!Number.isNaN(ms)) {
+      const parsed = new Date(ms);
+      if (!isNaN(parsed.getTime())) {
+        const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+        return local === todayStr;
+      }
+    }
+  }
+  const raw = String(d).trim();
+  if (!raw) return false;
+  const isoPrefix = raw.slice(0, 10);
+  if (isoPrefix === todayStr) return true;
+  const dmy = raw.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if (dmy) {
+    const yyyy = dmy[3];
+    const mm = dmy[2].padStart(2, '0');
+    const dd = dmy[1].padStart(2, '0');
+    if (`${yyyy}-${mm}-${dd}` === todayStr) return true;
+  }
+  try {
+    const parsed = new Date(d);
+    if (!isNaN(parsed.getTime())) {
+      const iso = parsed.toISOString().split('T')[0];
+      const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+      return iso === todayStr || local === todayStr;
+    }
+  } catch { }
+  return false;
+}
+
+function dischargeDateCandidates(obj: any): any[] {
+  if (!obj || typeof obj !== 'object') return [];
+  return [
+    obj.discharge_date,
+    obj.discharged_date,
+    obj.discharged_at,
+    obj.discharge_datetime,
+    obj.date_of_discharge,
+  ];
+}
+
+function appointmentPatientId(appt: any): number | null {
+  const id =
+    appt?.patient_id ??
+    appt?.patient?.id ??
+    appt?.patient?.patient_id ??
+    appt?.patientId ??
+    appt?.pid;
+  const n = Number(id);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function isOpdAppointment(appt: any): boolean {
+  const t = String(appt?.appointment_type ?? appt?.type ?? appt?.consultation_type ?? '').toUpperCase();
+  return t.includes('OPD') || t.includes('OUTPATIENT');
+}
+
+function collectOpdPatientIds(appointments: any[], todayStr: string): Set<number> {
+  const todayIds = new Set<number>();
+  const allIds = new Set<number>();
+  for (const appt of appointments) {
+    if (!isOpdAppointment(appt)) continue;
+    const pid = appointmentPatientId(appt);
+    if (pid == null) continue;
+    allIds.add(pid);
+    if (isSameCalendarDay(appt?.appointment_date, todayStr) || isSameCalendarDay(appt?.created_at, todayStr)) {
+      todayIds.add(pid);
+    }
+  }
+  return todayIds.size > 0 ? todayIds : allIds;
+}
+
 function wasDischargedToday(patient: PatientApi, todayStr: string): boolean {
   if (!patient) return false;
   const pAny = patient as any;
-  const checkDate = (d: any) => {
-    if (!d) return false;
-    const str = String(d).split('T')[0];
-    if (str === todayStr) return true;
-    try {
-      const parsed = new Date(d);
-      if (!isNaN(parsed.getTime())) {
-        const iso = parsed.toISOString().split('T')[0];
-        const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-        return iso === todayStr || local === todayStr;
-      }
-    } catch { }
-    return false;
-  };
-
-  if (checkDate(pAny.discharge_date) || checkDate(pAny.discharged_date) || checkDate(pAny.discharged_at)) return true;
-  const historyLogs = String(patient.medical_history || '').toLowerCase();
-  if (historyLogs.includes('discharg') && (historyLogs.includes(todayStr) || checkDate(patient.updated_at))) {
+  if (dischargeDateCandidates(pAny).some((value) => isSameCalendarDay(value, todayStr))) {
     return true;
   }
-  return (patient.bed_history || []).some((entry: any) => {
-    return checkDate(entry.discharged_date) || checkDate(entry.discharge_date) || checkDate(entry.discharged_at);
-  });
+  const histories = [
+    ...(Array.isArray(patient.bed_history) ? patient.bed_history : []),
+    ...(Array.isArray(pAny.bedHistory) ? pAny.bedHistory : []),
+  ];
+  return histories.some((entry: any) =>
+    dischargeDateCandidates(entry).some((value) => isSameCalendarDay(value, todayStr))
+  );
+}
+
+function unwrapDischargeRecords(res: any): any[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
+  if (Array.isArray(res.data?.items)) return res.data.items;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+}
+
+async function collectBackendTodayDischargePatientIds(todayStr: string): Promise<Set<number>> {
+  const ids = new Set<number>();
+  const addPid = (raw: any) => {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) ids.add(n);
+  };
+
+  try {
+    const dischargedAppts = await fetchAllAppointmentsList({ admission_status: 'discharged' });
+    for (const appt of dischargedAppts) {
+      if (!dischargeDateCandidates(appt).some((value) => isSameCalendarDay(value, todayStr))) continue;
+      addPid(appointmentPatientId(appt));
+    }
+  } catch { }
+
+  try {
+    const activeRes = await getActiveDischargesApi();
+    for (const record of unwrapDischargeRecords(activeRes)) {
+      if (!dischargeDateCandidates(record).some((value) => isSameCalendarDay(value, todayStr))) continue;
+      addPid(record?.patient_id ?? record?.patient?.id ?? record?.patientId);
+    }
+  } catch { }
+
+  return ids;
 }
 
 function isThisMonthPatient(patient: PatientApi): boolean {
@@ -277,6 +430,37 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
     } catch {
       return { items: [], total: 0, res: null };
     }
+  }
+}
+
+function unwrapAppointmentItems(res: any): any[] {
+  if (!res) return [];
+  const data = res?.data?.items ? res.data : res?.items ? res : res?.data ?? res;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(data)) return data;
+  return [];
+}
+
+async function fetchAllAppointmentsList(extraParams: Record<string, unknown> = {}): Promise<any[]> {
+  try {
+    const firstRes = await listAppointmentsApi({ page: 1, size: 1000, ...extraParams });
+    let items = unwrapAppointmentItems(firstRes);
+    const data: any = firstRes?.data ?? firstRes;
+    const totalPages = Number(data?.pages) || 1;
+    if (totalPages > 1 && totalPages <= 10) {
+      const rest = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, i) =>
+          listAppointmentsApi({ page: i + 2, size: 1000, ...extraParams })
+            .then(unwrapAppointmentItems)
+            .catch(() => [])
+        )
+      );
+      for (const pageItems of rest) items = items.concat(pageItems);
+    }
+    return items;
+  } catch {
+    return [];
   }
 }
 
@@ -637,7 +821,8 @@ export function PatientsPage() {
   const dbDoctorsRef = useRef<any[]>([]);
   const dbAppointmentsRef = useRef<any[]>([]);
   const allPatientsForCountRef = useRef<PatientApi[]>([]);
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayNow = new Date();
+  const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const [pagination, setPagination] = useState({
     page: 1,
     size: 20,
@@ -1039,6 +1224,19 @@ export function PatientsPage() {
       const searchActive = Boolean(debouncedSearch.trim());
       const hasCategoryFilter = Boolean(filters.category && filters.category !== 'All');
 
+      let opdPatientIds: Set<number> | null = null;
+      let todayDischargePatientIds: Set<number> | null = null;
+      if (filters.category === 'opd') {
+        const [allAppointments, scopedAppointments] = await Promise.all([
+          fetchAllAppointmentsList(),
+          fetchAllAppointmentsList({ appointment_type: 'OPD' }),
+        ]);
+        opdPatientIds = collectOpdPatientIds(allAppointments.concat(scopedAppointments), todayStr);
+      }
+      if (filters.category === 'today_discharge') {
+        todayDischargePatientIds = await collectBackendTodayDischargePatientIds(todayStr);
+      }
+
       let items: PatientApi[] = [];
       let totalCount = 0;
 
@@ -1058,11 +1256,15 @@ export function PatientsPage() {
           if (filters.category === 'this_month') {
             scoped = scoped.filter(isThisMonthPatient);
           } else if (filters.category === 'today_discharge') {
-            scoped = scoped.filter((p) => wasDischargedToday(p, todayStr));
+            scoped = scoped.filter(
+              (p) => wasDischargedToday(p, todayStr) || todayDischargePatientIds?.has(Number(p.id)) === true
+            );
           } else if (filters.category === 'ipd') {
-            scoped = scoped.filter(hasActiveBedAllocation);
+            scoped = scoped.filter(isIpdPatient);
           } else if (filters.category === 'opd') {
-            scoped = scoped.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p));
+            scoped = scoped.filter(
+              (p) => !isIpdPatient(p) && (isOpdPatient(p) || opdPatientIds?.has(Number(p.id)) === true)
+            );
           } else if (filters.category === 'new_today') {
             scoped = scoped.filter((p) => isNewTodayPatient(p, todayStr));
           }
@@ -1192,11 +1394,15 @@ export function PatientsPage() {
           if (filters.category === 'this_month') {
             fallbackItems = fallbackItems.filter(isThisMonthPatient);
           } else if (filters.category === 'today_discharge') {
-            fallbackItems = fallbackItems.filter((p) => wasDischargedToday(p, todayStr));
+            fallbackItems = fallbackItems.filter(
+              (p) => wasDischargedToday(p, todayStr) || todayDischargePatientIds?.has(Number(p.id)) === true
+            );
           } else if (filters.category === 'ipd') {
-            fallbackItems = fallbackItems.filter(hasActiveBedAllocation);
+            fallbackItems = fallbackItems.filter(isIpdPatient);
           } else if (filters.category === 'opd') {
-            fallbackItems = fallbackItems.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p));
+            fallbackItems = fallbackItems.filter(
+              (p) => !isIpdPatient(p) && (isOpdPatient(p) || opdPatientIds?.has(Number(p.id)) === true)
+            );
           } else if (filters.category === 'new_today') {
             fallbackItems = fallbackItems.filter((p) => isNewTodayPatient(p, todayStr));
           }
