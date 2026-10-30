@@ -692,8 +692,10 @@ export const AppointmentsPage: React.FC = () => {
         return statusRaw === 'cancelled' || statusRaw === 'cancel';
       case 'scheduled':
         return isScheduledApiAppointment(item);
-      case 'admitted':
-        return statusRaw === 'admitted';
+      case 'admitted': {
+        const admissionRaw = String(item.admission_status || item.admissionStatus || '').toLowerCase().replace(/_/g, ' ').trim();
+        return admissionRaw === 'admitted';
+      }
       case 'waiting':
         return statusRaw === 'waiting';
       default:
@@ -723,8 +725,10 @@ export const AppointmentsPage: React.FC = () => {
         return appt.status === 'Checked-Out';
       case 'cancelled':
         return appt.status === 'Cancelled';
-      case 'admitted':
-        return appt.status === 'Admitted';
+      case 'admitted': {
+        const admissionRaw = String(appt.admissionStatus || '').toLowerCase().replace(/_/g, ' ').trim();
+        return admissionRaw === 'admitted';
+      }
       case 'waiting':
         return appt.status === 'Waiting';
       default:
@@ -3294,12 +3298,14 @@ export const AppointmentsPage: React.FC = () => {
                 {listAppts.length === 1
                   ? t('appointmentManagement.list.showingCount', {
                     count: listAppts.length,
-                    suffix: t(`appointmentManagement.list.metricSuffix.${METRIC_LIST_SUFFIX_KEY[metricCardFilter]}`),
-                  })
+                    suffix: '',
+                    defaultValue: 'Showing {{count}} appointment',
+                  }).replace(/\s+/g, ' ').trim()
                   : t('appointmentManagement.list.showingCountPlural', {
                     count: listAppts.length,
-                    suffix: t(`appointmentManagement.list.metricSuffix.${METRIC_LIST_SUFFIX_KEY[metricCardFilter]}`),
-                  })}
+                    suffix: '',
+                    defaultValue: 'Showing {{count}} appointments',
+                  }).replace(/\s+/g, ' ').trim()}
               </p>
               {displayTotalPages > 1 && (
                 <p className="text-[10px] font-semibold text-neutral-400">
