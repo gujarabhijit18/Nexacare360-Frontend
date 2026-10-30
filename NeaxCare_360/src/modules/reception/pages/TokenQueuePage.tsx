@@ -1429,7 +1429,7 @@ export function TokenQueuePage() {
               },
               {
                 key: 'time',
-                header: t('tokenQueuePage.table.appointmentDetails'),
+                header: t('tokenQueuePage.table.scheduledAt', 'Scheduled At'),
                 className: 'min-w-[155px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   const displayDate = row.appointmentDate || new Date().toISOString().split('T')[0];
@@ -1451,10 +1451,22 @@ export function TokenQueuePage() {
                 },
               },
               {
-                key: 'status',
-                header: t('tokenQueuePage.table.tokenStatus'),
+                key: 'appointmentStatus',
+                header: t('tokenQueuePage.table.apptStatus', 'Appt Status'),
+                className: 'min-w-[125px] whitespace-nowrap',
+                render: (row) => {
+                  const rawAppt = row.appointmentStatus || row.status;
+                  const displayStatus = (rawAppt === 'Waiting' || rawAppt === 'Scheduled') ? 'Pending' : rawAppt;
+                  return <TokenStatusBadge status={displayStatus} />;
+                },
+              },
+              {
+                key: 'tokenStatus',
+                header: t('tokenQueuePage.table.tokenStatus', 'Token Status'),
                 className: 'min-w-[130px] whitespace-nowrap',
-                render: (row) => <TokenStatusBadge status={row.status} />,
+                render: (row) => (
+                  <TokenStatusBadge status={row.tokenStatus || (row.tokenNumber ? 'Active' : 'Pending')} />
+                ),
               },
               {
                 key: 'actions',
@@ -1658,7 +1670,7 @@ export function TokenQueuePage() {
                     <Loader2 size={12} className="animate-spin" />
                   </span>
                 )}
-                <TokenStatusBadge status={viewingApptToken.status} />
+                <TokenStatusBadge status={((viewingApptToken.appointmentStatus || viewingApptToken.status) === 'Waiting' || (viewingApptToken.appointmentStatus || viewingApptToken.status) === 'Scheduled') ? 'Pending' : (viewingApptToken.appointmentStatus || viewingApptToken.status)} />
                 <button
                   type="button"
                   onClick={() => setViewingApptToken(null)}
