@@ -5259,6 +5259,7 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const id = parseNurseId(nurseId);
     const queryParams = {};
+    if (params.date && params.date !== "All") queryParams.date = params.date;
     if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
     if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
     if (params.patient_id !== undefined && params.patient_id !== null && params.patient_id !== "") {
@@ -5342,6 +5343,7 @@ export const listNurseShiftsApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const id = parseNurseId(nurseId);
     const queryParams = {};
+    if (params.date && params.date !== "All") queryParams.date = params.date;
     if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
     if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
     if (params.start_date) queryParams.start_date = params.start_date;
@@ -5405,6 +5407,7 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const id = parseNurseId(nurseId);
     const queryParams = {};
+    if (params.date && params.date !== "All") queryParams.date = params.date;
     if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
     if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
     if (params.start_date) queryParams.start_date = params.start_date;
