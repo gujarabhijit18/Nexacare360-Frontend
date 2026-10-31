@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import { useApp } from '@/context/AppContext';
 import { StatCard } from '@/components/cards/StatCard';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AppTheme } from '@/theme/AppTheme';
@@ -592,6 +593,117 @@ function unwrapPendingAdmissions(res: unknown): any[] {
   return [];
 }
 
+function isDoctorUser(user: { role?: string; role_name?: string } | null | undefined): boolean {
+  const role = String(user?.role || user?.role_name || '').toLowerCase();
+  return role === 'doctor';
+}
+
+function resolveLoggedInDoctorId(
+  user: any,
+  doctors: any[]
+): string | null {
+  if (!user || !isDoctorUser(user)) return null;
+  if (user.doctor_id != null && String(user.doctor_id).trim() !== '') return String(user.doctor_id);
+  if (user.doctorId != null && String(user.doctorId).trim() !== '') return String(user.doctorId);
+
+  const email = String(user.email || '').toLowerCase().trim();
+  const name = String(user.name || user.full_name || '')
+    .toLowerCase()
+    .replace(/^dr\.\s*/i, '')
+    .trim();
+  const userIds = [user.id, user.dbId, user.user_id].filter((id) => id != null && String(id).trim() !== '').map(String);
+
+  const match = doctors.find((d) => {
+    if (!d) return false;
+    if (email && String(d.email || '').toLowerCase().trim() === email) return true;
+    const doctorUserIds = [d.id, d.doctor_id, d.user_id, d.userId].filter((id) => id != null).map(String);
+    if (userIds.some((id) => doctorUserIds.includes(id))) return true;
+    const doctorName = `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase().replace(/^dr\.\s*/i, '');
+    const altName = String(d.name || d.full_name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    if (name && doctorName && (doctorName === name || doctorName.includes(name) || name.includes(doctorName))) return true;
+    if (name && altName && (altName === name || altName.includes(name) || name.includes(altName))) return true;
+    return false;
+  });
+  if (match) return String(match.id ?? match.doctor_id);
+  return userIds[0] || null;
+}
+
+function pendingBelongsToLoggedInDoctor(
+  item: Record<string, any>,
+  user: any,
+  doctorId: string | null,
+  doctorScoped = false
+): boolean {
+  if (!doctorScoped && !isDoctorUser(user)) return true;
+
+  const asItem = {
+    ...item,
+    doctor_id: item.doctor_id ?? item.doctor?.id ?? item.doctor?.doctor_id,
+    doctor: item.doctor,
+  };
+  const ids = collectDoctorIdCandidates(asItem);
+  const itemDoctorName = (
+    typeof item.doctor === 'string'
+      ? formatRawDoctorName(item.doctor)
+      : formatDoctorDisplayName(item.doctor)
+  )
+    .toLowerCase()
+    .replace(/^dr\.\s*/i, '')
+    .trim()
+    || String(item.doctor_name || item.doctorName || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+  const hasIdentity = ids.length > 0 || Boolean(item.doctor) || Boolean(itemDoctorName);
+  if (!hasIdentity) return true;
+
+  const candidateIds = new Set(
+    [doctorId, user?.id, user?.dbId, user?.user_id, user?.doctor_id, user?.doctorId]
+      .filter((id) => id != null && String(id).trim() !== '')
+      .map(String)
+  );
+  if (ids.some((id) => candidateIds.has(String(id)))) return true;
+
+  const email = String(user?.email || '').toLowerCase().trim();
+  const itemEmail = String(item.doctor?.email || item.doctor_email || '').toLowerCase().trim();
+  if (email && itemEmail && email === itemEmail) return true;
+
+  const userName = String(user?.name || user?.full_name || '')
+    .toLowerCase()
+    .replace(/^dr\.\s*/i, '')
+    .trim();
+  if (userName && itemDoctorName && (itemDoctorName.includes(userName) || userName.includes(itemDoctorName))) {
+    return true;
+  }
+  return false;
+}
+
+function findOccupiedBedForPending(pending: Record<string, any>, floors: any[]) {
+  const occupied = collectFloorBeds(floors).filter(({ bed }) => isAllocatedOccupiedBed(bed));
+  const pid = patientIdFromRecord(pending);
+  const aid = String(pending.appointment_id ?? pending.id ?? '').trim();
+  const name = resolvePatientDisplayName({ ...pending, patient: pending.patient }).toLowerCase();
+  return (
+    occupied.find(({ bed }) => {
+      const { patientId, patientName } = bedPatientFields(bed);
+      const bedAid = String(bed.appointment_id ?? bed.admission_id ?? '').trim();
+      if (pid && patientId && pid === patientId) return true;
+      if (aid && bedAid && aid === bedAid) return true;
+      if (name && patientName && name === patientName.toLowerCase()) return true;
+      return false;
+    }) || null
+  );
+}
+
+function admissionStatusFromPending(
+  pending: Record<string, any>,
+  hasBed: boolean
+): 'Admitted' | 'Pending' | 'Planned' | 'Under Observation' | 'Discharged' {
+  const adm = String(pending.admission_status || '').toLowerCase();
+  if (adm.includes('discharge')) return 'Discharged';
+  if (hasBed || adm === 'admitted' || adm.includes('under treatment')) return 'Admitted';
+  if (adm.includes('observ')) return 'Under Observation';
+  if (adm.includes('plan')) return 'Planned';
+  return 'Pending';
+}
+
 function resolveAdmissionDiagnosis(item: Record<string, any>, bed: any): string {
   const fromNotes = extractNotesDoctorDiagnosis(item.notes, bed.notes, bed.patient?.notes);
   const candidates = [
@@ -815,6 +927,85 @@ interface AdmissionRecord {
   disposition?: string;
 }
 
+function mapPendingAdmissionToRecord(
+  pending: Record<string, any>,
+  match: { floor: any; room: any; bed: any } | null,
+  doctorsById: Record<string, any>,
+  lookups: ReturnType<typeof buildPatientDoctorLookups>
+): AdmissionRecord {
+  const bed = match?.bed || {};
+  const floor = match?.floor;
+  const room = match?.room;
+  const patientId = patientIdFromRecord(pending);
+  const mergedItem: Record<string, any> = {
+    ...pending,
+    id: pending.appointment_id ?? pending.id,
+    doctor: pending.doctor,
+    doctor_id: pending.doctor_id ?? pending.doctor?.id,
+    diagnosis: pending.diagnosis,
+    admission_reason: pending.admission_reason,
+  };
+  const fromAppointment = extractAppointmentBed(mergedItem);
+  const triageLevel = Number(mergedItem.triage_level);
+  const triageConfig =
+    triageLevel >= 1 && triageLevel <= 5
+      ? TRIAGE_CONFIG[triageLevel as TriageLevel]
+      : normalizeTriageLevel(mergedItem.triage_level || mergedItem.condition);
+  const resolvedDoctor = resolveAdmissionDoctorAndDepartment(mergedItem, bed, doctorsById);
+  const displayNameForDoctor = resolvePatientDisplayName(mergedItem) || '';
+  const { doctorName, department } = applyPatientDoctorFallback(
+    resolvedDoctor.doctorName,
+    resolvedDoctor.department,
+    bed,
+    patientId,
+    displayNameForDoctor,
+    lookups
+  );
+  const diagnosis = resolveAdmissionDiagnosis(mergedItem, bed);
+  const admitRaw =
+    bed.admission_date ||
+    bed.allocation_time ||
+    mergedItem.admission_date ||
+    fromAppointment.allocationTime ||
+    mergedItem.appointment_date ||
+    mergedItem.created_at;
+  const displayName = resolvePatientDisplayName(mergedItem) || '—';
+  const patientCode = mergedItem.patient?.patient_code || mergedItem.patient_code || bed.patient?.patient_code;
+  const roomLabel =
+    room?.name ||
+    (room?.number != null && room.number !== '' ? String(room.number) : '') ||
+    fromAppointment.room ||
+    '—';
+  const bedLabel = bed?.name || fromAppointment.bedName || '—';
+  const hasBed = Boolean(match) || fromAppointment.hasBed;
+  const status = admissionStatusFromPending(mergedItem, hasBed);
+  return {
+    admissionId: String(mergedItem.id || patientId || displayName),
+    admissionNumber: mergedItem.admission_number || undefined,
+    bloodGroup: mergedItem.patient?.blood_group || mergedItem.blood_group || bed.patient?.blood_group,
+    patientName: displayName,
+    uhid: patientCode || '',
+    age: Number(mergedItem.age ?? mergedItem.patient?.age ?? bed.patient?.age ?? 0),
+    gender: mergedItem.patient?.gender || mergedItem.gender || bed.patient?.gender || '—',
+    doctorName,
+    department,
+    diagnosis,
+    admissionDate: formatAdmitDate(admitRaw),
+    expectedLos: computeLosDays(mergedItem.expected_los, admitRaw),
+    ward: floor?.name || fromAppointment.ward || mergedItem.recommended_ward || '—',
+    room: roomLabel,
+    bed: bedLabel,
+    status,
+    admissionStatus: mergedItem.admission_status || status,
+    condition: triageConfig.label,
+    triageLevel: triageConfig.level,
+    billingStatus: 'Pending',
+    recommendedWard: mergedItem.recommended_ward,
+    triageNotes: mergedItem.triage_notes,
+    disposition: mergedItem.disposition,
+  };
+}
+
 const INITIAL_ADMISSIONS: AdmissionRecord[] = [];
 /* Legacy seed data removed. Admissions are loaded from the appointment and bed APIs. */
 /*
@@ -970,6 +1161,8 @@ const WARD_BED_STRUCTURE: any[] = [];
 
 export function IpdAdmissionsPage() {
   const { t } = useTranslation();
+  const { currentUser, activeRole } = useApp();
+  const isDoctorView = isDoctorUser(currentUser) || String(activeRole || '').toLowerCase() === 'doctor';
 
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>(INITIAL_ADMISSIONS);
   const [searchTerm, setSearchTerm] = useState('');
@@ -1000,20 +1193,48 @@ export function IpdAdmissionsPage() {
   );
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const loadAdmissions = async () => {
+  const loadAdmissions = useCallback(async () => {
     setLoading(true);
     setApiError(null);
     try {
       clearApiCache('/appointments');
-      const [appointmentsRes, floorsRes, doctorsRes] = await Promise.all([
-        listAppointmentsApi({ page: 1, size: 1000 }),
+      const [floorsRes, doctorsRes] = await Promise.all([
         listFloorsApi(),
         listDoctorsApi({ page: 1, size: 1000 }),
       ]);
-      const appointmentItems: any[] = unwrapApiList(appointmentsRes);
       const floors: any[] = unwrapApiList(floorsRes);
       const doctorItems: any[] = unwrapApiList(doctorsRes);
       let doctorsById = indexDoctorsById(doctorItems);
+
+      if (isDoctorView) {
+        const pendingRes = await getPendingAdmissionsApi();
+        let pendingList = unwrapPendingAdmissions(pendingRes);
+        const { doctorsById: hydratedDoctorsById } = await hydrateDoctorLookups(
+          [],
+          doctorsById,
+          pendingList
+        );
+        doctorsById = hydratedDoctorsById;
+        const loggedInDoctorId = resolveLoggedInDoctorId(currentUser, doctorItems);
+        pendingList = pendingList.filter((item) =>
+          pendingBelongsToLoggedInDoctor(item, currentUser, loggedInDoctorId, true)
+        );
+        const lookups = buildPatientDoctorLookups([], pendingList, doctorsById);
+        setAdmissions(
+          pendingList.map((pending) =>
+            mapPendingAdmissionToRecord(
+              pending,
+              findOccupiedBedForPending(pending, floors),
+              doctorsById,
+              lookups
+            )
+          )
+        );
+        return;
+      }
+
+      const appointmentsRes = await listAppointmentsApi({ page: 1, size: 1000 });
+      const appointmentItems: any[] = unwrapApiList(appointmentsRes);
 
       let pendingList: any[] = [];
       try {
@@ -1134,16 +1355,21 @@ export function IpdAdmissionsPage() {
 
       setAdmissions(recordsFromBeds);
     } catch (err: any) {
-      setApiError(err?.message || 'Unable to load IPD admissions with bed allocation.');
+      setApiError(
+        err?.message ||
+          (isDoctorView
+            ? 'Unable to load allocated IPD admission patients.'
+            : 'Unable to load IPD admissions with bed allocation.')
+      );
       setAdmissions([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUser, isDoctorView]);
 
   useEffect(() => {
     loadAdmissions();
-  }, []);
+  }, [loadAdmissions]);
 
   interface WardRoomBed {
     bedId?: string | number;
@@ -1458,7 +1684,11 @@ export function IpdAdmissionsPage() {
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader
             title={t('ipdAdmissionsPage.title', 'IPD Admissions & Ward Management')}
-            subtitle={t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')}
+            subtitle={
+              isDoctorView
+                ? t('ipdAdmissionsPage.subtitleDoctor', 'Patients allocated to you for IPD admission')
+                : t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')
+            }
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
@@ -1508,7 +1738,9 @@ export function IpdAdmissionsPage() {
 
       {loading && (
         <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-cyan-100 bg-cyan-50 p-3 sm:p-4 text-xs font-bold text-cyan-800 text-center break-normal">
-          <RefreshCw className="h-4 w-4 animate-spin shrink-0" aria-hidden /> {t('ipdAdmissionsPage.loading', 'Loading IPD admissions with allocated beds...')}
+          <RefreshCw className="h-4 w-4 animate-spin shrink-0" aria-hidden /> {isDoctorView
+            ? t('ipdAdmissionsPage.loadingDoctor', 'Loading allocated IPD admission patients...')
+            : t('ipdAdmissionsPage.loading', 'Loading IPD admissions with allocated beds...')}
         </div>
       )}
 
@@ -1652,19 +1884,32 @@ export function IpdAdmissionsPage() {
                   { 
                     key: 'bedInfo', 
                     label: t('ipdAdmissionsPage.table.bedInfo', 'Bed Info'),
-                    render: (r: any) => (
+                    render: (r: any) => {
+                      const hasBed = r.adm.bed !== '—' || r.adm.room !== '—';
+                      const wardLabel = r.adm.ward !== '—'
+                        ? r.adm.ward
+                        : hasBed
+                          ? t('ipdAdmissionsPage.table.allocatedBed', 'Allocated bed')
+                          : t('ipdAdmissionsPage.table.awaitingBed', 'Awaiting bed');
+                      const detail =
+                        [r.adm.room !== '—' ? `${t('ipdAdmissionsPage.table.room', 'Room')} ${r.adm.room}` : null, r.adm.bed !== '—' ? r.adm.bed : null]
+                          .filter(Boolean)
+                          .join(' · ')
+                        || (hasBed
+                          ? t('ipdAdmissionsPage.table.bedAllocated', 'Bed allocated')
+                          : (r.adm.recommendedWard || t('ipdAdmissionsPage.table.pendingAdmission', 'Pending admission')));
+                      return (
                       <div className="min-w-0">
                         <div className="inline-flex flex-wrap items-center gap-1.5 font-bold text-neutral-800 dark:text-neutral-200 break-normal max-w-full">
                           <Bed className="h-3.5 w-3.5 text-cyan-600 shrink-0" />
-                          <span>{r.adm.ward !== '—' ? r.adm.ward : t('ipdAdmissionsPage.table.allocatedBed', 'Allocated bed')}</span>
+                          <span>{wardLabel}</span>
                         </div>
                         <div className="text-[10px] text-neutral-500 dark:text-neutral-500 mt-0.5">
-                          {[r.adm.room !== '—' ? `${t('ipdAdmissionsPage.table.room', 'Room')} ${r.adm.room}` : null, r.adm.bed !== '—' ? r.adm.bed : null]
-                            .filter(Boolean)
-                            .join(' · ') || t('ipdAdmissionsPage.table.bedAllocated', 'Bed allocated')}
+                          {detail}
                         </div>
                       </div>
-                    )
+                      );
+                    }
                   },
                   { 
                     key: 'admitDate', 
