@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2 } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2, Download } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
@@ -39,7 +39,8 @@ import {
   getPrescriptionByIdApi,
   deletePrescriptionApi,
   updatePrescriptionApi,
-  updateAppointmentApi
+  updateAppointmentApi,
+  downloadPrescriptionApi
 } from '../api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
@@ -67,6 +68,7 @@ interface PrescriptionItemSummary {
 
 interface Prescription {
   id: string;
+  rawId?: number | string;
   patientName: string;
   doctorName?: string;
   medicine: string;
@@ -262,6 +264,7 @@ export function PrescriptionManagementPage() {
 
   useOverlayScrollLock(showViewModal && !!selectedPrescription);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   // Form states (Legacy fallbacks for edit mode)
   const [patientName, setPatientName] = useState('');
@@ -945,6 +948,7 @@ export function PrescriptionManagementPage() {
 
       return {
         id: p.prescription_number || `PRSC-${p.id}`,
+        rawId: p.id,
         patientName: resolvedPatName,
         doctorName: resolvedDocName,
         medicine: medicineNames,
@@ -1501,6 +1505,56 @@ export function PrescriptionManagementPage() {
     }
   };
 
+  const handleDownloadPrescription = async (row: Prescription) => {
+    setDownloadingId(row.id);
+    try {
+      let targetId: number | string = row.rawId || row.id;
+      if (!row.rawId) {
+        const rawItem = rawPrescriptions.find(
+          (p: any) =>
+            p.prescription_number === row.id ||
+            `PRSC-${p.id}` === row.id ||
+            String(p.id) === String(row.id)
+        );
+        if (rawItem?.id) {
+          targetId = rawItem.id;
+        } else {
+          const num = String(row.id).replace(/\D/g, '');
+          targetId = num ? Number(num) : row.id;
+        }
+      }
+
+      const { blob, filename } = await downloadPrescriptionApi(targetId);
+
+      if (blob.type?.includes('application/json')) {
+        const text = await blob.text();
+        try {
+          const parsed = JSON.parse(text);
+          showApiError(parsed, 'Failed to download prescription.');
+          return;
+        } catch {
+          // Proceed with blob if not JSON
+        }
+      }
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `prescription_${row.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+
+      showToast('Prescription downloaded successfully', 'success');
+    } catch (err) {
+      console.error('Failed to download prescription:', err);
+      showApiError(err, 'Failed to download prescription');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   return (
     <ResponsiveLayout className="space-y-6 text-neutral-800 dark:text-white" fullWidth padding="none" noOverflow>
       {/* Header */}
@@ -1710,6 +1764,19 @@ export function PrescriptionManagementPage() {
                       title={t('prescriptionManagement.actions.viewDetails')}
                       size={14}
                     />
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPrescription(row)}
+                      disabled={downloadingId === row.id}
+                      className="p-1 text-neutral-500 hover:text-emerald-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      title={t('prescriptionManagement.actions.download', 'Download Prescription')}
+                    >
+                      {downloadingId === row.id ? (
+                        <Loader2 size={14} className="animate-spin text-emerald-600" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                    </button>
                     {!isPrescriptionCompleted(row.status) && (
                       <button
                         onClick={() => openEditModal(row)}

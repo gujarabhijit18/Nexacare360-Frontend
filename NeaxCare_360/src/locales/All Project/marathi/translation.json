@@ -2086,6 +2086,7 @@
       "draft": "मसुदा"
     },
     "actions": {
+      "download": "प्रिस्क्रिप्शन डाउनलोड करा",
       "viewDetails": "तपशील पहा",
       "edit": "संपादित करा",
       "delete": "हटवा",
@@ -2198,6 +2199,8 @@
       "pending": "प्रलंबित",
       "collected": "गोळा केले",
       "completed": "पूर्ण झाले",
+      "approved": "मंजूर",
+      "draft": "मसुदा",
       "cancelled": "रद्द केले",
       "active": "सक्रिय",
       "inactive": "निष्क्रिय"
@@ -2229,7 +2232,8 @@
       "viewDetails": "तपशील पहा",
       "edit": "संपादित करा",
       "delete": "हटवा",
-      "downloadReport": "अहवाल डाउनलोड करा"
+      "downloadReport": "अहवाल डाउनलोड करा",
+      "verifyDoctor": "लॅब अहवाल सत्यापित करा"
     },
     "noReportsFound": "कोणतेही लॅब अहवाल आढळले नाहीत",
     "noReportsDescription": "आपले शोध निकष बदलण्याचा प्रयत्न करा.",

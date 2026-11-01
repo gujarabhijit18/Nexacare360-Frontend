@@ -1408,6 +1408,16 @@ export declare const updatePrescriptionApi: (
   payload: Partial<CreatePharmacyPrescriptionPayload>
 ) => Promise<ApiResponse<PharmacyPrescription>>;
 
+export interface PrescriptionDownloadResult {
+  blob: Blob;
+  filename: string | null;
+}
+
+export declare const downloadPrescriptionApi: (
+  id: number | string,
+  options?: { hospitalId?: number | string }
+) => Promise<PrescriptionDownloadResult>;
+
 export declare const createInvoiceApi: (
   payload: CreatePharmacyInvoicePayload
 ) => Promise<ApiResponse<PharmacyInvoice>>;
@@ -2143,7 +2153,7 @@ export declare const verifyLabReportTechnicianApi: (
 
 export declare const verifyLabReportDoctorApi: (
   id: number | string,
-  payload: { doctor_remarks?: string; }
+  payload: { doctor_remarks?: string; approved?: boolean; }
 ) => Promise<ApiResponse<LabReport>>;
 
 export declare const downloadLabReportApi: (

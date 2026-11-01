@@ -2086,6 +2086,7 @@
       "draft": "ड्राफ्ट"
     },
     "actions": {
+      "download": "प्रिस्क्रिप्शन डाउनलोड करें",
       "viewDetails": "विवरण देखें",
       "edit": "संपादित करें",
       "delete": "हटाएं",
@@ -2198,6 +2199,8 @@
       "pending": "लंबित",
       "collected": "एकत्र किया गया",
       "completed": "पूरा हुआ",
+      "approved": "स्वीकृत",
+      "draft": "ड्राफ्ट",
       "cancelled": "रद्द हुआ",
       "active": "सक्रिय",
       "inactive": "निष्क्रिय"
@@ -2229,7 +2232,8 @@
       "viewDetails": "विवरण देखें",
       "edit": "संपादित करें",
       "delete": "हटाएं",
-      "downloadReport": "रिपोर्ट डाउनलोड करें"
+      "downloadReport": "रिपोर्ट डाउनलोड करें",
+      "verifyDoctor": "लैब रिपोर्ट सत्यापित करें"
     },
     "noReportsFound": "कोई लैब रिपोर्ट नहीं मिली",
     "noReportsDescription": "अपने खोज मापदंडों को बदलने का प्रयास करें।",
