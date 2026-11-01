@@ -327,7 +327,6 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   });
 
   const [aiModulesExpanded, setAiModulesExpanded] = useState(true);
-  const [cmsExpanded, setCmsExpanded] = useState(true);
 
   const toggleCollapse = () => {
     setIsCollapsed((prev) => {
@@ -387,7 +386,6 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
   const avatarSrc = resolveUserAvatarUrl(rawAvatar);
   const showAiModules = userRole === 'admin' || userRole === 'reception' || userRole === 'doctor';
-  const showClinicalMonitoring = userRole === 'admin' || userRole === 'doctor' || userRole === 'nurse';
   const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;
   const unread = notifications.filter((n) => !n.read).length;
 
@@ -589,67 +587,6 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           </div>
         )}
 
-        {/* Clinical Monitoring System */}
-        {showClinicalMonitoring && (
-          <div className="space-y-1 pt-2 border-t border-neutral-100 dark:border-white/5">
-            <button
-              type="button"
-              onClick={() => setCmsExpanded(!cmsExpanded)}
-              title={isCollapsedState ? String(t('sidebar.clinicalMonitoring', 'Clinical Monitoring')) : undefined}
-              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
-                } ${isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
-                }`}
-            >
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
-              </span>
-              {!isCollapsedState && (
-                <>
-                  <span className="flex-1 text-left truncate">{t('sidebar.clinicalMonitoring', 'Clinical Monitoring')}</span>
-                  <span className="shrink-0">
-                    {cmsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  </span>
-                </>
-              )}
-            </button>
-
-            {(cmsExpanded || isCollapsedState) && (
-              <nav className="space-y-1">
-                {CLINICAL_MONITORING_MODULES.map((mod) => {
-                  const isActive = location.pathname.endsWith(mod.path);
-                  const ModIcon = mod.icon;
-                  const modLabel = String(t(`sidebar.cmsModules.${mod.path}`, mod.label));
-                  return (
-                    <button
-                      key={mod.path}
-                      type="button"
-                      title={isCollapsedState ? modLabel : undefined}
-                      onClick={() => {
-                        navigate(`/${userRole}/${mod.path}`);
-                        onNavigate?.();
-                      }}
-                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
-                        } ${isActive
-                          ? isDark
-                            ? 'bg-cyan-500/20 text-cyan-300 font-bold border-l-2 border-cyan-400'
-                            : 'bg-cyan-50 text-cyan-900 font-bold border-l-2 border-cyan-600'
-                          : isDark
-                            ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
-                            : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
-                        }`}
-                    >
-                      <span className="shrink-0"><ModIcon size={16} /></span>
-                      {!isCollapsedState && (
-                        <span className="truncate text-left leading-tight">{modLabel}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Footer — User Profile Card & Logout */}
