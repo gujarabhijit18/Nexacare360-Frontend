@@ -1,9 +1,12 @@
 import axios from "axios";
 import { toast } from "../hooks/useToast";
 
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ??
-  "https://api.nexacare360.com/api/v1";
+  configuredBaseUrl &&
+  !/^https:\/\/api\.nexacare360\.com\/api\/v1\/?$/i.test(configuredBaseUrl)
+    ? configuredBaseUrl
+    : "/api/v1";
 
 const API_TIMEOUT_MS = 20_000;
 
