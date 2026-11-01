@@ -637,10 +637,14 @@ export function buildBillingDateParams(
   }
 
   if (normalized === 'custom' || normalized === 'custom range' || Boolean(startDate) || Boolean(endDate)) {
-    const params: Record<string, any> = { date_filter: 'custom' };
-    if (startDate) params.start_date = startDate;
-    if (endDate) params.end_date = endDate;
-    return params;
+    const todayStr = formatLocalDate(now);
+    const s = startDate || endDate || todayStr;
+    const e = endDate || startDate || todayStr;
+    return {
+      date_filter: 'custom',
+      start_date: s,
+      end_date: e,
+    };
   }
 
   return {};
@@ -1574,6 +1578,7 @@ export interface BillingStats {
   pendingPayments: number;
   paidBills: number;
   todayRevenue: number;
+  todayTotalBill?: number;
   date?: string;
   targetDate?: string;
   paymentCount?: number;
@@ -1631,11 +1636,17 @@ export function computeBillingStatsFromBills(bills: ReceptionBill[], targetDate?
       return sum + paid;
     }, 0);
 
+  const todayTotalBill = todayGeneratedBills.reduce((sum, b) => {
+    const total = Number(b.totalAmount ?? (b as any).total_amount ?? b.consultationFee ?? (b as any).consultation_fee ?? 0);
+    return sum + total;
+  }, 0);
+
   return {
     totalBills,
     pendingPayments,
     paidBills,
     todayRevenue: Math.max(0, Math.abs(Math.round(todayRevenue * 100) / 100)),
+    todayTotalBill: Math.max(0, Math.abs(Math.round(todayTotalBill * 100) / 100)),
     date: matchDate,
     targetDate: matchDate,
   };
@@ -1652,11 +1663,23 @@ export async function fetchBillingStats(bills: ReceptionBill[], targetDate?: str
       const pendingPayments = Number(report.pending_payments ?? report.pendingPayments ?? report.pending_count ?? localStats.pendingPayments);
       const date = String(report.date || report.target_date || report.report_date || targetDate || localStats.date);
 
+      const todayTotalBillVal = Number(
+        report.today_total_bill ??
+        report.reception_total_bill ??
+        report.todayTotalBill ??
+        report.total_bill ??
+        report.total_bill_amount ??
+        report.total_billed ??
+        localStats.todayTotalBill ??
+        totalCollected
+      );
+
       return {
         totalBills: isNaN(totalBills) ? localStats.totalBills : totalBills,
         pendingPayments: isNaN(pendingPayments) ? localStats.pendingPayments : pendingPayments,
         paidBills: isNaN(paymentCount) ? localStats.paidBills : paymentCount,
         todayRevenue: isNaN(totalCollected) ? localStats.todayRevenue : Math.max(0, Math.abs(totalCollected)),
+        todayTotalBill: isNaN(todayTotalBillVal) ? (localStats.todayTotalBill ?? localStats.todayRevenue) : todayTotalBillVal,
         date,
         targetDate: date,
         paymentCount: isNaN(paymentCount) ? localStats.paidBills : paymentCount,

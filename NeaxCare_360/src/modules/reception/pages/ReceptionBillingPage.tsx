@@ -13,7 +13,7 @@ import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi, clearApiCache } from '@/api/api';
 import { showApiError } from '@/utils/showApiError';
 import * as XLSX from 'xlsx';
 import { demoDoctors } from '@/data/doctors';
@@ -1351,11 +1351,50 @@ export function ReceptionBillingPage() {
   const [dailyReport, setDailyReport] = useState<any>(null);
   const [dailyReportLoading, setDailyReportLoading] = useState<boolean>(false);
 
-  const loadDailyReport = useCallback(async (targetDate?: string) => {
-    const dateToFetch = targetDate || dailyReportDate || getTodayDateStr();
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const loadDailyReport = useCallback(async (targetDate?: string, currentFilter?: string, customStart?: string, customEnd?: string) => {
     setDailyReportLoading(true);
     try {
-      const res: any = await getDailyReportApi({ target_date: dateToFetch });
+      const activeFilter = currentFilter !== undefined ? currentFilter : dateFilter;
+      const activeStart = customStart !== undefined ? customStart : startDate;
+      const activeEnd = customEnd !== undefined ? customEnd : endDate;
+      const dateParams = buildBillingDateParams(activeFilter, activeStart, activeEnd);
+
+      let reportParams: Record<string, any> = {};
+      const norm = (activeFilter || '').toLowerCase().trim();
+
+      if (norm === 'today') {
+        const todayStr = getTodayDateStr();
+        reportParams = { filter: 'today', filter_type: 'today', target_date: targetDate || todayStr, start_date: todayStr, end_date: todayStr };
+      } else if (norm === 'yesterday') {
+        const y = new Date();
+        y.setDate(y.getDate() - 1);
+        const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+        reportParams = { filter: 'yesterday', filter_type: 'yesterday', target_date: targetDate || yStr, start_date: yStr, end_date: yStr };
+      } else if (norm === 'last 1 month' || norm === 'last 30 days' || norm === '30 days') {
+        reportParams = { filter: 'last_30_days', filter_type: 'last_30_days', start_date: dateParams.start_date, end_date: dateParams.end_date };
+      } else if (norm === 'last 3 months' || norm === '90 days') {
+        reportParams = { filter: 'last_3_months', filter_type: 'last_3_months', start_date: dateParams.start_date, end_date: dateParams.end_date };
+      } else if (norm === 'quarterly' || norm === 'quarter') {
+        reportParams = { filter: 'quarterly', filter_type: 'quarterly', start_date: dateParams.start_date, end_date: dateParams.end_date };
+      } else if (norm === 'yearly' || norm === 'year') {
+        reportParams = { filter: 'yearly', filter_type: 'yearly', start_date: dateParams.start_date, end_date: dateParams.end_date };
+      } else if (norm === 'custom' || norm === 'custom range' || activeStart || activeEnd) {
+        reportParams = { filter: 'custom', filter_type: 'custom', start_date: dateParams.start_date || activeStart, end_date: dateParams.end_date || activeEnd };
+      } else {
+        const dateToFetch = targetDate || dailyReportDate || getTodayDateStr();
+        reportParams = { target_date: dateToFetch };
+      }
+
+      clearApiCache('/billing');
+      const res: any = await getDailyReportApi(reportParams);
       const rawData = res?.data ?? res;
       const inner = (rawData && typeof rawData === 'object' && 'data' in rawData && (rawData as any).data)
         ? (rawData as any).data
@@ -1366,11 +1405,11 @@ export function ReceptionBillingPage() {
     } finally {
       setDailyReportLoading(false);
     }
-  }, [dailyReportDate]);
+  }, [dateFilter, startDate, endDate, dailyReportDate]);
 
   useEffect(() => {
-    loadDailyReport(dailyReportDate);
-  }, [dailyReportDate, loadDailyReport]);
+    loadDailyReport(dailyReportDate, dateFilter, startDate, endDate);
+  }, [dailyReportDate, dateFilter, startDate, endDate, loadDailyReport]);
 
   // Synchronize daily report target date when page date filter changes
   useEffect(() => {
@@ -1379,7 +1418,7 @@ export function ReceptionBillingPage() {
       y.setDate(y.getDate() - 1);
       const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
       setDailyReportDate(yStr);
-    } else if (dateFilter === 'Today') {
+    } else if (dateFilter === 'Today' || dateFilter === 'All') {
       const now = new Date();
       const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       setDailyReportDate(todayStr);
@@ -1389,18 +1428,33 @@ export function ReceptionBillingPage() {
   }, [dateFilter, startDate]);
 
   const loadBills = useCallback(
-    async (showSpinner = true) => {
+    async (showSpinner = true, overrideDateFilter?: string, overrideStartDate?: string, overrideEndDate?: string) => {
       if (showSpinner) setLoading(true);
       setError(null);
       try {
-        const dateParams = buildBillingDateParams(dateFilter, startDate, endDate);
-        const queryParams = {
+        const activeFilter = overrideDateFilter !== undefined ? overrideDateFilter : dateFilter;
+        const activeStart = overrideStartDate !== undefined ? overrideStartDate : startDate;
+        const activeEnd = overrideEndDate !== undefined ? overrideEndDate : endDate;
+
+        const dateParams = buildBillingDateParams(activeFilter, activeStart, activeEnd);
+        const queryParams: Record<string, any> = {
           page: 1,
           size: 100,
           sort_by: 'created_at',
           sort_order: 'desc',
           ...dateParams,
         };
+        if (creatorFilter && creatorFilter !== 'All' && creatorFilter !== 'All Bills') {
+          queryParams.bill_type = creatorFilter.toLowerCase();
+        }
+        if (statusFilter && statusFilter !== 'All' && statusFilter !== 'All Status') {
+          queryParams.status = statusFilter.toLowerCase();
+        }
+        if (debouncedSearch.trim()) {
+          queryParams.q = debouncedSearch.trim();
+        }
+
+        clearApiCache('/billing');
         const data = await fetchReceptionBills(queryParams);
         setBills(data);
       } catch (err) {
@@ -1409,14 +1463,11 @@ export function ReceptionBillingPage() {
         setLoading(false);
       }
     },
-    [dateFilter, startDate, endDate]
+    [dateFilter, startDate, endDate, creatorFilter, statusFilter, debouncedSearch]
   );
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadBills(true);
-    }, 250);
-    return () => clearTimeout(timer);
+    loadBills(true);
   }, [loadBills]);
 
   const stats = useMemo(() => {
@@ -1452,14 +1503,22 @@ export function ReceptionBillingPage() {
   const isTodayReport = activeReportDate === getTodayDateStr();
 
   // Metrics prioritizing backend daily collection report API, fallback to computed bills stats
-  const reportRevenue = useMemo(() => {
+  const reportTodayTotalBill = useMemo(() => {
+    if (dailyReport?.today_total_bill != null) return Number(dailyReport.today_total_bill);
+    if (dailyReport?.reception_total_bill != null) return Number(dailyReport.reception_total_bill);
+    if (dailyReport?.todayTotalBill != null) return Number(dailyReport.todayTotalBill);
+    if (dailyReport?.total_bill != null) return Number(dailyReport.total_bill);
+    if (dailyReport?.total_bill_amount != null) return Number(dailyReport.total_bill_amount);
+    if (dailyReport?.total_billed != null) return Number(dailyReport.total_billed);
+    if (stats.todayTotalBill != null) return stats.todayTotalBill;
     if (dailyReport?.total_collected != null) return Number(dailyReport.total_collected);
     if (dailyReport?.totalCollected != null) return Number(dailyReport.totalCollected);
     if (dailyReport?.collected_amount != null) return Number(dailyReport.collected_amount);
     if (dailyReport?.revenue != null) return Number(dailyReport.revenue);
     if (dailyReport?.totalRevenue != null) return Number(dailyReport.totalRevenue);
     return stats.todayRevenue;
-  }, [dailyReport, stats.todayRevenue]);
+  }, [dailyReport, stats.todayTotalBill, stats.todayRevenue]);
+  const reportRevenue = reportTodayTotalBill;
 
   const reportPaidBills = useMemo(() => {
     if (dailyReport?.payment_count != null) return Number(dailyReport.payment_count);
@@ -1471,6 +1530,8 @@ export function ReceptionBillingPage() {
   }, [dailyReport, stats.paidBills]);
 
   const reportTotalBills = useMemo(() => {
+    if (dailyReport?.bills_count != null) return Number(dailyReport.bills_count);
+    if (dailyReport?.reception_bills_count != null) return Number(dailyReport.reception_bills_count);
     if (dailyReport?.total_bills != null) return Number(dailyReport.total_bills);
     if (dailyReport?.totalBills != null) return Number(dailyReport.totalBills);
     if (dailyReport?.bill_count != null) return Number(dailyReport.bill_count);
@@ -2426,7 +2487,7 @@ export function ReceptionBillingPage() {
     }
   };
 
-  const handleExportBills = async (format: 'excel' | 'pdf' | 'csv') => {
+  const handleExportBills = async (format: 'excel' | 'pdf') => {
     setExportDropdownOpen(false);
     if (exportingBills) return;
     setExportingBills(true);
@@ -2881,7 +2942,7 @@ export function ReceptionBillingPage() {
               )}
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              {t('receptionBilling.dailyReport.subtitle', 'Live collection metrics from Billing API for')} {formattedReportDate}
+              {t('receptionBilling.dailyReport.subtitle', 'Live collection metrics for')} {formattedReportDate}
             </p>
           </div>
         </div>
@@ -2941,9 +3002,9 @@ export function ReceptionBillingPage() {
           color="teal"
         />
         <StatCard
-          title={isTodayReport ? t('receptionBilling.stats.todayRevenue', "Today's Revenue") : `${t('receptionBilling.stats.todayRevenue', 'Revenue')} (${formattedReportDate})`}
-          value={`Rs. ${Math.max(0, Math.abs(reportRevenue || 0)).toLocaleString()}`}
-          hint={`${t('receptionBilling.stats.todayRevenueHint', 'Paid collection for')} ${formattedReportDate}`}
+          title={isTodayReport ? t('receptionBilling.stats.todayTotalBill', "Today's Total Bill") : `${t('receptionBilling.stats.totalBill', "Today's Total Bill")} (${formattedReportDate})`}
+          value={`Rs. ${Math.max(0, Math.abs(reportTodayTotalBill || 0)).toLocaleString()}`}
+          hint={`${t('receptionBilling.stats.todayTotalBillHint', 'Total billed for')} ${formattedReportDate}`}
           icon={IndianRupee}
           color="emerald"
         />
@@ -2991,7 +3052,11 @@ export function ReceptionBillingPage() {
             onChange={(e) => {
               const val = e.target.value;
               setDateFilter(val);
-              if (val !== 'Custom' && val !== 'Custom range') {
+              if (val === 'Custom' || val === 'Custom range') {
+                const today = getTodayDateStr();
+                if (!startDate) setStartDate(today);
+                if (!endDate) setEndDate(today);
+              } else {
                 setStartDate('');
                 setEndDate('');
               }
@@ -3129,14 +3194,6 @@ export function ReceptionBillingPage() {
                   >
                     <FileText size={14} className="text-rose-600 shrink-0" />
                     <span>Export to PDF (.pdf)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportBills('csv')}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-teal-50 dark:hover:bg-teal-500/10 hover:text-teal-600 dark:hover:text-teal-400 transition-colors text-left cursor-pointer"
-                  >
-                    <FileDown size={14} className="text-teal-600 shrink-0" />
-                    <span>Export to CSV (.csv)</span>
                   </button>
                 </div>
               )}
