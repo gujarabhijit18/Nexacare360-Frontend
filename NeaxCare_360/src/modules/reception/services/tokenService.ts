@@ -2,6 +2,7 @@ import type { QueueToken, TokenStatus } from '../types';
 import {
   listAppointmentsApi,
   getTodayAppointmentsApi,
+  getTodayQueueApi,
   listPatientsApi,
   getAppointmentByIdApi,
   listDoctorsApi,
@@ -9,6 +10,8 @@ import {
   generateQueueTokenApi,
   cancelAppointmentApi,
   completeQueueTokenApi,
+  callQueueTokenApi,
+  skipQueueTokenApi,
   clearApiCache,
 } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
@@ -463,6 +466,38 @@ export function getLatestTodaySummary(): TodayTokensSummary | null {
   return latestTodaySummary;
 }
 
+export function formatTokenStatus(
+  rawStatus?: string | null,
+  hasTokenNumber: boolean = false,
+  appointmentStatus?: string
+): string {
+  if (rawStatus) {
+    const s = String(rawStatus).toUpperCase().trim().replace(/[-_\s]+/g, '_');
+    if (s === 'CALLED') return 'Called';
+    if (s === 'IN_CONSULTATION' || s === 'IN_PROGRESS' || s === 'SERVING' || s === 'CONSULTING') return 'In Consultation';
+    if (s === 'COMPLETED' || s === 'DONE' || s === 'FINISHED') return 'Completed';
+    if (s === 'SKIPPED') return 'Skipped';
+    if (s === 'CANCELLED' || s === 'CANCELED') return 'Cancelled';
+    if (s === 'WAITING' || s === 'QUEUED') return 'Waiting';
+    if (s === 'ACTIVE') return 'Active';
+    if (s === 'GENERATED') return 'Generated';
+    if (s === 'CHECKED_IN') return 'Waiting';
+    if (s === 'CHECKED_OUT') return 'Completed';
+    if (s === 'PENDING') return hasTokenNumber ? 'Waiting' : 'Pending';
+  }
+
+  if (appointmentStatus) {
+    const a = String(appointmentStatus).toUpperCase().trim();
+    if (a === 'COMPLETED' || a === 'CHECKED_OUT' || a === 'CHECKED-OUT' || a === 'CHECKED OUT') return 'Completed';
+    if (a === 'CANCELLED' || a === 'CANCELED') return 'Cancelled';
+    if (a === 'IN_CONSULTATION' || a === 'IN-PROGRESS' || a === 'IN PROGRESS') return 'In Consultation';
+    if (a === 'CALLED') return 'Called';
+    if (a === 'WAITING' || a === 'CHECKED_IN' || a === 'CHECKED-IN') return 'Waiting';
+  }
+
+  return hasTokenNumber ? 'Active' : 'Pending';
+}
+
 function mapQueueStatus(rawStatus?: string): TokenStatus {
   if (!rawStatus) return 'Pending';
   const s = rawStatus.toUpperCase().trim();
@@ -550,29 +585,53 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
       });
     };
 
-    try {
-      const todayRes = await getTodayAppointmentsApi();
-      if (todayRes && typeof todayRes === 'object') {
-        const d = (todayRes as any).data || todayRes;
-        const total = typeof d.total === 'number' ? d.total : (typeof d.total_appointments === 'number' ? d.total_appointments : (typeof d.total_today_appointments === 'number' ? d.total_today_appointments : 0));
-        const pending = typeof d.pending === 'number' ? d.pending : 0;
-        const scheduled = typeof d.total_scheduled === 'number' ? d.total_scheduled : (typeof d.scheduled === 'number' ? d.scheduled : pending);
-        const waiting = typeof d.waiting === 'number' ? d.waiting : 0;
-        const completed = typeof d.completed === 'number' ? d.completed : 0;
-        const cancelled = typeof d.cancelled === 'number' ? d.cancelled : 0;
-        const checked_in = typeof d.checked_in === 'number' ? d.checked_in : 0;
+    const queueMetaMap: Record<string, { queue_status?: string; queue_token?: string; token_number?: any }> = {};
 
-        latestTodaySummary = {
-          total,
-          scheduled: scheduled || pending,
-          pending,
-          waiting,
-          completed,
-          cancelled,
-          checked_in,
-        };
+    try {
+      const [todayResResult, queueResResult] = await Promise.allSettled([
+        getTodayAppointmentsApi(),
+        getTodayQueueApi(),
+      ]);
+
+      if (queueResResult.status === 'fulfilled' && queueResResult.value) {
+        const queueItems = unwrapArray(queueResResult.value);
+        queueItems.forEach((qIt: any) => {
+          const qId = String(qIt.id || qIt.appointment_id || qIt.appointmentId || '');
+          if (qId) {
+            queueMetaMap[qId] = {
+              queue_status: qIt.queue_status || qIt.token_status || qIt.status,
+              queue_token: qIt.queue_token || qIt.queueToken,
+              token_number: qIt.token_number || qIt.tokenNumber,
+            };
+          }
+        });
       }
-      addItems(todayRes);
+
+      if (todayResResult.status === 'fulfilled' && todayResResult.value) {
+        const todayRes = todayResResult.value;
+        if (todayRes && typeof todayRes === 'object') {
+          const d = (todayRes as any).data || todayRes;
+          const total = typeof d.total === 'number' ? d.total : (typeof d.total_appointments === 'number' ? d.total_appointments : (typeof d.total_today_appointments === 'number' ? d.total_today_appointments : 0));
+          const pending = typeof d.pending === 'number' ? d.pending : 0;
+          const scheduled = typeof d.total_scheduled === 'number' ? d.total_scheduled : (typeof d.scheduled === 'number' ? d.scheduled : pending);
+          const waiting = typeof d.waiting === 'number' ? d.waiting : 0;
+          const completed = typeof d.completed === 'number' ? d.completed : 0;
+          const cancelled = typeof d.cancelled === 'number' ? d.cancelled : 0;
+          const checked_in = typeof d.checked_in === 'number' ? d.checked_in : 0;
+
+          latestTodaySummary = {
+            total,
+            scheduled: scheduled || pending,
+            pending,
+            waiting,
+            completed,
+            cancelled,
+            checked_in,
+          };
+        }
+        addItems(todayRes);
+      }
+
       if (rawItems.length === 0) {
         const listRes = await listAppointmentsApi(params);
         addItems(listRes);
@@ -631,10 +690,13 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         } else {
           departmentName = resolveDoctorDesignation(doctorName, undefined, index);
         }
+        const apptIdStr = String(appt.id);
+        const queueMeta = queueMetaMap[apptIdStr] || {};
+
         const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
         const appointmentDate = appt.date || (item as any).appointment_date || (item as any).date || '';
-        const apptStatusRaw = (item as any).appointment_status || (item as any).status || (item as any).queue_status || appt.status || '';
-        const queueStatusRaw = (item as any).queue_status || (item as any).token_status || '';
+        const apptStatusRaw = (item as any).appointment_status || (item as any).status || appt.status || '';
+        const queueStatusRaw = queueMeta.queue_status || (item as any).queue_status || (item as any).token_status || (item as any).token?.status || (item as any).token?.queue_status || '';
         const notesRaw = (item as any).notes || (item as any).visit_status || '';
 
         const apptStatusLower = String(apptStatusRaw).toLowerCase().trim();
@@ -653,9 +715,26 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const isApptCalled = apptStatusLower === 'called' || queueStatusLower === 'called';
         const isApptWaiting = apptStatusLower === 'waiting' || queueStatusLower === 'waiting';
 
+        let derivedApptStatus: TokenStatus = 'Pending';
+        if (isApptCompleted) derivedApptStatus = 'Completed';
+        else if (isApptCancelled) derivedApptStatus = 'Cancelled';
+        else if (isApptCheckedOut) derivedApptStatus = 'Checked Out';
+        else if (isApptConfirmed) derivedApptStatus = 'Confirmed';
+        else if (isApptInConsultation) derivedApptStatus = 'In Consultation';
+        else if (isApptCalled) derivedApptStatus = 'Called';
+        else if (isApptCheckedIn) derivedApptStatus = 'Checked In';
+        else if (isApptWaiting) derivedApptStatus = 'Pending';
+        else if (apptStatusRaw) {
+          const mapped = mapQueueStatus(apptStatusRaw);
+          derivedApptStatus = mapped === 'Waiting' ? 'Pending' : mapped;
+        }
+        if ((derivedApptStatus as string) === 'Waiting' || derivedApptStatus === 'Scheduled') {
+          derivedApptStatus = 'Pending';
+        }
+
         const createdAtStr = (item as any).createdAt || (item as any).created_at || (item as any).createdDate || (item as any).appointment_date || '';
-        const apiQueueToken = formatApiQueueToken(item);
-        const apiQueueStatus = (item as any).queue_status || (item as any).token_status || (item as any).status;
+        const apiQueueToken = queueMeta.queue_token || formatApiQueueToken(item);
+        const derivedTokenStatus = formatTokenStatus(queueStatusRaw, Boolean(apiQueueToken || item.token_number || queueMeta.token_number), derivedApptStatus);
 
         if (!isTodayTokenDate(appointmentDate, createdAtStr)) {
           return;
@@ -675,10 +754,12 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             existing.tokenNumber = apiQueueToken;
           }
 
-          if (isApptCompleted) {
-            existing.status = 'Completed';
-          } else if (isApptCancelled) {
-            existing.status = 'Cancelled';
+          existing.appointmentStatus = derivedApptStatus;
+          existing.tokenStatus = derivedTokenStatus;
+          existing.queueStatus = queueStatusRaw || derivedTokenStatus;
+          existing.status = derivedApptStatus;
+
+          if (isApptCancelled) {
             const apptObj = appt as any;
             const itemObj = item as any;
             const apiReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes;
@@ -687,53 +768,15 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             } else if (!existing.cancelReason) {
               existing.cancelReason = 'Cancelled by patient or reception';
             }
-          } else if (isApptCheckedOut) {
-            existing.status = 'Checked Out';
-          } else if (isApptConfirmed) {
-            existing.status = 'Confirmed';
-          } else if (isApptInConsultation) {
-            existing.status = 'In Consultation';
-          } else if (isApptCalled) {
-            existing.status = 'Called';
-          } else if (isApptCheckedIn) {
-            existing.status = 'Checked In';
-          } else if (isApptWaiting) {
-            existing.status = 'Waiting';
-          } else if (apiQueueStatus) {
-            const mapped = mapQueueStatus(apiQueueStatus);
-            if ((existing.status === 'Completed' || existing.status === 'Confirmed' || existing.status === 'Checked Out') && mapped === 'Pending') {
-              // Preserve active confirmed, completed, or checked out status
-            } else {
-              existing.status = mapped;
-            }
           }
 
           todayTokens.push(existing);
         } else {
-          let initialStatus: TokenStatus = 'Pending';
           let cancelReason: string | undefined = undefined;
-
-          if (isApptCompleted) {
-            initialStatus = 'Completed';
-          } else if (isApptCancelled) {
-            initialStatus = 'Cancelled';
+          if (isApptCancelled) {
             const apptObj = appt as any;
             const itemObj = item as any;
             cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes || 'Cancelled by patient or reception';
-          } else if (isApptCheckedOut) {
-            initialStatus = 'Checked Out';
-          } else if (isApptConfirmed) {
-            initialStatus = 'Confirmed';
-          } else if (isApptInConsultation) {
-            initialStatus = 'In Consultation';
-          } else if (isApptCalled) {
-            initialStatus = 'Called';
-          } else if (isApptCheckedIn) {
-            initialStatus = 'Checked In';
-          } else if (isApptWaiting) {
-            initialStatus = 'Waiting';
-          } else if (apiQueueStatus) {
-            initialStatus = mapQueueStatus(apiQueueStatus);
           }
 
           const tokenNumber = apiQueueToken || generateNextTokenNumber([...storedTokens, ...todayTokens]);
@@ -749,7 +792,10 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             departmentName,
             appointmentDate,
             appointmentTime,
-            status: initialStatus,
+            status: derivedApptStatus,
+            appointmentStatus: derivedApptStatus,
+            tokenStatus: derivedTokenStatus,
+            queueStatus: queueStatusRaw || derivedTokenStatus,
             createdAt: new Date().toISOString(),
             ...(cancelReason ? { cancelReason } : {}),
           });
@@ -855,7 +901,9 @@ export async function generateToken(appointmentId: string, patientName: string, 
   const existing = storedTokens.find((t) => t.appointmentId === appointmentId);
   if (existing) {
     if (existing.status === 'Cancelled') {
-      existing.status = 'Waiting';
+      existing.status = 'Pending';
+      existing.appointmentStatus = 'Pending';
+      existing.tokenStatus = 'Waiting';
       existing.createdAt = new Date().toISOString();
       existing.doctorName = cleanedDocName;
       existing.departmentName = cleanedDeptName;
@@ -880,7 +928,9 @@ export async function generateToken(appointmentId: string, patientName: string, 
     doctorName: cleanedDocName,
     departmentName: cleanedDeptName,
     appointmentTime: cleanedApptTime,
-    status: 'Waiting',
+    status: 'Pending',
+    appointmentStatus: 'Pending',
+    tokenStatus: 'Waiting',
     createdAt: new Date().toISOString(),
   };
 
@@ -897,15 +947,36 @@ export async function callNextPatient(): Promise<QueueToken | null> {
     if (raw) storedTokens = JSON.parse(raw);
   } catch { }
 
-  const waiting = storedTokens.find((t) => t.status === 'Waiting');
+  const waiting = storedTokens.find((t) => (t.tokenStatus || t.status) === 'Waiting');
   if (!waiting) return null;
 
   const updated = storedTokens.map((t) =>
-    t.tokenId === waiting.tokenId ? { ...t, status: 'Called' as TokenStatus } : t
+    t.tokenId === waiting.tokenId
+      ? {
+          ...t,
+          status: 'Called' as TokenStatus,
+          appointmentStatus: t.appointmentStatus || 'Checked In',
+          tokenStatus: 'Called',
+          queueStatus: 'Called',
+        }
+      : t
   );
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  return { ...waiting, status: 'Called' };
+
+  if (waiting.appointmentId) {
+    try {
+      const cleanId = String(waiting.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+      const numId = parseInt(cleanId, 10);
+      if (!isNaN(numId)) {
+        await callQueueTokenApi(numId);
+      }
+    } catch (err) {
+      console.warn('Backend callQueueTokenApi call failed:', err);
+    }
+  }
+
+  return { ...waiting, status: 'Called', tokenStatus: 'Called' };
 }
 
 export async function updateTokenStatus(
@@ -930,9 +1001,13 @@ export async function updateTokenStatus(
     ));
 
     if (isMatch) {
+      const isQueueStatus = status === 'Called' || status === 'Waiting' || status === 'In Consultation' || status === 'Completed' || status === 'Cancelled';
       updatedToken = {
         ...t,
         status,
+        appointmentStatus: status,
+        tokenStatus: isQueueStatus ? status : (t.tokenStatus || 'Active'),
+        queueStatus: isQueueStatus ? status : t.queueStatus,
         ...(cancelReason ? { cancelReason } : t.cancelReason ? { cancelReason: t.cancelReason } : {}),
       };
       return updatedToken;

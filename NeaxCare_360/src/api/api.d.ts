@@ -911,6 +911,22 @@ export declare const completeQueueTokenApi: (
   };
 }>;
 
+export declare const callQueueTokenApi: (
+  appointmentId: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any;
+}>;
+
+export declare const skipQueueTokenApi: (
+  appointmentId: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any;
+}>;
+
 export declare const recommendAppointmentAdmissionApi: (
   appointmentId: number | string,
   payload: {

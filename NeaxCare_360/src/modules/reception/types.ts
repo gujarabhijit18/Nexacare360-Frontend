@@ -21,6 +21,9 @@ export interface QueueToken {
   appointmentDate?: string;
   appointmentTime?: string;
   status: TokenStatus;
+  appointmentStatus?: string;
+  tokenStatus?: string;
+  queueStatus?: string;
   createdAt: string;
   cancelReason?: string;
   notes?: string;

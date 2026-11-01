@@ -1512,10 +1512,13 @@
       "patientName": "Patient Name",
       "doctorName": "Doctor Name",
       "department": "Department",
-      "appointmentDetails": "Appointment Details",
+      "appointmentDetails": "Scheduled At",
       "tokenStatus": "Token Status",
       "actions": "Actions",
-      "empty": "No tokens found in the queue."
+      "empty": "No tokens found in the queue.",
+      "totalAppointmentStatus": "Appt Status",
+      "scheduledAt": "Scheduled At",
+      "apptStatus": "Appt Status"
     },
     "actions": {
       "confirm": "Confirm",
@@ -1565,7 +1568,7 @@
       "appointmentNumber": "Appointment Number",
       "patientName": "Patient Name",
       "doctorName": "Doctor Name",
-      "dateTime": "Appointment Date & Time",
+      "dateTime": "Scheduled At",
       "visitStatus": "Visit Status",
       "action": "Action",
       "emptyMatching": "No matching appointments found.",
@@ -1805,8 +1808,11 @@
       "todayPendingHint": "Awaiting payment today",
       "todayPaid": "Today's Paid Bills",
       "todayPaidHint": "Fully paid today",
-      "todayRevenue": "Today's Revenue",
-      "todayRevenueHint": "Paid revenue today"
+      "todayRevenue": "Today's Total Bill",
+      "todayRevenueHint": "Total billed today",
+      "todayTotalBill": "Today's Total Bill",
+      "todayTotalBillHint": "Total billed today",
+      "totalBill": "Total Bill"
     },
     "filters": {
       "searchPlaceholder": "Search bills, patients, appointments...",

@@ -1499,34 +1499,16 @@ export function PharmacyInventoryPage() {
     const itemReorder = Number(restockItem.reorder_level ?? restockItem.reorderLevel ?? 20);
 
     try {
-      // 1. Dual Payload: satisfies both MedicineUpdate and InventoryItemUpdate schemas
-      const syncPayload = {
-        name: itemName,
-        sku: itemSku,
-        category: itemCategory,
-        quantity: newTotalQty,
-        stock_quantity: newTotalQty,
-        unit: restockItem.unit || 'Units',
-        unit_cost: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 45.50),
-        unit_price: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 45.50),
-        generic_name: restockItem.generic_name || restockItem.genericName || itemName,
-        reorder_level: itemReorder,
-        warehouse_id: whId,
-        expiry_date: restockItem.expiry_date || restockItem.expiryDate || '2027-12-31',
-      };
-
-      // 1. Resolve matching medicine in pharmacy database
+      // 1. Resolve matching medicine ONLY if genuine link exists (avoid false 404 for inventory items)
       const matchedMedicine = medicines.find(
         (m) =>
           (restockItem.medicine_id && (String(m.id) === String(restockItem.medicine_id) || String(m.dbId) === String(restockItem.medicine_id))) ||
-          (m.dbId && String(m.dbId) === String(restockItem.id)) ||
-          String(m.id) === String(restockItem.id) ||
           (m.barcode && itemSku && String(m.barcode).toLowerCase().trim() === String(itemSku).toLowerCase().trim()) ||
           (m.name && itemName && String(m.name).toLowerCase().trim() === String(itemName).toLowerCase().trim())
       );
       const realMedicineId = matchedMedicine
         ? (matchedMedicine.dbId || (typeof matchedMedicine.id === 'number' ? matchedMedicine.id : Number(String(matchedMedicine.id).replace(/\D/g, ''))) || matchedMedicine.id)
-        : (restockItem.medicine_id ? Number(restockItem.medicine_id) : (typeof restockItem.id === 'number' && restockItem.id < 300 ? restockItem.id : null));
+        : (restockItem.medicine_id ? Number(restockItem.medicine_id) : null);
 
       // 2. Resolve matching inventory item in inventory database
       const matchedInvItem = inventoryItems.find(
@@ -1538,12 +1520,16 @@ export function PharmacyInventoryPage() {
           (inv.name && itemName && String(inv.name).toLowerCase().trim() === String(itemName).toLowerCase().trim()) ||
           (inv.sku && itemSku && String(inv.sku).toLowerCase().trim() === String(itemSku).toLowerCase().trim())
       );
-      const realInventoryItemId = matchedInvItem ? matchedInvItem.id : (restockItem.id && !restockItem.medicine_id ? restockItem.id : null);
+      const realInventoryItemId = matchedInvItem ? matchedInvItem.id : (restockItem.id ? restockItem.id : itemNumericId);
 
-      // 3. Primary Inward Stock Transaction: POST /api/v1/inventory/transactions
+      // 3. Resolve warehouse ID strictly from known warehouses list
+      const matchedWarehouse = warehouses.find((w: any) => String(w.id) === String(whId)) || warehouses[0];
+      const validWarehouseId = matchedWarehouse && Number(matchedWarehouse.id) > 0 ? Number(matchedWarehouse.id) : undefined;
+
+      // 4. Primary Inward Stock Transaction: POST /api/v1/inventory/transactions
       const txPayload = {
-        item_id: realInventoryItemId || realMedicineId || itemNumericId,
-        warehouse_id: whId,
+        item_id: Number(realInventoryItemId || itemNumericId),
+        warehouse_id: validWarehouseId,
         item_name: itemName,
         transaction_type: 'INWARD',
         type: 'INWARD',
@@ -1553,17 +1539,42 @@ export function PharmacyInventoryPage() {
         reference_type: 'PURCHASE_ORDER',
       };
 
-      // Execute updates across endpoints in parallel with properly resolved IDs
+      // 5. Clean InventoryItemUpdate payload matching Swagger schema
+      const inventoryUpdatePayload = {
+        name: itemName,
+        category: itemCategory,
+        quantity: newTotalQty,
+        unit: restockItem.unit || 'Units',
+        unit_cost: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 0),
+        reorder_level: itemReorder,
+        expiry_date: String(restockItem.expiry_date || restockItem.expiryDate || '2027-12-31').slice(0, 10),
+        ...(validWarehouseId ? { warehouse_id: validWarehouseId } : {}),
+        ...(restockItem.vendor_id ? { vendor_id: Number(restockItem.vendor_id) } : {}),
+        description: restockItem.description || `Updated item description for ${itemName}`,
+        is_active: true,
+      };
+
+      // Execute updates: stock transaction + inventory item update
       const updatePromises: Promise<any>[] = [
-        createStockTransactionApi(txPayload)
+        createStockTransactionApi(txPayload),
+        updateInventoryItemApi(realInventoryItemId, inventoryUpdatePayload),
       ];
+
+      // ONLY invoke updatePharmacyMedicineApi if this item is a confirmed pharmacy medicine
       if (realMedicineId) {
-        updatePromises.push(updatePharmacyMedicineApi(realMedicineId, syncPayload));
-      } else if (restockItem.medicine_id) {
-        updatePromises.push(updatePharmacyMedicineApi(restockItem.medicine_id, syncPayload));
-      }
-      if (realInventoryItemId) {
-        updatePromises.push(updateInventoryItemApi(realInventoryItemId, syncPayload));
+        const medicinePayload = {
+          name: matchedMedicine?.name || itemName,
+          stock_quantity: newTotalQty,
+          unit_price: unitCost > 0 ? unitCost : Number(matchedMedicine?.price || restockItem.unit_cost || 0),
+          reorder_level: itemReorder,
+          category: matchedMedicine?.category || itemCategory,
+          unit: restockItem.unit || matchedMedicine?.unit || 'Units',
+          generic_name: matchedMedicine?.generic_name || restockItem.generic_name || itemName,
+          barcode: matchedMedicine?.barcode || itemSku,
+          expiry_date: String(restockItem.expiry_date || matchedMedicine?.expiry_date || '2027-12-31').slice(0, 10),
+          is_active: true,
+        };
+        updatePromises.push(updatePharmacyMedicineApi(realMedicineId, medicinePayload));
       }
       await Promise.allSettled(updatePromises);
 
