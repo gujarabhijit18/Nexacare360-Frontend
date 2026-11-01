@@ -3,7 +3,7 @@ import { toast } from "../hooks/useToast";
 
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
-  (import.meta.env.DEV ? "/api/v1" : "https://api-testing.nexacare360.com/api/v1");
+  "https://api.nexacare360.com/api/v1";
 
 const API_TIMEOUT_MS = 20_000;
 
@@ -1165,9 +1165,9 @@ const isJsonBlob = (blob) =>
 const getPatientApiRoot = () => {
   const envBase = import.meta.env.VITE_API_BASE_URL;
   const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-  let backendRoot = "https://api-testing.nexacare360.com/api/v1";
+  let backendRoot = "https://api.nexacare360.com/api/v1";
   if (import.meta.env.DEV) {
-    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com/api/v1";
+    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api.nexacare360.com/api/v1";
   } else if (envBase && envBase.startsWith("http")) {
     backendRoot = envBase;
   }

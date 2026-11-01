@@ -1086,7 +1086,7 @@ export function PatientsPage() {
         queryParams.append('status', status);
       }
 
-      const apiUrl = `https://api-testing.nexacare360.com/api/v1/patients/export?${queryParams.toString()}`;
+      const apiUrl = `https://api.nexacare360.com/api/v1/patients/export?${queryParams.toString()}`;
 
       const headers: Record<string, string> = {};
       if (token) {
@@ -3438,9 +3438,9 @@ export function PatientsPage() {
                           } else {
                             const envBase = import.meta.env.VITE_API_BASE_URL;
                             const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-                            let backendRoot = 'https://api-testing.nexacare360.com';
+                            let backendRoot = 'https://api.nexacare360.com';
                             if (import.meta.env.DEV) {
-                              backendRoot = envProxy ?? 'https://api-testing.nexacare360.com';
+                              backendRoot = envProxy ?? 'https://api.nexacare360.com';
                             } else if (envBase && envBase.startsWith('http')) {
                               backendRoot = envBase.replace(/\/v1\/?$/, '');
                             }
