@@ -278,6 +278,51 @@ export function NurseVitalsPage() {
     });
   }, [loggedInNurseRecord, resolvedNurseId]);
 
+  // Helper to strip marked IDs/codes from patient names and provide a clean display name
+  const cleanPatientDisplayName = useCallback((rawName?: string | null): string => {
+    if (!rawName) return 'Patient';
+    const cleaned = String(rawName)
+      .replace(/\s*\((?:P-|PAT-|ID\s*#?|#)[^)]+\)/gi, '')
+      .replace(/\s*\[(?:P-|PAT-|ID\s*#?|#)[^\]]+\]/gi, '')
+      .replace(/^Patient\s*#?\d+$/i, 'Patient')
+      .trim();
+    return cleaned || 'Patient';
+  }, []);
+
+  // Helper to format date consistently with day, month, and full year (e.g., "29 Oct 2026")
+  const formatDateWithYear = useCallback((isoOrDate?: string, fallbackDate?: string): string => {
+    if (isoOrDate) {
+      const d = new Date(isoOrDate);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
+    if (fallbackDate) {
+      const parsed = new Date(fallbackDate);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+      // If fallbackDate lacks a 4-digit year, append current year
+      if (!/\b\d{4}\b/.test(fallbackDate)) {
+        return `${fallbackDate} ${new Date().getFullYear()}`;
+      }
+      return fallbackDate;
+    }
+    return new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }, []);
+
+  // Helper to format time consistently (e.g., "01:16 PM")
+  const formatTimeDisplay = useCallback((isoOrDate?: string, fallbackTime?: string): string => {
+    if (isoOrDate) {
+      const d = new Date(isoOrDate);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      }
+    }
+    if (fallbackTime) return fallbackTime;
+    return new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+  }, []);
+
   // Helper to resolve patient by ID or code
   const resolvePatient = useCallback((pId: string | number | undefined | null): PatientOption | undefined => {
     if (!pId) return undefined;
@@ -323,17 +368,14 @@ export function NurseVitalsPage() {
             const rawTemp = Number(r.temperature || 0);
             const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
             const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
+            const rawTs = r.recorded_at || r.created_at || r.timestamp || new Date().toISOString();
 
             allRecords.push({
               id: r.id || `${targets[i].id}-${idx}`,
               nurseId: r.nurse_id || resolvedNurseId || '1',
               patientId: r.patient_id || targets[i].dbId || targets[i].id,
-              time: r.recorded_at
-                ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              date: r.recorded_at
-                ? new Date(r.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+              time: formatTimeDisplay(rawTs),
+              date: formatDateWithYear(rawTs),
               heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
               bloodPressure: r.blood_pressure || r.bloodPressure || '—',
               oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
@@ -341,7 +383,7 @@ export function NurseVitalsPage() {
               temperatureF: tempF,
               temperature: tempC,
               notes: r.notes || '',
-              recordedAt: r.recorded_at || r.created_at || new Date().toISOString(),
+              recordedAt: rawTs,
             });
           });
         }
@@ -355,7 +397,7 @@ export function NurseVitalsPage() {
     } finally {
       setLoadingVitals(false);
     }
-  }, [resolvedNurseId]);
+  }, [resolvedNurseId, formatDateWithYear, formatTimeDisplay]);
 
   // Load patients prioritizing nurse's assigned patients
   const loadPatients = useCallback(async () => {
@@ -381,11 +423,19 @@ export function NurseVitalsPage() {
         items.forEach((p: any, idx: number) => {
           const idStr = String(p.id || p.dbId);
           assignedIdsSet.add(idStr);
+          const rawName =
+            `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+            p.full_name ||
+            p.patient_name ||
+            p.name ||
+            p.user?.full_name ||
+            p.user?.name ||
+            'Patient';
           assignedList.push({
             id: idStr,
             dbId: Number(p.id || p.dbId),
             patientCode: p.patient_code || `P-${idStr}`,
-            name: `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${idStr}`,
+            name: cleanPatientDisplayName(rawName),
             room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
             status: p.status || 'Inpatient',
             isAssigned: true,
@@ -408,11 +458,19 @@ export function NurseVitalsPage() {
 
         allList = items.map((p: any, idx: number) => {
           const idStr = String(p.id || p.dbId);
+          const rawName =
+            `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+            p.full_name ||
+            p.patient_name ||
+            p.name ||
+            p.user?.full_name ||
+            p.user?.name ||
+            'Patient';
           return {
             id: idStr,
             dbId: Number(p.id || p.dbId),
             patientCode: p.patient_code || `P-${idStr}`,
-            name: `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${idStr}`,
+            name: cleanPatientDisplayName(rawName),
             room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
             status: p.status || 'Inpatient',
             isAssigned: assignedIdsSet.has(idStr),
@@ -686,12 +744,13 @@ export function NurseVitalsPage() {
       const createdId = resData?.id || Date.now();
 
       // Create new VitalRecord to update state immediately
+      const nowIso = new Date().toISOString();
       const newRecord: VitalRecord = {
         id: createdId,
         nurseId: activeNurseId,
         patientId: currentPatient.id,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        time: formatTimeDisplay(nowIso),
+        date: formatDateWithYear(nowIso),
         heartRate: pulseNum,
         bloodPressure: bpTrimmed,
         oxygenLevel: spo2Num,
@@ -699,7 +758,7 @@ export function NurseVitalsPage() {
         temperatureF: tempFahrenheit,
         temperature: tempCelsius,
         notes: form.notes.trim(),
-        recordedAt: new Date().toISOString(),
+        recordedAt: nowIso,
       };
 
       setVitalsList(prev => [newRecord, ...prev.filter(v => v.id !== createdId)]);
@@ -723,16 +782,13 @@ export function NurseVitalsPage() {
             const rawTemp = Number(r.temperature || 0);
             const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
             const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
+            const rawTs = r.recorded_at || r.created_at || r.timestamp || new Date().toISOString();
             return {
               id: r.id || `${cleanPatientId}-${idx}`,
               nurseId: r.nurse_id || activeNurseId,
               patientId: r.patient_id || currentPatient.id,
-              time: r.recorded_at
-                ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              date: r.recorded_at
-                ? new Date(r.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+              time: formatTimeDisplay(rawTs),
+              date: formatDateWithYear(rawTs),
               heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
               bloodPressure: r.blood_pressure || r.bloodPressure || '—',
               oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
@@ -740,7 +796,7 @@ export function NurseVitalsPage() {
               temperatureF: tempF,
               temperature: tempC,
               notes: r.notes || '',
-              recordedAt: r.recorded_at || r.created_at || new Date().toISOString(),
+              recordedAt: rawTs,
             };
           });
 
@@ -1114,7 +1170,7 @@ export function NurseVitalsPage() {
             <div className="relative flex-1 max-w-md">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
               <Input
-                placeholder="Search patient by name, code, or room..."
+                placeholder="Search patient by name or room..."
                 value={patientSearch}
                 onChange={e => setPatientSearch(e.target.value)}
                 className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
@@ -1373,12 +1429,12 @@ export function NurseVitalsPage() {
                       return <span className="text-[11px] text-neutral-400 dark:text-slate-500 italic">No vitals today</span>;
                     }
                     return (
-                      <div>
-                        <div className="text-xs font-medium text-neutral-900 dark:text-slate-100 font-mono">{latest.time}</div>
-                        <div className="text-[10px] text-neutral-500 dark:text-slate-400">
-                          {latest.recordedAt
-                            ? new Date(latest.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                            : (latest.date || 'Today')}
+                      <div className="whitespace-nowrap">
+                        <div className="text-xs font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                          {formatDateWithYear(latest.recordedAt, latest.date)}
+                        </div>
+                        <div className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
+                          {formatTimeDisplay(latest.recordedAt, latest.time)}
                         </div>
                       </div>
                     );
@@ -1502,15 +1558,11 @@ export function NurseVitalsPage() {
                   header: nt.vitals.thPatient,
                   render: r => {
                     const pat = resolvePatient(r.patientId);
-                    const patName = pat?.name || (r.patientId ? `Patient #${r.patientId}` : 'Patient');
-                    const patCode = pat?.patientCode || `#${r.patientId}`;
+                    const patName = pat?.name || 'Patient';
                     return (
                       <div>
                         <div className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
                           {patName}
-                        </div>
-                        <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono">
-                          {patCode}
                         </div>
                       </div>
                     );
@@ -1526,9 +1578,6 @@ export function NurseVitalsPage() {
                         <span className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
                           {nurseName}
                         </span>
-                        <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
-                          ID #{r.nurseId}
-                        </span>
                       </div>
                     );
                   },
@@ -1537,12 +1586,12 @@ export function NurseVitalsPage() {
                   key: 'date',
                   header: nt.vitals.thRecordedAt,
                   render: r => (
-                    <div>
-                      <div className="text-xs font-medium text-neutral-900 dark:text-slate-100">{r.time}</div>
-                      <div className="text-[10px] text-neutral-500 dark:text-slate-400">
-                        {r.recordedAt
-                          ? new Date(r.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                          : r.date}
+                    <div className="whitespace-nowrap">
+                      <div className="text-xs font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                        {formatDateWithYear(r.recordedAt, r.date)}
+                      </div>
+                      <div className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
+                        {formatTimeDisplay(r.recordedAt, r.time)}
                       </div>
                     </div>
                   ),
@@ -1681,9 +1730,6 @@ export function NurseVitalsPage() {
                     {modalPatient ? (
                       <span className="flex items-center gap-1.5">
                         <span>{modalPatient.name}</span>
-                        <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 font-mono">
-                          Patient: {modalPatient.patientCode}
-                        </span>
                       </span>
                     ) : (
                       'Enter bedside vital signs measurements'
@@ -1722,7 +1768,7 @@ export function NurseVitalsPage() {
                 >
                   {patients.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.isAssigned ? '★ ' : ''}{p.name} ({p.patientCode})
+                      {p.isAssigned ? '★ ' : ''}{p.name}
                     </option>
                   ))}
                 </select>
@@ -1738,9 +1784,6 @@ export function NurseVitalsPage() {
                     <User size={13} className="text-primary-600 shrink-0" />
                     <span>{loggedInNurseName}</span>
                     <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
-                  </span>
-                  <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
-                    ID #{loggedInNurseDisplayId}
                   </span>
                 </div>
               </div>
@@ -1972,7 +2015,7 @@ export function NurseVitalsPage() {
                     )}
                   </div>
                   <p className="text-xs text-neutral-500 font-medium">
-                    {resolvePatient(editingVital.patientId)?.name || `Patient #${editingVital.patientId}`} • Record #{editingVital.id}
+                    {resolvePatient(editingVital.patientId)?.name || 'Patient'} • {formatDateWithYear(editingVital.recordedAt, editingVital.date)}, {formatTimeDisplay(editingVital.recordedAt, editingVital.time)}
                   </p>
                 </div>
               </div>
@@ -2145,8 +2188,10 @@ export function NurseVitalsPage() {
                 <SheetTitle className="text-base font-bold text-neutral-900">
                   Patient Vital Record Details
                 </SheetTitle>
-                <p className="text-xs text-neutral-500 font-medium">
-                  {viewingVital ? `${viewingVital.date} at ${viewingVital.time}` : ''}
+                <p className="text-xs text-neutral-500 font-medium font-mono">
+                  {viewingVital
+                    ? `${formatDateWithYear(viewingVital.recordedAt, viewingVital.date)} at ${formatTimeDisplay(viewingVital.recordedAt, viewingVital.time)}`
+                    : ''}
                 </p>
               </div>
             </div>
@@ -2247,35 +2292,22 @@ export function NurseVitalsPage() {
                   <DetailViewGrid>
                     <DetailViewField
                       label="Patient Name"
-                      value={pat?.name || (viewingVital.patientId ? `Patient #${viewingVital.patientId}` : 'Patient')}
+                      value={pat?.name || 'Patient'}
                       fullWidth
                     />
                     <DetailViewField
-                      label="Patient Code"
-                      value={
-                        <span className="text-sm font-bold text-blue-700 font-mono">
-                          {pat?.patientCode || `#${viewingVital.patientId}`}
-                        </span>
-                      }
-                      variant="mono"
-                    />
-                    <DetailViewField
                       label="Duty Nurse"
-                      value={`${resolveNurseName(viewingVital.nurseId)} (ID #${viewingVital.nurseId})`}
+                      value={resolveNurseName(viewingVital.nurseId)}
                       variant="highlight"
                     />
                     <DetailViewField
-                      label="Record ID"
-                      value={`#${viewingVital.id}`}
+                      label="Date Recorded"
+                      value={formatDateWithYear(viewingVital.recordedAt, viewingVital.date)}
                       variant="mono"
                     />
                     <DetailViewField
-                      label="Date Recorded"
-                      value={viewingVital.date}
-                    />
-                    <DetailViewField
-                      label="Time Recorded"
-                      value={viewingVital.time}
+                      label="Timestamp Recorded"
+                      value={`${formatDateWithYear(viewingVital.recordedAt, viewingVital.date)}, ${formatTimeDisplay(viewingVital.recordedAt, viewingVital.time)}`}
                       variant="mono"
                     />
                   </DetailViewGrid>

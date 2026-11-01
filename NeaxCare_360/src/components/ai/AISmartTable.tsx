@@ -16,6 +16,7 @@ interface AISmartTableProps<T extends object> {
   aiBadgeKey?: keyof T;
   pageSize?: number;
   hidePagination?: boolean;
+  onRowClick?: (row: T) => void;
 }
 
 export function AISmartTable<T extends object>({
@@ -25,6 +26,7 @@ export function AISmartTable<T extends object>({
   aiBadgeKey,
   pageSize = 20,
   hidePagination = false,
+  onRowClick,
 }: AISmartTableProps<T>) {
   const [page, setPage] = useState(1);
   const [internalPageSize, setInternalPageSize] = useState(pageSize);
@@ -59,7 +61,20 @@ export function AISmartTable<T extends object>({
           </thead>
           <tbody>
             {pagedData.map((row, i) => (
-              <tr key={i} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+              <tr
+                key={i}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('button, a, input, select, textarea, [role="button"]')) return;
+                  onRowClick?.(row);
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+                  event.preventDefault();
+                  onRowClick?.(row);
+                }}
+                className={`border-b border-white/5 hover:bg-white/[0.02] transition-colors ${onRowClick ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500' : ''}`}
+              >
                 {columns.map((c) => (
                   <td key={String(c.key)} className="px-6 py-3 text-neutral-300">
                     {c.render ? c.render(row) : String(row[c.key as keyof T] ?? '')}

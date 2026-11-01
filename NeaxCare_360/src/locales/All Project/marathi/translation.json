@@ -652,7 +652,7 @@
     "title": "डॅशबोर्ड आढावा",
     "lastUpdated": "शेवटचे अद्यतन",
     "toasts": {
-      "refreshSuccess": "अॅडमिन डॅशबोर्ड यशस्वीरित्या रिफ्रेश झाले",
+      "refreshSuccess": "प्रशासक डॅशबोर्ड यशस्वीरित्या रिफ्रेश झाले",
       "loadFailed": "डॅशबोर्ड डेटा लोड करण्यात अयशस्वी"
     },
     "kpis": {
@@ -1512,10 +1512,13 @@
       "patientName": "रुग्णाचे नाव",
       "doctorName": "डॉक्टरांचे नाव",
       "department": "विभाग",
-      "appointmentDetails": "अपॉइंटमेंट तपशील",
+      "appointmentDetails": "अनुसूचित वेळ",
       "tokenStatus": "टोकन स्थिती",
       "actions": "कृती",
-      "empty": "रांगेत कोणतेही टोकन आढळले नाही."
+      "empty": "रांगेत कोणतेही टोकन आढळले नाही.",
+      "totalAppointmentStatus": "अपॉइंटमेंट स्थिती",
+      "scheduledAt": "अनुसूचित वेळ",
+      "apptStatus": "अपॉइंटमेंट स्थिती"
     },
     "actions": {
       "confirm": "पुष्टी करा",
@@ -1565,7 +1568,7 @@
       "appointmentNumber": "भेट क्रमांक",
       "patientName": "रुग्णाचे नाव",
       "doctorName": "डॉक्टरांचे नाव",
-      "dateTime": "भेट दिनांक आणि वेळ",
+      "dateTime": "अनुसूचित वेळ",
       "visitStatus": "भेट स्थिती",
       "action": "कृती",
       "emptyMatching": "कोणत्याही जुळणाऱ्या भेटी सापडल्या नाहीत.",
@@ -1805,8 +1808,11 @@
       "todayPendingHint": "आज पेमेंट प्रलंबित",
       "todayPaid": "आजचे भरलेले बिल",
       "todayPaidHint": "आज पूर्ण भरलेले",
-      "todayRevenue": "आजचा महसूल",
-      "todayRevenueHint": "आज मिळालेला महसूल"
+      "todayRevenue": "आजचे एकूण बिल",
+      "todayRevenueHint": "आजचे एकूण बिल",
+      "todayTotalBill": "आजचे एकूण बिल",
+      "todayTotalBillHint": "आजचे एकूण बिल",
+      "totalBill": "एकूण बिल"
     },
     "filters": {
       "searchPlaceholder": "बिल, रुग्ण, अपॉइंटमेंट शोधा...",
@@ -1921,6 +1927,199 @@
       "permanentDeleteHint": "ही कृती डेटाबेसमधून बिलिंग नोंद हटवेल.",
       "deletePermanently": "बिलिंग रेकॉर्ड कायमस्वरूपी हटवा",
       "close": "बंद करा"
+    }
+  },
+  "staffManagementPage": {
+    "header": {
+      "title": "कर्मचारी व्यवस्थापन",
+      "subtitle": "प्रशासक पोर्टल • नर्सिंग, प्रशासन, लॅब आणि सहाय्यक कर्मचाऱ्यांचे व्यवस्थापन करा",
+      "viewerMode": "फक्त पाहण्याची परवानगी"
+    },
+    "tabs": {
+      "directory": "कर्मचारी निर्देशिका",
+      "schedule": "ड्युटी वेळापत्रक"
+    },
+    "roles": {
+      "all": "सर्व भूमिका",
+      "nurse": "नर्स",
+      "receptionist": "रिसेप्शनिस्ट",
+      "accountant": "लेखापाल",
+      "pharmacist": "फार्मासिस्ट",
+      "labTechnician": "लॅब तंत्रज्ञ"
+    },
+    "stats": {
+      "total": "एकूण",
+      "active": "सक्रिय",
+      "inactive": "निष्क्रिय"
+    },
+    "filters": {
+      "search": "आयडी, नाव, ईमेल किंवा कोडने शोधा...",
+      "allDepartments": "सर्व विभाग",
+      "allStatuses": "सर्व स्थिती",
+      "clear": "फिल्टर साफ करा"
+    },
+    "table": {
+      "srNo": "अनु. क्र.",
+      "staffCode": "कर्मचारी कोड",
+      "nameEmail": "नाव आणि ईमेल",
+      "role": "भूमिका",
+      "department": "विभाग",
+      "phone": "फोन",
+      "status": "स्थिती",
+      "actions": "कृती"
+    },
+    "empty": {
+      "noMatches": "फिल्टर किंवा शोधाशी जुळणारे कर्मचारी नाहीत.",
+      "loadError": "कर्मचारी लोड करता आले नाहीत.",
+      "retry": "पुन्हा लोड करा"
+    },
+    "actions": {
+      "addStaff": "कर्मचारी जोडा",
+      "viewDetails": "तपशील पहा",
+      "editDetails": "तपशील संपादित करा",
+      "deleteProfile": "प्रोफाइल हटवा",
+      "toggleStatus": "स्थिती बदलण्यासाठी क्लिक करा",
+      "created": "तयार केले: {{date}}",
+      "edit": "संपादित करा",
+      "remove": "हटवा",
+      "cancel": "रद्द करा",
+      "confirmAddition": "जोडण्याची पुष्टी करा",
+      "saveChanges": "बदल जतन करा",
+      "removeMember": "कर्मचारी हटवा"
+    },
+    "details": {
+      "title": "कर्मचारी तपशील",
+      "department": "विभाग",
+      "role": "भूमिका",
+      "phone": "फोन",
+      "email": "ईमेल",
+      "registeredOn": "नोंदणी तारीख",
+      "lastUpdated": "शेवटचे अपडेट",
+      "noneAssigned": "विभाग नेमलेला नाही"
+    },
+    "form": {
+      "addTitle": "कर्मचारी जोडा",
+      "editTitle": "कर्मचारी संपादित करा",
+      "role": "भूमिका",
+      "staffCode": "कर्मचारी कोड",
+      "fullName": "पूर्ण नाव",
+      "namePlaceholder": "उदा. Clara Oswald",
+      "phone": "फोन (10 अंक)",
+      "phonePlaceholder": "उदा. 9876543210",
+      "email": "ईमेल पत्ता",
+      "emailPlaceholder": "उदा. name@gmail.com",
+      "password": "पासवर्ड",
+      "passwordPlaceholder": "पासवर्ड प्रविष्ट करा",
+      "department": "विभाग",
+      "selectDepartment": "विभाग निवडा",
+      "status": "स्थिती",
+      "licenseNumber": "परवाना क्रमांक",
+      "licensePlaceholder": "परवाना क्रमांक प्रविष्ट करा"
+    },
+    "validation": {
+      "fullNameRequired": "पूर्ण नाव आवश्यक आहे.",
+      "staffCodeRequired": "कर्मचारी कोड आवश्यक आहे.",
+      "departmentRequired": "विभाग आवश्यक आहे.",
+      "licenseRequired": "नर्ससाठी परवाना क्रमांक आवश्यक आहे.",
+      "passwordRequired": "पासवर्ड आवश्यक आहे.",
+      "passwordLowercase": "पासवर्डमध्ये किमान एक लहान अक्षर असणे आवश्यक आहे.",
+      "passwordUppercase": "पासवर्डमध्ये किमान एक मोठे अक्षर असणे आवश्यक आहे.",
+      "passwordNumber": "पासवर्डमध्ये किमान एक अंक असणे आवश्यक आहे.",
+      "passwordSpecial": "पासवर्डमध्ये किमान एक विशेष चिन्ह असणे आवश्यक आहे.",
+      "phoneRequired": "मोबाइल क्रमांक आवश्यक आहे.",
+      "phoneDigits": "फक्त अंक वापरा; अक्षरे किंवा चिन्हे नकोत.",
+      "phoneLength": "नेमके 10 अंक प्रविष्ट करा.",
+      "phoneStart": "क्रमांक 6, 7, 8 किंवा 9 ने सुरू झाला पाहिजे.",
+      "emailRequired": "ईमेल पत्ता आवश्यक आहे.",
+      "emailInvalid": "वैध ईमेल पत्ता प्रविष्ट करा (उदा. name@gmail.com)."
+    },
+    "feedback": {
+      "statusPermission": "तुम्हाला कर्मचारी स्थिती बदलण्याची परवानगी नाही.",
+      "deletePermission": "तुम्हाला कर्मचारी हटवण्याची परवानगी नाही.",
+      "statusUpdated": "स्थिती यशस्वीरित्या अपडेट झाली",
+      "created": "कर्मचारी यशस्वीरित्या तयार झाला",
+      "updated": "कर्मचारी यशस्वीरित्या अपडेट झाला",
+      "deleted": "कर्मचारी यशस्वीरित्या हटवला"
+    },
+    "delete": {
+      "title": "कर्मचारी हटवायचा?",
+      "description": "हा कर्मचारी डेटाबेसमधून कायमचा हटवला जाईल. ही कृती पूर्ववत करता येणार नाही."
+    },
+    "schedule": {
+      "search": "नाव, कोड किंवा भूमिकेनुसार कर्मचारी शोधा...",
+      "statusFilter": "स्थिती फिल्टर:",
+      "allStatusesCount": "सर्व स्थिती ({{count}})",
+      "activeCount": "सक्रिय ({{count}})",
+      "inactiveCount": "निष्क्रिय ({{count}})",
+      "activeCountLabel": "सक्रिय: {{count}}",
+      "inactiveCountLabel": "निष्क्रिय: {{count}}",
+      "clearFilters": "फिल्टर साफ करा",
+      "matrixTitle": "साप्ताहिक उपलब्धता तक्ता",
+      "matrixSubtitle": "आठवडाभरातील कर्मचारी ड्युटी वेळापत्रकाचा आढावा",
+      "staffMember": "कर्मचारी",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "noMatches": "निवडलेल्या स्थिती किंवा शोध फिल्टरशी जुळणारे कर्मचारी नाहीत.",
+      "addSlotTitle": "{{day}} साठी स्लॉट जोडा",
+      "off": "सुट्टी",
+      "scheduled": "(नियोजित)",
+      "deleteAll": "सर्व हटवा",
+      "noSchedule": "वेळापत्रक नाही",
+      "showing": "{{count}} कर्मचाऱ्यांपैकी {{from}} ते {{to}} दाखवत आहे",
+      "editSlot": "कर्मचारी वेळापत्रक स्लॉट संपादित करा",
+      "addSchedule": "कर्मचारी वेळापत्रक जोडा",
+      "dayOfWeek": "आठवड्याचा दिवस",
+      "selectDays": "दिवस निवडा",
+      "selectAllAvailable": "सर्व उपलब्ध निवडा",
+      "startTime": "सुरू होण्याची वेळ",
+      "endTime": "समाप्तीची वेळ",
+      "slotDuration": "स्लॉट कालावधी (मिनिटे)",
+      "minutes": "{{count}} मिनिटे",
+      "activeToggle": "सक्रिय स्थिती",
+      "updateSchedule": "वेळापत्रक अपडेट करा",
+      "saveSchedule": "वेळापत्रक जतन करा",
+      "updating": "अपडेट होत आहे...",
+      "saving": "जतन होत आहे...",
+      "deleteSlotTitle": "वेळापत्रक स्लॉट हटवायचा?",
+      "deleteSlotDescription": "हा स्लॉट कायमचा हटवला जाईल.",
+      "deleteAllTitle": "सर्व वेळापत्रके हटवायची?",
+      "deleteAllDescription": "या कर्मचाऱ्याचे सर्व वेळापत्रक स्लॉट कायमचे हटवले जातील.",
+      "delete": "हटवा",
+      "deleting": "हटवत आहे...",
+      "duplicate": "या दिवसासाठी आणि वेळेसाठी समान वेळापत्रक स्लॉट आधीपासून आहे.",
+      "overlap": "या वेळेत वेळापत्रक स्लॉट एकमेकांवर आच्छादित होतात.",
+      "dayRequired": "दिवस निवडलेला नाही.",
+      "startRequired": "सुरू होण्याची वेळ आवश्यक आहे.",
+      "endRequired": "समाप्तीची वेळ आवश्यक आहे.",
+      "durationRequired": "स्लॉट कालावधी आवश्यक आहे.",
+      "endAfterStart": "समाप्तीची वेळ सुरू होण्याच्या वेळेनंतर असणे आवश्यक आहे.",
+      "slotUpdated": "वेळापत्रक स्लॉट यशस्वीरित्या अपडेट झाला.",
+      "scheduleAdded": "वेळापत्रक यशस्वीरित्या जोडले.",
+      "slotRemoved": "वेळापत्रक स्लॉट यशस्वीरित्या हटवला.",
+      "allSlotsRemoved": "सर्व वेळापत्रक स्लॉट यशस्वीरित्या हटवले.",
+      "loadFailed": "वेळापत्रक लोड करता आले नाही. कृपया पुन्हा प्रयत्न करा.",
+      "updateFailed": "वेळापत्रक स्लॉट अपडेट करता आला नाही.",
+      "createFailed": "वेळापत्रक तयार करता आले नाही.",
+      "deleteFailed": "वेळापत्रक हटवता आले नाही.",
+      "noRemovableSlot": "हटवता येणारा स्लॉट सापडला नाही.",
+      "days": {
+        "Mon": "सोमवार",
+        "Tue": "मंगळवार",
+        "Wed": "बुधवार",
+        "Thu": "गुरुवार",
+        "Fri": "शुक्रवार",
+        "Sat": "शनिवार",
+        "Sun": "रविवार"
+      },
+      "shortDays": {
+        "Mon": "सोम",
+        "Tue": "मंगळ",
+        "Wed": "बुध",
+        "Thu": "गुरु",
+        "Fri": "शुक्र",
+        "Sat": "शनि",
+        "Sun": "रवि"
+      }
     }
   },
   "sidebar": {

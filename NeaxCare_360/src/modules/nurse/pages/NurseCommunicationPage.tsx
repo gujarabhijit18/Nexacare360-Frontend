@@ -5,19 +5,18 @@ import {
   AlertTriangle,
   Loader2,
   User,
-  Clock,
   ShieldAlert,
   ShieldCheck,
   Activity,
   Search,
   RefreshCw,
   FileText,
-  CheckCircle2,
   AlertCircle,
   PlusCircle,
   Stethoscope,
   Zap,
   X,
+  Eye,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -33,10 +32,11 @@ import {
   createPatientUpdateApi,
   getPatientUpdatesApi,
   createEmergencyAlertApi,
+  listNurseEmergencyAlertsApi,
+  getNurseEmergencyAlertByIdApi,
   parseNurseId,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
-import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 
 export const ABNORMAL_ACTIVITIES = [
@@ -72,15 +72,23 @@ export interface PatientUpdate {
   created_at: string;
 }
 
+export interface EmergencyAlertRecord {
+  id: number;
+  patient_id: number;
+  nurse_id: number;
+  emergency_type: string;
+  message: string;
+  created_at: string;
+}
+
 /**
  * Normalizes raw patient update objects from backend API (GET /api/v1/nurse/patient-updates/{patient_id})
- * and maps all variations of field names (notes, description, nurse, type, etc.)
+ * Schema: PatientUpdateResponse { update_id, patient_id, nurse_name, update_type, message, severity, created_at }
  */
 const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientUpdate => {
-  const id = item?.update_id ?? item?.id ?? item?.patient_update_id ?? item?.updateId ?? Math.floor(Math.random() * 1000000);
+  const id = item?.update_id ?? item?.id ?? item?.patient_update_id ?? item?.updateId ?? 0;
   const patientId = item?.patient_id ?? item?.patientId ?? fallbackPatientId ?? 1;
 
-  // Nurse name
   const nurseName =
     item?.nurse_name ||
     item?.nurseName ||
@@ -93,18 +101,14 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
     item?.author ||
     'Staff Nurse';
 
-  // Update Type / Title
   const updateType =
     item?.update_type ||
     item?.updateType ||
-    item?.emergency_type ||
     item?.type ||
     item?.category ||
     item?.title ||
-    item?.subject ||
-    'Clinical Status Update';
+    'Status Update';
 
-  // Message / Notes / Clinical Content
   const message =
     item?.message ||
     item?.notes ||
@@ -112,16 +116,9 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
     item?.description ||
     item?.content ||
     item?.update_text ||
-    item?.updateText ||
     item?.remarks ||
-    item?.clinical_notes ||
-    item?.comment ||
-    item?.details ||
-    item?.text ||
-    (item?.vital_signs ? `Vitals recorded: ${JSON.stringify(item.vital_signs)}` : '') ||
-    'Clinical observation logged.';
+    '';
 
-  // Severity
   const rawSev = String(
     item?.severity ||
     item?.severity_level ||
@@ -134,16 +131,13 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
   else if (rawSev.includes('WARN') || rawSev.includes('HIGH') || rawSev.includes('MED') || rawSev.includes('URG')) severity = 'WARNING';
   else severity = 'NORMAL';
 
-  // Timestamp
   const createdAt =
     item?.created_at ||
     item?.createdAt ||
     item?.timestamp ||
     item?.date ||
     item?.recorded_at ||
-    item?.recordedAt ||
-    item?.time ||
-    new Date().toISOString();
+    '';
 
   return {
     update_id: id,
@@ -155,6 +149,21 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
     message: message,
     severity: severity,
     created_at: createdAt,
+  };
+};
+
+/**
+ * Normalizes raw emergency alert objects from backend API (GET /api/v1/nurse/emergency-alerts)
+ * Schema: EmergencyAlertResponse { id, patient_id, nurse_id, emergency_type, message, created_at }
+ */
+const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
+  return {
+    id: Number(item?.id ?? item?.alert_id ?? 0),
+    patient_id: Number(item?.patient_id ?? item?.patientId ?? 0),
+    nurse_id: Number(item?.nurse_id ?? item?.nurseId ?? 0),
+    emergency_type: String(item?.emergency_type || item?.emergencyType || item?.type || 'Emergency Alert'),
+    message: String(item?.message || item?.notes || item?.description || ''),
+    created_at: String(item?.created_at || item?.createdAt || item?.timestamp || ''),
   };
 };
 
@@ -177,16 +186,28 @@ export function NurseCommunicationPage() {
     1
   );
 
+  // Active Tab State: 'patient-updates' | 'emergency-alerts'
+  const [activeTab, setActiveTab] = useState<'patient-updates' | 'emergency-alerts'>('patient-updates');
+
   const [patients, setPatients] = useState<PatientOption[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<string>('');
   const [patientUpdates, setPatientUpdates] = useState<PatientUpdate[]>([]);
+  const [emergencyAlerts, setEmergencyAlerts] = useState<EmergencyAlertRecord[]>([]);
+
   const [loadingPatients, setLoadingPatients] = useState(false);
   const [loadingUpdates, setLoadingUpdates] = useState(false);
+  const [loadingEmergencyAlerts, setLoadingEmergencyAlerts] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filter & Search states for updates feed
+  // Filter & Search states for Patient Record Updates table
   const [severityFilter, setSeverityFilter] = useState<'ALL' | 'NORMAL' | 'WARNING' | 'CRITICAL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Filter & Search states for Emergency Alerts table
+  const [alertSearchQuery, setAlertSearchQuery] = useState('');
+  const [alertPatientScope, setAlertPatientScope] = useState<'ALL' | 'SELECTED'>('ALL');
+  const [selectedAlertDetail, setSelectedAlertDetail] = useState<EmergencyAlertRecord | null>(null);
+  const [loadingAlertDetail, setLoadingAlertDetail] = useState(false);
 
   // Form states: Clinical Updates
   const [updateText, setUpdateText] = useState('');
@@ -195,7 +216,7 @@ export function NurseCommunicationPage() {
   const [isSendingUpdate, setIsSendingUpdate] = useState(false);
   const [showClinicalUpdateModal, setShowClinicalUpdateModal] = useState(false);
 
-  useOverlayScrollLock(showClinicalUpdateModal);
+  useOverlayScrollLock(showClinicalUpdateModal || Boolean(selectedAlertDetail));
 
   // Form states: Emergency Alert to Attending Doctor
   const [abnormalActivity, setAbnormalActivity] = useState<string>('Critical Vitals Spike');
@@ -215,19 +236,15 @@ export function NurseCommunicationPage() {
     if (Array.isArray(res.data?.data)) return res.data.data;
     if (Array.isArray(res.data?.updates)) return res.data.updates;
     if (Array.isArray(res.data?.patient_updates)) return res.data.patient_updates;
+    if (Array.isArray(res.data?.alerts)) return res.data.alerts;
+    if (Array.isArray(res.data?.emergency_alerts)) return res.data.emergency_alerts;
     if (Array.isArray(res.items)) return res.items;
     if (Array.isArray(res.updates)) return res.updates;
     if (Array.isArray(res.patient_updates)) return res.patient_updates;
+    if (Array.isArray(res.alerts)) return res.alerts;
+    if (Array.isArray(res.emergency_alerts)) return res.emergency_alerts;
     if (Array.isArray(res.result)) return res.result;
     if (Array.isArray(res.results)) return res.results;
-    if (typeof res === 'object' && !Array.isArray(res)) {
-      if (res.id || res.update_id || res.message || res.notes || res.patient_id) {
-        return [res];
-      }
-      if (res.data && typeof res.data === 'object' && (res.data.id || res.data.update_id || res.data.message || res.data.notes)) {
-        return [res.data];
-      }
-    }
     return [];
   }, []);
 
@@ -300,6 +317,13 @@ export function NurseCommunicationPage() {
     };
   }, [nurseId, unwrapList]);
 
+  // Fast patient lookup map by ID
+  const patientMap = useMemo(() => {
+    const map = new Map<number, PatientOption>();
+    patients.forEach(p => map.set(p.dbId, p));
+    return map;
+  }, [patients]);
+
   // Current active patient object
   const activePatient = useMemo(() => {
     return patients.find(p => String(p.id) === String(selectedPatient)) || patients[0];
@@ -313,23 +337,14 @@ export function NurseCommunicationPage() {
       const res = await getPatientUpdatesApi(patientIdNum);
       const rawItems = unwrapList(res);
       const normalizedItems = rawItems.map((it: any) => normalizePatientUpdate(it, patientIdNum));
-
-      setPatientUpdates(prev => {
-        if (normalizedItems.length === 0) {
-          // If server returned empty, keep any local session updates for this patient
-          return prev.filter(u => Number(u.patient_id) === patientIdNum);
-        }
-        // Merge server items with any existing local session items without duplicates
-        const serverIds = new Set(normalizedItems.map(it => String(it.update_id || it.id)));
-        const localOnly = prev.filter(u => Number(u.patient_id) === patientIdNum && !serverIds.has(String(u.update_id || u.id)));
-        return [...localOnly, ...normalizedItems];
-      });
+      setPatientUpdates(normalizedItems);
 
       if (showToastFeedback) {
-        toast.success(`Loaded ${normalizedItems.length} clinical update(s) for Patient #${patientIdNum}`);
+        toast.success(`Loaded ${normalizedItems.length} patient record update(s) for Patient #${patientIdNum}`);
       }
     } catch (err: any) {
       console.warn('Error fetching patient updates:', err);
+      setPatientUpdates([]);
       if (showToastFeedback) {
         toast.info('No recorded updates returned for this patient.');
       }
@@ -337,6 +352,47 @@ export function NurseCommunicationPage() {
       setLoadingUpdates(false);
     }
   }, [unwrapList, toast]);
+
+  // 3. Fetch Emergency Alerts via GET /api/v1/nurse/emergency-alerts
+  const fetchEmergencyAlerts = useCallback(async (showToastFeedback = false) => {
+    setLoadingEmergencyAlerts(true);
+    try {
+      const res = await listNurseEmergencyAlertsApi();
+      const rawItems = unwrapList(res);
+      const normalizedAlerts = rawItems.map((it: any) => normalizeEmergencyAlert(it));
+      setEmergencyAlerts(normalizedAlerts);
+
+      if (showToastFeedback) {
+        toast.success(`Loaded ${normalizedAlerts.length} emergency alert(s)`);
+      }
+    } catch (err: any) {
+      console.warn('Error fetching emergency alerts:', err);
+      setEmergencyAlerts([]);
+      if (showToastFeedback) {
+        toast.info('No emergency alerts returned from server.');
+      }
+    } finally {
+      setLoadingEmergencyAlerts(false);
+    }
+  }, [unwrapList, toast]);
+
+  // 4. Inspect single Emergency Alert via GET /api/v1/nurse/emergency-alerts/{alert_id}
+  const handleInspectEmergencyAlert = async (alertItem: EmergencyAlertRecord) => {
+    setSelectedAlertDetail(alertItem);
+    if (!alertItem?.id) return;
+    setLoadingAlertDetail(true);
+    try {
+      const res = await getNurseEmergencyAlertByIdApi(alertItem.id);
+      const raw = res?.data && !Array.isArray(res.data) ? res.data : res;
+      if (raw && (raw.id || raw.emergency_type || raw.message)) {
+        setSelectedAlertDetail(normalizeEmergencyAlert(raw));
+      }
+    } catch (err) {
+      console.warn('Error fetching emergency alert detail by ID:', err);
+    } finally {
+      setLoadingAlertDetail(false);
+    }
+  };
 
   // Sync updates when selected patient changes
   useEffect(() => {
@@ -348,17 +404,31 @@ export function NurseCommunicationPage() {
     }
   }, [selectedPatient, activePatient?.dbId, fetchPatientUpdates]);
 
+  // Load emergency alerts on mount and when switching to the emergency-alerts tab
+  useEffect(() => {
+    fetchEmergencyAlerts(false);
+  }, [fetchEmergencyAlerts]);
+
+  useEffect(() => {
+    if (activeTab === 'emergency-alerts') {
+      fetchEmergencyAlerts(false);
+    }
+  }, [activeTab, fetchEmergencyAlerts]);
+
   // Global refresh
   const handleFullRefresh = async () => {
     setRefreshing(true);
     const cleanId = typeof selectedPatient === 'number'
       ? selectedPatient
       : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
-    await fetchPatientUpdates(cleanId, true);
+    await Promise.allSettled([
+      fetchPatientUpdates(cleanId, activeTab === 'patient-updates'),
+      fetchEmergencyAlerts(activeTab === 'emergency-alerts'),
+    ]);
     setRefreshing(false);
   };
 
-  // 3. Submit New Patient Update via POST /api/v1/nurse/patient-updates
+  // 5. Submit New Patient Update via POST /api/v1/nurse/patient-updates
   const handleSendPatientUpdate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!updateText.trim()) {
@@ -379,20 +449,7 @@ export function NurseCommunicationPage() {
         severity: severity || 'NORMAL',
       };
 
-      const createdRes = await createPatientUpdateApi(payload);
-
-      // Instantly insert into local state so the nurse sees the card immediately
-      const newUpdate: PatientUpdate = {
-        update_id: createdRes?.data?.update_id || createdRes?.update_id || Date.now(),
-        id: createdRes?.data?.id || createdRes?.id || Date.now(),
-        patient_id: cleanId,
-        nurse_name: currentUser?.name || 'Staff Nurse',
-        update_type: payload.update_type,
-        message: payload.message,
-        severity: payload.severity,
-        created_at: new Date().toISOString(),
-      };
-      setPatientUpdates(prev => [newUpdate, ...prev]);
+      await createPatientUpdateApi(payload);
 
       toast.success(`Patient update recorded for ${activePatient?.name || `Patient #${cleanId}`}!`);
       setUpdateText('');
@@ -408,7 +465,7 @@ export function NurseCommunicationPage() {
     }
   };
 
-  // 4. Send Message / Physician Team Communication
+  // 6. Send Message / Physician Team Communication via POST /api/v1/nurse/patient-updates
   const handleSendPhysicianMessage = async () => {
     if (!physicianMessage.trim()) return;
     const cleanId = typeof selectedPatient === 'number'
@@ -434,7 +491,7 @@ export function NurseCommunicationPage() {
     }
   };
 
-  // 5. Transmit Emergency Alert to Relevant Doctor via Swagger POST /api/v1/nurse/emergency-alert
+  // 7. Transmit Emergency Alert to Relevant Doctor via Swagger POST /api/v1/nurse/emergency-alert
   const handleEmergencyAlert = async (e?: React.FormEvent, overrideType?: string) => {
     if (e) e.preventDefault();
     const cleanId = typeof selectedPatient === 'number'
@@ -450,52 +507,27 @@ export function NurseCommunicationPage() {
 
     setIsSendingAlert(true);
     try {
-      // 1. Post to official Swagger endpoint: POST /api/v1/nurse/emergency-alert
       await createEmergencyAlertApi({
         patient_id: cleanId,
         emergency_type: typeToSend,
         message: fullMessage,
       });
 
-      // 2. Also log a CRITICAL clinical update in the patient's updates timeline
-      await createPatientUpdateApi({
-        patient_id: cleanId,
-        update_type: `Emergency Doctor Alert (${typeToSend})`,
-        message: `🚨 EMERGENCY ALERT TO ${docName}: ${typeToSend}. ${emergencyNotes.trim() || 'Immediate bedside physician evaluation requested.'}`,
-        severity: 'CRITICAL',
-      });
-
-      // 3. Immediately insert into local state feed so it is visible instantly
-      const newUpdate: PatientUpdate = {
-        update_id: Date.now(),
-        id: Date.now(),
-        patient_id: cleanId,
-        nurse_name: nurseName,
-        update_type: `Emergency Alert (${typeToSend})`,
-        message: fullMessage,
-        severity: 'CRITICAL',
-        created_at: new Date().toISOString(),
-      };
-      setPatientUpdates(prev => [newUpdate, ...prev]);
-
-      // 4. Trigger audio/visual alert banner
       localEmergencyAlert(`🚨 Emergency Alert dispatched to ${docName} (${patName})`);
-
       toast.success(`Emergency alert transmitted directly to ${docName} for ${patName}!`);
       setEmergencyNotes('');
 
-      // Refresh list from backend
-      await fetchPatientUpdates(cleanId, false);
+      // Refetch emergency alerts table from GET /api/v1/nurse/emergency-alerts
+      await fetchEmergencyAlerts(false);
     } catch (err: any) {
       console.error('Failed to dispatch emergency alert:', err);
-      localEmergencyAlert(`Emergency Alert: ${typeToSend} (${patName})`);
-      toast.info(`Emergency alert broadcast locally for ${docName}. Please verify physician pager.`);
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to dispatch emergency alert.');
     } finally {
       setIsSendingAlert(false);
     }
   };
 
-  // Filtered patient updates feed
+  // Filtered patient updates table rows
   const filteredUpdates = useMemo(() => {
     return patientUpdates.filter(u => {
       const uSev = String(u.severity || 'NORMAL').toUpperCase();
@@ -509,11 +541,38 @@ export function NurseCommunicationPage() {
         !searchQuery.trim() ||
         String(u.message || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         String(u.update_type || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        String(u.nurse_name || '').toLowerCase().includes(searchQuery.toLowerCase());
+        String(u.nurse_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        String(u.update_id || '').toLowerCase().includes(searchQuery.toLowerCase());
 
       return matchSev && matchQuery;
     });
   }, [patientUpdates, severityFilter, searchQuery]);
+
+  // Filtered emergency alerts table rows
+  const filteredEmergencyAlerts = useMemo(() => {
+    const cleanSelectedId = typeof selectedPatient === 'number'
+      ? selectedPatient
+      : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 0;
+
+    return emergencyAlerts.filter(a => {
+      const matchPatient =
+        alertPatientScope === 'ALL' ||
+        !cleanSelectedId ||
+        Number(a.patient_id) === Number(cleanSelectedId);
+
+      const patName = patientMap.get(Number(a.patient_id))?.name || '';
+      const q = alertSearchQuery.trim().toLowerCase();
+      const matchQuery =
+        !q ||
+        String(a.id || '').toLowerCase().includes(q) ||
+        String(a.patient_id || '').toLowerCase().includes(q) ||
+        patName.toLowerCase().includes(q) ||
+        String(a.emergency_type || '').toLowerCase().includes(q) ||
+        String(a.message || '').toLowerCase().includes(q);
+
+      return matchPatient && matchQuery;
+    });
+  }, [emergencyAlerts, alertPatientScope, selectedPatient, activePatient?.dbId, patientMap, alertSearchQuery]);
 
   return (
     <AppThemeProvider>
@@ -529,7 +588,7 @@ export function NurseCommunicationPage() {
           action={
             <RefreshButton
               onClick={handleFullRefresh}
-              loading={refreshing || loadingUpdates}
+              loading={refreshing || loadingUpdates || loadingEmergencyAlerts}
             />
           }
         />
@@ -582,25 +641,107 @@ export function NurseCommunicationPage() {
           </div>
         </div>
 
-        {/* Main Two-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Live Patient Updates Feed (GET /nurse/patient-updates/{patient_id}) */}
-          <div className="lg:col-span-7 space-y-4">
+        {/* Tabular Navigation Buttons */}
+        <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-neutral-200 dark:border-slate-800 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab('patient-updates')}
+            className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              activeTab === 'patient-updates'
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'bg-transparent text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Activity size={16} />
+            <span>Patient Record Updates</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                activeTab === 'patient-updates'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800'
+              }`}
+            >
+              {patientUpdates.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('emergency-alerts')}
+            className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              activeTab === 'emergency-alerts'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-transparent text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <ShieldAlert size={16} />
+            <span>Emergency Alerts</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                activeTab === 'emergency-alerts'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+              }`}
+            >
+              {emergencyAlerts.length}
+            </span>
+          </button>
+        </div>
+
+        {/* TAB 1: PATIENT RECORD UPDATES (GET & POST /api/v1/nurse/patient-updates) */}
+        {activeTab === 'patient-updates' && (
+          <div className="space-y-5">
+            {/* Quick Physician Handoff & Record Update Bar */}
+            <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare size={16} className="text-cyan-600 dark:text-cyan-400" />
+                    <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
+                      {nt.communication.physicianComm || 'Physician Team Communication'}
+                    </h4>
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-slate-400">
+                    Transmit non-emergency handoff note or query for <strong className="text-neutral-700 dark:text-slate-200">{activePatient?.name || `Patient #${selectedPatient}`}</strong> to {activePatient?.doctor || 'Physician Team'}:
+                  </p>
+                </div>
+
+                <div className="flex flex-1 max-w-xl gap-2">
+                  <Input
+                    placeholder={nt.communication.sendMsgPlaceholder || 'Transmit message to physician team...'}
+                    value={physicianMessage}
+                    onChange={e => setPhysicianMessage(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleSendPhysicianMessage()}
+                    className="text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
+                  />
+                  <Button
+                    onClick={handleSendPhysicianMessage}
+                    disabled={isSendingMsg || !physicianMessage.trim()}
+                    className="h-9 px-3.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0"
+                  >
+                    {isSendingMsg ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    <span>Send</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Patient Record Updates Table Card */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
-              {/* Updates Feed Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-neutral-100 dark:border-slate-800">
+              {/* Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-100 dark:border-slate-800">
                 <div>
                   <div className="flex items-center gap-2">
                     <Activity size={18} className="text-cyan-600 dark:text-cyan-400" />
-                    <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                      Patient Clinical Updates
+                    <h4 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white">
+                      Patient Record Updates Table
                     </h4>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 font-mono">
-                      {patientUpdates.length}
+                      {filteredUpdates.length}
                     </span>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5">
-                    Live clinical status and alert logs for <span className="font-semibold text-neutral-700 dark:text-slate-200">{activePatient?.name || `Patient #${selectedPatient}`}</span>
+                    Clinical status updates for <span className="font-semibold text-neutral-700 dark:text-slate-200">{activePatient?.name || `Patient #${selectedPatient}`}</span> (ID: #{activePatient?.dbId || selectedPatient})
                   </p>
                 </div>
 
@@ -611,7 +752,7 @@ export function NurseCommunicationPage() {
                     className="h-8 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
                   >
                     <PlusCircle size={13} />
-                    <span>Record Update</span>
+                    <span>Record Patient Update</span>
                   </Button>
                   <Button
                     size="sm"
@@ -631,12 +772,12 @@ export function NurseCommunicationPage() {
                 </div>
               </div>
 
-              {/* Filter and Search Bar */}
-              <div className="pt-3 pb-2 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-                <div className="relative flex-1">
+              {/* Filter & Search Controls */}
+              <div className="py-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                <div className="relative flex-1 max-w-md">
                   <Search size={14} className="absolute left-3 top-2.5 text-neutral-400 dark:text-slate-500" />
                   <Input
-                    placeholder="Filter updates by keyword, nurse..."
+                    placeholder="Search by update ID, type, message, or nurse..."
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     className="pl-8 text-xs h-8 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
@@ -647,6 +788,7 @@ export function NurseCommunicationPage() {
                   {(['ALL', 'CRITICAL', 'WARNING', 'NORMAL'] as const).map(sev => (
                     <button
                       key={sev}
+                      type="button"
                       onClick={() => setSeverityFilter(sev)}
                       className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                         severityFilter === sev
@@ -660,262 +802,500 @@ export function NurseCommunicationPage() {
                           : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                       }`}
                     >
-                      {sev === 'ALL' ? 'All' : sev}
+                      {sev === 'ALL' ? 'All Severities' : sev}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Updates Feed Body */}
-              <div className="space-y-3 mt-3 min-h-[220px] max-h-[460px] overflow-y-auto pr-1">
-                {loadingUpdates ? (
-                  <div className="py-16 flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
-                    <Loader2 size={28} className="animate-spin text-cyan-600 dark:text-cyan-400" />
-                    <p className="text-xs font-semibold text-neutral-600 dark:text-slate-300">Fetching live patient updates...</p>
-                  </div>
-                ) : filteredUpdates.length === 0 ? (
-                  <div className="py-12 px-4 rounded-xl border border-dashed border-neutral-200 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40 flex flex-col items-center justify-center text-center space-y-2">
-                    <FileText size={32} className="text-neutral-300 dark:text-slate-600" />
-                    <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">No Patient Updates Found</p>
-                    <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
-                      {searchQuery || severityFilter !== 'ALL'
-                        ? 'No updates match the selected filter criteria. Try clearing search or severity filter.'
-                        : `No clinical updates have been logged yet for ${activePatient?.name || 'this patient'}. Click below to record a new bedside observation.`}
-                    </p>
-                    <Button
-                      size="sm"
-                      onClick={() => setShowClinicalUpdateModal(true)}
-                      className="mt-2 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
-                    >
-                      <PlusCircle size={13} />
-                      <span>Record Patient Clinical Update</span>
-                    </Button>
-                  </div>
-                ) : (
-                  filteredUpdates.map((u, idx) => {
-                    const rawSev = String(u.severity || 'NORMAL').toUpperCase();
-                    const isCrit = rawSev.includes('CRIT');
-                    const isWarn = rawSev.includes('WARN') || rawSev.includes('HIGH') || rawSev.includes('MED');
-                    const updateId = u.update_id ?? u.id ?? idx + 1;
+              {/* Patient Updates Table */}
+              {loadingUpdates ? (
+                <div className="py-16 flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
+                  <Loader2 size={28} className="animate-spin text-cyan-600 dark:text-cyan-400" />
+                  <p className="text-xs font-semibold text-neutral-600 dark:text-slate-300">
+                    Fetching patient record updates...
+                  </p>
+                </div>
+              ) : filteredUpdates.length === 0 ? (
+                <div className="py-12 px-4 rounded-xl border border-dashed border-neutral-200 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40 flex flex-col items-center justify-center text-center space-y-2">
+                  <FileText size={32} className="text-neutral-300 dark:text-slate-600" />
+                  <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">No Patient Record Updates Found</p>
+                  <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
+                    {searchQuery || severityFilter !== 'ALL'
+                      ? 'No updates match the selected filter criteria. Try clearing search or severity filter.'
+                      : `No clinical updates have been logged yet for ${activePatient?.name || 'this patient'}.`}
+                  </p>
+                  <Button
+                    size="sm"
+                    onClick={() => setShowClinicalUpdateModal(true)}
+                    className="mt-2 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <PlusCircle size={13} />
+                    <span>Record Patient Clinical Update</span>
+                  </Button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-800">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                        <th className="py-3 px-4">Update ID</th>
+                        <th className="py-3 px-4">Patient</th>
+                        <th className="py-3 px-4">Update Type</th>
+                        <th className="py-3 px-4">Severity</th>
+                        <th className="py-3 px-4">Clinical Update Message</th>
+                        <th className="py-3 px-4">Recorded By</th>
+                        <th className="py-3 px-4">Created At</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-200 dark:divide-slate-800 text-xs">
+                      {filteredUpdates.map((u, idx) => {
+                        const rawSev = String(u.severity || 'NORMAL').toUpperCase();
+                        const isCrit = rawSev.includes('CRIT');
+                        const isWarn = rawSev.includes('WARN') || rawSev.includes('HIGH') || rawSev.includes('MED');
+                        const updateId = u.update_id || u.id || idx + 1;
+                        const patInfo = patientMap.get(Number(u.patient_id));
 
-                    return (
-                      <div
-                        key={updateId}
-                        className={`p-3.5 rounded-xl border transition-all ${
-                          isCrit
-                            ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 shadow-xs'
-                            : isWarn
-                            ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60 shadow-xs'
-                            : 'bg-neutral-50/80 dark:bg-slate-800/60 border-neutral-200 dark:border-slate-700/80 hover:bg-neutral-50 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
-                                isCrit
-                                  ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
-                                  : isWarn
-                                  ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                                  : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                              }`}
-                            >
-                              {isCrit ? (
-                                <ShieldAlert size={10} />
-                              ) : isWarn ? (
-                                <AlertCircle size={10} />
-                              ) : (
-                                <ShieldCheck size={10} />
-                              )}
-                              {isCrit ? 'Critical' : isWarn ? 'Warning' : 'Normal'}
-                            </span>
-
-                            <span className="font-semibold text-xs text-neutral-800 dark:text-slate-100">
+                        return (
+                          <tr
+                            key={`${updateId}-${idx}`}
+                            className="hover:bg-neutral-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono font-bold text-cyan-700 dark:text-cyan-400 whitespace-nowrap">
+                              #{updateId}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="font-semibold text-neutral-900 dark:text-slate-100">
+                                {patInfo?.name || activePatient?.name || `Patient #${u.patient_id}`}
+                              </div>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
+                                ID: #{u.patient_id}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-neutral-800 dark:text-slate-200 whitespace-nowrap">
                               {u.update_type || 'Status Update'}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 text-[10px] text-neutral-400 dark:text-slate-400 font-mono">
-                            <Clock size={11} />
-                            <span>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                  isCrit
+                                    ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
+                                    : isWarn
+                                    ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                    : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                }`}
+                              >
+                                {isCrit ? (
+                                  <ShieldAlert size={10} />
+                                ) : isWarn ? (
+                                  <AlertCircle size={10} />
+                                ) : (
+                                  <ShieldCheck size={10} />
+                                )}
+                                {isCrit ? 'CRITICAL' : isWarn ? 'WARNING' : 'NORMAL'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-neutral-700 dark:text-slate-200 max-w-md">
+                              <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                {u.message || '—'}
+                              </p>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap text-neutral-700 dark:text-slate-300 font-medium">
+                              {u.nurse_name || 'Staff Nurse'}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-neutral-500 dark:text-slate-400">
                               {u.created_at
                                 ? new Date(u.created_at).toLocaleString([], {
+                                    year: 'numeric',
                                     month: 'short',
                                     day: 'numeric',
                                     hour: '2-digit',
                                     minute: '2-digit',
                                   })
-                                : 'Recent'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-neutral-800 dark:text-slate-200 leading-relaxed font-normal whitespace-pre-wrap">
-                          {u.message || 'Clinical observation logged.'}
-                        </p>
-
-                        <div className="mt-2.5 pt-2 border-t border-neutral-200/60 dark:border-slate-700/60 flex items-center justify-between text-[10px] text-neutral-500 dark:text-slate-400">
-                          <div className="flex items-center gap-1.5">
-                            <User size={11} className="text-neutral-400 dark:text-slate-500" />
-                            <span>Recorded by: <strong className="text-neutral-700 dark:text-slate-200 font-semibold">{u.nurse_name || currentUser?.name || 'Staff Nurse'}</strong></span>
-                          </div>
-                          <span className="font-mono text-neutral-400 dark:text-slate-500">ID #{updateId}</span>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                                : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
+        )}
 
-          {/* Right Column: Emergency Doctor Alert & Clinical Communication */}
-          <div className="lg:col-span-5 space-y-5">
-            {/* Card 1: High Priority Emergency Alert to Attending Doctor */}
-            <div className="bg-rose-50/80 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 shadow-xs relative overflow-hidden">
-              <div className="flex items-start justify-between gap-3 mb-3">
+        {/* TAB 2: EMERGENCY ALERTS (GET /api/v1/nurse/emergency-alerts, GET /api/v1/nurse/emergency-alerts/{alert_id}, POST /api/v1/nurse/emergency-alert) */}
+        {activeTab === 'emergency-alerts' && (
+          <div className="space-y-6">
+            {/* Dispatch Emergency Alert Card */}
+            <div className="bg-rose-50/80 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 shadow-xs">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-rose-200/70 dark:border-rose-900/50">
                 <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
+                  <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0">
                     <ShieldAlert size={20} className="animate-pulse" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-sm text-rose-950 dark:text-rose-200 flex items-center gap-2">
+                    <h4 className="font-bold text-sm sm:text-base text-rose-950 dark:text-rose-200 flex items-center gap-2">
                       Emergency Alert to Doctor
                       <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200">
                         STAT Urgent
                       </span>
                     </h4>
                     <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
-                      Notify attending physician of acute abnormal activities
+                      Dispatch an immediate emergency alert for <strong className="font-semibold">{activePatient?.name || `Patient #${selectedPatient}`}</strong> to attending physician ({activePatient?.doctor || 'Attending Physician'})
                     </p>
                   </div>
                 </div>
-              </div>
 
-              {/* Target Doctor & Patient Clinical Context Banner */}
-              <div className="bg-white/90 dark:bg-slate-900/90 border border-rose-200 dark:border-rose-900/60 rounded-xl p-3 mb-3.5 space-y-1.5 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                    <Stethoscope size={12} /> Target Attending Physician
-                  </span>
-                  <span className="font-semibold text-neutral-900 dark:text-slate-100 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-md border border-rose-200/60 dark:border-rose-900/60">
-                    {activePatient?.doctor || 'Attending Physician'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-neutral-600 dark:text-slate-400 pt-1 border-t border-rose-100 dark:border-rose-900/40 text-[11px]">
-                  <span>Assigned Patient: <strong className="text-neutral-800 dark:text-slate-200">{activePatient?.name || 'Inpatient'}</strong></span>
-                  <span className="font-medium text-neutral-500 dark:text-slate-400">{activePatient?.room || 'Ward Bed'}</span>
+                <div className="flex items-center gap-2 text-xs bg-white/90 dark:bg-slate-900/90 border border-rose-200 dark:border-rose-900/60 rounded-xl px-3 py-2">
+                  <Stethoscope size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                  <span className="text-neutral-600 dark:text-slate-400">Target Physician:</span>
+                  <strong className="text-neutral-900 dark:text-slate-100">{activePatient?.doctor || 'Attending Physician'}</strong>
                 </div>
               </div>
 
-              <form onSubmit={handleEmergencyAlert} className="space-y-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
-                    Observed Abnormal Activity *
-                  </label>
-                  <select
-                    className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
-                    value={abnormalActivity}
-                    onChange={e => setAbnormalActivity(e.target.value)}
-                  >
-                    {ABNORMAL_ACTIVITIES.map(act => (
-                      <option key={act} value={act} className="dark:bg-slate-800">
-                        {act}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <form onSubmit={handleEmergencyAlert} className="pt-4 space-y-3.5">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-5 space-y-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                        Observed Abnormal Activity / Emergency Type *
+                      </label>
+                      <select
+                        className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
+                        value={abnormalActivity}
+                        onChange={e => setAbnormalActivity(e.target.value)}
+                      >
+                        {ABNORMAL_ACTIVITIES.map(act => (
+                          <option key={act} value={act} className="dark:bg-slate-800">
+                            {act}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                {/* Quick Preset Emergency Tags */}
-                <div className="flex flex-wrap gap-1.5">
-                  {['Critical Vitals', 'SpO2 Desaturation', 'Chest Pain', 'Altered Sensorium', 'Post-Op Bleed', 'Code Blue'].map(chip => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => {
-                        const match = ABNORMAL_ACTIVITIES.find(a => a.toLowerCase().includes(chip.toLowerCase())) || chip;
-                        setAbnormalActivity(match);
-                      }}
-                      className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
-                        abnormalActivity.toLowerCase().includes(chip.toLowerCase())
-                          ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
-                          : 'bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-slate-700 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
-                      }`}
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
+                    {/* Quick Preset Emergency Tags */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Critical Vitals', 'SpO2 Desaturation', 'Chest Pain', 'Altered Sensorium', 'Post-Op Bleed', 'Code Blue'].map(chip => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            const match = ABNORMAL_ACTIVITIES.find(a => a.toLowerCase().includes(chip.toLowerCase())) || chip;
+                            setAbnormalActivity(match);
+                          }}
+                          className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
+                            abnormalActivity.toLowerCase().includes(chip.toLowerCase())
+                              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                              : 'bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-slate-700 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
+                          }`}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
-                    Bedside Observations & Acute Findings
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="e.g., SpO2 plunged to 82%, BP 80/50, patient unresponsive. Immediate bedside physician evaluation requested..."
-                    value={emergencyNotes}
-                    onChange={e => setEmergencyNotes(e.target.value)}
-                    className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none placeholder-rose-300 dark:placeholder-rose-700/60"
-                  />
-                </div>
+                  <div className="lg:col-span-7 flex flex-col justify-between space-y-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                        Bedside Observations & Acute Findings
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="e.g., SpO2 plunged to 82%, BP 80/50, patient unresponsive. Immediate bedside physician evaluation requested..."
+                        value={emergencyNotes}
+                        onChange={e => setEmergencyNotes(e.target.value)}
+                        className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none placeholder-rose-300 dark:placeholder-rose-700/60"
+                      />
+                    </div>
 
-                <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                  <Button
-                    type="submit"
-                    disabled={isSendingAlert}
-                    className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2.5 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {isSendingAlert ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
-                    <span>Broadcast Alert to {activePatient?.doctor ? `Dr. ${activePatient.doctor.replace(/^Dr\.\s*/i, '')}` : 'Doctor'}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={e => handleEmergencyAlert(e, 'Code Blue / Cardiac Arrest')}
-                    disabled={isSendingAlert}
-                    className="border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 font-bold text-xs rounded-xl px-3 cursor-pointer shrink-0"
-                    title="Immediate Code Blue Rapid Response"
-                  >
-                    <Zap size={13} className="text-rose-600 dark:text-rose-400 mr-1" />
-                    Code Blue
-                  </Button>
+                    <div className="flex flex-col sm:flex-row gap-2 justify-end">
+                      <Button
+                        type="submit"
+                        disabled={isSendingAlert}
+                        className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {isSendingAlert ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
+                        <span>Broadcast Alert to {activePatient?.doctor ? `Dr. ${activePatient.doctor.replace(/^Dr\.\s*/i, '')}` : 'Doctor'}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={e => handleEmergencyAlert(e, 'Code Blue / Cardiac Arrest')}
+                        disabled={isSendingAlert}
+                        className="border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 font-bold text-xs rounded-xl px-3.5 cursor-pointer shrink-0"
+                        title="Immediate Code Blue Rapid Response"
+                      >
+                        <Zap size={13} className="text-rose-600 dark:text-rose-400 mr-1" />
+                        Code Blue
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               </form>
             </div>
 
-            {/* Card 2: Physician Communication Quick Message */}
+            {/* Emergency Alerts Table Card */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-100 dark:border-slate-800">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert size={18} className="text-rose-600 dark:text-rose-400" />
+                    <h4 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white">
+                      Emergency Alerts Log Table
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-mono">
+                      {filteredEmergencyAlerts.length}
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5">
+                    Live emergency alerts retrieved from <span className="font-mono text-[11px]">GET /api/v1/nurse/emergency-alerts</span>
+                  </p>
+                </div>
+
                 <div className="flex items-center gap-2">
-                  <MessageSquare size={16} className="text-cyan-600 dark:text-cyan-400" />
-                  <h4 className="font-bold text-sm text-neutral-900 dark:text-white">{nt.communication.physicianComm}</h4>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => fetchEmergencyAlerts(true)}
+                    disabled={loadingEmergencyAlerts}
+                    className="h-8 text-xs font-semibold border-neutral-200 dark:border-slate-700 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw size={12} className={loadingEmergencyAlerts ? 'animate-spin text-rose-600 dark:text-rose-400' : 'text-neutral-500 dark:text-slate-400'} />
+                    <span>Fetch Emergency Alerts</span>
+                  </Button>
                 </div>
               </div>
 
-              <p className="text-xs text-neutral-500 dark:text-slate-400 mb-3">
-                Transmit non-emergency handoff note or query to attending physician ({activePatient?.doctor || 'Physician Team'}):
-              </p>
+              {/* Filter & Search Bar for Emergency Alerts */}
+              <div className="py-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                <div className="relative flex-1 max-w-md">
+                  <Search size={14} className="absolute left-3 top-2.5 text-neutral-400 dark:text-slate-500" />
+                  <Input
+                    placeholder="Search emergency alerts by ID, patient, type, or message..."
+                    value={alertSearchQuery}
+                    onChange={e => setAlertSearchQuery(e.target.value)}
+                    className="pl-8 text-xs h-8 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
+                  />
+                </div>
 
-              <div className="flex gap-2">
-                <Input
-                  placeholder={nt.communication.sendMsgPlaceholder || 'Transmit message to physician team...'}
-                  value={physicianMessage}
-                  onChange={e => setPhysicianMessage(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleSendPhysicianMessage()}
-                  className="text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
-                />
-                <Button
-                  onClick={handleSendPhysicianMessage}
-                  disabled={isSendingMsg || !physicianMessage.trim()}
-                  className="h-9 px-3 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl cursor-pointer"
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAlertPatientScope('ALL')}
+                    className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                      alertPatientScope === 'ALL'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    All Patients ({emergencyAlerts.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAlertPatientScope('SELECTED')}
+                    className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                      alertPatientScope === 'SELECTED'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    Selected Patient (#{activePatient?.dbId || selectedPatient})
+                  </button>
+                </div>
+              </div>
+
+              {/* Emergency Alerts Table */}
+              {loadingEmergencyAlerts ? (
+                <div className="py-16 flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
+                  <Loader2 size={28} className="animate-spin text-rose-600 dark:text-rose-400" />
+                  <p className="text-xs font-semibold text-neutral-600 dark:text-slate-300">
+                    Fetching emergency alerts...
+                  </p>
+                </div>
+              ) : filteredEmergencyAlerts.length === 0 ? (
+                <div className="py-12 px-4 rounded-xl border border-dashed border-neutral-200 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40 flex flex-col items-center justify-center text-center space-y-2">
+                  <ShieldAlert size={32} className="text-neutral-300 dark:text-slate-600" />
+                  <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">No Emergency Alerts Found</p>
+                  <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
+                    {alertSearchQuery || alertPatientScope === 'SELECTED'
+                      ? 'No emergency alerts match the current filter criteria.'
+                      : 'No emergency alerts have been broadcast yet.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-800">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                        <th className="py-3 px-4">Alert ID</th>
+                        <th className="py-3 px-4">Patient</th>
+                        <th className="py-3 px-4">Nurse ID</th>
+                        <th className="py-3 px-4">Emergency Type</th>
+                        <th className="py-3 px-4">Alert Message</th>
+                        <th className="py-3 px-4">Created At</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-200 dark:divide-slate-800 text-xs">
+                      {filteredEmergencyAlerts.map((alertItem, idx) => {
+                        const patInfo = patientMap.get(Number(alertItem.patient_id));
+                        return (
+                          <tr
+                            key={`${alertItem.id || idx}-${idx}`}
+                            className="hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                              #{alertItem.id}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="font-semibold text-neutral-900 dark:text-slate-100">
+                                {patInfo?.name || `Patient #${alertItem.patient_id}`}
+                              </div>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
+                                ID: #{alertItem.patient_id}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-neutral-600 dark:text-slate-300 whitespace-nowrap">
+                              #{alertItem.nurse_id || nurseId}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+                                <ShieldAlert size={10} />
+                                {alertItem.emergency_type}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-neutral-700 dark:text-slate-200 max-w-md">
+                              <p className="line-clamp-2 break-words leading-relaxed">
+                                {alertItem.message || '—'}
+                              </p>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-neutral-500 dark:text-slate-400">
+                              {alertItem.created_at
+                                ? new Date(alertItem.created_at).toLocaleString([], {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleInspectEmergencyAlert(alertItem)}
+                                className="h-7 px-2.5 text-[11px] font-semibold border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-neutral-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye size={12} />
+                                <span>View</span>
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Emergency Alert Detail Modal (GET /api/v1/nurse/emergency-alerts/{alert_id}) */}
+        {selectedAlertDetail && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => setSelectedAlertDetail(null)}
+            />
+            <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-rose-50/60 dark:bg-rose-950/30">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-2xs">
+                    <ShieldAlert size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white flex items-center gap-2">
+                      Emergency Alert #{selectedAlertDetail.id}
+                      {loadingAlertDetail && <Loader2 size={13} className="animate-spin text-rose-600" />}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400">
+                      Fetched via GET /api/v1/nurse/emergency-alerts/{selectedAlertDetail.id}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAlertDetail(null)}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  {isSendingMsg ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                </Button>
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4 text-xs">
+                <div className="grid grid-cols-2 gap-3 bg-neutral-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-neutral-200/80 dark:border-slate-800">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Alert ID</span>
+                    <span className="font-mono font-bold text-sm text-rose-600 dark:text-rose-400">#{selectedAlertDetail.id}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Patient</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {patientMap.get(Number(selectedAlertDetail.patient_id))?.name || `Patient #${selectedAlertDetail.patient_id}`} (ID: #{selectedAlertDetail.patient_id})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Nurse ID</span>
+                    <span className="font-mono font-semibold text-neutral-800 dark:text-slate-200">#{selectedAlertDetail.nurse_id}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Created At</span>
+                    <span className="font-mono text-neutral-700 dark:text-slate-300">
+                      {selectedAlertDetail.created_at
+                        ? new Date(selectedAlertDetail.created_at).toLocaleString()
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-slate-400 block mb-1">
+                    Emergency Type
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800">
+                    <ShieldAlert size={12} />
+                    {selectedAlertDetail.emergency_type}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-slate-400 block mb-1">
+                    Emergency Alert Message
+                  </span>
+                  <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                    {selectedAlertDetail.message || '—'}
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedAlertDetail(null)}
+                    className="h-8 px-4 text-xs font-semibold rounded-xl cursor-pointer"
+                  >
+                    Close
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Record Patient Clinical Update Modal Dialog */}
         {showClinicalUpdateModal && (

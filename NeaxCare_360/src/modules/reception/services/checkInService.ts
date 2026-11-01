@@ -368,11 +368,17 @@ function getDemoVisitsForToday(): VisitAppointment[] {
     .filter((v) => v.visitStatus !== 'Cancelled');
 }
 
-export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
+export interface VisitFilterOptions {
+  status?: string;
+  search?: string;
+}
+
+export async function fetchTodayVisits(filters?: VisitFilterOptions): Promise<VisitAppointment[]> {
   try {
     let rawItems: any[] = [];
     let isFromTodayApi = false;
 
+    // 1. Fetch Today Appointments / Summary from getTodayAppointmentsApi
     try {
       const res: any = await getTodayAppointmentsApi();
       const raw = res?.data ?? res;
@@ -414,9 +420,53 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
       console.warn("getTodayAppointmentsApi error:", err);
     }
 
+    // 2. If filters (status or search) are specified, call listAppointmentsApi with those query parameters so network call is visible in network panel
+    const hasFilter = (filters?.status && filters.status !== 'ALL') || Boolean(filters?.search?.trim());
+    if (hasFilter) {
+      try {
+        clearApiCache('/appointments');
+        const queryParams: Record<string, any> = {
+          date_filter: 'today',
+          page: 1,
+          size: 1000,
+        };
+
+        if (filters?.status && filters.status !== 'ALL') {
+          const s = String(filters.status).trim();
+          queryParams.status = s === 'Checked In' ? 'CHECKED_IN' : s === 'Checked Out' ? 'CHECKED_OUT' : s.toUpperCase().replace(/\s+/g, '_');
+        }
+
+        if (filters?.search?.trim()) {
+          queryParams.search = filters.search.trim();
+        }
+
+        const filterRes: any = await listAppointmentsApi(queryParams);
+        const filterRaw = filterRes?.data ?? filterRes;
+        const filterObj = filterRaw as any;
+        let filterItems: any[] = [];
+
+        if (Array.isArray(filterRaw)) {
+          filterItems = filterRaw;
+        } else if (Array.isArray(filterObj?.items)) {
+          filterItems = filterObj.items;
+        } else if (Array.isArray(filterObj?.appointments)) {
+          filterItems = filterObj.appointments;
+        } else if (Array.isArray(filterObj?.data)) {
+          filterItems = filterObj.data;
+        }
+
+        if (filterItems.length > 0) {
+          rawItems = filterItems;
+          isFromTodayApi = true;
+        }
+      } catch (err) {
+        console.warn('listAppointmentsApi filter request error:', err);
+      }
+    }
+
     if (!isFromTodayApi || rawItems.length === 0) {
       try {
-        const res: any = await listAppointmentsApi({ page: 1, size: 1000 });
+        const res: any = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' } as any);
         const raw = res?.data ?? res;
         const rawObj = raw as any;
         let allItems: any[] = [];
@@ -479,8 +529,8 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
   return [];
 }
 
-export async function fetchTodayVisitsWithSummary(): Promise<{ visits: VisitAppointment[]; summary: TodayVisitsSummary | null }> {
-  const visits = await fetchTodayVisits();
+export async function fetchTodayVisitsWithSummary(filters?: VisitFilterOptions): Promise<{ visits: VisitAppointment[]; summary: TodayVisitsSummary | null }> {
+  const visits = await fetchTodayVisits(filters);
   return {
     visits,
     summary: cachedTodaySummary,

@@ -5,7 +5,7 @@ import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, LayoutGrid,
-  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
+  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye, Printer,
   Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -63,6 +63,7 @@ import {
   downloadPatientsBulkTemplateApi,
   extractPatientRecord,
 } from '@/api/api';
+import { getActiveDischargesApi } from '@/api/discharge.api';
 import type {
   Patient as PatientApi,
   PaginatedPatients,
@@ -97,6 +98,32 @@ function displayName(p: PatientApi) {
     .split(/\s+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
+}
+
+function formatDoctorDisplayName(raw: string): string {
+  const name = raw.trim();
+  if (!name || /^doctor\s*#/i.test(name) || name === '—') return '';
+  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+}
+
+function resolveAppointmentDoctorName(appt: any, doctors: any[]): string {
+  const nested = appt?.doctor || appt?.doctor_details;
+  const nestedName = nested
+    ? `${nested.first_name || nested.firstName || ''} ${nested.last_name || nested.lastName || ''}`.trim()
+      || nested.name
+      || nested.full_name
+      || nested.doctor_name
+    : '';
+  const direct = appt?.doctor_name || appt?.doctorName;
+  const fromFields = formatDoctorDisplayName(String(nestedName || direct || ''));
+  if (fromFields) return fromFields;
+
+  const docId = appt?.doctor_id ?? appt?.doctorId ?? nested?.id;
+  if (docId == null || !doctors?.length) return '—';
+  const match = doctors.find((d) => d && String(d.id) === String(docId));
+  if (!match) return '—';
+  const lookedUp = `${match.first_name || ''} ${match.last_name || ''}`.trim() || match.name || match.full_name || '';
+  return formatDoctorDisplayName(String(lookedUp)) || '—';
 }
 
 function ageFromDob(dob?: string): number {
@@ -147,6 +174,30 @@ function formatBedAllocationLabel(bed?: PatientApi['bed_allocation']): string {
   return parts.join(' · ');
 }
 
+function isMeaningfulBedValue(value: unknown): boolean {
+  if (value == null || value === false) return false;
+  if (typeof value === 'number') return value !== 0 && !Number.isNaN(value);
+  const trimmed = String(value).trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return !['—', '-', '--', 'none', 'null', 'undefined', 'n/a', 'na', 'string', '0'].includes(lower);
+}
+
+function patientTypeToken(patient: PatientApi): string {
+  const pAny = patient as any;
+  return [
+    pAny.patient_type,
+    pAny.type,
+    pAny.visit_type,
+    pAny.care_type,
+    pAny.appointment_type,
+    pAny.patient_category,
+    pAny.admission_type,
+  ]
+    .map((value) => String(value || '').toUpperCase())
+    .join(' ');
+}
+
 function hasActiveBedAllocation(patient: PatientApi): boolean {
   if (!patient) return false;
   const pAny = patient as any;
@@ -164,32 +215,160 @@ function hasActiveBedAllocation(patient: PatientApi): boolean {
   return Boolean(bed.bed_id || bed.bed_name || bed.room_name || bed.room_number);
 }
 
+function isIpdPatient(patient: PatientApi): boolean {
+  if (!patient) return false;
+  const pAny = patient as any;
+  const typeToken = patientTypeToken(patient);
+  if (typeToken.includes('IPD') || typeToken.includes('INPATIENT')) return true;
+
+  const admStatus = String(pAny.admission_status || pAny.admit_status || '').toLowerCase();
+  if (!admStatus.includes('discharge') && (admStatus.includes('admit') || admStatus.includes('inpatient') || admStatus === 'ipd')) {
+    return true;
+  }
+
+  if (hasActiveBedAllocation(patient)) return true;
+
+  const altBed = pAny.current_bed ?? pAny.bed;
+  if (typeof altBed === 'string' && isMeaningfulBedValue(altBed)) return true;
+
+  return (patient.bed_history || []).some((entry: any) => {
+    const admitted = entry?.admitted_date || entry?.admission_date || entry?.admitted_at;
+    const discharged = entry?.discharged_date || entry?.discharge_date || entry?.discharged_at;
+    return Boolean(admitted) && !discharged;
+  });
+}
+
+function isOpdPatient(patient: PatientApi): boolean {
+  if (!patient) return false;
+  const typeToken = patientTypeToken(patient);
+  if (typeToken.includes('IPD') || typeToken.includes('INPATIENT')) return false;
+  return typeToken.includes('OPD') || typeToken.includes('OUTPATIENT');
+}
+
+function isSameCalendarDay(d: any, todayStr: string): boolean {
+  if (d == null || d === '') return false;
+  if (typeof d === 'number' && Number.isFinite(d)) {
+    const ms = d > 1e12 ? d : d > 1e9 ? d * 1000 : NaN;
+    if (!Number.isNaN(ms)) {
+      const parsed = new Date(ms);
+      if (!isNaN(parsed.getTime())) {
+        const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+        return local === todayStr;
+      }
+    }
+  }
+  const raw = String(d).trim();
+  if (!raw) return false;
+  const isoPrefix = raw.slice(0, 10);
+  if (isoPrefix === todayStr) return true;
+  const dmy = raw.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  if (dmy) {
+    const yyyy = dmy[3];
+    const mm = dmy[2].padStart(2, '0');
+    const dd = dmy[1].padStart(2, '0');
+    if (`${yyyy}-${mm}-${dd}` === todayStr) return true;
+  }
+  try {
+    const parsed = new Date(d);
+    if (!isNaN(parsed.getTime())) {
+      const iso = parsed.toISOString().split('T')[0];
+      const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+      return iso === todayStr || local === todayStr;
+    }
+  } catch { }
+  return false;
+}
+
+function dischargeDateCandidates(obj: any): any[] {
+  if (!obj || typeof obj !== 'object') return [];
+  return [
+    obj.discharge_date,
+    obj.discharged_date,
+    obj.discharged_at,
+    obj.discharge_datetime,
+    obj.date_of_discharge,
+  ];
+}
+
+function appointmentPatientId(appt: any): number | null {
+  const id =
+    appt?.patient_id ??
+    appt?.patient?.id ??
+    appt?.patient?.patient_id ??
+    appt?.patientId ??
+    appt?.pid;
+  const n = Number(id);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function isOpdAppointment(appt: any): boolean {
+  const t = String(appt?.appointment_type ?? appt?.type ?? appt?.consultation_type ?? '').toUpperCase();
+  return t.includes('OPD') || t.includes('OUTPATIENT');
+}
+
+function collectOpdPatientIds(appointments: any[], todayStr: string): Set<number> {
+  const todayIds = new Set<number>();
+  const allIds = new Set<number>();
+  for (const appt of appointments) {
+    if (!isOpdAppointment(appt)) continue;
+    const pid = appointmentPatientId(appt);
+    if (pid == null) continue;
+    allIds.add(pid);
+    if (isSameCalendarDay(appt?.appointment_date, todayStr) || isSameCalendarDay(appt?.created_at, todayStr)) {
+      todayIds.add(pid);
+    }
+  }
+  return todayIds.size > 0 ? todayIds : allIds;
+}
+
 function wasDischargedToday(patient: PatientApi, todayStr: string): boolean {
   if (!patient) return false;
   const pAny = patient as any;
-  const checkDate = (d: any) => {
-    if (!d) return false;
-    const str = String(d).split('T')[0];
-    if (str === todayStr) return true;
-    try {
-      const parsed = new Date(d);
-      if (!isNaN(parsed.getTime())) {
-        const iso = parsed.toISOString().split('T')[0];
-        const local = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-        return iso === todayStr || local === todayStr;
-      }
-    } catch { }
-    return false;
-  };
-
-  if (checkDate(pAny.discharge_date) || checkDate(pAny.discharged_date) || checkDate(pAny.discharged_at)) return true;
-  const historyLogs = String(patient.medical_history || '').toLowerCase();
-  if (historyLogs.includes('discharg') && (historyLogs.includes(todayStr) || checkDate(patient.updated_at))) {
+  if (dischargeDateCandidates(pAny).some((value) => isSameCalendarDay(value, todayStr))) {
     return true;
   }
-  return (patient.bed_history || []).some((entry: any) => {
-    return checkDate(entry.discharged_date) || checkDate(entry.discharge_date) || checkDate(entry.discharged_at);
-  });
+  const histories = [
+    ...(Array.isArray(patient.bed_history) ? patient.bed_history : []),
+    ...(Array.isArray(pAny.bedHistory) ? pAny.bedHistory : []),
+  ];
+  return histories.some((entry: any) =>
+    dischargeDateCandidates(entry).some((value) => isSameCalendarDay(value, todayStr))
+  );
+}
+
+function unwrapDischargeRecords(res: any): any[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
+  if (Array.isArray(res.data?.items)) return res.data.items;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+}
+
+async function collectBackendTodayDischargePatientIds(todayStr: string): Promise<Set<number>> {
+  const ids = new Set<number>();
+  const addPid = (raw: any) => {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) ids.add(n);
+  };
+
+  try {
+    const dischargedAppts = await fetchAllAppointmentsList({ admission_status: 'discharged' });
+    for (const appt of dischargedAppts) {
+      if (!dischargeDateCandidates(appt).some((value) => isSameCalendarDay(value, todayStr))) continue;
+      addPid(appointmentPatientId(appt));
+    }
+  } catch { }
+
+  try {
+    const activeRes = await getActiveDischargesApi();
+    for (const record of unwrapDischargeRecords(activeRes)) {
+      if (!dischargeDateCandidates(record).some((value) => isSameCalendarDay(value, todayStr))) continue;
+      addPid(record?.patient_id ?? record?.patient?.id ?? record?.patientId);
+    }
+  } catch { }
+
+  return ids;
 }
 
 function isThisMonthPatient(patient: PatientApi): boolean {
@@ -277,6 +456,37 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
     } catch {
       return { items: [], total: 0, res: null };
     }
+  }
+}
+
+function unwrapAppointmentItems(res: any): any[] {
+  if (!res) return [];
+  const data = res?.data?.items ? res.data : res?.items ? res : res?.data ?? res;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(data)) return data;
+  return [];
+}
+
+async function fetchAllAppointmentsList(extraParams: Record<string, unknown> = {}): Promise<any[]> {
+  try {
+    const firstRes = await listAppointmentsApi({ page: 1, size: 1000, ...extraParams });
+    let items = unwrapAppointmentItems(firstRes);
+    const data: any = firstRes?.data ?? firstRes;
+    const totalPages = Number(data?.pages) || 1;
+    if (totalPages > 1 && totalPages <= 10) {
+      const rest = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, i) =>
+          listAppointmentsApi({ page: i + 2, size: 1000, ...extraParams })
+            .then(unwrapAppointmentItems)
+            .catch(() => [])
+        )
+      );
+      for (const pageItems of rest) items = items.concat(pageItems);
+    }
+    return items;
+  } catch {
+    return [];
   }
 }
 
@@ -509,65 +719,171 @@ function isPatientInDateRange(patient: PatientApi, fromDateStr: string, toDateSt
   return true;
 }
 
+function isDoctorRoleUser(user: any, activeRole?: string): boolean {
+  return (
+    String(activeRole || '').toLowerCase() === 'doctor' ||
+    String(user?.role || '').toLowerCase() === 'doctor' ||
+    String(user?.role_name || '').toLowerCase() === 'doctor'
+  );
+}
+
+function collectNonEmptyIds(...values: unknown[]): string[] {
+  return [
+    ...new Set(
+      values
+        .filter((id) => id != null && String(id).trim() !== '' && String(id) !== 'undefined' && String(id) !== 'null')
+        .map((id) => String(id))
+    ),
+  ];
+}
+
+function normalizeDoctorPersonName(name: string): string {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/^dr\.\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function namesLikelyMatch(left: string, right: string): boolean {
+  if (!left || !right) return false;
+  return left === right || left.includes(right) || right.includes(left);
+}
+
+function resolveLoggedInDoctorIds(currentUser: any, doctorList: any[]): string[] {
+  if (!currentUser) return [];
+  const fromUser = collectNonEmptyIds(
+    currentUser.doctor_id,
+    currentUser.doctorId,
+    currentUser.dbId,
+    currentUser.id,
+    currentUser.user_id
+  );
+  const curEmail = String(currentUser.email || '').toLowerCase().trim();
+  const curName = normalizeDoctorPersonName(currentUser.name || currentUser.full_name || '');
+
+  const match = (doctorList || []).find((d: any) => {
+    if (!d) return false;
+    const doctorIds = collectNonEmptyIds(d.id, d.doctor_id, d.user_id, d.userId);
+    if (fromUser.some((id) => doctorIds.includes(id))) return true;
+    if (curEmail && String(d.email || '').toLowerCase().trim() === curEmail) return true;
+    const doctorName = normalizeDoctorPersonName(
+      `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || ''
+    );
+    return namesLikelyMatch(curName, doctorName);
+  });
+
+  if (match) {
+    return collectNonEmptyIds(match.id, match.doctor_id, match.user_id, match.userId, ...fromUser);
+  }
+  return fromUser;
+}
+
+function collectPatientAllocatedDoctorIds(patient: PatientApi): string[] {
+  const p = patient as any;
+  const nested = p.doctor || p.assigned_doctor || p.primary_doctor || p.physician || p.doctor_info;
+  return collectNonEmptyIds(
+    p.doctor_id,
+    p.doctorId,
+    p.assigned_doctor_id,
+    p.admitting_doctor_id,
+    p.attending_doctor_id,
+    p.primary_doctor_id,
+    p.physician_id,
+    nested?.id,
+    nested?.doctor_id,
+    nested?.user_id
+  );
+}
+
+function patientAllocationMatchesByEmailOrName(
+  patient: PatientApi,
+  currentUser: any
+): boolean {
+  const p = patient as any;
+  const nested = p.doctor || p.assigned_doctor || p.primary_doctor || p.physician || p.doctor_info;
+  const curEmail = String(currentUser?.email || '').toLowerCase().trim();
+  const nestedEmail = String(nested?.email || p.doctor_email || '').toLowerCase().trim();
+  if (curEmail && nestedEmail && curEmail === nestedEmail) return true;
+
+  const curName = normalizeDoctorPersonName(currentUser?.name || currentUser?.full_name || '');
+  const allocatedName = normalizeDoctorPersonName(
+    `${nested?.first_name || ''} ${nested?.last_name || ''}`.trim() ||
+      nested?.name ||
+      nested?.full_name ||
+      p.doctor_name ||
+      p.doctorName ||
+      p.assigned_doctor_name ||
+      (typeof p.doctor === 'string' ? p.doctor : '') ||
+      (typeof p.primaryDoctor === 'string' ? p.primaryDoctor : '')
+  );
+  return namesLikelyMatch(curName, allocatedName);
+}
+
+function appointmentMatchesLoggedInDoctor(
+  appt: any,
+  loggedInDoctorIds: string[],
+  currentUser: any
+): boolean {
+  const apptDoctorIds = collectNonEmptyIds(
+    appt?.doctor_id,
+    appt?.doctorId,
+    appt?.doctor?.id,
+    appt?.doctor?.doctor_id,
+    appt?.doctor?.user_id
+  );
+  if (apptDoctorIds.length > 0) {
+    return apptDoctorIds.some((id) => loggedInDoctorIds.includes(id));
+  }
+
+  const curEmail = String(currentUser?.email || '').toLowerCase().trim();
+  const apptEmail = String(appt?.doctor?.email || appt?.doctor_email || '').toLowerCase().trim();
+  if (curEmail && apptEmail && curEmail === apptEmail) return true;
+
+  const curName = normalizeDoctorPersonName(currentUser?.name || currentUser?.full_name || '');
+  const apptName = normalizeDoctorPersonName(
+    appt?.doctor_name ||
+      appt?.doctorName ||
+      `${appt?.doctor?.first_name || ''} ${appt?.doctor?.last_name || ''}`.trim()
+  );
+  return namesLikelyMatch(curName, apptName);
+}
+
 function isPatientAccessibleByDoctor(
   patient: PatientApi,
   currentUser: any,
   doctorList: any[],
-  doctorAppointments: any[]
+  doctorAppointments: any[],
+  activeRole?: string
 ): boolean {
-  if (!currentUser || (currentUser.role !== 'doctor' && currentUser.role_name !== 'doctor')) {
+  if (!isDoctorRoleUser(currentUser, activeRole)) {
     return true;
   }
 
-  const curEmail = (currentUser.email || '').toLowerCase();
-  const curName = (currentUser.name || currentUser.full_name || '').toLowerCase().replace(/^dr\.\s*/, '');
-  const curUserId = String(currentUser.id || '');
+  const loggedInDoctorIds = resolveLoggedInDoctorIds(currentUser, doctorList);
+  const allocatedDoctorIds = collectPatientAllocatedDoctorIds(patient);
 
-  const matchedDoc = doctorList.find(
-    (d: any) =>
-      String(d.id) === curUserId ||
-      String(d.user_id) === curUserId ||
-      (d.email || '').toLowerCase() === curEmail ||
-      `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().trim() === curName
-  );
-  const docIdStr = matchedDoc ? String(matchedDoc.id) : curUserId;
+  // Prefer explicit doctor allocation IDs. Never show another doctor's allocated patients.
+  if (allocatedDoctorIds.length > 0) {
+    return allocatedDoctorIds.some((id) => loggedInDoctorIds.includes(id));
+  }
 
-  const pDocId = String((patient as any).doctor_id || (patient as any).assigned_doctor_id || '');
-  if (pDocId && pDocId === docIdStr) return true;
-
-  const pDocName = String((patient as any).doctor_name || (patient as any).doctor || (patient as any).primaryDoctor || '').toLowerCase();
-  if (pDocName && curName && (pDocName.includes(curName) || curName.includes(pDocName.replace(/^dr\.\s*/, '')))) {
+  // Doctor ID missing on the patient record — fall back to email/name on allocation data.
+  if (patientAllocationMatchesByEmailOrName(patient, currentUser)) {
     return true;
   }
 
-  const pIdStr = String(patient.id);
-  const hasApptWithDoc = doctorAppointments.some((appt: any) => {
-    const apptPId = String(appt.patient_id || appt.patientId || appt.patient?.id || '');
-    const apptDId = String(appt.doctor_id || appt.doctorId || appt.doctor?.id || '');
-    const apptDName = String(appt.doctor_name || appt.doctorName || '').toLowerCase();
-
-    const matchesPatient = apptPId === pIdStr || (patient.patient_code && apptPId === patient.patient_code);
-    const matchesDoc =
-      (docIdStr && apptDId === docIdStr) ||
-      (curEmail && (appt.doctor_email || '').toLowerCase() === curEmail) ||
-      (curName && apptDName && (apptDName.includes(curName) || curName.includes(apptDName.replace(/^dr\.\s*/, ''))));
-
-    return matchesPatient && matchesDoc;
+  const patientId = String(patient.id);
+  const patientCode = String(patient.patient_code || '');
+  return (doctorAppointments || []).some((appt: any) => {
+    const apptPatientId = String(appt.patient_id || appt.patientId || appt.patient?.id || '');
+    const apptPatientCode = String(appt.patient?.patient_code || appt.patient_code || '');
+    const matchesPatient =
+      apptPatientId === patientId ||
+      (patientCode && (apptPatientId === patientCode || apptPatientCode === patientCode));
+    if (!matchesPatient) return false;
+    return appointmentMatchesLoggedInDoctor(appt, loggedInDoctorIds, currentUser);
   });
-
-  if (hasApptWithDoc) return true;
-
-  if (pDocId && pDocId !== docIdStr) return false;
-
-  const hasApptWithOtherDocOnly = doctorAppointments.some((appt: any) => {
-    const apptPId = String(appt.patient_id || appt.patientId || '');
-    return apptPId === pIdStr;
-  });
-  if (!hasApptWithOtherDocOnly && (patient as any).doctor_id === undefined) {
-    return true;
-  }
-
-  return false;
 }
 
 export function PatientsPage() {
@@ -637,7 +953,8 @@ export function PatientsPage() {
   const dbDoctorsRef = useRef<any[]>([]);
   const dbAppointmentsRef = useRef<any[]>([]);
   const allPatientsForCountRef = useRef<PatientApi[]>([]);
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayNow = new Date();
+  const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const [pagination, setPagination] = useState({
     page: 1,
     size: 20,
@@ -688,6 +1005,11 @@ export function PatientsPage() {
     type: 'create' | 'update' | 'delete';
     patientInfo: PatientApi | null;
   } | null>(null);
+  const [patientPrintPending, setPatientPrintPending] = useState<(PatientApi & {
+    weight?: string;
+    blood_pressure?: string;
+  }) | null>(null);
+  const [printingPatientPdf, setPrintingPatientPdf] = useState(false);
 
   const documentInputRef = useRef<HTMLInputElement>(null);
 
@@ -709,8 +1031,10 @@ export function PatientsPage() {
   const [medicalHistory, setMedicalHistory] = useState('');
   const [chronicDisease, setChronicDisease] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
+  const [weight, setWeight] = useState('');
+  const [bloodPressure, setBloodPressure] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState('English');
-  const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
+  const [patientStatus, setPatientStatus] = useState<PatientStatus | ''>('');
 
   const [familyName, setFamilyName] = useState('');
   const [familyRelationship, setFamilyRelationship] = useState('Spouse');
@@ -937,23 +1261,31 @@ export function PatientsPage() {
 
 
   useEffect(() => {
-    if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
-      listDoctorsApi({ page: 1, size: 200 })
-        .then((res) => {
-          const items = unwrapPaginated(res).items || [];
-          dbDoctorsRef.current = items;
-          setDbDoctors(items);
-        })
-        .catch(() => { });
-      listAppointmentsApi({ page: 1, size: 20 })
-        .then((res) => {
-          const items = res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
-          dbAppointmentsRef.current = items;
-          setDbAppointments(items);
-        })
-        .catch(() => { });
-    }
-  }, [activeRole, currentUser?.role, currentUser?.id]);
+    if (!isDoctorRoleUser(currentUser, activeRole)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await listDoctorsApi({ page: 1, size: 1000 });
+        const items = unwrapPaginated(res).items || [];
+        if (cancelled) return;
+        dbDoctorsRef.current = items;
+        setDbDoctors(items);
+        const loggedInIds = resolveLoggedInDoctorIds(currentUser, items);
+        const numericDoctorId = loggedInIds.map(Number).find((n) => Number.isFinite(n) && n > 0);
+        const apptItems = await fetchAllAppointmentsList(
+          numericDoctorId ? { doctor_id: numericDoctorId } : {}
+        );
+        if (cancelled) return;
+        dbAppointmentsRef.current = apptItems;
+        setDbAppointments(apptItems);
+      } catch {
+        // Keep existing lists; fetchPatients will retry doctor-scoped data.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRole, currentUser, currentUser?.role, currentUser?.id]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
@@ -995,17 +1327,18 @@ export function PatientsPage() {
         clearApiCache('/appointments');
       }
 
-      const isDoctor = activeRole === 'doctor' || currentUser?.role === 'doctor' || (currentUser as any)?.role_name === 'doctor';
-      if (isManualRefresh && isDoctor) {
+      const isDoctor = isDoctorRoleUser(currentUser, activeRole);
+      if (isDoctor) {
         try {
-          const [docRes, apptRes] = await Promise.all([
-            listDoctorsApi({ page: 1, size: 200 }),
-            listAppointmentsApi({ page: 1, size: 20 }),
-          ]);
+          const docRes = await listDoctorsApi({ page: 1, size: 1000 });
           const docItems = unwrapPaginated(docRes).items || [];
-          const apptItems = apptRes?.data?.items || (Array.isArray(apptRes?.data) ? apptRes.data : []);
           dbDoctorsRef.current = docItems;
           setDbDoctors(docItems);
+          const loggedInIds = resolveLoggedInDoctorIds(currentUser, docItems);
+          const numericDoctorId = loggedInIds.map(Number).find((n) => Number.isFinite(n) && n > 0);
+          const apptItems = await fetchAllAppointmentsList(
+            numericDoctorId ? { doctor_id: numericDoctorId } : {}
+          );
           dbAppointmentsRef.current = apptItems;
           setDbAppointments(apptItems);
         } catch { }
@@ -1021,7 +1354,9 @@ export function PatientsPage() {
             allPatientsForCountRef.current = fullItems;
             setAllPatientsForCount(fullItems);
             setAllPatients(fullItems);
-            applyPatientApiCounts(fullRes, true);
+            if (!isDoctor) {
+              applyPatientApiCounts(fullRes, true);
+            }
           }
         } catch (fetchErr) {
           console.warn('Could not fetch full patient list, falling back to paginated list:', fetchErr);
@@ -1031,6 +1366,19 @@ export function PatientsPage() {
       const activeFiltersExist = hasActiveFilters(filters, appliedFromDate, appliedToDate);
       const searchActive = Boolean(debouncedSearch.trim());
       const hasCategoryFilter = Boolean(filters.category && filters.category !== 'All');
+
+      let opdPatientIds: Set<number> | null = null;
+      let todayDischargePatientIds: Set<number> | null = null;
+      if (filters.category === 'opd') {
+        const [allAppointments, scopedAppointments] = await Promise.all([
+          fetchAllAppointmentsList(),
+          fetchAllAppointmentsList({ appointment_type: 'OPD' }),
+        ]);
+        opdPatientIds = collectOpdPatientIds(allAppointments.concat(scopedAppointments), todayStr);
+      }
+      if (filters.category === 'today_discharge') {
+        todayDischargePatientIds = await collectBackendTodayDischargePatientIds(todayStr);
+      }
 
       let items: PatientApi[] = [];
       let totalCount = 0;
@@ -1043,7 +1391,7 @@ export function PatientsPage() {
         const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
         let scoped = fullList;
         if (isDoctor) {
-          scoped = scoped.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
+          scoped = scoped.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole));
         }
 
         // 1. Category card filter (IPD, OPD, Today Discharge, This Month, New Today)
@@ -1051,11 +1399,15 @@ export function PatientsPage() {
           if (filters.category === 'this_month') {
             scoped = scoped.filter(isThisMonthPatient);
           } else if (filters.category === 'today_discharge') {
-            scoped = scoped.filter((p) => wasDischargedToday(p, todayStr));
+            scoped = scoped.filter(
+              (p) => wasDischargedToday(p, todayStr) || todayDischargePatientIds?.has(Number(p.id)) === true
+            );
           } else if (filters.category === 'ipd') {
-            scoped = scoped.filter(hasActiveBedAllocation);
+            scoped = scoped.filter(isIpdPatient);
           } else if (filters.category === 'opd') {
-            scoped = scoped.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p));
+            scoped = scoped.filter(
+              (p) => !isIpdPatient(p) && (isOpdPatient(p) || opdPatientIds?.has(Number(p.id)) === true)
+            );
           } else if (filters.category === 'new_today') {
             scoped = scoped.filter((p) => isNewTodayPatient(p, todayStr));
           }
@@ -1176,20 +1528,33 @@ export function PatientsPage() {
           });
         }
 
-        applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
+        if (!isDoctor) {
+          applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
+        }
         const paginated = unwrapPaginated(res);
         let fallbackItems = (paginated.items || []).filter((p) => !p.is_deleted);
+        if (isDoctor) {
+          const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+          const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
+          fallbackItems = fallbackItems.filter((p) =>
+            isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole)
+          );
+        }
 
         // Apply category filter in fallback if needed
         if (filters.category && filters.category !== 'All') {
           if (filters.category === 'this_month') {
             fallbackItems = fallbackItems.filter(isThisMonthPatient);
           } else if (filters.category === 'today_discharge') {
-            fallbackItems = fallbackItems.filter((p) => wasDischargedToday(p, todayStr));
+            fallbackItems = fallbackItems.filter(
+              (p) => wasDischargedToday(p, todayStr) || todayDischargePatientIds?.has(Number(p.id)) === true
+            );
           } else if (filters.category === 'ipd') {
-            fallbackItems = fallbackItems.filter(hasActiveBedAllocation);
+            fallbackItems = fallbackItems.filter(isIpdPatient);
           } else if (filters.category === 'opd') {
-            fallbackItems = fallbackItems.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p));
+            fallbackItems = fallbackItems.filter(
+              (p) => !isIpdPatient(p) && (isOpdPatient(p) || opdPatientIds?.has(Number(p.id)) === true)
+            );
           } else if (filters.category === 'new_today') {
             fallbackItems = fallbackItems.filter((p) => isNewTodayPatient(p, todayStr));
           }
@@ -1203,13 +1568,21 @@ export function PatientsPage() {
         } else {
           items = fallbackItems;
           setPatients(items);
-          setPagination((p) => ({
-            ...p,
-            page: paginated.page || p.page,
-            size: paginated.size || p.size,
-            total: typeof paginated.total === 'number' ? paginated.total : items.length,
-            pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
-          }));
+          if (isDoctor) {
+            setPagination((p) => ({
+              ...p,
+              total: items.length,
+              pages: Math.ceil(items.length / (p.size || pagination.size)) || 1,
+            }));
+          } else {
+            setPagination((p) => ({
+              ...p,
+              page: paginated.page || p.page,
+              size: paginated.size || p.size,
+              total: typeof paginated.total === 'number' ? paginated.total : items.length,
+              pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
+            }));
+          }
         }
       }
 
@@ -1240,6 +1613,7 @@ export function PatientsPage() {
     appliedFromDate,
     appliedToDate,
     activeRole,
+    currentUser,
     currentUser?.role,
     currentUser?.id,
     sortBy,
@@ -1259,7 +1633,7 @@ export function PatientsPage() {
     const fetchAllForCount = async () => {
       try {
         const { items, res } = await fetchAllPatientsList();
-        if (res) {
+        if (res && !isDoctorRoleUser(currentUser, activeRole)) {
           applyPatientApiCounts(res, true);
         }
         if (items.length > 0) {
@@ -1272,7 +1646,7 @@ export function PatientsPage() {
       }
     };
     fetchAllForCount();
-  }, [applyPatientApiCounts]);
+  }, [applyPatientApiCounts, currentUser, activeRole]);
 
   const handleApplyDateFilter = () => {
     if (fromDate && toDate && fromDate > toDate) {
@@ -1325,8 +1699,10 @@ export function PatientsPage() {
     setMedicalHistory('');
     setChronicDisease('');
     setDiagnosis('');
+    setWeight('');
+    setBloodPressure('');
     setPreferredLanguage('');
-    setPatientStatus('active');
+    setPatientStatus('');
     setConsentFormFile(null);
     setFormErrors({});
     editingPatientSnapshotRef.current = null;
@@ -1369,9 +1745,9 @@ export function PatientsPage() {
   }, consentFile?: File | null) => {
     formData.append('first_name', (source.first_name || '').trim());
     formData.append('last_name', (source.last_name || '').trim());
-    formData.append('gender', source.gender || '');
-    formData.append('dob', source.dob?.split('T')[0] ?? source.dob ?? '');
-    formData.append('status', source.status || 'active');
+    appendOptionalField(formData, 'gender', source.gender);
+    appendOptionalField(formData, 'dob', source.dob?.split('T')[0] ?? source.dob);
+    appendOptionalField(formData, 'status', source.status);
     formData.append('diagnosis', (source.diagnosis || '').trim());
     appendOptionalField(formData, 'blood_group', source.blood_group);
     appendOptionalField(formData, 'marital_status', source.marital_status);
@@ -1450,7 +1826,7 @@ export function PatientsPage() {
     const validBloodGroup =
       patient.blood_group && (BLOOD_GROUPS as readonly string[]).includes(patient.blood_group)
         ? patient.blood_group
-        : BLOOD_GROUPS[0];
+        : '';
     setBloodGroup(validBloodGroup);
     setMaritalStatus(patient.marital_status ?? '');
     let cleanPhone = (patient.phone || '').replace(/\D/g, '');
@@ -1480,8 +1856,10 @@ export function PatientsPage() {
     setMedicalHistory(patient.medical_history ?? '');
     setChronicDisease(patient.chronic_disease ?? '');
     setDiagnosis(patient.diagnosis ?? '');
+    setWeight(String((patient as any).weight ?? ''));
+    setBloodPressure(String((patient as any).blood_pressure ?? (patient as any).bp ?? ''));
     setPreferredLanguage(patient.preferred_language ?? 'English');
-    setPatientStatus((patient.status as PatientStatus) || 'active');
+    setPatientStatus((patient.status as PatientStatus) || '');
     editingPatientSnapshotRef.current = patient;
   };
 
@@ -1510,12 +1888,9 @@ export function PatientsPage() {
       lastName: !lastName.trim() ? 'Last name is required.' : undefined,
       phone: getPhoneError(phone),
       email: getEmailError(email),
-      address: getAddressError(address),
+      address: address.trim() ? getAddressError(address) : undefined,
       pincode: getPincodeError(pincode),
-      dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
-      gender: !gender ? 'Gender is required.' : undefined,
-      bloodGroup: !bloodGroup ? 'Blood group is required.' : undefined,
       diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
     };
     if (dob && new Date(dob) > new Date()) {
@@ -1536,12 +1911,31 @@ export function PatientsPage() {
         const res = await createPatientApi(payload);
         const patient = normalizePatientRecord(res?.data ?? res);
         if (res?.success !== false && patient) {
-          setSuccessPopupConfig({
-            title: 'Patient Registered Successfully!',
-            type: 'create',
-            patientInfo: patient,
+          setPatientPrintPending({
+            ...patient,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            preferred_language: preferredLanguage,
+            status: patientStatus || patient.status,
+            weight,
+            blood_pressure: bloodPressure,
           });
-          setSuccessPopupOpen(true);
         } else {
           showToast(res?.message ?? 'Patient registered successfully', 'success');
         }
@@ -1556,12 +1950,31 @@ export function PatientsPage() {
           }
         }
         if (res?.success !== false && patient) {
-          setSuccessPopupConfig({
-            title: 'Patient Record Updated!',
-            type: 'update',
-            patientInfo: patient,
+          setPatientPrintPending({
+            ...patient,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            preferred_language: preferredLanguage,
+            status: patientStatus || patient.status,
+            weight,
+            blood_pressure: bloodPressure,
           });
-          setSuccessPopupOpen(true);
         } else {
           showToast(res?.message ?? getUpdateSuccessMessage('Patient'), 'success');
         }
@@ -1577,6 +1990,82 @@ export function PatientsPage() {
       showApiError(err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePrintPatientRecord = async () => {
+    if (!patientPrintPending) return;
+    setPrintingPatientPdf(true);
+    try {
+      const { default: jsPDF } = await import('jspdf');
+      const autoTable = (await import('jspdf-autotable')).default;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const patient = patientPrintPending;
+      const fullName = `${patient.first_name || ''} ${patient.last_name || ''}`.trim();
+      const value = (input: unknown) => {
+        if (input == null || String(input).trim() === '') return 'Not provided';
+        return String(input);
+      };
+      const rows = [
+        ['Patient ID', value(patient.patient_code || patient.id)],
+        ['Full name', value(fullName)],
+        ['Date of birth', value(patient.dob ? formatDate(patient.dob) : '')],
+        ['Gender', value(patient.gender)],
+        ['Blood group', value(patient.blood_group)],
+        ['Marital status', value(patient.marital_status)],
+        ['Phone', value(patient.phone)],
+        ['Email', value(patient.email)],
+        ['Address', value([patient.address, patient.city, patient.state, patient.pincode].filter(Boolean).join(', '))],
+        ['Emergency contact', value([patient.emergency_contact_name, patient.emergency_contact_number].filter(Boolean).join(' · '))],
+        ['Patient status', value(patient.status)],
+        ['Weight (kg)', value(patient.weight)],
+        ['Blood pressure', value(patient.blood_pressure)],
+        ['Allergies', value(patient.allergies)],
+        ['Medical history', value(patient.medical_history)],
+        ['Chronic disease', value(patient.chronic_disease)],
+        ['Diagnosis', value(patient.diagnosis)],
+        ['Preferred language', value(patient.preferred_language)],
+        ['Registered', value(patient.created_at ? formatDateTime(patient.created_at) : '')],
+      ];
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.setTextColor(8, 145, 178);
+      doc.text('Patient Record', 18, 22);
+      doc.setFontSize(11);
+      doc.setTextColor(35, 45, 55);
+      doc.text(fullName || 'Patient', 18, 31);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 110, 120);
+      doc.text(`Generated ${formatDateTime(new Date().toISOString())}`, 18, 38);
+
+      autoTable(doc, {
+        startY: 45,
+        head: [['Field', 'Patient details']],
+        body: rows,
+        theme: 'grid',
+        margin: { left: 18, right: 18, top: 18, bottom: 20 },
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: 3, overflow: 'linebreak' },
+        headStyles: { fillColor: [8, 145, 178], textColor: [255, 255, 255] },
+        columnStyles: { 0: { cellWidth: 48, fontStyle: 'bold' }, 1: { cellWidth: 'auto' } },
+        didDrawPage: () => {
+          const pageWidth = doc.internal.pageSize.getWidth();
+          const pageHeight = doc.internal.pageSize.getHeight();
+          doc.setFontSize(8);
+          doc.setTextColor(120, 130, 140);
+          doc.text('Confidential patient information', 18, pageHeight - 9);
+          doc.text(`Page ${doc.getNumberOfPages()}`, pageWidth - 18, pageHeight - 9, { align: 'right' });
+        },
+      });
+
+      const safeName = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'patient';
+      doc.save(`${safeName}_record.pdf`);
+      setPatientPrintPending(null);
+    } catch (error) {
+      showApiError(error);
+    } finally {
+      setPrintingPatientPdf(false);
     }
   };
 
@@ -1827,50 +2316,62 @@ export function PatientsPage() {
   const selectedPatient =
     patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
 
-  const countSourcePatients = useMemo(
-    () => getPatientsCountSource(allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount, allPatients, patients),
-    [allPatientsForCount, allPatients, patients],
-  );
+  const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
+
+  const countSourcePatients = useMemo(() => {
+    const source = getPatientsCountSource(
+      allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount,
+      allPatients,
+      patients
+    );
+    if (!isDoctorView) return source;
+    const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+    const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
+    return source.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole));
+  }, [allPatientsForCount, allPatients, patients, isDoctorView, currentUser, activeRole, dbDoctors, dbAppointments]);
 
   const totalPatients = useMemo(() => {
+    if (isDoctorView) {
+      return countSourcePatients.length || 0;
+    }
     if (typeof totalPatientsCount === 'number') {
       return totalPatientsCount;
     }
     return (countSourcePatients.length) || 0;
-  }, [totalPatientsCount, countSourcePatients]);
+  }, [isDoctorView, totalPatientsCount, countSourcePatients]);
 
   const activeCount = useMemo(() => {
-    if (typeof apiActiveCount === 'number') {
+    if (!isDoctorView && typeof apiActiveCount === 'number') {
       return apiActiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active').length;
     }
     return 0;
-  }, [apiActiveCount, countSourcePatients]);
+  }, [isDoctorView, apiActiveCount, countSourcePatients]);
 
   const inactiveCount = useMemo(() => {
-    if (typeof apiInactiveCount === 'number') {
+    if (!isDoctorView && typeof apiInactiveCount === 'number') {
       return apiInactiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() !== 'active').length;
     }
     return 0;
-  }, [apiInactiveCount, countSourcePatients]);
+  }, [isDoctorView, apiInactiveCount, countSourcePatients]);
 
   const thisMonthCount = useMemo(() => {
-    if (typeof apiThisMonthCount === 'number') {
+    if (!isDoctorView && typeof apiThisMonthCount === 'number') {
       return apiThisMonthCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(isThisMonthPatient).length;
     }
     return 0;
-  }, [apiThisMonthCount, countSourcePatients]);
+  }, [isDoctorView, apiThisMonthCount, countSourcePatients]);
 
   const cityCount = useMemo(() => {
-    if (typeof apiCityCount === 'number') {
+    if (!isDoctorView && typeof apiCityCount === 'number') {
       return apiCityCount;
     }
     if (countSourcePatients.length > 0) {
@@ -1883,47 +2384,47 @@ export function PatientsPage() {
       return set.size;
     }
     return 0;
-  }, [apiCityCount, countSourcePatients]);
+  }, [isDoctorView, apiCityCount, countSourcePatients]);
 
   const todayDischargeCount = useMemo(() => {
-    if (typeof apiTodayDischargeCount === 'number') {
+    if (!isDoctorView && typeof apiTodayDischargeCount === 'number') {
       return apiTodayDischargeCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
     }
     return 0;
-  }, [apiTodayDischargeCount, countSourcePatients, todayStr]);
+  }, [isDoctorView, apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (typeof apiIpdCount === 'number') {
+    if (!isDoctorView && typeof apiIpdCount === 'number') {
       return apiIpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(hasActiveBedAllocation).length;
     }
     return 0;
-  }, [apiIpdCount, countSourcePatients]);
+  }, [isDoctorView, apiIpdCount, countSourcePatients]);
 
   const opdCount = useMemo(() => {
-    if (typeof apiOpdCount === 'number') {
+    if (!isDoctorView && typeof apiOpdCount === 'number') {
       return apiOpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p)).length;
     }
     return 0;
-  }, [apiOpdCount, countSourcePatients]);
+  }, [isDoctorView, apiOpdCount, countSourcePatients]);
 
   const newTodayCount = useMemo(() => {
-    if (typeof apiNewTodayCount === 'number') {
+    if (!isDoctorView && typeof apiNewTodayCount === 'number') {
       return apiNewTodayCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => isNewTodayPatient(p, todayStr)).length;
     }
     return 0;
-  }, [apiNewTodayCount, countSourcePatients, todayStr]);
+  }, [isDoctorView, apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
@@ -1939,6 +2440,14 @@ export function PatientsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+          {activeRole !== 'nurse' && (
+            <Button
+              onClick={openAddModal}
+              className="h-9 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs px-3 sm:px-4 shadow-sm rounded-xl whitespace-nowrap"
+            >
+              <Plus size={14} className="mr-1 shrink-0" /> {t('patientsPage.actions.addPatient')}
+            </Button>
+          )}
           <RefreshButton
             onRefresh={() => fetchPatients(true)}
             loading={loading}
@@ -2310,14 +2819,6 @@ export function PatientsPage() {
           />
 
           <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
-            {activeRole !== 'nurse' && (
-              <Button
-                onClick={openAddModal}
-                className="h-9 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs px-3 sm:px-4 shadow-sm rounded-xl whitespace-nowrap"
-              >
-                <Plus size={14} className="mr-1 shrink-0" /> {t('patientsPage.actions.addPatient')}
-              </Button>
-            )}
             <Button
               variant="outline"
               disabled={downloadingTemplate}
@@ -2396,6 +2897,40 @@ export function PatientsPage() {
             >
               {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Download size={14} className="mr-1.5" />}
               {t('patientsPage.export.export')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={patientPrintPending !== null}
+        onOpenChange={(open) => { if (!open && !printingPatientPdf) setPatientPrintPending(null); }}
+      >
+        <DialogContent className="w-[min(100%,25rem)] max-w-[calc(100vw-2rem)] sm:max-w-sm dark:bg-slate-900 dark:border-white/10">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-neutral-900 dark:text-white">
+              Patient saved successfully
+            </DialogTitle>
+            <p className="text-sm text-neutral-600 dark:text-neutral-300">
+              Would you like to print or download this patient record as a PDF?
+            </p>
+          </DialogHeader>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              disabled={printingPatientPdf}
+              onClick={() => setPatientPrintPending(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={printingPatientPdf}
+              onClick={handlePrintPatientRecord}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white w-full sm:w-auto"
+            >
+              {printingPatientPdf ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Printer size={14} className="mr-1.5" />}
+              {printingPatientPdf ? 'Preparing PDF…' : 'Print PDF'}
             </Button>
           </div>
         </DialogContent>
@@ -2498,6 +3033,7 @@ export function PatientsPage() {
                   },
                 ]}
                 data={tableData}
+                onRowClick={(row) => openPatientDrawer(row.numericId)}
                 hidePagination
               />
             </div>
@@ -2547,6 +3083,14 @@ export function PatientsPage() {
                       const res = await getPatientAppointmentsApi(selectedPatient.id);
                       const items = res?.data ?? [];
                       setPatientAppointments(items);
+                      if ((dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors).length === 0) {
+                        try {
+                          const docRes = await listDoctorsApi({ page: 1, size: 200 });
+                          const docItems = unwrapPaginated(docRes).items || [];
+                          dbDoctorsRef.current = docItems;
+                          setDbDoctors(docItems);
+                        } catch { }
+                      }
                       setShowAppointmentsView(true);
                     } catch {
                       setPatientAppointments([]);
@@ -3171,7 +3715,10 @@ export function PatientsPage() {
                       const dateStr = appt.appointment_date || '';
                       const timeStr = appt.appointment_time || '';
                       const status = appt.appointment_status || 'Scheduled';
-                      const docName = '—';
+                      const docName = resolveAppointmentDoctorName(
+                        appt,
+                        dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors
+                      );
                       const typeLabel = appt.appointment_type || 'Consultation';
                       const notes = appt.notes || '';
                       const statusColor =
@@ -3295,7 +3842,7 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.dateOfBirth')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.dateOfBirth')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <Input
                     type="date"
@@ -3303,7 +3850,6 @@ export function PatientsPage() {
                     value={dob}
                     onChange={(e) => setDob(e.target.value)}
                     className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.dob ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                    required
                   />
                   {formErrors.dob && (
                     <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.dob}</p>
@@ -3311,7 +3857,7 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.gender')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.gender')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
@@ -3332,7 +3878,7 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.bloodGroup')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.bloodGroup')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.bloodGroup ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
@@ -3340,7 +3886,7 @@ export function PatientsPage() {
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                   >
-                    {modalMode !== 'edit' && <option value="">{t('patientsPage.form.fields.selectBloodGroup')}</option>}
+                    <option value="">{t('patientsPage.form.fields.selectBloodGroup')}</option>
                     {BLOOD_GROUPS.map((b) => (
                       <option key={b} value={b}>
                         {b}
@@ -3367,20 +3913,21 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.status')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.status')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <select
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-800 dark:text-white"
                     value={patientStatus}
                     onChange={(e) => setPatientStatus(e.target.value as PatientStatus)}
                   >
+                    <option value="">{t('patientsPage.form.fields.selectStatus', 'Select Status')}</option>
                     <option value="active">{t('patientsPage.filters.active')}</option>
                     <option value="inactive">{t('patientsPage.filters.inactive')}</option>
                   </select>
                 </div>
                 <div className="md:col-span-2">
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                    {t('patientsPage.form.fields.address')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
+                    {t('patientsPage.form.fields.address')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <Input
                     value={address}
@@ -3390,6 +3937,32 @@ export function PatientsPage() {
                   {formErrors.address && (
                     <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.address}</p>
                   )}
+                </div>
+                <div>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.weight', 'Weight (kg)')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={weight}
+                    onChange={(e) => setWeight(e.target.value)}
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.bloodPressure', 'Blood Pressure (BP)')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
+                  </label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="120/80"
+                    value={bloodPressure}
+                    onChange={(e) => setBloodPressure(e.target.value)}
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                  />
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.city')}</label>

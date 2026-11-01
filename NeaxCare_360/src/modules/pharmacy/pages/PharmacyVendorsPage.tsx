@@ -43,6 +43,7 @@ import {
   uploadVendorsBulkApi,
   exportVendorsApi,
   getApiErrorMessage,
+  clearApiCache,
 } from '@/api/api';
 import { pharmacyVendors } from '../data/vendors';
 import type { PharmacyVendor, VendorStatus } from '../types';
@@ -124,9 +125,10 @@ function mapApiVendor(item: any): PharmacyVendor {
 
 interface PharmacyVendorsPageProps {
   embedded?: boolean;
+  onVendorsChange?: () => void;
 }
 
-export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPageProps) {
+export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: PharmacyVendorsPageProps) {
   const { toast } = useToast();
   const [vendors, setVendors] = useState<PharmacyVendor[]>([]);
   const [loading, setLoading] = useState(false);
@@ -173,6 +175,7 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
   const loadVendors = async () => {
     setLoading(true);
     try {
+      clearApiCache('/vendors');
       const res: any = await listVendorsApi({ page: 1, size: 500 });
       const data = res?.data ?? res;
       let rawList: any[] = [];
@@ -181,17 +184,17 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
       else if (Array.isArray(data?.vendors)) rawList = data.vendors;
       else if (Array.isArray(data?.suppliers)) rawList = data.suppliers;
       else if (Array.isArray(data?.data)) rawList = data.data;
-
-      if (rawList.length > 0) {
-        const mapped = rawList.map(mapApiVendor);
-        setVendors(mapped);
-      } else {
-        // Fallback to rich mock vendors data
-        setVendors(pharmacyVendors);
+      else if (data?.data && typeof data.data === 'object') {
+        if (Array.isArray(data.data.items)) rawList = data.data.items;
+        else if (Array.isArray(data.data.vendors)) rawList = data.data.vendors;
+        else if (Array.isArray(data.data.data)) rawList = data.data.data;
       }
+
+      const mapped = rawList.map(mapApiVendor);
+      setVendors(mapped);
     } catch (err) {
-      console.warn('Failed to fetch vendors from API, loading fallback data:', err);
-      setVendors(pharmacyVendors);
+      console.warn('Failed to fetch vendors from API:', err);
+      setVendors([]);
     } finally {
       setLoading(false);
     }
@@ -315,6 +318,9 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
         is_active: nextIsActive,
         status: nextStatus,
       });
+      clearApiCache('/vendors');
+      await loadVendors();
+      onVendorsChange?.();
       toast.success(
         `Vendor "${vendor.name}" marked as ${nextStatus.toLowerCase()}`
       );
@@ -377,46 +383,19 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
 
     try {
       if (modalMode === 'add') {
-        const res: any = await createVendorApi(payload);
-        const createdData = res?.data ?? res;
-        const newVendor: PharmacyVendor = mapApiVendor({
-          id: createdData?.id || Date.now(),
-          ...payload,
-        });
-        setVendors((prev) => [newVendor, ...prev]);
+        await createVendorApi(payload);
         toast.success(`Vendor "${name}" created successfully.`);
       } else {
         await updateVendorApi(form.id, payload);
-        setVendors((prev) =>
-          prev.map((v) =>
-            String(v.id) === String(form.id)
-              ? ({ ...v, ...payload, id: form.id } as PharmacyVendor)
-              : v
-          )
-        );
         toast.success(`Vendor "${name}" updated successfully.`);
       }
       setModalOpen(false);
+      clearApiCache('/vendors');
+      await loadVendors();
+      onVendorsChange?.();
     } catch (err) {
-      console.warn('Backend API save issue, updating local state:', err);
-      if (modalMode === 'add') {
-        const fallbackNew: PharmacyVendor = mapApiVendor({
-          id: Date.now(),
-          ...payload,
-        });
-        setVendors((prev) => [fallbackNew, ...prev]);
-        toast.success(`Vendor "${name}" created successfully.`);
-      } else {
-        setVendors((prev) =>
-          prev.map((v) =>
-            String(v.id) === String(form.id)
-              ? ({ ...v, ...payload, id: form.id } as PharmacyVendor)
-              : v
-          )
-        );
-        toast.success(`Vendor "${name}" updated successfully.`);
-      }
-      setModalOpen(false);
+      console.warn('Backend API save issue:', err);
+      setValidationError(getApiErrorMessage(err) || 'Failed to save vendor.');
     } finally {
       setSaving(false);
     }
@@ -427,17 +406,14 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
     setDeleting(true);
     try {
       await deleteVendorApi(deletingVendor.id);
-      setVendors((prev) =>
-        prev.filter((v) => String(v.id) !== String(deletingVendor.id))
-      );
       toast.success(`Vendor "${deletingVendor.name}" removed successfully.`);
       setDeletingVendor(null);
+      clearApiCache('/vendors');
+      await loadVendors();
+      onVendorsChange?.();
     } catch (err) {
-      console.warn('Backend API delete issue, updating local state:', err);
-      setVendors((prev) =>
-        prev.filter((v) => String(v.id) !== String(deletingVendor.id))
-      );
-      toast.success(`Vendor "${deletingVendor.name}" removed successfully.`);
+      console.warn('Backend API delete issue:', err);
+      toast.error(getApiErrorMessage(err) || 'Failed to delete vendor.');
       setDeletingVendor(null);
     } finally {
       setDeleting(false);
@@ -655,7 +631,9 @@ export function PharmacyVendorsPage({ embedded = false }: PharmacyVendorsPagePro
       setShowBulkModal(false);
       setBulkRows([]);
       setRawUploadFile(null);
+      clearApiCache('/vendors');
       await loadVendors();
+      onVendorsChange?.();
     } catch (err: any) {
       console.error('Bulk upload error:', err);
       toast.error(getApiErrorMessage(err) || 'Failed to process bulk upload.');

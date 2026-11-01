@@ -174,7 +174,15 @@ export function CheckInCheckOutPage() {
   const [completeVisit, setCompleteVisit] = useState<VisitAppointment | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [todaySummary, setTodaySummary] = useState<TodayVisitsSummary | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     const incomingStatus =
@@ -205,28 +213,30 @@ export function CheckInCheckOutPage() {
     }
   }, [location.state, searchParams]);
 
-  const loadVisits = useCallback(async () => {
+  const loadVisits = useCallback(async (customStatus?: 'ALL' | VisitStatus, customSearch?: string) => {
     setLoading(true);
     setError(null);
     clearApiCache('/appointments');
+    clearApiCache('/appointments/today');
+    const activeStatus = customStatus !== undefined ? customStatus : statusFilter;
+    const activeSearch = customSearch !== undefined ? customSearch : debouncedSearch;
+
     try {
-      const { visits: todayData, summary } = await fetchTodayVisitsWithSummary();
+      const { visits: todayData, summary } = await fetchTodayVisitsWithSummary({
+        status: activeStatus,
+        search: activeSearch,
+      });
       setTodayVisits(todayData);
       if (summary) {
         setTodaySummary(summary);
       }
-      if (search.trim()) {
-        const searchData = await searchVisits(search);
-        setVisits(searchData);
-      } else {
-        setVisits(todayData);
-      }
+      setVisits(todayData);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [statusFilter, debouncedSearch]);
 
   useEffect(() => {
     loadVisits();
@@ -671,7 +681,10 @@ export function CheckInCheckOutPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div
-          onClick={() => setStatusFilter('ALL')}
+          onClick={() => {
+            setStatusFilter('ALL');
+            loadVisits('ALL', search);
+          }}
           className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'ALL'
             ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
             : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
@@ -688,7 +701,11 @@ export function CheckInCheckOutPage() {
           />
         </div>
         <div
-          onClick={() => setStatusFilter(statusFilter === 'Checked In' ? 'ALL' : 'Checked In')}
+          onClick={() => {
+            const nextStatus = statusFilter === 'Checked In' ? 'ALL' : 'Checked In';
+            setStatusFilter(nextStatus);
+            loadVisits(nextStatus, search);
+          }}
           className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Checked In'
             ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
             : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
@@ -705,7 +722,11 @@ export function CheckInCheckOutPage() {
           />
         </div>
         <div
-          onClick={() => setStatusFilter(statusFilter === 'Checked Out' ? 'ALL' : 'Checked Out')}
+          onClick={() => {
+            const nextStatus = statusFilter === 'Checked Out' ? 'ALL' : 'Checked Out';
+            setStatusFilter(nextStatus);
+            loadVisits(nextStatus, search);
+          }}
           className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Checked Out'
             ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
             : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
@@ -739,7 +760,11 @@ export function CheckInCheckOutPage() {
                 { value: 'Completed', label: 'Completed' },
                 { value: 'Checked Out', label: 'Checked Out' },
               ],
-              onChange: (val) => setStatusFilter(val as 'ALL' | VisitStatus),
+              onChange: (val) => {
+                const newStatus = val as 'ALL' | VisitStatus;
+                setStatusFilter(newStatus);
+                loadVisits(newStatus, search);
+              },
               className: 'w-auto min-w-[135px]',
             },
           ]}
@@ -748,6 +773,7 @@ export function CheckInCheckOutPage() {
               ? () => {
                   setSearch('');
                   setStatusFilter('ALL');
+                  loadVisits('ALL', '');
                 }
               : undefined
           }
@@ -795,7 +821,7 @@ export function CheckInCheckOutPage() {
               },
               {
                 key: 'dateTime',
-                header: t('checkInCheckOutPage.table.dateTime'),
+                header: t('checkInCheckOutPage.table.dateTime', 'Scheduled At'),
                 className: 'whitespace-nowrap',
                 render: (row) => {
                   const { formattedDate, formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime, dateLocale);

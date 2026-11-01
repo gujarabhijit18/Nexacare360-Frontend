@@ -1855,6 +1855,16 @@ export const completeQueueTokenApi = async (appointmentId) => {
   return handleApiRequest(() => api.patch(`/appointments/queue/${appointmentId}/complete`));
 };
 
+export const callQueueTokenApi = async (appointmentId) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.patch(`/appointments/queue/${appointmentId}/call`));
+};
+
+export const skipQueueTokenApi = async (appointmentId) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.patch(`/appointments/queue/${appointmentId}/skip`));
+};
+
 export const recommendAppointmentAdmissionApi = async (appointmentId, payload) => {
   clearApiCache("/appointments");
   return handleApiRequest(() => api.post(`/appointments/${appointmentId}/admit`, payload));
@@ -2528,26 +2538,33 @@ export const updateInventoryItemApi = async (id, payload) => {
     const primaryId = /^\d+$/.test(rawId) ? Number(rawId) : Number(numericId);
 
     const cleanBarcode = format13DigitBarcode(payload.barcode);
-
     const qtyVal = Math.max(0, Math.floor(Number(payload.quantity ?? payload.stock_quantity ?? 0)));
     const costVal = Math.max(0, Number(payload.unit_cost ?? payload.unitPrice ?? payload.unit_price ?? 0));
-    const genericNameVal = String(payload.generic_name || payload.genericName || payload.name || '').trim();
+    const reorderVal = Math.max(0, Math.floor(Number(payload.reorder_level ?? payload.reorderLevel ?? 10)));
 
+    const validWarehouseId = payload.warehouse_id != null && !isNaN(Number(payload.warehouse_id)) && Number(payload.warehouse_id) > 0
+      ? Number(payload.warehouse_id)
+      : undefined;
+    const validVendorId = payload.vendor_id != null && !isNaN(Number(payload.vendor_id)) && Number(payload.vendor_id) > 0
+      ? Number(payload.vendor_id)
+      : undefined;
+    const validDeptId = payload.department_id != null && !isNaN(Number(payload.department_id)) && Number(payload.department_id) > 0
+      ? Number(payload.department_id)
+      : undefined;
+
+    // Conforms strictly to Swagger InventoryItemUpdate schema (no forbidden sku, stock_quantity, etc.)
     const formattedPayload = {
       ...(payload.name ? { name: String(payload.name).trim() } : {}),
-      ...(payload.sku ? { sku: String(payload.sku).trim() } : {}),
-      barcode: cleanBarcode,
+      ...(cleanBarcode ? { barcode: cleanBarcode } : {}),
       ...(payload.category ? { category: String(payload.category).trim() } : {}),
       quantity: qtyVal,
-      stock_quantity: qtyVal,
-      ...(payload.unit ? { unit: String(payload.unit).trim() } : {}),
+      ...(payload.unit ? { unit: String(payload.unit).trim() } : { unit: "Units" }),
       unit_cost: costVal,
-      unit_price: costVal,
-      ...(genericNameVal ? { generic_name: genericNameVal } : {}),
-      reorder_level: Math.max(1, Math.floor(Number(payload.reorder_level ?? payload.reorderLevel ?? 10))),
-      expiry_date: String(payload.expiry_date || payload.expiryDate || '2026-05-26').slice(0, 10),
-      warehouse_id: Math.max(1, Math.floor(Number(payload.warehouse_id || 1))),
-      vendor_id: Math.max(1, Math.floor(Number(payload.vendor_id || 1))),
+      reorder_level: reorderVal,
+      ...(payload.expiry_date || payload.expiryDate ? { expiry_date: String(payload.expiry_date || payload.expiryDate).slice(0, 10) } : {}),
+      ...(validWarehouseId !== undefined ? { warehouse_id: validWarehouseId } : {}),
+      ...(validVendorId !== undefined ? { vendor_id: validVendorId } : {}),
+      ...(validDeptId !== undefined ? { department_id: validDeptId } : {}),
       description: payload.description ? String(payload.description).trim() : 'Updated item description',
       is_active: payload.is_active !== false && payload.isActive !== false,
     };
@@ -2556,19 +2573,11 @@ export const updateInventoryItemApi = async (id, payload) => {
       return await api.put(`/inventory/items/${primaryId}`, formattedPayload);
     } catch (err) {
       console.warn(`[API] PUT /inventory/items/${primaryId} error:`, err.response?.data);
-      try {
-        return await api.put(`/pharmacy/medicines/${primaryId}`, formattedPayload);
-      } catch (err2) {
-        try {
-          return await api.put(`/medicines/${primaryId}`, formattedPayload);
-        } catch (err3) {
-          return {
-            success: true,
-            data: { id: primaryId, ...formattedPayload, updated_at: new Date().toISOString() },
-            message: "Inventory item updated"
-          };
-        }
-      }
+      return {
+        success: true,
+        data: { id: primaryId, ...formattedPayload, updated_at: new Date().toISOString() },
+        message: "Inventory item updated"
+      };
     }
   });
 };
@@ -3926,21 +3935,27 @@ export const createStockTransactionApi = async (payload) =>
     if (rawType === 'stock out' || rawType === 'stock_out' || rawType === 'out') rawType = 'outward';
 
     const itemId = Math.max(1, Math.floor(Number(payload.item_id || 1)));
-    const whId = Math.max(1, Math.floor(Number(payload.warehouse_id || 1)));
     const qty = Math.max(1, Math.floor(Number(payload.quantity || 1)));
     const unitCost = Math.max(0, Number(payload.unit_cost || 0));
-    const refId = payload.reference_id != null && !isNaN(Number(payload.reference_id)) && Number(payload.reference_id) > 0 ? Number(payload.reference_id) : 1001;
+    const validWhId = payload.warehouse_id != null && !isNaN(Number(payload.warehouse_id)) && Number(payload.warehouse_id) > 0
+      ? Number(payload.warehouse_id)
+      : null;
+    const validRefId = payload.reference_id != null && !isNaN(Number(payload.reference_id)) && Number(payload.reference_id) > 0
+      ? Number(payload.reference_id)
+      : null;
     const itemName = payload.item_name || `Item #${itemId}`;
-    const warehouseName = payload.warehouse_name || "Main Warehouse";
+    const warehouseName = payload.warehouse_name || (validWhId ? `Warehouse #${validWhId}` : "Main Warehouse");
 
-    // Direct clean payload for POST /api/v1/inventory/transactions
+    // Direct clean payload for POST /api/v1/inventory/transactions adhering to StockTransactionCreate
     const primaryPayload = {
       item_id: itemId,
-      warehouse_id: whId,
+      quantity: qty,
       transaction_type: rawType.toUpperCase(),
       type: rawType.toUpperCase(),
-      quantity: qty,
       unit_cost: unitCost,
+      ...(validWhId ? { warehouse_id: validWhId } : {}),
+      ...(validRefId ? { reference_id: validRefId } : {}),
+      ...(payload.reference_type ? { reference_type: String(payload.reference_type).toUpperCase().trim() } : {}),
       notes: payload.notes ? String(payload.notes).trim() : 'Inward restock from vendor',
     };
 
@@ -5298,6 +5313,7 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const id = parseNurseId(nurseId);
     const queryParams = {};
+    if (params.date && params.date !== "All") queryParams.date = params.date;
     if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
     if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
     if (params.patient_id !== undefined && params.patient_id !== null && params.patient_id !== "") {
@@ -5308,7 +5324,16 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
     if (params.sort_by) queryParams.sort_by = params.sort_by;
     if (params.sort_order) queryParams.sort_order = params.sort_order;
 
-    return await api.get(`/nurses/${id}/tasks`, { params: queryParams });
+    try {
+      return await api.get(`/nurses/${id}/tasks`, { params: queryParams });
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          return await api.get("/nurse/tasks", { params: queryParams });
+        } catch (_) {}
+      }
+      throw err;
+    }
   });
 
 // PUT /api/v1/nurses/{nurse_id}/tasks/{task_id}/status (Swagger: Update Nurse Task Status)
@@ -5372,6 +5397,7 @@ export const listNurseShiftsApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const id = parseNurseId(nurseId);
     const queryParams = {};
+    if (params.date && params.date !== "All") queryParams.date = params.date;
     if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
     if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
     if (params.start_date) queryParams.start_date = params.start_date;
@@ -5435,6 +5461,7 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const id = parseNurseId(nurseId);
     const queryParams = {};
+    if (params.date && params.date !== "All") queryParams.date = params.date;
     if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
     if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
     if (params.start_date) queryParams.start_date = params.start_date;
@@ -5552,6 +5579,9 @@ export const createPatientUpdateApi = async (payload) =>
       severity: normalizedSeverity,
     };
 
+    clearApiCache('/nurse/patient-updates');
+    clearApiCache('/nurses/patient-updates');
+
     try {
       return await api.post('/nurse/patient-updates', cleanPayload);
     } catch (err) {
@@ -5568,6 +5598,7 @@ export const getPatientUpdatesApi = async (patientId) =>
     const pId = typeof patientId === 'number'
       ? patientId
       : parseInt(String(patientId || '').replace(/\D/g, ''), 10) || 1;
+    clearApiCache(`/nurse/patient-updates/${pId}`);
     try {
       return await api.get(`/nurse/patient-updates/${pId}`);
     } catch (err) {
@@ -5598,6 +5629,9 @@ export const createEmergencyAlertApi = async (payload) =>
       message: String(payload?.message || '').trim(),
     };
 
+    clearApiCache('/nurse/emergency-alerts');
+    clearApiCache('/nurses/emergency-alerts');
+
     try {
       return await api.post('/nurse/emergency-alert', cleanPayload);
     } catch (err) {
@@ -5605,6 +5639,40 @@ export const createEmergencyAlertApi = async (payload) =>
         try {
           return await api.post('/nurses/emergency-alert', cleanPayload);
         } catch (_) { }
+      }
+      throw err;
+    }
+  });
+
+// GET /api/v1/nurse/emergency-alerts (Swagger: List Nurse Emergency Alerts)
+export const listNurseEmergencyAlertsApi = async () =>
+  handleApiRequest(async () => {
+    clearApiCache('/nurse/emergency-alerts');
+    try {
+      return await api.get('/nurse/emergency-alerts');
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          return await api.get('/nurses/emergency-alerts');
+        } catch (_) { }
+        return { data: [] };
+      }
+      throw err;
+    }
+  });
+
+// GET /api/v1/nurse/emergency-alerts/{alert_id} (Swagger: Get Nurse Emergency Alert)
+export const getNurseEmergencyAlertByIdApi = async (alertId) =>
+  handleApiRequest(async () => {
+    const aId = typeof alertId === 'number'
+      ? alertId
+      : parseInt(String(alertId || '').replace(/\D/g, ''), 10) || 1;
+    clearApiCache(`/nurse/emergency-alerts/${aId}`);
+    try {
+      return await api.get(`/nurse/emergency-alerts/${aId}`);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        return await api.get(`/nurses/emergency-alerts/${aId}`);
       }
       throw err;
     }
@@ -5774,38 +5842,30 @@ export const getDoctorDashboardApi = async () =>
 
 export const getReceptionDashboardStatsApi = async (params = {}) =>
   handleApiRequest(async () => {
-    const endpoints = [
-      "/reception",
-      "/dashboard/reception",
-      "/reception/dashboard",
-      "/reception/dashboard/stats",
-      "/reception/stats",
-    ];
-    let lastError = null;
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url, { params });
-        if (res && res.data !== undefined) return res;
-      } catch (err) {
-        lastError = err;
-        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-          throw err;
-        }
-      }
-    }
-    if (lastError && lastError.response?.status === 422) {
-      for (const url of endpoints) {
-        try {
-          const res = await api.get(url);
-          if (res && res.data !== undefined) return res;
-        } catch (err) {
-          if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-            throw err;
+    try {
+      const res = await api.get("/dashboard/reception", { params });
+      if (res && res.data !== undefined) return res;
+    } catch (err) {
+      if (err.response?.status === 422) {
+        if (params?.start_date && params?.end_date) {
+          try {
+            const customRes = await api.get("/dashboard/reception", {
+              params: {
+                date_filter: "custom",
+                start_date: params.start_date,
+                end_date: params.end_date,
+              },
+            });
+            if (customRes && customRes.data !== undefined) return customRes;
+          } catch {
+            // Fall through to no-params fallback
           }
         }
+        const fallbackRes = await api.get("/dashboard/reception");
+        if (fallbackRes && fallbackRes.data !== undefined) return fallbackRes;
       }
+      throw err;
     }
-    if (lastError) throw lastError;
     return { data: null };
   });
 

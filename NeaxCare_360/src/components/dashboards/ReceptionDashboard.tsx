@@ -22,7 +22,6 @@ import { mapApiAppointmentToFrontend, buildAppointmentNameLookups, type Appointm
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DashboardError } from '@/components/common/DashboardError';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
 
 // Queue item interface
 interface QueueItem {
@@ -467,6 +466,10 @@ export function ReceptionDashboard() {
   const appointmentsOverviewRef = useRef<HTMLDivElement>(null);
   const doctorScheduleRef = useRef<HTMLDivElement>(null);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const doctorsRef = useRef<Doctor[]>(doctors);
+  doctorsRef.current = doctors;
+  const patientsRef = useRef<any[]>(safePatients);
+  patientsRef.current = safePatients;
   const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [doctorSchedules, setDoctorSchedules] = useState<Record<string, DoctorScheduleSlot[]>>({});
   const [refreshingDocIds, setRefreshingDocIds] = useState<Set<string>>(new Set());
@@ -819,9 +822,9 @@ export function ReceptionDashboard() {
         clearApiCache("/reception");
       }
 
-      let activeDocsList: Doctor[] = doctors;
+      let activeDocsList: Doctor[] = doctorsRef.current;
 
-      if (forceRefresh || !schedulesFetchedRef.current || doctors.length === 0) {
+      if (forceRefresh || !schedulesFetchedRef.current || activeDocsList.length === 0) {
         try {
           let allFetchedDocs: any[] = [];
           const response = await listDoctorsApi({ page: 1, size: 1000 });
@@ -863,6 +866,7 @@ export function ReceptionDashboard() {
           if (items.length > 0) {
             const activeDocs = items.filter((d: any) => !d.is_deleted);
             setDoctors(activeDocs);
+            doctorsRef.current = activeDocs;
             activeDocsList = activeDocs;
 
             const embeddedSchedulesMap: Record<string, DoctorScheduleSlot[]> = {};
@@ -887,28 +891,27 @@ export function ReceptionDashboard() {
         }
       }
 
-      const lookups = buildAppointmentNameLookups(safePatients, activeDocsList);
+      const lookups = buildAppointmentNameLookups(patientsRef.current, activeDocsList);
 
       const apiFilterKey = dateFilterPreset === 'last_1_month'
         ? 'last_30_days'
         : dateFilterPreset === 'last_3_months'
-          ? 'last_90_days'
-          : dateFilterPreset;
+          ? 'custom'
+          : (dateFilterPreset === 'today' && selectedDate !== todayStr)
+            ? 'custom'
+            : dateFilterPreset;
 
       const filterParams: Record<string, any> = {
         date_filter: apiFilterKey,
         start_date: activeDateRange.startDate,
         end_date: activeDateRange.endDate,
-        date: activeDateRange.startDate,
-        period: dateFilterPreset,
       };
-      if (activeDateRange.startDate === activeDateRange.endDate) {
-        filterParams.appointment_date = activeDateRange.startDate;
-      }
 
       const promises: Promise<any>[] = [
         (async () => {
           try {
+            clearApiCache("/dashboard");
+            clearApiCache("/reception");
             const res = (await getReceptionDashboardStatsApi(filterParams)) as any;
             if (res) {
               let statsObj: any = res;
@@ -979,51 +982,17 @@ export function ReceptionDashboard() {
               0
             );
             const items = unwrapAppointmentsList(res);
-            let allItems = [...items];
-
-            const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
-            if (totalPages > 1) {
-              const pagePromises = [];
-              for (let p = 2; p <= Math.min(totalPages, 10); p++) {
-                pagePromises.push(listAppointmentsApi({
-                  page: p,
-                  size: 1000,
-                  start_date: activeDateRange.startDate,
-                  end_date: activeDateRange.endDate,
-                  date_filter: apiFilterKey,
-                  ...(activeDateRange.startDate === activeDateRange.endDate ? { appointment_date: activeDateRange.startDate } : {}),
-                } as any));
-              }
-              const pageResults = await Promise.allSettled(pagePromises);
-              pageResults.forEach((r) => {
-                if (r.status === 'fulfilled' && r.value) {
-                  const pItems = unwrapAppointmentsList(r.value);
-                  if (pItems.length > 0) {
-                    allItems = [...allItems, ...pItems];
-                  }
-                }
-              });
-            }
+            const allItems = [...items];
 
             if (allItems.length > 0) {
               const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
               setAllApiAppointments(mapped);
-              setTotalAppointmentsCount(Math.max(totalCount, mapped.length));
+              setTotalAppointmentsCount((prev) => Math.max(prev, totalCount, mapped.length));
             } else if (totalCount > 0) {
-              setTotalAppointmentsCount(totalCount);
+              setTotalAppointmentsCount((prev) => Math.max(prev, totalCount));
             }
           } catch (err: any) {
             console.warn("Failed to fetch appointments list from API:", err);
-          }
-        })(),
-        (async () => {
-          try {
-            const fetched = await fetchReceptionBills();
-            if (Array.isArray(fetched)) {
-              setReceptionBills(fetched);
-            }
-          } catch (err: any) {
-            console.warn("Failed to fetch reception bills:", err);
           }
         })(),
       ];
@@ -1040,7 +1009,7 @@ export function ReceptionDashboard() {
       setFetchingDateAppts(false);
       setLoadingDoctors(false);
     }
-  }, [activeDateRange.startDate, activeDateRange.endDate, dateFilterPreset, doctors.length, safePatients.length]);
+  }, [activeDateRange.startDate, activeDateRange.endDate, dateFilterPreset]);
 
   // Fetch Reception Dashboard Stats and page data from API (triggered once per activeDateRange change)
   useEffect(() => {
@@ -1782,7 +1751,7 @@ export function ReceptionDashboard() {
                   ? 'bg-white/20 text-white'
                   : 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30'
                 }`}>
-                {showAllDates ? combinedAppointments.length : dateAppointments.length}
+                {showAllDates ? Math.max(totalAppointments, combinedAppointments.length) : dateAppointments.length}
               </span>
             </button>
 
@@ -1854,7 +1823,7 @@ export function ReceptionDashboard() {
                             const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
                             if (totalPages > 1) {
                               const pagePromises = [];
-                              for (let p = 2; p <= Math.min(totalPages, 10); p++) {
+                              for (let p = 2; p <= Math.min(totalPages, 50); p++) {
                                 pagePromises.push(listAppointmentsApi({ page: p, size: 1000 }));
                               }
                               const pageResults = await Promise.allSettled(pagePromises);
@@ -1872,9 +1841,9 @@ export function ReceptionDashboard() {
                               const lookups = buildAppointmentNameLookups(safePatients, doctors);
                               const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
                               setAllApiAppointments(mapped);
-                              setTotalAppointmentsCount(Math.max(totalCount, mapped.length));
+                              setTotalAppointmentsCount((prev) => Math.max(prev, totalCount, mapped.length));
                             } else if (totalCount > 0) {
-                              setTotalAppointmentsCount(totalCount);
+                              setTotalAppointmentsCount((prev) => Math.max(prev, totalCount));
                             }
                           } catch (err) {
                             console.warn("Failed to fetch all appointments on button click:", err);
@@ -1920,16 +1889,16 @@ export function ReceptionDashboard() {
               </div>
 
               <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
-                  <thead className="sticky top-0 z-10 bg-neutral-50 dark:bg-slate-900 border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-500 dark:text-neutral-400 font-bold shadow-2xs">
+                <table className="w-full min-w-[720px] table-fixed text-left text-xs text-neutral-700 border-collapse">
+                  <thead className="sticky top-0 z-10 bg-neutral-50 dark:bg-slate-900 border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-bold shadow-2xs">
                     <tr>
-                      <th className="w-px whitespace-nowrap !px-3 text-center py-3">#</th>
-                      <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>{t('receptionDashboard.appointmentsOverview.columns.timing')}</th>
-                      {showAllDates && <th className="w-[14.28%] py-3 px-3 whitespace-nowrap">{t('common.date')}</th>}
-                      <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3`}>{t('receptionDashboard.appointmentsOverview.columns.patient')}</th>
-                      <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3`}>{t('receptionDashboard.appointmentsOverview.columns.doctor')}</th>
-                      <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>{t('receptionDashboard.appointmentsOverview.columns.type')}</th>
-                      <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-3 pr-6 whitespace-nowrap`}>{t('receptionDashboard.appointmentsOverview.columns.status')}</th>
+                      <th className="w-[64px] whitespace-nowrap px-3 text-center py-3">Sr. No.</th>
+                      <th className="w-[12%] py-3 px-3 whitespace-nowrap">Time</th>
+                      {showAllDates && <th className="w-[12%] py-3 px-3 whitespace-nowrap">Date</th>}
+                      <th className={`${showAllDates ? 'w-[24%]' : 'w-[28%]'} py-3 px-3 whitespace-nowrap`}>Patient</th>
+                      <th className={`${showAllDates ? 'w-[24%]' : 'w-[28%]'} py-3 px-3 whitespace-nowrap`}>Doctor</th>
+                      <th className="w-[12%] py-3 px-3 whitespace-nowrap">Type</th>
+                      <th className="w-[14%] py-3 pl-3 pr-5 whitespace-nowrap">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
@@ -1951,13 +1920,13 @@ export function ReceptionDashboard() {
                     ) : (
                       paginatedDateAppointments.map((appt, idx) => (
                         <tr key={appt.id} className="hover:bg-neutral-50/60 transition-colors">
-                          <td className="w-px whitespace-nowrap !px-3 text-center py-3 font-mono text-neutral-500 font-bold truncate">
+                          <td className="w-[64px] whitespace-nowrap px-3 text-center py-3 font-mono text-neutral-500 font-bold truncate">
                             {(apptPage - 1) * APPT_PAGE_SIZE + idx + 1}
                           </td>
-                          <td className="py-3 px-3 font-mono font-bold text-neutral-800 dark:text-neutral-200 truncate">{appt.time}</td>
-                          {showAllDates && <td className="py-3 px-3 font-mono text-neutral-600 dark:text-neutral-400 truncate">{appt.date}</td>}
+                          <td className="py-3 px-3 font-mono font-bold text-neutral-800 dark:text-neutral-200 whitespace-nowrap truncate">{appt.time}</td>
+                          {showAllDates && <td className="py-3 px-3 font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap truncate">{appt.date}</td>}
                           <td className="py-3 px-3 font-medium text-neutral-900 dark:text-white truncate" title={appt.patientName}>
-                            <span className="group-hover:text-indigo-600 dark:group-hover:text-indigo-400 font-semibold transition-colors">
+                            <span className="group-hover:text-indigo-600 dark:group-hover:text-indigo-400 font-semibold transition-colors block truncate">
                               {appt.patientName}
                             </span>
                           </td>
@@ -1967,12 +1936,12 @@ export function ReceptionDashboard() {
                               <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium block truncate">{appt.specialty}</span>
                             )}
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-100 dark:bg-white/5 text-neutral-700 dark:text-neutral-300 border border-neutral-200/60 dark:border-white/5">
                               {appt.type}
                             </span>
                           </td>
-                          <td className="py-3 pl-3 pr-6 whitespace-nowrap">
+                          <td className="py-3 pl-3 pr-5 whitespace-nowrap">
                             <span
                               className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${appt.status === 'Completed'
                                 ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
@@ -2165,17 +2134,17 @@ export function ReceptionDashboard() {
               {docViewMode === 'table' ? (
                 /* Doctor Schedule Tabular Form */
                 <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full min-w-[880px] text-left text-xs border-collapse">
+                  <table className="w-full min-w-[840px] table-fixed text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-neutral-200 dark:border-white/10 bg-neutral-50/75 dark:bg-white/[0.02] text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                        <th className="w-px whitespace-nowrap !px-3 py-3 text-center">#</th>
-                        <th className="px-4 py-3">Doctor</th>
-                        <th className="px-3 py-3">Status</th>
-                        <th className="px-3 py-3">Consultation Fee</th>
-                        <th className="px-4 py-3">Shift / Timings</th>
-                        <th className="px-3 py-3 text-center">Today's Appts</th>
-                        <th className="px-4 py-3">Week Schedule</th>
-                        <th className="px-3 py-3 text-right">Actions</th>
+                      <tr className="border-b border-neutral-200 dark:border-white/10 bg-neutral-50/75 dark:bg-white/[0.02] text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                        <th className="w-[64px] whitespace-nowrap px-3 py-3 text-center">Sr. No.</th>
+                        <th className="w-[22%] px-3 py-3 text-left whitespace-nowrap">Doctor</th>
+                        <th className="w-[12%] px-3 py-3 text-center whitespace-nowrap">Status</th>
+                        <th className="w-[9%] px-3 py-3 text-center whitespace-nowrap">Fee</th>
+                        <th className="w-[21%] px-3 py-3 text-left whitespace-nowrap">Shift / Timings</th>
+                        <th className="w-[11%] px-3 py-3 text-center whitespace-nowrap">Today's Appts</th>
+                        <th className="w-[17%] px-3 py-3 text-center whitespace-nowrap">Week Schedule</th>
+                        <th className="w-[8%] px-3 py-3 text-center whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200/70 dark:divide-white/5">
@@ -2293,13 +2262,13 @@ export function ReceptionDashboard() {
                               className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.02] transition-colors border-b border-neutral-200/60 dark:border-white/5"
                             >
                               {/* Sr. No. */}
-                              <td className="w-px whitespace-nowrap !px-3 py-3 text-center text-xs text-neutral-400 font-mono font-medium">
+                              <td className="w-[64px] whitespace-nowrap px-3 py-3 text-center text-xs text-neutral-400 font-mono font-medium">
                                 {(docPage - 1) * DOC_PAGE_SIZE + idx + 1}
                               </td>
 
                               {/* Doctor Profile */}
-                              <td className="px-4 py-3">
-                                <div className="flex items-center gap-3">
+                              <td className="px-3 py-3 text-left min-w-0">
+                                <div className="flex items-center gap-2.5 min-w-0">
                                   <div className="relative shrink-0">
                                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[11px] font-bold shadow-2xs">
                                       {initials}
@@ -2309,11 +2278,17 @@ export function ReceptionDashboard() {
                                         }`}
                                     />
                                   </div>
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-slate-900 dark:text-white truncate text-xs hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
+                                  <div className="min-w-0 flex-1">
+                                    <div
+                                      className="font-bold text-slate-900 dark:text-white truncate text-xs hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                                      title={displayName}
+                                    >
                                       {displayName}
                                     </div>
-                                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                                    <div
+                                      className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate"
+                                      title={specName}
+                                    >
                                       {specName}
                                     </div>
                                   </div>
@@ -2321,9 +2296,9 @@ export function ReceptionDashboard() {
                               </td>
 
                               {/* Status */}
-                              <td className="px-3 py-3 whitespace-nowrap">
+                              <td className="px-3 py-3 text-center whitespace-nowrap">
                                 <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isAvailable
+                                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isAvailable
                                       ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
                                       : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
                                     }`}
@@ -2336,40 +2311,40 @@ export function ReceptionDashboard() {
                                 </span>
                               </td>
 
-                              {/* Consultation Fee */}
-                              <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-900 dark:text-white text-xs font-mono">
+                              {/* Fee */}
+                              <td className="px-3 py-3 text-center whitespace-nowrap font-semibold text-slate-900 dark:text-white text-xs font-mono">
                                 {docFee}
                               </td>
 
                               {/* Shift / Timings */}
-                              <td className="px-4 py-3">
-                                <div className="space-y-0.5">
+                              <td className="px-3 py-3 text-left whitespace-nowrap">
+                                <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
                                   {selectedDaySlots.length > 0 ? (
                                     selectedDaySlots.slice(0, 2).map((s: DoctorScheduleSlot, sIdx: number) => (
-                                      <div key={sIdx} className="inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-neutral-300 font-mono mr-2">
+                                      <div key={sIdx} className="inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-neutral-300 font-mono whitespace-nowrap">
                                         <Clock size={11} className="text-indigo-500 shrink-0" />
-                                        <span>
+                                        <span className="whitespace-nowrap">
                                           {formatShiftTime(s.start_time)} - {formatShiftTime(s.end_time)}
                                         </span>
                                       </div>
                                     ))
                                   ) : (
-                                    <span className="text-[11px] text-neutral-400 dark:text-neutral-500 italic">No slot ({activeDayShort})</span>
+                                    <span className="text-[11px] text-neutral-400 dark:text-neutral-500 italic whitespace-nowrap">No slot ({activeDayShort})</span>
                                   )}
                                 </div>
                               </td>
 
-                              {/* Today's Appointments */}
+                              {/* Today's Appts */}
                               <td className="px-3 py-3 text-center whitespace-nowrap">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 font-mono">
+                                <span className="inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 font-mono">
                                   <Users size={11} />
                                   {apptCount}
                                 </span>
                               </td>
 
-                              {/* Week Schedule Day Pills */}
-                              <td className="px-4 py-3">
-                                <div className="flex items-center gap-1">
+                              {/* Week Schedule (Day Pills Only — No 'Mon - Sat' summary text) */}
+                              <td className="px-3 py-3 text-center whitespace-nowrap">
+                                <div className="inline-flex items-center justify-center gap-1">
                                   {ALL_WEEK_DAYS.map((day) => {
                                     const isWorking = workingDaysSet.has(day);
                                     const isSelected = day === activeDayShort;
@@ -2383,7 +2358,7 @@ export function ReceptionDashboard() {
                                             [strDocId]: day,
                                           }));
                                         }}
-                                        className={`w-5 h-5 rounded flex items-center justify-center text-[9px] font-bold transition-all cursor-pointer ${isSelected
+                                        className={`w-5 h-5 rounded flex items-center justify-center text-[9px] font-bold transition-all cursor-pointer shrink-0 ${isSelected
                                             ? 'bg-indigo-600 text-white font-extrabold shadow-2xs scale-105 ring-1 ring-indigo-500/50'
                                             : isWorking
                                               ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 font-semibold'
@@ -2395,14 +2370,11 @@ export function ReceptionDashboard() {
                                       </button>
                                     );
                                   })}
-                                  <span className="ml-1 text-[10px] text-neutral-500 dark:text-neutral-400 truncate max-w-[90px]" title={weekSummary}>
-                                    {weekSummary}
-                                  </span>
                                 </div>
                               </td>
 
                               {/* Actions */}
-                              <td className="px-3 py-3 text-right whitespace-nowrap">
+                              <td className="px-3 py-3 text-center whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => fetchSingleDoctorSchedule(doc.id, true)}
@@ -2410,7 +2382,7 @@ export function ReceptionDashboard() {
                                   title="Re-fetch doctor schedule"
                                   className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors disabled:opacity-50 cursor-pointer"
                                 >
-                                  <RefreshCw size={12} className={isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""} />
+                                  <RefreshCw size={14} className={isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""} />
                                 </button>
                               </td>
                             </tr>
@@ -2556,7 +2528,7 @@ export function ReceptionDashboard() {
                                   {initials}
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <h5 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                                  <h5 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" title={displayName}>
                                     {displayName}
                                   </h5>
                                   <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-medium truncate mt-0.5">
@@ -2566,14 +2538,6 @@ export function ReceptionDashboard() {
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => fetchSingleDoctorSchedule(doc.id, true)}
-                                  className="p-1 rounded-lg text-neutral-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                                  title="Re-fetch doctor schedule"
-                                >
-                                  <RefreshCw size={12} className={isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""} />
-                                </button>
                                 <span
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${isAvailable
                                     ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 shadow-2xs'
@@ -2587,15 +2551,21 @@ export function ReceptionDashboard() {
                                   )}
                                   {isAvailable ? 'Available' : 'On Leave'}
                                 </span>
+                                <button
+                                  type="button"
+                                  onClick={() => fetchSingleDoctorSchedule(doc.id, true)}
+                                  disabled={isRefreshing}
+                                  className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/5 text-neutral-500 dark:text-neutral-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-all cursor-pointer disabled:opacity-50"
+                                  title="Re-fetch doctor schedule"
+                                >
+                                  <RefreshCw size={15} className={isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""} />
+                                </button>
                               </div>
                             </div>
 
-                            {/* Badges: Room / Cabin & Consultation Fee */}
+                            {/* Consultation Fee Badge */}
                             <div className="flex items-center gap-2 flex-wrap mb-2.5">
-                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-medium bg-neutral-100 dark:bg-white/5 text-slate-700 dark:text-neutral-300 border border-neutral-200/80 dark:border-white/10">
-                                <Building2 size={11} className="text-neutral-500 dark:text-neutral-400" /> {docRoom}
-                              </span>
-                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/20">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/20">
                                 Fee: {docFee}
                               </span>
                             </div>
@@ -2637,10 +2607,10 @@ export function ReceptionDashboard() {
 
                               <div className="flex items-center justify-between pt-1.5 border-t border-neutral-100 dark:border-white/5">
                                 <span className="text-slate-500 dark:text-neutral-400 flex items-center gap-1.5 text-[10px]">
-                                  <Activity size={11} className="text-indigo-500 dark:text-indigo-400" /> Today's Appointment:
+                                  <Activity size={11} className="text-indigo-500 dark:text-indigo-400" /> Today's Appts:
                                 </span>
-                                <span className="font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-md text-[10px] font-mono">
-                                  {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
+                                <span className="font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-0.5 rounded-md text-[11px] font-mono">
+                                  {apptCount}
                                 </span>
                               </div>
                             </div>
