@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2 } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2, Download } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
@@ -39,7 +39,8 @@ import {
   getPrescriptionByIdApi,
   deletePrescriptionApi,
   updatePrescriptionApi,
-  updateAppointmentApi
+  updateAppointmentApi,
+  downloadPrescriptionApi
 } from '../api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
@@ -67,6 +68,7 @@ interface PrescriptionItemSummary {
 
 interface Prescription {
   id: string;
+  rawId?: number | string;
   patientName: string;
   doctorName?: string;
   medicine: string;
@@ -246,11 +248,12 @@ export function PrescriptionManagementPage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
   const [selectedMedicineId, setSelectedMedicineId] = useState('');
-  const [frequency, setFrequency] = useState('Twice a day');
-  const [durationDays, setDurationDays] = useState('5');
-  const [quantity, setQuantity] = useState('10');
-  const [itemInstructions, setItemInstructions] = useState('Take after breakfast and dinner');
+  const [frequency, setFrequency] = useState('');
+  const [durationDays, setDurationDays] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [itemInstructions, setItemInstructions] = useState('');
   const [addedMedicines, setAddedMedicines] = useState<AddedMedicine[]>([]);
+  const [showMedicineForm, setShowMedicineForm] = useState(true);
   const [editMedicines, setEditMedicines] = useState<EditMedicineItem[]>([]);
 
   // Modal states
@@ -262,6 +265,7 @@ export function PrescriptionManagementPage() {
 
   useOverlayScrollLock(showViewModal && !!selectedPrescription);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   // Form states (Legacy fallbacks for edit mode)
   const [patientName, setPatientName] = useState('');
@@ -945,6 +949,7 @@ export function PrescriptionManagementPage() {
 
       return {
         id: p.prescription_number || `PRSC-${p.id}`,
+        rawId: p.id,
         patientName: resolvedPatName,
         doctorName: resolvedDocName,
         medicine: medicineNames,
@@ -1041,13 +1046,14 @@ export function PrescriptionManagementPage() {
     setSelectedDoctorId('');
     setSelectedAppointmentId('');
     setSelectedMedicineId('');
-    setFrequency('Twice a day');
-    setDurationDays('5');
-    setQuantity('10');
-    setItemInstructions('Take after breakfast and dinner');
+    setFrequency('');
+    setDurationDays('');
+    setQuantity('');
+    setItemInstructions('');
     setAddedMedicines([]);
     setEditMedicines([]);
     setFormErrors({});
+    setShowMedicineForm(true);
   };
 
   const openAddModal = () => {
@@ -1060,18 +1066,14 @@ export function PrescriptionManagementPage() {
     } else if (doctorsList.length > 0) {
       setSelectedDoctorId(String(doctorsList[0].id));
     }
-    if (filteredPatientsList.length > 0) {
-      setSelectedPatientId(String(filteredPatientsList[0].id));
-    }
+    setSelectedPatientId('');
     setSelectedAppointmentId('');
-    if (medicinesList.length > 0) {
-      setSelectedMedicineId(String(medicinesList[0].id));
-    } else {
+    setSelectedMedicineId('');
+    if (medicinesList.length === 0) {
       fetchAllMedicines()
         .then((items: any[]) => {
           if (items.length > 0) {
             setMedicinesList(items);
-            setSelectedMedicineId(String(items[0].id));
           }
         })
         .catch(() => { });
@@ -1284,21 +1286,15 @@ export function PrescriptionManagementPage() {
 
     const updatedAdded = [...addedMedicines, newMed];
     setAddedMedicines(updatedAdded);
+    setShowMedicineForm(false);
 
     // Clear medicine-specific fields
-    const nextAvailable = medicinesList.filter(
-      (m: any) => !updatedAdded.some((med) => String(med.medicine_id) === String(m.id))
-    );
-    if (nextAvailable.length > 0) {
-      setSelectedMedicineId(String(nextAvailable[0].id));
-    } else {
-      setSelectedMedicineId('');
-    }
+    setSelectedMedicineId('');
     setDosage('');
-    setFrequency('Twice a day');
-    setDurationDays('5');
-    setQuantity('10');
-    setItemInstructions('Take after breakfast and dinner');
+    setFrequency('');
+    setDurationDays('');
+    setQuantity('');
+    setItemInstructions('');
 
     // Clear errors for medicine fields
     setFormErrors(prev => {
@@ -1347,14 +1343,6 @@ export function PrescriptionManagementPage() {
             instructions: med.instructions
           }))
         };
-
-        if (payload.appointment_id) {
-          try {
-            await updateAppointmentApi(payload.appointment_id, { appointment_status: 'completed' });
-          } catch (e) {
-            // ignore pre-sync error
-          }
-        }
 
         let res = await createPrescriptionApi(payload);
         if (res?.success && res?.data) {
@@ -1498,6 +1486,56 @@ export function PrescriptionManagementPage() {
       showApiError(err);
     } finally {
       setDeleteConfirm(null);
+    }
+  };
+
+  const handleDownloadPrescription = async (row: Prescription) => {
+    setDownloadingId(row.id);
+    try {
+      let targetId: number | string = row.rawId || row.id;
+      if (!row.rawId) {
+        const rawItem = rawPrescriptions.find(
+          (p: any) =>
+            p.prescription_number === row.id ||
+            `PRSC-${p.id}` === row.id ||
+            String(p.id) === String(row.id)
+        );
+        if (rawItem?.id) {
+          targetId = rawItem.id;
+        } else {
+          const num = String(row.id).replace(/\D/g, '');
+          targetId = num ? Number(num) : row.id;
+        }
+      }
+
+      const { blob, filename } = await downloadPrescriptionApi(targetId);
+
+      if (blob.type?.includes('application/json')) {
+        const text = await blob.text();
+        try {
+          const parsed = JSON.parse(text);
+          showApiError(parsed, 'Failed to download prescription.');
+          return;
+        } catch {
+          // Proceed with blob if not JSON
+        }
+      }
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `prescription_${row.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+
+      showToast('Prescription downloaded successfully', 'success');
+    } catch (err) {
+      console.error('Failed to download prescription:', err);
+      showApiError(err, 'Failed to download prescription');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -1710,6 +1748,19 @@ export function PrescriptionManagementPage() {
                       title={t('prescriptionManagement.actions.viewDetails')}
                       size={14}
                     />
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPrescription(row)}
+                      disabled={downloadingId === row.id}
+                      className="p-1 text-neutral-500 hover:text-emerald-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      title={t('prescriptionManagement.actions.download', 'Download Prescription')}
+                    >
+                      {downloadingId === row.id ? (
+                        <Loader2 size={14} className="animate-spin text-emerald-600" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                    </button>
                     {!isPrescriptionCompleted(row.status) && (
                       <button
                         onClick={() => openEditModal(row)}
@@ -1867,6 +1918,8 @@ export function PrescriptionManagementPage() {
                     </div>
                   )}
 
+                  {showMedicineForm ? (
+                    <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
@@ -1911,12 +1964,23 @@ export function PrescriptionManagementPage() {
                       <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                         Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
-                      <Input
+                      <select
                         value={frequency}
                         onChange={(e) => setFrequency(e.target.value)}
-                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                        placeholder="e.g. Twice a day"
-                      />
+                        className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                      >
+                        <option value="">Select Frequency</option>
+                        <option value="Once a day">Once a day</option>
+                        <option value="Twice a day">Twice a day</option>
+                        <option value="Thrice a day">Thrice a day</option>
+                        <option value="Four times a day">Four times a day</option>
+                        <option value="Every 6 hours">Every 6 hours</option>
+                        <option value="Every 8 hours">Every 8 hours</option>
+                        <option value="Every 12 hours">Every 12 hours</option>
+                        <option value="As needed">As needed</option>
+                        <option value="Before meals">Before meals</option>
+                        <option value="After meals">After meals</option>
+                      </select>
                       {formErrors.frequency && (
                         <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
                       )}
@@ -1989,6 +2053,19 @@ export function PrescriptionManagementPage() {
                       <Plus size={14} className="mr-1" /> Add Medicine
                     </Button>
                   </div>
+                    </>
+                  ) : (
+                    <div className="flex justify-center pt-2">
+                      <Button
+                        type="button"
+                        onClick={() => setShowMedicineForm(true)}
+                        variant="outline"
+                        className="border-cyan-600 text-cyan-600 hover:bg-cyan-50 text-xs py-1.5 px-3 h-8 flex items-center gap-1 font-semibold"
+                      >
+                        <Plus size={14} className="mr-1" /> Add Medicine
+                      </Button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -2212,7 +2289,7 @@ export function PrescriptionManagementPage() {
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs"
           >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 shadow-2xl">
+            <GlassCard className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 shadow-2xl">
               <div className="flex justify-between items-center mb-6 border-b border-neutral-100 dark:border-white/5 pb-3">
                 <h3 className="font-bold text-lg text-neutral-900 flex items-center gap-2 dark:text-white">
                   <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
@@ -2264,7 +2341,7 @@ export function PrescriptionManagementPage() {
 
                   <div className="space-y-2">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Medicines / Items</span>
-                    <div className="border border-neutral-150 dark:border-white/10 rounded-xl overflow-hidden">
+                    <div className="border border-neutral-150 dark:border-white/10 rounded-xl overflow-x-auto">
                       <table className="w-full min-w-[720px] table-auto text-left border-collapse text-[11px]">
                         <thead>
                           <tr className="bg-neutral-50 dark:bg-white/5 border-b border-neutral-150 dark:border-white/10 text-neutral-500 dark:text-neutral-400 font-bold uppercase text-[9px] tracking-wider">
@@ -2273,6 +2350,7 @@ export function PrescriptionManagementPage() {
                             <th className="p-3">Frequency</th>
                             <th className="p-3">Duration</th>
                             <th className="p-3 text-right">Qty</th>
+                            <th className="p-3">Instructions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-neutral-150 dark:divide-white/10">
@@ -2280,17 +2358,18 @@ export function PrescriptionManagementPage() {
                             selectedPrescription.items.map((item: any, idx: number) => (
                               <tr key={idx} className="hover:bg-neutral-50/50 dark:hover:bg-white/[0.03]">
                                 <td className="p-3 font-semibold text-neutral-900 dark:text-white">
-                                  <ExpandableText text={medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`} maxLength={28} />
+                                  {medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`}
                                 </td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.dosage}</td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.frequency}</td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.duration_days} Days</td>
                                 <td className="p-3 text-right font-semibold text-neutral-900 dark:text-white">{item.quantity}</td>
+                                <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.instructions || '—'}</td>
                               </tr>
                             ))
                           ) : (
                             <tr>
-                              <td colSpan={5} className="p-3 text-center text-neutral-400">No prescription items found.</td>
+                              <td colSpan={6} className="p-3 text-center text-neutral-400">No prescription items found.</td>
                             </tr>
                           )}
                         </tbody>

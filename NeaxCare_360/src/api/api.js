@@ -3342,6 +3342,45 @@ export const deletePrescriptionApi = async (id) =>
 export const updatePrescriptionApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
 
+export const downloadPrescriptionApi = async (prescriptionId, options = {}) => {
+  const cleanId = typeof prescriptionId === 'number'
+    ? prescriptionId
+    : Number(String(prescriptionId).replace(/\D/g, '')) || prescriptionId;
+
+  const hospitalId = options.hospitalId || localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
+  const headers = { Accept: 'application/pdf' };
+  if (hospitalId) {
+    headers['X-Hospital-Id'] = String(hospitalId);
+  }
+
+  try {
+    const response = await api.get(`/pharmacy/prescriptions/${cleanId}/download`, {
+      responseType: 'blob',
+      headers,
+    });
+    return {
+      blob: response.data,
+      filename: extractFilenameFromDisposition(response.headers) || `prescription_${cleanId}.pdf`,
+    };
+  } catch (error) {
+    if (error.response?.status === 404) {
+      try {
+        const fallbackRes = await api.get(`/prescriptions/${cleanId}/download`, {
+          responseType: 'blob',
+          headers,
+        });
+        return {
+          blob: fallbackRes.data,
+          filename: extractFilenameFromDisposition(fallbackRes.headers) || `prescription_${cleanId}.pdf`,
+        };
+      } catch (fallbackError) {
+        throw await parseBlobApiError(fallbackError);
+      }
+    }
+    throw await parseBlobApiError(error);
+  }
+};
+
 export const dispensePrescriptionApi = async (prescriptionId, payload = {}) => {
   const cleanId = typeof prescriptionId === 'number'
     ? prescriptionId
