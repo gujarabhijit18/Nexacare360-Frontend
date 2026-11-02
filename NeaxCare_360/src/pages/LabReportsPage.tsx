@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, deleteLabReportApi, downloadLabReportFileApi, listLabReportsApi, getLabReportByIdApi, listAppointmentsApi, getAppointmentByIdApi, getLabOrderByIdApi, listDepartmentsApi, clearApiCache, updateAppointmentApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, deleteLabReportApi, downloadLabReportFileApi, listLabReportsApi, getLabReportByIdApi, listAppointmentsApi, getAppointmentByIdApi, getLabOrderByIdApi, listDepartmentsApi, clearApiCache, updateAppointmentApi, verifyLabReportDoctorApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
@@ -47,7 +47,12 @@ import {
 
 interface TestOrder {
   id: number;
+  report_id?: number;
+  order_id?: number;
   order_number: string;
+  report_number?: string;
+  report_path?: string;
+  test_order_id?: number;
   patient_id: number;
   patient_name: string;
   doctor_id?: number | null;
@@ -61,6 +66,15 @@ interface TestOrder {
   ordered_at: string;
   created_at: string;
   department_id?: number | null;
+  technician_verified_by?: number | null;
+  technician_verified_at?: string | null;
+  technician_remarks?: string | null;
+  doctor_verified_by?: number | null;
+  doctor_verified_at?: string | null;
+  doctor_remarks?: string | null;
+  approved_by?: number | null;
+  approved_at?: string | null;
+  rawReport?: any;
   lab_test?: {
     test_code?: string;
     test_name?: string;
@@ -152,6 +166,10 @@ export function LabReportsPage() {
   const [activeTab, setActiveTab] = useState<'templates' | 'orders'>('templates');
   const [orders, setOrders] = useState<TestOrder[]>([]);
   const [showOrderModal, setShowOrderModal] = useState(false);
+  const [showVerifyDoctorModal, setShowVerifyDoctorModal] = useState(false);
+  const [verifyingOrder, setVerifyingOrder] = useState<TestOrder | null>(null);
+  const [doctorRemarks, setDoctorRemarks] = useState('');
+  const [verifyingAction, setVerifyingAction] = useState(false);
   const [patientsList, setPatientsList] = useState<any[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
@@ -784,9 +802,14 @@ export function LabReportsPage() {
       if (res?.success && res?.data) {
         let rawItems = res.data.items || (Array.isArray(res.data) ? res.data : [res.data]);
         if (params.status) {
-          rawItems = rawItems.filter(
-            (item: any) => String(item.status).toLowerCase() === String(params.status).toLowerCase()
-          );
+          const filterNorm = String(params.status).toLowerCase().replace(/[\s-]+/g, '_');
+          rawItems = rawItems.filter((item: any) => {
+            const raw = String(item.status || item.order_status || '').toLowerCase().replace(/[\s-]+/g, '_');
+            if (filterNorm === 'in_progress') {
+              return raw === 'in_progress' || raw === 'inprogress' || raw === 'processing';
+            }
+            return raw === filterNorm;
+          });
         }
         const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
         const curDoctors = doctorsListRef.current.length > 0 ? doctorsListRef.current : doctorsList;
@@ -859,6 +882,13 @@ export function LabReportsPage() {
             generated_at: report.generated_at,
             summary: report.summary,
             remarks: report.remarks,
+            technician_verified_by: report.technician_verified_by,
+            technician_verified_at: report.technician_verified_at,
+            technician_remarks: report.technician_remarks,
+            doctor_verified_by: report.doctor_verified_by,
+            doctor_verified_at: report.doctor_verified_at,
+            doctor_remarks: report.doctor_remarks,
+            rawReport: report,
           };
         });
 
@@ -938,6 +968,37 @@ export function LabReportsPage() {
       setOrderDoctorId(String(loggedInDoctor.id));
     }
   }, [currentUser, loggedInDoctor, showOrderModal, orderModalMode]);
+
+  const handleOpenVerifyDoctorModal = useCallback((order: TestOrder) => {
+    setVerifyingOrder(order);
+    setDoctorRemarks('');
+    setShowVerifyDoctorModal(true);
+  }, []);
+
+  const handleConfirmVerifyDoctor = useCallback(async () => {
+    if (!verifyingOrder) return;
+    const reportId = Number(verifyingOrder.report_id || verifyingOrder.id);
+    setVerifyingAction(true);
+    try {
+      const payload = {
+        doctor_remarks: doctorRemarks.trim() || 'Verified and approved by doctor',
+        approved: true,
+      };
+      const res = await verifyLabReportDoctorApi(reportId, payload);
+      if (res?.success) {
+        showToast(res.message || t('labReportsPage.verifySuccess', 'Lab report verified successfully.'), 'success');
+        setShowVerifyDoctorModal(false);
+        setVerifyingOrder(null);
+        await fetchLabOrders();
+      } else {
+        showToast(res?.message || t('labReportsPage.verifyFailed', 'Failed to verify lab report.'), 'error');
+      }
+    } catch (err: any) {
+      showApiError(err, 'Failed to verify lab report.');
+    } finally {
+      setVerifyingAction(false);
+    }
+  }, [verifyingOrder, doctorRemarks, showToast, t, fetchLabOrders]);
 
   const handleOpenOrderModal = () => {
     clearApiCache('/appointments');
@@ -1264,9 +1325,14 @@ export function LabReportsPage() {
       if (res?.success && res?.data) {
         let rawItems = res.data.items || [];
         if (params.status) {
-          rawItems = rawItems.filter(
-            (order: any) => String(order.status).toLowerCase() === String(params.status).toLowerCase()
-          );
+          const filterNorm = String(params.status).toLowerCase().replace(/[\s-]+/g, '_');
+          rawItems = rawItems.filter((order: any) => {
+            const raw = String(order.status || order.order_status || '').toLowerCase().replace(/[\s-]+/g, '_');
+            if (filterNorm === 'in_progress') {
+              return raw === 'in_progress' || raw === 'inprogress' || raw === 'processing';
+            }
+            return raw === filterNorm;
+          });
         }
         const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
         const curDropdownTests = dropdownTestsRef.current.length > 0 ? dropdownTestsRef.current : dropdownTests;
@@ -1381,6 +1447,13 @@ export function LabReportsPage() {
             status: reportData.status || t.status,
             notes: reportData.remarks || reportData.summary || t.notes,
             ordered_at: reportData.created_at || reportData.generated_at || t.ordered_at,
+            technician_verified_by: reportData.technician_verified_by ?? t.technician_verified_by,
+            technician_verified_at: reportData.technician_verified_at ?? t.technician_verified_at,
+            technician_remarks: reportData.technician_remarks ?? t.technician_remarks,
+            doctor_verified_by: reportData.doctor_verified_by ?? t.doctor_verified_by,
+            doctor_verified_at: reportData.doctor_verified_at ?? t.doctor_verified_at,
+            doctor_remarks: reportData.doctor_remarks ?? t.doctor_remarks,
+            rawReport: reportData,
           });
         }
       } else {
@@ -1655,6 +1728,7 @@ export function LabReportsPage() {
                 <option value="all">{t('labReportsPage.allStatuses')}</option>
                 <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
                 <option value="pending">{t('labReportsPage.statusOptions.pending')}</option>
+                <option value="in_progress">{t('labReportsPage.statusOptions.inProgress', 'In Progress')}</option>
                 <option value="collected">{t('labReportsPage.statusOptions.collected')}</option>
                 <option value="completed">{t('labReportsPage.statusOptions.completed')}</option>
                 <option value="cancelled">{t('labReportsPage.statusOptions.cancelled')}</option>
@@ -1776,14 +1850,26 @@ export function LabReportsPage() {
                     let label = '';
                     let colorClass = '';
 
-                    if (statusStr === 'completed') {
+                    if (
+                      statusStr === 'completed' ||
+                      statusStr === 'approved' ||
+                      statusStr.includes('approved') ||
+                      statusStr === 'verified' ||
+                      statusStr === 'ready' ||
+                      statusStr === 'report_ready'
+                    ) {
                       variant = 'success';
                       colorClass = 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
-                      label = t('labReportsPage.statusOptions.completed', 'Completed');
-                    } else if (statusStr === 'collected' || statusStr === 'sample_collected') {
+                      label = getTranslatedStatusLabel(rawStatus);
+                    } else if (
+                      statusStr === 'collected' ||
+                      statusStr === 'sample_collected' ||
+                      statusStr === 'draft' ||
+                      statusStr.includes('draft')
+                    ) {
                       variant = 'warning';
                       colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10';
-                      label = 'Sample Collected';
+                      label = getTranslatedStatusLabel(rawStatus);
                     } else if (statusStr === 'in_progress' || statusStr === 'inprogress' || statusStr === 'processing') {
                       variant = 'default';
                       colorClass = 'text-cyan-700 dark:text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
@@ -1796,12 +1882,13 @@ export function LabReportsPage() {
                       variant = 'secondary';
                       colorClass = 'text-blue-600 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
                       label = t('labReportsPage.statusOptions.ordered', 'Ordered');
-                    } else if (statusStr === 'cancelled' || statusStr === 'canceled') {
+                    } else if (statusStr === 'cancelled' || statusStr === 'canceled' || statusStr === 'rejected') {
                       variant = 'destructive';
                       colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10';
                       label = t('labReportsPage.statusOptions.cancelled', 'Cancelled');
                     } else if (rawStatus) {
                       variant = 'secondary';
+                      colorClass = 'text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-white/10';
                       label = getTranslatedStatusLabel(rawStatus);
                     } else {
                       variant = row.is_active ? 'success' : 'secondary';
@@ -1886,6 +1973,7 @@ export function LabReportsPage() {
                 <option value="all">{t('labReportsPage.allStatuses')}</option>
                 <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
                 <option value="pending">{t('labReportsPage.statusOptions.pending')}</option>
+                <option value="in_progress">{t('labReportsPage.statusOptions.inProgress', 'In Progress')}</option>
                 <option value="collected">{t('labReportsPage.statusOptions.collected')}</option>
                 <option value="completed">{t('labReportsPage.statusOptions.completed')}</option>
                 <option value="cancelled">{t('labReportsPage.statusOptions.cancelled')}</option>
@@ -1980,21 +2068,36 @@ export function LabReportsPage() {
                     let variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'default' = 'secondary';
                     let colorClass = '';
 
-                    if (statusStr === 'completed') {
+                    if (
+                      statusStr === 'completed' ||
+                      statusStr === 'approved' ||
+                      statusStr.includes('approved') ||
+                      statusStr === 'verified' ||
+                      statusStr === 'ready' ||
+                      statusStr === 'report_ready'
+                    ) {
                       variant = 'success';
                       colorClass = 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
-                    } else if (statusStr === 'collected' || statusStr === 'sample_collected') {
+                    } else if (
+                      statusStr === 'collected' ||
+                      statusStr === 'sample_collected' ||
+                      statusStr === 'draft' ||
+                      statusStr.includes('draft')
+                    ) {
                       variant = 'warning';
                       colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10';
                     } else if (statusStr === 'in_progress' || statusStr === 'inprogress' || statusStr === 'pending' || statusStr === 'processing') {
                       variant = 'default';
                       colorClass = 'text-cyan-700 dark:text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
-                    } else if (statusStr === 'cancelled' || statusStr === 'canceled') {
+                    } else if (statusStr === 'cancelled' || statusStr === 'canceled' || statusStr === 'rejected') {
                       variant = 'destructive';
                       colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10';
                     } else if (statusStr === 'ordered') {
                       variant = 'secondary';
                       colorClass = 'text-blue-600 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
+                    } else {
+                      variant = 'secondary';
+                      colorClass = 'text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-white/10';
                     }
 
                     return (
@@ -2017,14 +2120,44 @@ export function LabReportsPage() {
                   key: 'actions',
                   label: t('labReportsPage.table.actions'),
                   render: (row: TestOrder) => {
-                    const statusLower = row.status.toLowerCase();
+                    const statusLower = String(row.status || '').toLowerCase().trim();
                     const canEdit = statusLower === 'ordered' || statusLower === 'pending';
                     const canDownload =
                       statusLower === 'completed' ||
                       statusLower === 'report ready' ||
                       statusLower === 'approved';
+
+                    const isTechVerified = Boolean(
+                      (row.technician_verified_at && String(row.technician_verified_at).trim() !== '') ||
+                      (row.technician_verified_by != null && Number(row.technician_verified_by) > 0) ||
+                      (row.rawReport?.technician_verified_at && String(row.rawReport.technician_verified_at).trim() !== '') ||
+                      (row.rawReport?.technician_verified_by != null && Number(row.rawReport.technician_verified_by) > 0) ||
+                      statusLower.includes('technician') ||
+                      statusLower === 'verified'
+                    );
+
+                    const isDoctorVerified = Boolean(
+                      (row.doctor_verified_at && String(row.doctor_verified_at).trim() !== '') ||
+                      (row.doctor_verified_by != null && Number(row.doctor_verified_by) > 0) ||
+                      (row.rawReport?.doctor_verified_at && String(row.rawReport.doctor_verified_at).trim() !== '') ||
+                      (row.rawReport?.doctor_verified_by != null && Number(row.rawReport.doctor_verified_by) > 0) ||
+                      statusLower === 'approved' ||
+                      statusLower.includes('doctor_verified')
+                    );
+
+                    const canVerifyDoctor = isTechVerified && !isDoctorVerified;
+
                     return (
                       <div className="flex items-center gap-2">
+                        {canVerifyDoctor && (
+                          <button
+                            onClick={() => handleOpenVerifyDoctorModal(row)}
+                            className="inline-flex items-center justify-center p-1 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-md transition-colors"
+                            title={t('labReportsPage.actions.verifyDoctor', 'Verify Lab Report')}
+                          >
+                            <CheckCircle size={14} />
+                          </button>
+                        )}
                         <ViewActionButton
                           onClick={() => openViewModal(row)}
                           title={t('labReportsPage.actions.viewDetails')}
@@ -2250,10 +2383,47 @@ export function LabReportsPage() {
                     <ExpandableText text={selectedTest.notes || 'No notes provided.'} maxLength={100} />
                   </p>
 
+                  {selectedTest.technician_remarks && (
+                    <div className="mb-3">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Technician Remarks</span>
+                      <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5">
+                        <ExpandableText text={selectedTest.technician_remarks} maxLength={100} />
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedTest.doctor_remarks && (
+                    <div className="mb-3">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Doctor Remarks</span>
+                      <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5">
+                        <ExpandableText text={selectedTest.doctor_remarks} maxLength={100} />
+                      </p>
+                    </div>
+                  )}
+
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Description</span>
                   <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 whitespace-pre-line bg-neutral-50 dark:bg-white/5 p-3 rounded-lg border border-neutral-100 dark:border-white/5">
                     <ExpandableText text={selectedTest.lab_test?.description || selectedTest.description || 'No description available for this report.'} maxLength={100} />
                   </p>
+
+                  {activeTab === 'orders' && Boolean(
+                    (selectedTest.technician_verified_at || (selectedTest.technician_verified_by != null && Number(selectedTest.technician_verified_by) > 0) || String(selectedTest.status || '').toLowerCase().includes('technician')) &&
+                    !(selectedTest.doctor_verified_at || (selectedTest.doctor_verified_by != null && Number(selectedTest.doctor_verified_by) > 0) || String(selectedTest.status || '').toLowerCase() === 'approved')
+                  ) && (
+                    <div className="pt-4 border-t border-neutral-100 dark:border-white/5">
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          setShowViewModal(false);
+                          handleOpenVerifyDoctorModal(selectedTest);
+                        }}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+                      >
+                        <CheckCircle size={15} className="mr-2" />
+                        {t('labReportsPage.actions.verifyDoctor', 'Verify Lab Report')}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </DetailViewBody>
             )}
@@ -2608,6 +2778,92 @@ export function LabReportsPage() {
               </div>
             </form>
           </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Verify Doctor Sheet */}
+      <Sheet open={showVerifyDoctorModal && !!verifyingOrder} onOpenChange={(open) => { if (!open) setShowVerifyDoctorModal(false); }}>
+        <SheetContent className="w-full sm:max-w-md bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
+            <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+              <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle size={16} />
+              </span>
+              <span>Verify Lab Report</span>
+            </SheetTitle>
+            <SheetCloseButton className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white" />
+          </SheetHeader>
+          <SheetBody className="p-5 space-y-4 flex-1 overflow-y-auto text-xs bg-white dark:bg-[#0b0f19]">
+            {verifyingOrder && (
+              <>
+                <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-900/60 border border-neutral-200 dark:border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500 dark:text-neutral-400">Report / Order</span>
+                    <span className="font-mono font-bold text-neutral-900 dark:text-white">{verifyingOrder.order_number || `Report #${verifyingOrder.id}`}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500 dark:text-neutral-400">Patient</span>
+                    <span className="font-semibold text-neutral-900 dark:text-white">{verifyingOrder.patient_name}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-500 dark:text-neutral-400">Test Name</span>
+                    <span className="font-medium text-neutral-700 dark:text-neutral-200">{verifyingOrder.lab_test_name}</span>
+                  </div>
+                  {verifyingOrder.technician_remarks && (
+                    <div className="pt-2 border-t border-neutral-200/60 dark:border-white/5">
+                      <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 block mb-0.5">Technician Remarks:</span>
+                      <p className="text-xs text-neutral-700 dark:text-neutral-300 italic bg-white dark:bg-black/20 p-2 rounded-md border border-neutral-200/50 dark:border-white/5">
+                        {verifyingOrder.technician_remarks}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="doctor-verify-remarks" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                    Doctor Remarks <span className="text-neutral-400 font-normal">(Optional)</span>
+                  </label>
+                  <textarea
+                    id="doctor-verify-remarks"
+                    rows={4}
+                    value={doctorRemarks}
+                    onChange={(e) => setDoctorRemarks(e.target.value)}
+                    placeholder="Enter clinical findings, notes or verification remarks..."
+                    className="w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 p-3 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 resize-none"
+                  />
+                </div>
+              </>
+            )}
+          </SheetBody>
+          <div className="flex items-center justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowVerifyDoctorModal(false)}
+              disabled={verifyingAction}
+              className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmVerifyDoctor}
+              disabled={verifyingAction}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+            >
+              {verifyingAction ? (
+                <>
+                  <Loader2 size={14} className="animate-spin mr-1.5" />
+                  Verifying...
+                </>
+              ) : (
+                <>
+                  <CheckCircle size={14} className="mr-1.5" />
+                  Verify & Approve
+                </>
+              )}
+            </Button>
+          </div>
         </SheetContent>
       </Sheet>
 

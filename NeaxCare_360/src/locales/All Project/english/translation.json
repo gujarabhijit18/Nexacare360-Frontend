@@ -59,6 +59,7 @@
     "completed": "Completed",
     "cancelled": "Cancelled",
     "pending": "Pending",
+      "inProgress": "In Progress",
     "confirmed": "Confirmed",
     "inProgress": "In Progress",
     "checkedIn": "Checked-In",
@@ -2287,6 +2288,7 @@
       "draft": "Draft"
     },
     "actions": {
+      "download": "Download Prescription",
       "viewDetails": "View Details",
       "edit": "Edit",
       "delete": "Delete",
@@ -2326,7 +2328,7 @@
   "medicalRecords": {
     "pageTitle": "Medical Records Management",
     "pageSubtitle": "View, upload and manage comprehensive patient health records",
-    "uploadRecord": "Upload Medical Record",
+    "uploadRecord": "Add Medical Record",
     "searchPlaceholder": "Search by patient name, diagnosis, or record ID...",
     "showingText": "Showing",
     "ofText": "of",
@@ -2352,7 +2354,7 @@
     "viewDetailsTitle": "Medical Record Details",
     "deleteTitle": "Delete Medical Record",
     "deleteDescription": "Are you sure you want to delete this medical record? This action cannot be undone.",
-    "uploadRecordTitle": "Upload Patient Medical Record",
+    "uploadRecordTitle": "Patient Medical Record",
     "editRecordTitle": "Edit Medical Record",
     "fields": {
       "selectPatient": "Select Patient",
@@ -2399,6 +2401,8 @@
       "pending": "Pending",
       "collected": "Collected",
       "completed": "Completed",
+      "approved": "Approved",
+      "draft": "Draft",
       "cancelled": "Cancelled",
       "active": "Active",
       "inactive": "Inactive"
@@ -2430,7 +2434,8 @@
       "viewDetails": "View Details",
       "edit": "Edit",
       "delete": "Delete",
-      "downloadReport": "Download Report"
+      "downloadReport": "Download Report",
+      "verifyDoctor": "Verify Lab Report"
     },
     "noReportsFound": "No lab reports found",
     "noReportsDescription": "Try adapting your search parameters.",
