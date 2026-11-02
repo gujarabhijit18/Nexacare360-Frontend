@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { normalizeAppLanguage } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
 import {
   TrendingUp,
@@ -74,6 +76,14 @@ const formatValue = (key: string, rawVal: any) => {
 /* ────────────────────────── Component ────────────────────────── */
 
 export function AccountantDashboard() {
+  const { t, i18n } = useTranslation();
+  const dateLocale = React.useMemo(() => {
+    const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+    if (lang === 'hi') return 'hi-IN';
+    if (lang === 'mr') return 'mr-IN';
+    return 'en-IN';
+  }, [i18n.language, i18n.resolvedLanguage]);
+
   const navigate = useNavigate();
   const { activeRole } = useApp();
   const defaultInsights = getInsightsForRole('accountant');
@@ -219,17 +229,17 @@ export function AccountantDashboard() {
   /* ── New derived data for redesigned layout ── */
 
   const currentMonthYear = React.useMemo(() => {
-    return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(new Date());
-  }, []);
+    return new Intl.DateTimeFormat(dateLocale, { month: 'long', year: 'numeric' }).format(new Date());
+  }, [dateLocale]);
 
   const billingPieData = React.useMemo(() => {
     const d = dashboardData;
     return [
-      { name: 'Paid Bills', value: d?.paid_bills ?? 0, color: '#10b981' },
-      { name: 'Pending Bills', value: d?.pending_bills ?? 0, color: '#f59e0b' },
-      { name: 'Overdue Bills', value: d?.overdue_bills ?? 0, color: '#ef4444' },
+      { name: t('accountantDashboard.billingStatus.paidBills', 'Paid Bills'), value: d?.paid_bills ?? 0, color: '#10b981' },
+      { name: t('accountantDashboard.billingStatus.pendingBills', 'Pending Bills'), value: d?.pending_bills ?? 0, color: '#f59e0b' },
+      { name: t('accountantDashboard.billingStatus.overdueBills', 'Overdue Bills'), value: d?.overdue_bills ?? 0, color: '#ef4444' },
     ];
-  }, [dashboardData]);
+  }, [dashboardData, t]);
 
   const revenueOverviewData = React.useMemo(() => {
     return revenueForecastChartData.map((d: any) => ({
@@ -346,10 +356,10 @@ export function AccountantDashboard() {
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-white/10 pb-5">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white tracking-tight">
-            Finance Dashboard
+            {t('accountantDashboard.title', 'Finance Dashboard')}
           </h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-            Overview of billing, revenue, expenses and insurance claims
+            {t('accountantDashboard.subtitle', 'Overview of billing, revenue, expenses and insurance claims')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -364,61 +374,61 @@ export function AccountantDashboard() {
       {/* ═══════════ Top KPI Row (4 cards) ═══════════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
         <StatCard
-          title="Total Billed"
+          title={t('accountantDashboard.kpis.totalBilled', 'Total Billed')}
           value={renderKpiValue(formatValue('total_billed', d?.total_billed)) as any}
           icon={FileText}
           color="blue"
-          hint={`${d?.total_bills ?? 0} Total Bills`}
+          hint={t('accountantDashboard.kpis.totalBills', '{{count}} Total Bills', { count: d?.total_bills ?? 0 })}
         />
         <StatCard
-          title="Total Revenue"
+          title={t('accountantDashboard.kpis.totalRevenue', 'Total Revenue')}
           value={renderKpiValue(formatValue('total_revenue', d?.total_revenue)) as any}
           icon={Coins}
           color="emerald"
-          hint={`${d?.total_payments ?? 0} Payments Received`}
+          hint={t('accountantDashboard.kpis.paymentsReceived', '{{count}} Payments Received', { count: d?.total_payments ?? 0 })}
         />
         <StatCard
-          title="Pending Amount"
+          title={t('accountantDashboard.kpis.pendingAmount', 'Pending Amount')}
           value={renderKpiValue(formatValue('pending_amount', d?.pending_amount)) as any}
           icon={Clock}
           color="amber"
-          hint={`${d?.pending_bills ?? 0} Pending | ${d?.overdue_bills ?? 0} Overdue`}
+          hint={t('accountantDashboard.kpis.pendingOverdue', '{{pending}} Pending | {{overdue}} Overdue', { pending: d?.pending_bills ?? 0, overdue: d?.overdue_bills ?? 0 })}
         />
         <StatCard
-          title="Today's Collection"
+          title={t('accountantDashboard.kpis.todayCollection', "Today's Collection")}
           value={renderKpiValue(formatValue('today_collection', d?.today_collection)) as any}
           icon={Wallet}
           color="indigo"
-          hint="Collected Today"
+          hint={t('accountantDashboard.kpis.collectedToday', 'Collected Today')}
         />
       </section>
 
       {/* ═══════════ Financial Summary ═══════════ */}
       <section>
         <h3 className="font-bold text-lg text-neutral-900 dark:text-white mb-3 tracking-tight">
-          Financial Summary
+          {t('accountantDashboard.financialSummary.title', 'Financial Summary')}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
           <StatCard
-            title="Monthly Revenue"
+            title={t('accountantDashboard.financialSummary.monthlyRevenue', 'Monthly Revenue')}
             value={renderKpiValue(formatCurrency(d?.monthly_revenue ?? 0)) as any}
             icon={BarChart3}
             color="blue"
           />
           <StatCard
-            title="Yearly Revenue"
+            title={t('accountantDashboard.financialSummary.yearlyRevenue', 'Yearly Revenue')}
             value={renderKpiValue(formatCurrency(d?.yearly_revenue ?? 0)) as any}
             icon={Calendar}
             color="emerald"
           />
           <StatCard
-            title="Total Refunds"
+            title={t('accountantDashboard.financialSummary.totalRefunds', 'Total Refunds')}
             value={renderKpiValue(formatCurrency(d?.total_refunds ?? 0)) as any}
             icon={RotateCcw}
             color="rose"
           />
           <StatCard
-            title="Total Payments"
+            title={t('accountantDashboard.financialSummary.totalPayments', 'Total Payments')}
             value={renderKpiValue(String(d?.total_payments ?? 0)) as any}
             icon={CreditCard}
             color="indigo"
@@ -432,9 +442,9 @@ export function AccountantDashboard() {
         {/* Billing Status — Donut */}
         <GlassCard className="!p-5 h-full" hover={false}>
           <div className="flex items-center justify-between mb-4">
-            <h4 className="font-bold text-sm text-neutral-900 dark:text-white">Billing Status</h4>
+            <h4 className="font-bold text-sm text-neutral-900 dark:text-white">{t('accountantDashboard.billingStatus.title', 'Billing Status')}</h4>
             <span className="text-xs text-neutral-500 dark:text-neutral-400 font-semibold">
-              Total Bills : {d?.total_bills ?? 0}
+              {t('accountantDashboard.billingStatus.totalBills', 'Total Bills : {{count}}', { count: d?.total_bills ?? 0 })}
             </span>
           </div>
 
@@ -451,7 +461,7 @@ export function AccountantDashboard() {
                   <span className="text-xl font-bold text-neutral-900 dark:text-white">
                     {d?.total_bills ?? 0}
                   </span>
-                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">Bills</span>
+                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">{t('accountantDashboard.billingStatus.bills', 'Bills')}</span>
                 </div>
               </div>
 
@@ -476,7 +486,7 @@ export function AccountantDashboard() {
 
         {/* Revenue Overview — Line Chart */}
         <ChartCardShell
-          title="Revenue Overview"
+          title={t('accountantDashboard.revenueOverview.title', 'Revenue Overview')}
           variant="light"
           isEmpty={revenueOverviewData.length === 0}
           className="h-full"
@@ -485,8 +495,8 @@ export function AccountantDashboard() {
             data={revenueOverviewData}
             xKey="label"
             lines={[
-              { dataKey: 'actual', name: 'Actual', color: '#3b82f6' },
-              { dataKey: 'predicted', name: 'Predicted', color: '#8b5cf6', strokeDasharray: '5 5' },
+              { dataKey: 'actual', name: t('accountantDashboard.revenueOverview.actual', 'Actual'), color: '#3b82f6' },
+              { dataKey: 'predicted', name: t('accountantDashboard.revenueOverview.predicted', 'Predicted'), color: '#8b5cf6', strokeDasharray: '5 5' },
             ]}
             variant="light"
           />
@@ -498,7 +508,7 @@ export function AccountantDashboard() {
             <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10">
               <TrendingUp size={20} className="text-emerald-600 dark:text-emerald-400" />
             </div>
-            <h4 className="font-bold text-base text-neutral-900 dark:text-white">AI Revenue Forecast</h4>
+            <h4 className="font-bold text-base text-neutral-900 dark:text-white">{t('accountantDashboard.aiForecast.title', 'AI Revenue Forecast')}</h4>
           </div>
 
           {loading ? (
@@ -510,7 +520,7 @@ export function AccountantDashboard() {
           ) : forecastSummary ? (
             <div className="flex-1 flex flex-col space-y-3">
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                {forecastSummary.monthName} projected revenue
+                {t('accountantDashboard.aiForecast.projectedRevenue', '{{month}} projected revenue', { month: forecastSummary.monthName })}
               </p>
               <h3 className="text-3xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
                 {formatCurrency(forecastSummary.projected, true)}
@@ -523,12 +533,12 @@ export function AccountantDashboard() {
                     : 'text-red-500 dark:text-red-400'
                 )}>
                   {forecastSummary.isUp ? '↑' : '↓'}{' '}
-                  {forecastSummary.isUp ? '+' : ''}{forecastSummary.growth}% growth
+                  {forecastSummary.isUp ? '+' : ''}{t('accountantDashboard.aiForecast.growth', '{{growth}}% growth', { growth: forecastSummary.growth })}
                 </p>
               )}
               <div className="bg-neutral-50 dark:bg-neutral-800/50 rounded-xl px-4 py-3 mt-auto">
                 <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  {forecastSummary.monthName} projected at {forecastSummary.projectedShort}
+                  {t('accountantDashboard.aiForecast.projectedAt', '{{month}} projected at {{amount}}', { month: forecastSummary.monthName, amount: forecastSummary.projectedShort })}
                   {Number(forecastSummary.growth) !== 0 && ` (+${forecastSummary.growth}%)`}
                 </p>
               </div>
@@ -536,7 +546,7 @@ export function AccountantDashboard() {
           ) : (
             <div className="flex-1 flex items-center justify-center">
               <p className="text-sm text-neutral-400 dark:text-neutral-500 italic">
-                {insights[0]?.description || 'No forecast data available'}
+                {insights[0]?.description || t('accountantDashboard.aiForecast.noData', 'No forecast data available')}
               </p>
             </div>
           )}
@@ -551,7 +561,7 @@ export function AccountantDashboard() {
 
         {/* Expense Prediction (Monthly) — Bar Chart */}
         <ChartCardShell
-          title="Expense Prediction (Monthly)"
+          title={t('accountantDashboard.expensePrediction.title', 'Expense Prediction (Monthly)')}
           variant="light"
           isEmpty={expensePredictionData.length === 0}
           className="h-full"
@@ -560,8 +570,8 @@ export function AccountantDashboard() {
             data={expensePredictionData}
             xKey="label"
             bars={[
-              { dataKey: 'actual', name: 'Actual Expense', color: '#3b82f6' },
-              { dataKey: 'predicted', name: 'Predicted Expense', color: '#8b5cf6' },
+              { dataKey: 'actual', name: t('accountantDashboard.expensePrediction.actualExpense', 'Actual Expense'), color: '#3b82f6' },
+              { dataKey: 'predicted', name: t('accountantDashboard.expensePrediction.predictedExpense', 'Predicted Expense'), color: '#8b5cf6' },
             ]}
             variant="light"
             yTickFormatter={(v) => `₹${v >= 1000 ? `${parseFloat((v / 1000).toFixed(1))}K` : v}`}
