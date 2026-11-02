@@ -59,6 +59,7 @@
     "completed": "पूर्ण",
     "cancelled": "रद्द",
     "pending": "प्रलंबित",
+      "inProgress": "प्रगतीपथावर",
     "confirmed": "पुष्टी",
     "inProgress": "प्रगतीत",
     "checkedIn": "चेक-इन",
@@ -2325,7 +2326,7 @@
   "medicalRecords": {
     "pageTitle": "वैद्यकीय नोंदी व्यवस्थापन",
     "pageSubtitle": "रुग्णांच्या सर्वसमावेशक आरोग्य नोंदी पहा, अपलोड करा आणि व्यवस्थापित करा",
-    "uploadRecord": "वैद्यकीय नोंद अपलोड करा",
+    "uploadRecord": "वैद्यकीय नोंद जोडा",
     "searchPlaceholder": "रुग्णाचे नाव, निदान किंवा रेकॉर्ड आयडीद्वारे शोधा...",
     "showingText": "दाखवत आहे",
     "ofText": "पैकी",
@@ -2351,7 +2352,7 @@
     "viewDetailsTitle": "वैद्यकीय नोंद तपशील",
     "deleteTitle": "वैद्यकीय नोंद हटवा",
     "deleteDescription": "आपण खरोखर ही वैद्यकीय नोंद हटवू इच्छिता? ही कृती परत करता येणार नाही.",
-    "uploadRecordTitle": "रुग्णाची वैद्यकीय नोंद अपलोड करा",
+    "uploadRecordTitle": "रुग्णाची वैद्यकीय नोंद",
     "editRecordTitle": "वैद्यकीय नोंद संपादित करा",
     "fields": {
       "selectPatient": "रुग्ण निवडा",

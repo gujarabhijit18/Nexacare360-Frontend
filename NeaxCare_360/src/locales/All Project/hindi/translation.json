@@ -59,6 +59,7 @@
     "completed": "पूर्ण",
     "cancelled": "रद्द",
     "pending": "लंबित",
+      "inProgress": "प्रगति पर",
     "confirmed": "पुष्टि",
     "inProgress": "प्रगति में",
     "checkedIn": "चेक-इन",
@@ -2325,7 +2326,7 @@
   "medicalRecords": {
     "pageTitle": "चिकित्सा रिकॉर्ड प्रबंधन",
     "pageSubtitle": "मरीजों के व्यापक स्वास्थ्य रिकॉर्ड देखें, अपलोड करें और प्रबंधित करें",
-    "uploadRecord": "चिकित्सा रिकॉर्ड अपलोड करें",
+    "uploadRecord": "चिकित्सा रिकॉर्ड जोड़ें",
     "searchPlaceholder": "मरीज के नाम, निदान या रिकॉर्ड आईडी से खोजें...",
     "showingText": "दिखाया जा रहा है",
     "ofText": "में से",
@@ -2351,7 +2352,7 @@
     "viewDetailsTitle": "चिकित्सा रिकॉर्ड विवरण",
     "deleteTitle": "चिकित्सा रिकॉर्ड हटाएं",
     "deleteDescription": "क्या आप वाकई इस चिकित्सा रिकॉर्ड को हटाना चाहते हैं? यह कार्रवाई पूर्ववत नहीं की जा सकती।",
-    "uploadRecordTitle": "मरीज का चिकित्सा रिकॉर्ड अपलोड करें",
+    "uploadRecordTitle": "मरीज का चिकित्सा रिकॉर्ड",
     "editRecordTitle": "चिकित्सा रिकॉर्ड संपादित करें",
     "fields": {
       "selectPatient": "मरीज चुनें",

@@ -59,6 +59,7 @@
     "completed": "Completed",
     "cancelled": "Cancelled",
     "pending": "Pending",
+      "inProgress": "In Progress",
     "confirmed": "Confirmed",
     "inProgress": "In Progress",
     "checkedIn": "Checked-In",
@@ -2327,7 +2328,7 @@
   "medicalRecords": {
     "pageTitle": "Medical Records Management",
     "pageSubtitle": "View, upload and manage comprehensive patient health records",
-    "uploadRecord": "Upload Medical Record",
+    "uploadRecord": "Add Medical Record",
     "searchPlaceholder": "Search by patient name, diagnosis, or record ID...",
     "showingText": "Showing",
     "ofText": "of",
@@ -2353,7 +2354,7 @@
     "viewDetailsTitle": "Medical Record Details",
     "deleteTitle": "Delete Medical Record",
     "deleteDescription": "Are you sure you want to delete this medical record? This action cannot be undone.",
-    "uploadRecordTitle": "Upload Patient Medical Record",
+    "uploadRecordTitle": "Patient Medical Record",
     "editRecordTitle": "Edit Medical Record",
     "fields": {
       "selectPatient": "Select Patient",

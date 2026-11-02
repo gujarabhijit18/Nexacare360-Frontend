@@ -802,9 +802,14 @@ export function LabReportsPage() {
       if (res?.success && res?.data) {
         let rawItems = res.data.items || (Array.isArray(res.data) ? res.data : [res.data]);
         if (params.status) {
-          rawItems = rawItems.filter(
-            (item: any) => String(item.status).toLowerCase() === String(params.status).toLowerCase()
-          );
+          const filterNorm = String(params.status).toLowerCase().replace(/[\s-]+/g, '_');
+          rawItems = rawItems.filter((item: any) => {
+            const raw = String(item.status || item.order_status || '').toLowerCase().replace(/[\s-]+/g, '_');
+            if (filterNorm === 'in_progress') {
+              return raw === 'in_progress' || raw === 'inprogress' || raw === 'processing';
+            }
+            return raw === filterNorm;
+          });
         }
         const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
         const curDoctors = doctorsListRef.current.length > 0 ? doctorsListRef.current : doctorsList;
@@ -1320,9 +1325,14 @@ export function LabReportsPage() {
       if (res?.success && res?.data) {
         let rawItems = res.data.items || [];
         if (params.status) {
-          rawItems = rawItems.filter(
-            (order: any) => String(order.status).toLowerCase() === String(params.status).toLowerCase()
-          );
+          const filterNorm = String(params.status).toLowerCase().replace(/[\s-]+/g, '_');
+          rawItems = rawItems.filter((order: any) => {
+            const raw = String(order.status || order.order_status || '').toLowerCase().replace(/[\s-]+/g, '_');
+            if (filterNorm === 'in_progress') {
+              return raw === 'in_progress' || raw === 'inprogress' || raw === 'processing';
+            }
+            return raw === filterNorm;
+          });
         }
         const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
         const curDropdownTests = dropdownTestsRef.current.length > 0 ? dropdownTestsRef.current : dropdownTests;
@@ -1718,6 +1728,7 @@ export function LabReportsPage() {
                 <option value="all">{t('labReportsPage.allStatuses')}</option>
                 <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
                 <option value="pending">{t('labReportsPage.statusOptions.pending')}</option>
+                <option value="in_progress">{t('labReportsPage.statusOptions.inProgress', 'In Progress')}</option>
                 <option value="collected">{t('labReportsPage.statusOptions.collected')}</option>
                 <option value="completed">{t('labReportsPage.statusOptions.completed')}</option>
                 <option value="cancelled">{t('labReportsPage.statusOptions.cancelled')}</option>
@@ -1839,14 +1850,26 @@ export function LabReportsPage() {
                     let label = '';
                     let colorClass = '';
 
-                    if (statusStr === 'completed') {
+                    if (
+                      statusStr === 'completed' ||
+                      statusStr === 'approved' ||
+                      statusStr.includes('approved') ||
+                      statusStr === 'verified' ||
+                      statusStr === 'ready' ||
+                      statusStr === 'report_ready'
+                    ) {
                       variant = 'success';
                       colorClass = 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
-                      label = t('labReportsPage.statusOptions.completed', 'Completed');
-                    } else if (statusStr === 'collected' || statusStr === 'sample_collected') {
+                      label = getTranslatedStatusLabel(rawStatus);
+                    } else if (
+                      statusStr === 'collected' ||
+                      statusStr === 'sample_collected' ||
+                      statusStr === 'draft' ||
+                      statusStr.includes('draft')
+                    ) {
                       variant = 'warning';
                       colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10';
-                      label = 'Sample Collected';
+                      label = getTranslatedStatusLabel(rawStatus);
                     } else if (statusStr === 'in_progress' || statusStr === 'inprogress' || statusStr === 'processing') {
                       variant = 'default';
                       colorClass = 'text-cyan-700 dark:text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
@@ -1859,12 +1882,13 @@ export function LabReportsPage() {
                       variant = 'secondary';
                       colorClass = 'text-blue-600 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
                       label = t('labReportsPage.statusOptions.ordered', 'Ordered');
-                    } else if (statusStr === 'cancelled' || statusStr === 'canceled') {
+                    } else if (statusStr === 'cancelled' || statusStr === 'canceled' || statusStr === 'rejected') {
                       variant = 'destructive';
                       colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10';
                       label = t('labReportsPage.statusOptions.cancelled', 'Cancelled');
                     } else if (rawStatus) {
                       variant = 'secondary';
+                      colorClass = 'text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-white/10';
                       label = getTranslatedStatusLabel(rawStatus);
                     } else {
                       variant = row.is_active ? 'success' : 'secondary';
@@ -1949,6 +1973,7 @@ export function LabReportsPage() {
                 <option value="all">{t('labReportsPage.allStatuses')}</option>
                 <option value="ordered">{t('labReportsPage.statusOptions.ordered')}</option>
                 <option value="pending">{t('labReportsPage.statusOptions.pending')}</option>
+                <option value="in_progress">{t('labReportsPage.statusOptions.inProgress', 'In Progress')}</option>
                 <option value="collected">{t('labReportsPage.statusOptions.collected')}</option>
                 <option value="completed">{t('labReportsPage.statusOptions.completed')}</option>
                 <option value="cancelled">{t('labReportsPage.statusOptions.cancelled')}</option>
@@ -2043,21 +2068,36 @@ export function LabReportsPage() {
                     let variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'default' = 'secondary';
                     let colorClass = '';
 
-                    if (statusStr === 'completed') {
+                    if (
+                      statusStr === 'completed' ||
+                      statusStr === 'approved' ||
+                      statusStr.includes('approved') ||
+                      statusStr === 'verified' ||
+                      statusStr === 'ready' ||
+                      statusStr === 'report_ready'
+                    ) {
                       variant = 'success';
                       colorClass = 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
-                    } else if (statusStr === 'collected' || statusStr === 'sample_collected') {
+                    } else if (
+                      statusStr === 'collected' ||
+                      statusStr === 'sample_collected' ||
+                      statusStr === 'draft' ||
+                      statusStr.includes('draft')
+                    ) {
                       variant = 'warning';
                       colorClass = 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10';
                     } else if (statusStr === 'in_progress' || statusStr === 'inprogress' || statusStr === 'pending' || statusStr === 'processing') {
                       variant = 'default';
                       colorClass = 'text-cyan-700 dark:text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
-                    } else if (statusStr === 'cancelled' || statusStr === 'canceled') {
+                    } else if (statusStr === 'cancelled' || statusStr === 'canceled' || statusStr === 'rejected') {
                       variant = 'destructive';
                       colorClass = 'text-rose-700 dark:text-rose-300 border-rose-500/30 bg-rose-500/10';
                     } else if (statusStr === 'ordered') {
                       variant = 'secondary';
                       colorClass = 'text-blue-600 dark:text-blue-300 border-blue-500/30 bg-blue-500/10';
+                    } else {
+                      variant = 'secondary';
+                      colorClass = 'text-neutral-700 dark:text-neutral-300 border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-white/10';
                     }
 
                     return (
