@@ -58,7 +58,6 @@ import {
   getApiErrorMessage,
   clearApiCache,
   exportPatientsApi,
-  getApiAccessToken,
   uploadPatientsBulkApi,
   downloadPatientsBulkTemplateApi,
   extractPatientRecord,
@@ -1079,51 +1078,12 @@ export function PatientsPage() {
     setExportingPatients(true);
     setShowExportPopup(false);
     try {
-      const token = getApiAccessToken();
-      const queryParams = new URLSearchParams();
-      queryParams.append('format', format || 'excel');
-      if (status && status !== 'All' && status !== '--') {
-        queryParams.append('status', status);
-      }
-
-      const apiUrl = `https://api.nexacare360.com/api/v1/patients/export?${queryParams.toString()}`;
-
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        headers,
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-        saveBlobAsFile(blob, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
-        showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
-      } else {
-        const params: Record<string, string> = { format };
-        if (status && status !== 'All' && status !== '--') params.status = status;
-        const res = await exportPatientsApi(params);
-        if (res instanceof Blob) {
-          const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-          saveBlobAsFile(res, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
-          showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
-        } else if (typeof res === 'string' && res.length > 0) {
-          const byteString = atob(res);
-          const ab = new ArrayBuffer(byteString.length);
-          const ia = new Uint8Array(ab);
-          for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-          const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-          const blob = new Blob([ab], { type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-          saveBlobAsFile(blob, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
-          showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
-        } else {
-          showToast('Patients exported successfully', 'success');
-        }
-      }
+      const params: Record<string, string> = { format };
+      if (status && status !== 'All' && status !== '--') params.status = status;
+      const blob = await exportPatientsApi(params);
+      const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+      saveBlobAsFile(blob, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
+      showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
     } catch (err) {
       showApiError(err);
     } finally {
