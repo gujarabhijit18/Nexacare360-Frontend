@@ -27,7 +27,35 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { normalizeAppLanguage } from '@/i18n';
 
-const LOCAL_STORAGE_TESTS_KEY = 'nexacare_lab_tests';
+const extractLabTestItems = (res: any): LabTest[] => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  const nested = res.data;
+  if (Array.isArray(nested)) return nested;
+  if (Array.isArray(nested?.items)) return nested.items;
+  if (Array.isArray(nested?.data)) return nested.data;
+  if (Array.isArray(nested?.data?.items)) return nested.data.items;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+};
+
+const extractListMeta = (res: any): { total: number; pages: number } => {
+  const nested = res?.data ?? res ?? {};
+  const total = Number(nested.total ?? res?.total ?? 0) || 0;
+  const size = Number(nested.size ?? res?.size ?? 0) || 0;
+  const pages = Number(nested.pages ?? res?.pages ?? 0) || (size > 0 && total > 0 ? Math.ceil(total / size) : 0);
+  return { total, pages };
+};
+
+const extractDepartmentItems = (res: any): any[] => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  const nested = res.data;
+  if (Array.isArray(nested)) return nested;
+  if (Array.isArray(nested?.items)) return nested.items;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+};
 
 export const SAMPLE_SPECIMEN_OPTIONS = [
   'Whole Blood',
@@ -96,15 +124,7 @@ export function LabPatientTestManagementPage() {
     return sampleType;
   }, [t]);
 
-  // Test data and loading states - initialize from localStorage for instant retention on reload
-  const [labTests, setLabTests] = useState<LabTest[]>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_TESTS_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [departmentsList, setDepartmentsList] = useState<any[]>([]);
   const [isLoadingTests, setIsLoadingTests] = useState(false);
 
@@ -138,76 +158,74 @@ export function LabPatientTestManagementPage() {
   const [viewedTest, setViewedTest] = useState<LabTest | null>(null);
   const [viewingTestId, setViewingTestId] = useState<string | number | null>(null);
 
-  // Fetch tests and departments from API
+  // Fetch tests and departments from the backend (catalog is not stored in localStorage).
   const loadLabTests = useCallback(async () => {
     setIsLoadingTests(true);
     try {
-      let apiItems: LabTest[] = [];
-      let depts: any[] = [];
-
-      if (hasApiAccessToken()) {
-        try {
-          const [testsRes, deptsRes] = await Promise.all([
-            // Request newest tests first so newly created tests are on the first page
-            listLabTestsApi({ page: 1, size: 100, sort_by: 'id', sort_order: 'desc' }),
-            listDepartmentsApi({ page: 1, size: 100 }).catch(() => null),
-          ]);
-
-          // Safely extract test items across various response wrapper structures
-          const rawTests = testsRes?.data?.items || testsRes?.items || (Array.isArray(testsRes?.data) ? testsRes.data : Array.isArray(testsRes) ? testsRes : []);
-          apiItems = Array.isArray(rawTests) ? rawTests : [];
-
-          if (deptsRes?.success && deptsRes?.data) {
-            depts = Array.isArray(deptsRes.data) ? deptsRes.data : deptsRes.data.items || [];
-          } else if (Array.isArray(deptsRes?.items)) {
-            depts = deptsRes.items;
-          } else if (Array.isArray(deptsRes)) {
-            depts = deptsRes;
-          }
-        } catch (apiErr) {
-          console.warn('API error loading lab tests, falling back to local storage:', apiErr);
-        }
+      if (!hasApiAccessToken()) {
+        setLabTests([]);
+        return;
       }
 
-      // Retrieve locally saved tests
-      let localTests: LabTest[] = [];
+      const pageSize = 200;
+      const firstRes = await listLabTestsApi({
+        page: 1,
+        size: pageSize,
+        sort_by: 'id',
+        sort_order: 'desc',
+      });
+      const byId = new Map<string, LabTest>();
+      const addItems = (items: LabTest[]) => {
+        items.forEach((t, idx) => {
+          const key = String(
+            t?.id ??
+            (t as any)?.test_id ??
+            t?.test_code ??
+            t?.test_name ??
+            `row-${byId.size}-${idx}`
+          );
+          if (key && !byId.has(key)) byId.set(key, t);
+        });
+      };
+      addItems(extractLabTestItems(firstRes));
+
+      const { total, pages } = extractListMeta(firstRes);
+      const totalPages = Math.min(
+        25,
+        Math.max(pages || 1, total > 0 ? Math.ceil(total / pageSize) : 1)
+      );
+
+      if (totalPages > 1) {
+        const remaining = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            listLabTestsApi({
+              page: i + 2,
+              size: pageSize,
+              sort_by: 'id',
+              sort_order: 'desc',
+            }).catch(() => null)
+          )
+        );
+        remaining.forEach((res) => addItems(extractLabTestItems(res)));
+      }
+
+      const apiItems = Array.from(byId.values()).sort((a, b) => Number(b.id) - Number(a.id));
+      setLabTests(apiItems);
+
       try {
-        const saved = localStorage.getItem(LOCAL_STORAGE_TESTS_KEY);
-        localTests = saved ? JSON.parse(saved) : [];
+        const deptsRes = await listDepartmentsApi({ page: 1, size: 200 });
+        const depts = extractDepartmentItems(deptsRes);
+        if (depts.length > 0) setDepartmentsList(depts);
       } catch {
-        localTests = [];
-      }
-
-      // Merge local tests and API items (favor local updates/new tests, prevent duplicates)
-      const mergedMap = new Map<string, LabTest>();
-      // First insert local tests so newly created ones are at the front
-      localTests.forEach((t) => {
-        const key = String(t.id || t.test_code || t.test_name);
-        if (key) mergedMap.set(key, t);
-      });
-      // Then insert API items if not already present, or update them
-      apiItems.forEach((t) => {
-        const key = String(t.id || t.test_code || t.test_name);
-        if (key && !mergedMap.has(key)) {
-          mergedMap.set(key, t);
-        }
-      });
-
-      const finalTests = Array.from(mergedMap.values());
-      setLabTests(finalTests);
-      if (finalTests.length > 0) {
-        localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(finalTests));
-      }
-
-      if (depts.length > 0) {
-        setDepartmentsList(depts);
+        // Departments are only needed for labels; tests should still render.
       }
     } catch (err) {
       console.error('Failed to load lab tests:', err);
+      showApiError(err, t('labPatientTestManagementPage.toasts.fetchFailed', 'Failed to load lab tests from the server.'));
     } finally {
       setIsLoadingTests(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadLabTests();
@@ -286,11 +304,8 @@ export function LabPatientTestManagementPage() {
       const res = await deleteLabTestApi(testToDelete);
       if (res?.success) {
         toast.success(t('labPatientTestManagementPage.toasts.deleteSuccess', 'Lab Test deleted successfully.'));
-        setLabTests(prev => {
-          const updated = prev.filter(t => String(t.id) !== String(testToDelete));
-          localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
-          return updated;
-        });
+        setLabTests(prev => prev.filter(t => String(t.id) !== String(testToDelete)));
+        await loadLabTests();
       } else {
         toast.error(res?.message || t('labPatientTestManagementPage.toasts.deleteFailed', 'Failed to delete lab test.'));
       }
@@ -345,13 +360,10 @@ export function LabPatientTestManagementPage() {
         if (res?.success) {
           toast.success(t('labPatientTestManagementPage.toasts.updateSuccess', 'Lab Test updated successfully!'));
           const updatedItem = res.data ? (res.data as LabTest) : { ...payload, id: editingTestId };
-          setLabTests(prev => {
-            const updated = prev.map(t => String(t.id) === editingTestId ? { ...t, ...updatedItem } : t);
-            localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
-            return updated;
-          });
+          setLabTests(prev => prev.map(t => String(t.id) === editingTestId ? { ...t, ...updatedItem } : t));
           setIsCreateTestModalOpen(false);
           resetTestForm();
+          await loadLabTests();
         } else {
           toast.error(res?.message || t('labPatientTestManagementPage.toasts.updateFailed', 'Failed to update lab test.'));
         }
@@ -360,13 +372,10 @@ export function LabPatientTestManagementPage() {
         if (res?.success && res?.data) {
           const newTest = res.data as LabTest;
           toast.success(res.message || t('labPatientTestManagementPage.toasts.createSuccess', { name: newTest.test_name, defaultValue: `Lab Test "${newTest.test_name}" created successfully!` }));
-          setLabTests(prev => {
-            const updated = [newTest, ...prev.filter(t => String(t.id) !== String(newTest.id))];
-            localStorage.setItem(LOCAL_STORAGE_TESTS_KEY, JSON.stringify(updated));
-            return updated;
-          });
+          setLabTests(prev => [newTest, ...prev.filter(t => String(t.id) !== String(newTest.id))]);
           setIsCreateTestModalOpen(false);
           resetTestForm();
+          await loadLabTests();
         } else {
           toast.error(res?.message || t('labPatientTestManagementPage.toasts.createFailed', 'Failed to create lab test.'));
         }
