@@ -30,7 +30,6 @@ import {
   CheckCheck,
   QrCode,
   Send,
-  Plus,
   UserCheck,
   Search,
   Inbox,
@@ -55,7 +54,6 @@ import { StatCard } from '@/components/cards/StatCard';
 import {
   collectSampleApi,
   listLabOrdersApi,
-  createLabOrderApi,
   getLabOrderByIdApi,
   listLabTestsApi,
   listLabSamplesApi,
@@ -368,17 +366,6 @@ export function NurseLabPage() {
   const [selectedReport, setSelectedReport] = useState<EnhancedLabReport | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [loadingReportDetail, setLoadingReportDetail] = useState(false);
-
-  // Create Lab Test Order Modal state for assigned patients
-  const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
-  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [newOrderForm, setNewOrderForm] = useState({
-    patientId: '',
-    testName: 'Complete Blood Count (CBC)',
-    priority: 'routine' as 'routine' | 'urgent' | 'stat',
-    doctorName: '',
-    notes: '',
-  });
 
   // Comprehensive match for patients assigned to the logged-in nurse
   const isPatientAssigned = useCallback(
@@ -2041,20 +2028,6 @@ export function NurseLabPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const firstAssigned = assignedPatients[0];
-                  if (firstAssigned) {
-                    setNewOrderForm(f => ({ ...f, patientId: String(firstAssigned.id || firstAssigned.dbId) }));
-                  }
-                  setIsNewOrderModalOpen(true);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:from-blue-800 active:to-indigo-800 text-white font-bold text-xs h-9 px-4 shadow-md shadow-blue-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Plus size={15} className="text-white shrink-0" />
-                <span>Order Lab Test</span>
-              </button>
-              <button
-                type="button"
                 onClick={handleOpenTopCollectModal}
                 className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 hover:bg-neutral-50 dark:hover:bg-slate-700 text-neutral-800 dark:text-neutral-100 font-bold text-xs h-9 px-3.5 shadow-xs cursor-pointer transition-all"
               >
@@ -3647,215 +3620,6 @@ export function NurseLabPage() {
                 </Button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-      {/* Create Lab Test Order Modal for Assigned Patients */}
-      {isNewOrderModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-neutral-200 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-5 border-b border-neutral-100 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/50">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
-                  <FlaskConical size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-                    Order Lab Test for Assigned Patient
-                  </h3>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-                    Create a laboratory diagnostic test requisition for your bedside inpatient
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsNewOrderModalOpen(false)}
-                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white rounded-lg p-1 transition-colors cursor-pointer"
-                title="Close modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!newOrderForm.patientId) {
-                  toast.error('Please select an assigned patient.');
-                  return;
-                }
-
-                setIsSubmittingOrder(true);
-                try {
-                  const cleanPatientId = Number(String(newOrderForm.patientId).replace(/\D/g, '')) || 1;
-                  const payload: any = {
-                    patient_id: cleanPatientId,
-                    test_name: newOrderForm.testName,
-                    lab_test_id: 1,
-                    priority: newOrderForm.priority,
-                    notes: newOrderForm.notes.trim() || `Ordered by Nurse ${nurseDisplayName}`,
-                    doctor_name: newOrderForm.doctorName || 'Attending Physician',
-                    ordered_at: new Date().toISOString(),
-                  };
-
-                  try {
-                    await createLabOrderApi(payload);
-                  } catch (err) {
-                    console.warn('createLabOrderApi fallback, attempting direct order creation:', err);
-                  }
-
-                  toast.success(`Lab test order created successfully for ${patientOptions.find(p => p.id === newOrderForm.patientId)?.name || 'patient'}!`);
-                  setIsNewOrderModalOpen(false);
-                  setNewOrderForm({
-                    patientId: '',
-                    testName: 'Complete Blood Count (CBC)',
-                    priority: 'routine',
-                    doctorName: 'Dr. Sarah Jenkins',
-                    notes: '',
-                  });
-
-                  // Automatically re-fetch API so the new test order shows immediately
-                  await handleRefresh(false);
-                } catch (err: any) {
-                  toast.error(err?.message || 'Failed to create lab test order.');
-                } finally {
-                  setIsSubmittingOrder(false);
-                }
-              }}
-              className="p-5 space-y-4 max-h-[80vh] overflow-y-auto"
-            >
-              {/* Select Assigned Patient */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-700 dark:text-slate-300 block mb-1">
-                  Assigned Patient <span className="text-rose-500">*</span>
-                </label>
-                {assignedPatients.length > 0 ? (
-                  <select
-                    className="w-full h-9 rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    value={newOrderForm.patientId}
-                    onChange={e => setNewOrderForm(f => ({ ...f, patientId: e.target.value }))}
-                    required
-                  >
-                    <option value="">Select assigned patient...</option>
-                    {assignedPatients.map(p => {
-                      const id = String(p.id || p.dbId);
-                      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
-                      const code = p.patient_code || `P-${id}`;
-                      return (
-                        <option key={id} value={id}>
-                          {name} ({code})
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : (
-                  <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200 dark:border-amber-800">
-                    No assigned patients found for this nurse shift. Please assign a patient first.
-                  </p>
-                )}
-              </div>
-
-              {/* Common Test Selection */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-700 dark:text-slate-300 block mb-1">
-                  Laboratory Test Investigation <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  className="w-full h-9 rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  value={newOrderForm.testName}
-                  onChange={e => setNewOrderForm(f => ({ ...f, testName: e.target.value }))}
-                  required
-                >
-                  <option value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
-                  <option value="Comprehensive Metabolic Panel (CMP)">Comprehensive Metabolic Panel (CMP)</option>
-                  <option value="Basic Metabolic Panel (BMP)">Basic Metabolic Panel (BMP)</option>
-                  <option value="Lipid Profile">Lipid Profile</option>
-                  <option value="Liver Function Tests (LFT)">Liver Function Tests (LFT)</option>
-                  <option value="Renal Function Test (KFT/RFT)">Renal Function Test (KFT/RFT)</option>
-                  <option value="Urinalysis (Routine & Microscopic)">Urinalysis (Routine & Microscopic)</option>
-                  <option value="Blood Culture & Sensitivity">Blood Culture & Sensitivity</option>
-                  <option value="Thyroid Profile (TSH, T3, T4)">Thyroid Profile (TSH, T3, T4)</option>
-                  <option value="Cardiac Enzymes / Troponin I">Cardiac Enzymes / Troponin I</option>
-                  <option value="Coagulation Panel (PT/INR, aPTT)">Coagulation Panel (PT/INR, aPTT)</option>
-                  <option value="Arterial Blood Gas (ABG)">Arterial Blood Gas (ABG)</option>
-                  <option value="Serum Electrolytes (Na, K, Cl)">Serum Electrolytes (Na, K, Cl)</option>
-                  <option value="Glycated Hemoglobin (HbA1c)">Glycated Hemoglobin (HbA1c)</option>
-                  <option value="C-Reactive Protein (CRP / hs-CRP)">C-Reactive Protein (CRP / hs-CRP)</option>
-                </select>
-              </div>
-
-              {/* Priority & Attending Physician */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-semibold text-neutral-700 dark:text-slate-300 block mb-1">
-                    Priority <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    value={newOrderForm.priority}
-                    onChange={e => setNewOrderForm(f => ({ ...f, priority: e.target.value as any }))}
-                  >
-                    <option value="routine">Routine</option>
-                    <option value="urgent">Urgent</option>
-                    <option value="stat">STAT (Emergency)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-neutral-700 dark:text-slate-300 block mb-1">
-                    Attending Physician
-                  </label>
-                  <Input
-                    className="h-9 text-xs"
-                    placeholder="e.g. Dr. Sarah Jenkins"
-                    value={newOrderForm.doctorName}
-                    onChange={e => setNewOrderForm(f => ({ ...f, doctorName: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              {/* Clinical Notes / Doctor Instructions */}
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-700 dark:text-slate-300 block mb-1">
-                  Clinical Notes / Specimen Instructions
-                </label>
-                <Input
-                  className="h-9 text-xs"
-                  placeholder="e.g. Fasting sample required, post-medication monitoring..."
-                  value={newOrderForm.notes}
-                  onChange={e => setNewOrderForm(f => ({ ...f, notes: e.target.value }))}
-                />
-              </div>
-
-              {/* Logged in Nurse Info Footer */}
-              <div className="text-[11px] text-neutral-500 dark:text-slate-400 bg-neutral-50 dark:bg-slate-800 p-2.5 rounded-xl border border-neutral-200/60 dark:border-slate-700 flex items-center justify-between">
-                <span>Duty Nurse: <strong>{nurseDisplayName}</strong></span>
-                <span className="font-mono text-primary-700 dark:text-primary-400">ID #{nurseId}</span>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100 dark:border-slate-800">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsNewOrderModalOpen(false)}
-                  className="text-neutral-600 dark:text-slate-300 hover:text-neutral-900"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!newOrderForm.patientId || isSubmittingOrder}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs h-9 px-4 flex items-center gap-1.5 shadow-sm shadow-blue-600/20 cursor-pointer"
-                >
-                  {isSubmittingOrder ? 'Submitting...' : 'Create Test Order'}
-                </Button>
-              </div>
-            </form>
           </div>
         </div>
       )}

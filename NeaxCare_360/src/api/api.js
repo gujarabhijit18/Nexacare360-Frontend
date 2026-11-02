@@ -3631,17 +3631,26 @@ export const getExpiryAlertsApi = async (params = {}) =>
     const raw = res?.data ?? res;
     const items = Array.isArray(raw)
       ? raw
-      : Array.isArray(raw?.data)
-        ? raw.data
-        : Array.isArray(raw?.items)
-          ? raw.items
-          : Array.isArray(raw?.expiring_items)
-            ? raw.expiring_items
-            : Array.isArray(raw?.expired_items)
-              ? raw.expired_items
-              : [];
+      : Array.isArray(raw?.data?.items)
+        ? raw.data.items
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : Array.isArray(raw?.items)
+            ? raw.items
+            : Array.isArray(raw?.expiring_items)
+              ? raw.expiring_items
+              : Array.isArray(raw?.expired_items)
+                ? raw.expired_items
+                : Array.isArray(raw?.data?.expiring_items)
+                  ? raw.data.expiring_items
+                  : Array.isArray(raw?.data?.expired_items)
+                    ? raw.data.expired_items
+                    : [];
 
     const total = Number(
+      raw?.data?.total ??
+      raw?.data?.total_count ??
+      raw?.data?.count ??
       raw?.total ??
       raw?.total_count ??
       raw?.totalCount ??
@@ -3801,21 +3810,29 @@ export const listStockTransactionsApi = async (params = {}) =>
       const rawData = res?.data ?? res;
       const items = Array.isArray(rawData?.items)
         ? rawData.items
-        : Array.isArray(rawData?.data)
-          ? rawData.data
-          : Array.isArray(rawData)
-            ? rawData
-            : [];
+        : Array.isArray(rawData?.data?.items)
+          ? rawData.data.items
+          : Array.isArray(rawData?.data)
+            ? rawData.data
+            : Array.isArray(rawData)
+              ? rawData
+              : Array.isArray(res?.data?.items)
+                ? res.data.items
+                : Array.isArray(res?.items)
+                  ? res.items
+                  : [];
 
-      if (items.length > 0) {
+      const totalCount = rawData?.data?.total ?? rawData?.total ?? items.length;
+
+      if (items.length > 0 || res?.status === 200 || rawData?.success === true) {
         return {
           success: true,
           data: {
             items,
-            total: rawData?.total ?? items.length,
+            total: totalCount,
             page: queryParams.page,
             size: queryParams.size,
-            pages: Math.max(1, Math.ceil((rawData?.total ?? items.length) / queryParams.size))
+            pages: Math.max(1, Math.ceil(totalCount / queryParams.size))
           }
         };
       }
@@ -3938,13 +3955,13 @@ export const createStockTransactionApi = async (payload) =>
       transaction_number: backendResult?.data?.transaction_number || backendResult?.transaction_number || mockTxNumber,
       item_id: itemId,
       item_name: itemName,
-      warehouse_id: whId,
+      warehouse_id: validWhId,
       warehouse_name: warehouseName,
       transaction_type: rawType.toUpperCase(),
       quantity: qty,
       unit_cost: unitCost,
       reference_type: payload.reference_type ? String(payload.reference_type).toUpperCase().trim() : 'PURCHASE_ORDER',
-      reference_id: refId,
+      reference_id: validRefId,
       notes: primaryPayload.notes,
       ...(payload.target_warehouse_id ? { target_warehouse_id: Number(payload.target_warehouse_id) } : {}),
       transaction_date: new Date().toISOString(),
@@ -4431,15 +4448,22 @@ export const getReorderAlertsApi = async (params = {}) =>
     const raw = res?.data ?? res;
     let items = Array.isArray(raw)
       ? raw
-      : Array.isArray(raw?.data)
-        ? raw.data
-        : Array.isArray(raw?.items)
-          ? raw.items
-          : Array.isArray(raw?.alerts)
-            ? raw.alerts
-            : [];
+      : Array.isArray(raw?.data?.items)
+        ? raw.data.items
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : Array.isArray(raw?.items)
+            ? raw.items
+            : Array.isArray(raw?.alerts)
+              ? raw.alerts
+              : Array.isArray(raw?.data?.alerts)
+                ? raw.data.alerts
+                : [];
 
     const total = Number(
+      raw?.data?.total ??
+      raw?.data?.total_count ??
+      raw?.data?.count ??
       raw?.total ??
       raw?.total_count ??
       raw?.totalCount ??
@@ -4473,13 +4497,17 @@ export const getReorderAlertsApi = async (params = {}) =>
               const rData = r?.data ?? r;
               return Array.isArray(rData)
                 ? rData
-                : Array.isArray(rData?.data)
-                  ? rData.data
-                  : Array.isArray(rData?.items)
-                    ? rData.items
-                    : Array.isArray(rData?.alerts)
-                      ? rData.alerts
-                      : [];
+                : Array.isArray(rData?.data?.items)
+                  ? rData.data.items
+                  : Array.isArray(rData?.data)
+                    ? rData.data
+                    : Array.isArray(rData?.items)
+                      ? rData.items
+                      : Array.isArray(rData?.alerts)
+                        ? rData.alerts
+                        : Array.isArray(rData?.data?.alerts)
+                          ? rData.data.alerts
+                          : [];
             })
             .catch(() => [])
         );
