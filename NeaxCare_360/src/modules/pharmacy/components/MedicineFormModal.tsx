@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, X } from 'lucide-react';
 import type { Medicine } from '../types';
-import { getApiErrorMessage, listPharmacySuppliersApi, listVendorsApi, listWarehousesApi } from '@/api/api';
+import { getApiErrorMessage, listPharmacySuppliersApi, listVendorsApi } from '@/api/api';
 import { usePharmacy } from '../context/PharmacyContext';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { AppTheme } from '@/theme/AppTheme';
@@ -52,18 +52,12 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const [loadingSuppliers, setLoadingSuppliers] = useState<boolean>(false);
   const [isCustomSupplier, setIsCustomSupplier] = useState<boolean>(false);
 
-  const [warehousesList, setWarehousesList] = useState<{ id: number | string; name: string }[]>([]);
-  const [loadingWarehouses, setLoadingWarehouses] = useState<boolean>(false);
-  const [isCustomWarehouse, setIsCustomWarehouse] = useState<boolean>(false);
-
   useEffect(() => {
     if (open) {
       const initSupplier = initialValue?.supplier || (initialValue as any)?.manufacturer || '';
-      const initWarehouse = initialValue?.warehouse || (initialValue as any)?.warehouse_name || (initialValue as any)?.warehouseName || '';
-      setForm(initialValue ? { ...initialValue, supplier: initSupplier, warehouse: initWarehouse, warehouse_name: initWarehouse } : emptyMedicine);
+      setForm(initialValue ? { ...initialValue, supplier: initSupplier } : emptyMedicine);
       setLocalError(null);
       setIsCustomSupplier(false);
-      setIsCustomWarehouse(false);
 
       let isMounted = true;
       const fetchSuppliers = async () => {
@@ -114,53 +108,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
         }
       };
 
-      const fetchWarehouses = async () => {
-        setLoadingWarehouses(true);
-        try {
-          const res = await listWarehousesApi({ page: 1, size: 200 });
-          const raw = (res as any)?.data ?? res;
-          const items = Array.isArray(raw?.items)
-            ? raw.items
-            : Array.isArray(raw?.warehouses)
-              ? raw.warehouses
-              : Array.isArray(raw?.data)
-                ? raw.data
-                : Array.isArray(raw)
-                  ? raw
-                  : [];
-
-          const seen = new Set<string>();
-          const list: { id: number | string; name: string }[] = [];
-
-          const addWarehouse = (id: any, name: any) => {
-            const trimmedName = String(name || '').trim();
-            if (trimmedName && trimmedName !== '-' && trimmedName !== 'null' && trimmedName !== 'undefined' && !seen.has(trimmedName.toLowerCase())) {
-              seen.add(trimmedName.toLowerCase());
-              list.push({ id: id || trimmedName, name: trimmedName });
-            }
-          };
-
-          items.forEach((wh: any) => {
-            addWarehouse(wh.id ?? wh.warehouse_id, wh.name ?? wh.warehouse_name);
-          });
-
-          if (isMounted) {
-            setWarehousesList(list);
-          }
-        } catch (err) {
-          console.warn('Failed to load warehouses list:', err);
-          if (isMounted) {
-            setWarehousesList([]);
-          }
-        } finally {
-          if (isMounted) {
-            setLoadingWarehouses(false);
-          }
-        }
-      };
-
       fetchSuppliers();
-      fetchWarehouses();
 
       return () => {
         isMounted = false;
@@ -254,7 +202,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       required: true,
       min: todayStr
     },
-    { key: 'warehouse', label: t('pharmacyMedicines.modal.warehouse', 'Storage Warehouse'), type: 'text', required: false, placeholder: 'e.g. Medical store warehouse' },
     { key: 'supplier', label: t('pharmacyMedicines.modal.supplier', 'Manufacturer'), type: 'text', required: false, placeholder: 'e.g. Cipla (Optional)' },
     { key: 'description', label: t('pharmacyMedicines.modal.description', 'Description'), type: 'text', required: false, placeholder: 'Optional details' },
   ];
@@ -341,7 +288,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       <SheetContent className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-neutral-100" style={{ fontFamily: AppTheme.typography.fontFamily.primary }}>
         <SheetHeader className="border-neutral-100 dark:border-white/10 pb-3">
           <SheetTitle className="text-sm font-bold uppercase tracking-wider text-neutral-900 dark:text-white">
-            {initialValue ? t('pharmacyMedicines.modal.editTitle', 'Edit Medicine') : t('pharmacyMedicines.modal.addTitle', 'Add Medicine')}
             {initialValue ? t('pharmacyMedicines.modal.editTitle', 'Edit Medicine') : t('pharmacyMedicines.modal.addTitle', 'Add Medicine')}
           </SheetTitle>
           <SheetCloseButton className="text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 dark:text-neutral-400 dark:hover:text-white" />
@@ -466,85 +412,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
           >
             {fields.map((field) => {
-              if (field.key === 'warehouse') {
-                const currentWarehouse = String(form.warehouse || (form as any).warehouse_name || '');
-                const isCustom = isCustomWarehouse;
-
-                return (
-                  <div key={field.key} className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold uppercase text-neutral-500">
-                        {field.label} {field.required ? <span className="text-rose-500">*</span> : <span className="text-neutral-400 font-normal lowercase text-[9px]">(optional)</span>}
-                      </label>
-                      {isCustom ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsCustomWarehouse(false);
-                            setForm((prev) => ({ ...prev, warehouse: '', warehouse_name: '', warehouse_id: undefined }));
-                          }}
-                          className="text-[10px] text-indigo-600 hover:text-indigo-800 font-medium hover:underline cursor-pointer"
-                        >
-                          {t('pharmacyMedicines.modal.chooseFromList', 'Select from list')}
-                        </button>
-                      ) : null}
-                    </div>
-
-                    {isCustom ? (
-                      <input
-                        type="text"
-                        value={currentWarehouse}
-                        placeholder={t('pharmacyMedicines.modal.warehouseCustomPlaceholder', 'Enter warehouse name')}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setForm((prev) => ({ ...prev, warehouse: val, warehouse_name: val }));
-                        }}
-                        className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all"
-                      />
-                    ) : (
-                      <div className="relative">
-                        <select
-                          value={currentWarehouse}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === '__custom__') {
-                              setIsCustomWarehouse(true);
-                              setForm((prev) => ({ ...prev, warehouse: '', warehouse_name: '', warehouse_id: undefined }));
-                            } else {
-                              const found = warehousesList.find((w) => w.name === val || String(w.id) === val);
-                              setForm((prev) => ({
-                                ...prev,
-                                warehouse: val,
-                                warehouse_name: val,
-                                ...(found?.id != null ? { warehouse_id: found.id } : {}),
-                              }));
-                            }
-                          }}
-                          className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 pr-8 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all appearance-none cursor-pointer"
-                        >
-                          <option value="">{t('pharmacyMedicines.modal.selectWarehousePlaceholder', 'Select Warehouse (Optional)')}</option>
-                          {loadingWarehouses && (
-                            <option value="" disabled>Loading warehouses...</option>
-                          )}
-                          {currentWarehouse && !warehousesList.some((w) => w.name === currentWarehouse) && (
-                            <option value={currentWarehouse}>{currentWarehouse}</option>
-                          )}
-                          {warehousesList.map((wh) => (
-                            <option key={wh.id} value={wh.name}>
-                              {wh.name}
-                            </option>
-                          ))}
-                          <option value="__custom__">
-                            + {t('pharmacyMedicines.modal.customWarehouseOption', 'Enter Custom Warehouse...')}
-                          </option>
-                        </select>
-                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
               if (field.key === 'supplier') {
                 const currentSupplier = String(form.supplier ?? '');
                 const isCustom = isCustomSupplier;
@@ -686,7 +553,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               disabled={saving}
               className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-all mt-2"
             >
-              {saving ? t('pharmacyMedicines.modal.saving', 'Saving Medicine...') : t('pharmacyMedicines.modal.save', 'Save Medicine')}
               {saving ? t('pharmacyMedicines.modal.saving', 'Saving Medicine...') : t('pharmacyMedicines.modal.save', 'Save Medicine')}
             </button>
           </form>

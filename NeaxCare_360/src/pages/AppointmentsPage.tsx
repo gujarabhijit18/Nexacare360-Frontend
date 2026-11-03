@@ -42,6 +42,15 @@ import {
   buildAppointmentNameLookups,
   enrichAppointmentsWithNames,
   isScheduledApiAppointment,
+  isWaitingApiAppointment,
+  isPendingApiAppointment,
+  isConfirmedApiAppointment,
+  isCompletedApiAppointment,
+  isCheckedOutApiAppointment,
+  isAdmittedApiAppointment,
+  isCancelledApiAppointment,
+  isCheckedInApiAppointment,
+  isInProgressApiAppointment,
   normalizeBedAllocation,
   hasActiveBedAllocation,
 } from '../data/appointments';
@@ -664,12 +673,7 @@ export const AppointmentsPage: React.FC = () => {
     [selectedDate, currentWeekStart, currentMonthDate]
   );
 
-  const getRawAppointmentStatus = useCallback((item: any): string => {
-    return String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
-  }, []);
-
   const matchesRawMetricStatus = useCallback((item: any, filter: MetricCardFilter): boolean => {
-    const statusRaw = getRawAppointmentStatus(item);
     const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
     const todayStr = formatDateString(new Date());
 
@@ -677,31 +681,29 @@ export const AppointmentsPage: React.FC = () => {
       case 'today':
         return apptDate === todayStr;
       case 'pending':
-        return statusRaw === 'pending';
+        return isPendingApiAppointment(item);
       case 'confirmed':
-        return statusRaw === 'confirmed' || statusRaw === 'confirm';
+        return isConfirmedApiAppointment(item);
       case 'in-progress':
-        return statusRaw === 'in_progress' || statusRaw === 'in progress';
+        return isInProgressApiAppointment(item);
       case 'checked-in':
-        return statusRaw === 'checked-in' || statusRaw === 'checkin';
+        return isCheckedInApiAppointment(item);
       case 'checked-out':
-        return statusRaw === 'checked-out' || statusRaw === 'checkout';
+        return isCheckedOutApiAppointment(item);
       case 'completed':
-        return statusRaw === 'completed' || statusRaw === 'complete';
+        return isCompletedApiAppointment(item);
       case 'cancelled':
-        return statusRaw === 'cancelled' || statusRaw === 'cancel';
+        return isCancelledApiAppointment(item);
       case 'scheduled':
         return isScheduledApiAppointment(item);
-      case 'admitted': {
-        const admissionRaw = String(item.admission_status || item.admissionStatus || '').toLowerCase().replace(/_/g, ' ').trim();
-        return admissionRaw === 'admitted';
-      }
+      case 'admitted':
+        return isAdmittedApiAppointment(item);
       case 'waiting':
-        return statusRaw === 'waiting';
+        return isWaitingApiAppointment(item);
       default:
         return true;
     }
-  }, [getRawAppointmentStatus]);
+  }, []);
 
   const matchesMetricCardFilter = useCallback((appt: Appointment, filter: MetricCardFilter | null): boolean => {
     if (!filter || filter === 'all') return true;
@@ -1078,6 +1080,7 @@ export const AppointmentsPage: React.FC = () => {
             ? res.data.items
             : (Array.isArray(res.data) ? res.data : []);
 
+          const uniqueBefore = allItems.length;
           for (const item of batch) {
             const rowKey = getAppointmentRowKey(item);
             if (seenRowKeys.has(rowKey)) continue;
@@ -1087,11 +1090,13 @@ export const AppointmentsPage: React.FC = () => {
 
           reportedTotal = Number(
             res.data.total ??
-            res.data.total_appointments ??
+            (payload.status ? undefined : res.data.total_appointments) ??
             reportedTotal
           );
 
           if (batch.length === 0) break;
+          if (allItems.length === uniqueBefore) break;
+          if (batch.length < fetchSize) break;
           if (reportedTotal > 0 && allItems.length >= reportedTotal) break;
 
           currentPage += 1;
@@ -1101,15 +1106,35 @@ export const AppointmentsPage: React.FC = () => {
       };
 
       const fetchScheduledAppointments = async (payload: Record<string, any>) => {
-        const { items, meta, success } = await fetchAllAppointmentItems(payload);
-        if (!success || !meta) {
+        const seenRowKeys = new Set<string>();
+        const mergedRaw: any[] = [];
+        let meta: any = null;
+        let success = false;
+
+        for (const status of ['scheduled', 'pending', 'confirmed']) {
+          const result = await fetchAllAppointmentItems({ ...payload, status });
+          if (result.success) success = true;
+          if (result.meta) meta = result.meta;
+          for (const item of result.items) {
+            const rowKey = getAppointmentRowKey(item);
+            if (seenRowKeys.has(rowKey)) continue;
+            seenRowKeys.add(rowKey);
+            mergedRaw.push(item);
+          }
+        }
+
+        if (!success && mergedRaw.length === 0) {
           setError('Failed to fetch scheduled appointments.');
           return [];
         }
 
         syncDashboardCounts(meta);
         const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-        let scheduledItems = mapScheduledAppointments(items, lookups);
+        const scheduledRaw = mergedRaw.filter(isScheduledApiAppointment);
+        let scheduledItems = mapScheduledAppointments(
+          scheduledRaw.length > 0 ? scheduledRaw : mergedRaw,
+          lookups
+        );
 
         const mergeScheduledItems = (extraItems: Appointment[]) => {
           const seenIds = new Set(scheduledItems.map((a) => String(a.id)));
@@ -1200,9 +1225,31 @@ export const AppointmentsPage: React.FC = () => {
           payload.doctor_id = loggedInDoctorId;
         }
 
-        if (metricCardFilter === 'scheduled') {
-          fetched = await fetchScheduledAppointments(payload);
-        } else {
+        const metricStatusQueries: Partial<Record<MetricCardFilter, string[]>> = {
+          scheduled: ['scheduled', 'pending', 'confirmed'],
+          pending: ['pending'],
+          confirmed: ['confirmed'],
+          completed: ['completed'],
+          'checked-out': ['checked-out', 'checked_out', 'checkout'],
+          admitted: ['admitted'],
+          waiting: ['waiting'],
+          cancelled: ['cancelled'],
+          'checked-in': ['checked-in', 'checked_in', 'checkin'],
+          'in-progress': ['in_progress', 'in-progress'],
+        };
+        const metricForcedStatus: Partial<Record<MetricCardFilter, Appointment['status']>> = {
+          pending: 'Scheduled',
+          confirmed: 'Confirmed',
+          completed: 'Completed',
+          'checked-out': 'Checked-Out',
+          admitted: 'Admitted',
+          waiting: 'Waiting',
+          cancelled: 'Cancelled',
+          'checked-in': 'Checked-In',
+          'in-progress': 'In-Progress',
+        };
+
+        if (metricCardFilter === 'today') {
           const { items, meta, success } = await fetchAllAppointmentItems(payload);
           if (success && (meta || items.length > 0)) {
             syncDashboardCounts(meta);
@@ -1211,6 +1258,59 @@ export const AppointmentsPage: React.FC = () => {
             fetched = filteredItems.map((item: any) =>
               mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true })
             );
+            const resolvedTotal = fetched.length;
+            setTotalItems(resolvedTotal);
+            setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
+          } else {
+            setError('Failed to fetch appointments.');
+          }
+        } else {
+          const queries = metricStatusQueries[metricCardFilter] || [];
+          const seenRowKeys = new Set<string>();
+          const mergedItems: any[] = [];
+          let meta: any = null;
+          let success = false;
+
+          const addItems = (items: any[]) => {
+            for (const item of items) {
+              const rowKey = getAppointmentRowKey(item);
+              if (seenRowKeys.has(rowKey)) continue;
+              seenRowKeys.add(rowKey);
+              mergedItems.push(item);
+            }
+          };
+
+          if (queries.length > 0) {
+            for (const status of queries) {
+              const result = await fetchAllAppointmentItems({ ...payload, status });
+              if (result.success) success = true;
+              if (result.meta) meta = result.meta;
+              addItems(result.items);
+            }
+          } else {
+            const result = await fetchAllAppointmentItems(payload);
+            success = result.success;
+            meta = result.meta;
+            addItems(result.items);
+          }
+
+          if (success && (meta || mergedItems.length > 0)) {
+            syncDashboardCounts(meta);
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            const matchedItems = mergedItems.filter((item) => matchesRawMetricStatus(item, metricCardFilter));
+            const listItems = matchedItems.length > 0 ? matchedItems : mergedItems;
+            const forcedStatus = metricForcedStatus[metricCardFilter];
+            fetched = listItems.map((item: any) => {
+              const mapped = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
+              if (!forcedStatus || mapped.status === forcedStatus) return mapped;
+              return {
+                ...mapped,
+                status: forcedStatus,
+                ...(metricCardFilter === 'admitted'
+                  ? { admissionStatus: mapped.admissionStatus || 'Admitted' }
+                  : {}),
+              };
+            });
             const resolvedTotal = fetched.length;
             setTotalItems(resolvedTotal);
             setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
@@ -3376,6 +3476,9 @@ export const AppointmentsPage: React.FC = () => {
                       <td className="py-3 px-3">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border
                           ${(appt.status === 'Completed' || appt.status === 'Checked-Out') ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
+                            appt.status === 'Waiting' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
+                            appt.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                            appt.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
                             appt.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
                               appt.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
                                 'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
@@ -3565,6 +3668,9 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${(selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out') ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
+                    selectedApptDetails.status === 'Waiting' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
+                    selectedApptDetails.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                    selectedApptDetails.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
                     selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
                       selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
                         'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
