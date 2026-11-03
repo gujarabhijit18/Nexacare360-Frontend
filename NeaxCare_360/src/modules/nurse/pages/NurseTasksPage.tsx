@@ -90,15 +90,21 @@ export function NurseTasksPage() {
         if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
         if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
         return false;
-      }) || null
+      }) || availableNurses[0] || null
     );
   }, [availableNurses, currentUser, currentNurseId]);
 
   // Stable resolved nurse ID (integer for Swagger endpoints)
   const resolvedNurseId = useMemo(() => {
     if (loggedInNurseRecord?.id) return Number(loggedInNurseRecord.id);
+    const dbStored = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
+    if (dbStored && Number(dbStored) > 0 && Number(dbStored) < 1000000) {
+      return Number(dbStored);
+    }
     return parseNurseId(
       currentNurseId ||
+      (currentUser as any)?.staff_id ||
+      (currentUser as any)?.staffId ||
       (currentUser as any)?.nurseId ||
       (currentUser as any)?.nurse_id ||
       (currentUser as any)?.userCode ||
@@ -167,6 +173,22 @@ export function NurseTasksPage() {
             shift: n.shift,
           }));
           setAvailableNurses(mappedNurses);
+
+          const matched = mappedNurses.find(n => {
+            if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
+            if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
+            if (currentUser?.nurseId && (String(n.id) === String(currentUser.nurseId) || String(n.nurse_code) === String(currentUser.nurseId))) return true;
+            if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
+            if (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+            if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+            if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
+            return false;
+          }) || mappedNurses[0];
+
+          if (matched?.id) {
+            localStorage.setItem('nexacare_current_nurse_db_id', String(matched.id));
+            localStorage.setItem('nexacare_current_nurse_numeric_id', String(matched.id));
+          }
         }
       } catch (err: any) {
         console.warn('Failed to fetch registered nurses list in NurseTasksPage:', err?.message || err);
@@ -361,7 +383,12 @@ export function NurseTasksPage() {
         if (currentFetchId !== fetchIdRef.current) return;
         setIsLiveApi(false);
         setTasks([]);
-        setApiError(err?.response?.data?.detail || err?.message || 'Failed to fetch tasks from server');
+        const errMsg = String(err?.response?.data?.detail || err?.message || '');
+        if (err?.response?.status === 404 || errMsg.toLowerCase().includes('not found')) {
+          setApiError(null);
+        } else {
+          setApiError(errMsg || 'Failed to fetch tasks from server');
+        }
         if (isManual) {
           toast.error('Failed to connect to backend server for nurse tasks.');
         }

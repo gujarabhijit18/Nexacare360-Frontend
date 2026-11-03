@@ -713,8 +713,13 @@ export const AppointmentsPage: React.FC = () => {
         return appt.date === todayStr;
       case 'scheduled':
         return appt.status === 'Scheduled' || appt.status === 'Confirmed';
-      case 'pending':
-        return appt.status === 'Scheduled';
+      case 'pending': {
+        const rawStatus = (appt.status as any);
+        const q = String((appt as any).queueStatus || '');
+        if (rawStatus === 'Completed' || rawStatus === 'Checked-Out' || rawStatus === 'Cancelled') return false;
+        if (q.toUpperCase() === 'COMPLETED' || Boolean((appt as any).checkOutTime)) return false;
+        return rawStatus === 'Scheduled' || rawStatus === 'Pending' || rawStatus === 'Confirmed';
+      }
       case 'confirmed':
         return appt.status === 'Confirmed';
       case 'in-progress':
@@ -1227,7 +1232,7 @@ export const AppointmentsPage: React.FC = () => {
 
         const metricStatusQueries: Partial<Record<MetricCardFilter, string[]>> = {
           scheduled: ['scheduled', 'pending', 'confirmed'],
-          pending: ['pending'],
+          pending: ['pending', 'scheduled'],
           confirmed: ['confirmed'],
           completed: ['completed'],
           'checked-out': ['checked-out', 'checked_out', 'checkout'],
@@ -1298,7 +1303,7 @@ export const AppointmentsPage: React.FC = () => {
             syncDashboardCounts(meta);
             const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
             const matchedItems = mergedItems.filter((item) => matchesRawMetricStatus(item, metricCardFilter));
-            const listItems = matchedItems.length > 0 ? matchedItems : mergedItems;
+            const listItems = matchedItems;
             const forcedStatus = metricForcedStatus[metricCardFilter];
             fetched = listItems.map((item: any) => {
               const mapped = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
@@ -1315,7 +1320,9 @@ export const AppointmentsPage: React.FC = () => {
             setTotalItems(resolvedTotal);
             setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
           } else {
-            setError('Failed to fetch appointments.');
+            fetched = [];
+            setTotalItems(0);
+            setTotalPages(1);
           }
         }
       } else if (statusFilter === 'Scheduled') {
@@ -1454,6 +1461,58 @@ export const AppointmentsPage: React.FC = () => {
   // Helper to sync dashboard card counts from get appointment API response summary fields (all 10 metrics)
   const applyApiCounts = useCallback((data: any) => {
     if (!data) return;
+    const items = Array.isArray(data.items) ? data.items : Array.isArray(data) ? data : null;
+    if (items && items.length > 0) {
+      const todayStr = formatDateString(new Date());
+      let s = 0, c = 0, cn = 0, td = 0, p = 0, cf = 0, ip = 0, ci = 0, co = 0, a = 0, w = 0;
+      for (const item of items) {
+        const statusRaw = String(item.appointment_status || item.status || '').toLowerCase().trim();
+        const queueStatus = String(item.queue_status || item.queueStatus || '').toLowerCase().trim();
+        const hasCheckOut = Boolean(item.check_out_time);
+        const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
+        if (apptDate === todayStr) td++;
+
+        if (statusRaw === 'admitted' || String(item.admission_status || item.admissionStatus || '').toLowerCase() === 'admitted') {
+          a++;
+        } else if (statusRaw === 'waiting' || statusRaw === 'queued' || statusRaw === 'in queue') {
+          w++;
+        } else if (statusRaw === 'completed' || statusRaw === 'complete' || queueStatus === 'completed') {
+          c++;
+        } else if (statusRaw === 'checked-out' || statusRaw === 'checkout' || statusRaw === 'checked out' || hasCheckOut) {
+          co++;
+          c++;
+        } else if (statusRaw === 'cancelled' || statusRaw === 'canceled' || statusRaw === 'cancel' || statusRaw === 'no show' || statusRaw === 'noshow') {
+          cn++;
+        } else if (statusRaw === 'checked-in' || statusRaw === 'checkin' || statusRaw === 'checked in') {
+          ci++;
+        } else if (statusRaw === 'in_progress' || statusRaw === 'in progress' || statusRaw === 'inprogress' || statusRaw === 'in consultation') {
+          ip++;
+        } else if (statusRaw === 'confirmed' || statusRaw === 'confirm') {
+          cf++;
+          p++;
+          s++;
+        } else if (statusRaw === 'pending' || statusRaw === 'scheduled' || !statusRaw) {
+          p++;
+          s++;
+        } else {
+          s++;
+        }
+      }
+      setTotalAppointmentsCount(data.total_appointments || items.length);
+      setTodayCount(td);
+      setScheduledCount(s);
+      setCompletedCount(c);
+      setCancelledCount(cn);
+      setPendingCount(p);
+      setConfirmedCount(cf);
+      setInProgressCount(ip);
+      setCheckedInCount(ci);
+      setCheckedOutCount(co);
+      setAdmittedCount(a);
+      setWaitingCount(w);
+      return;
+    }
+
     if (typeof data.total_appointments === 'number') {
       setTotalAppointmentsCount(data.total_appointments);
     } else if (typeof data.total === 'number') {
@@ -1525,31 +1584,35 @@ export const AppointmentsPage: React.FC = () => {
         let w = 0;   // waiting
 
         for (const item of targetItems) {
-          const statusRaw = String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
+          const statusRaw = String(item.appointment_status || item.status || '').toLowerCase().trim();
+          const queueStatus = String(item.queue_status || item.queueStatus || '').toLowerCase().trim();
+          const hasCheckOut = Boolean(item.check_out_time);
           const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
 
           if (apptDate === todayStr) {
             td++;
           }
 
-          if (statusRaw === 'admitted') {
+          if (statusRaw === 'admitted' || String(item.admission_status || item.admissionStatus || '').toLowerCase() === 'admitted') {
             a++;
-          } else if (statusRaw === 'waiting') {
+          } else if (statusRaw === 'waiting' || statusRaw === 'queued' || statusRaw === 'in queue') {
             w++;
-          } else if (statusRaw === 'completed' || statusRaw === 'complete') {
+          } else if (statusRaw === 'completed' || statusRaw === 'complete' || queueStatus === 'completed') {
             c++;
-          } else if (statusRaw === 'cancelled' || statusRaw === 'cancel') {
-            cn++;
-          } else if (statusRaw === 'checked-out' || statusRaw === 'checkout') {
+          } else if (statusRaw === 'checked-out' || statusRaw === 'checkout' || statusRaw === 'checked out' || hasCheckOut) {
             co++;
-          } else if (statusRaw === 'checked-in' || statusRaw === 'checkin') {
+            c++;
+          } else if (statusRaw === 'cancelled' || statusRaw === 'canceled' || statusRaw === 'cancel' || statusRaw === 'no show' || statusRaw === 'noshow') {
+            cn++;
+          } else if (statusRaw === 'checked-in' || statusRaw === 'checkin' || statusRaw === 'checked in') {
             ci++;
-          } else if (statusRaw === 'in_progress' || statusRaw === 'in progress') {
+          } else if (statusRaw === 'in_progress' || statusRaw === 'in progress' || statusRaw === 'inprogress' || statusRaw === 'in consultation') {
             ip++;
           } else if (statusRaw === 'confirmed' || statusRaw === 'confirm') {
             cf++;
+            p++;
             s++;
-          } else if (statusRaw === 'pending') {
+          } else if (statusRaw === 'pending' || statusRaw === 'scheduled' || !statusRaw) {
             p++;
             s++;
           } else {
@@ -1577,32 +1640,20 @@ export const AppointmentsPage: React.FC = () => {
         setAdmittedCount(res.a);
         setWaitingCount(res.w);
       } else {
-        // For Admin / Receptionist: use API summary counts or calculate from all items
-        const hasApiSummary =
-          d &&
-          typeof d.total_appointments === 'number' &&
-          typeof d.today_appointments === 'number' &&
-          typeof d.total_scheduled === 'number' &&
-          typeof d.completed === 'number' &&
-          typeof d.cancelled === 'number';
-
-        if (hasApiSummary) {
-          applyApiCounts(d);
-        } else {
-          const res = computeCounts(items);
-          setTotalAppointmentsCount(d?.total || items.length);
-          setTodayCount(res.td);
-          setScheduledCount(res.s);
-          setCompletedCount(res.c);
-          setCancelledCount(res.cn);
-          setPendingCount(res.p);
-          setConfirmedCount(res.cf);
-          setInProgressCount(res.ip);
-          setCheckedInCount(res.ci);
-          setCheckedOutCount(res.co);
-          setAdmittedCount(res.a);
-          setWaitingCount(res.w);
-        }
+        // Calculate counts directly from appointment items using their appointment_status field
+        const res = computeCounts(items);
+        setTotalAppointmentsCount(d?.total || items.length);
+        setTodayCount(res.td);
+        setScheduledCount(res.s);
+        setCompletedCount(res.c);
+        setCancelledCount(res.cn);
+        setPendingCount(res.p);
+        setConfirmedCount(res.cf);
+        setInProgressCount(res.ip);
+        setCheckedInCount(res.ci);
+        setCheckedOutCount(res.co);
+        setAdmittedCount(res.a);
+        setWaitingCount(res.w);
       }
 
       const upPayload: any = { limit: isDoctor ? 100 : 20 };
@@ -2506,8 +2557,7 @@ export const AppointmentsPage: React.FC = () => {
         statusFilter === 'All' ||
         statusFilter === 'Scheduled' ||
         a.status === statusFilter;
-      // Metric card lists are pre-filtered during fetch using raw API status (matches dashboard counts)
-      const matchesMetric = metricCardFilter ? true : matchesMetricCardFilter(a, metricCardFilter);
+      const matchesMetric = matchesMetricCardFilter(a, metricCardFilter);
 
       return matchesSearch && matchesFilter && matchesMetric;
     });

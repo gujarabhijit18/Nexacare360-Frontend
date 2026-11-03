@@ -564,7 +564,30 @@ export function isWaitingApiAppointment(item: any): boolean {
 }
 
 export function isPendingApiAppointment(item: any): boolean {
-  return matchesPrimaryOrFallback(item, isPendingStatusToken);
+  if (!item) return false;
+  if (
+    isCompletedApiAppointment(item) ||
+    isCheckedOutApiAppointment(item) ||
+    isCancelledApiAppointment(item) ||
+    isAdmittedApiAppointment(item) ||
+    isCheckedInApiAppointment(item) ||
+    isInProgressApiAppointment(item)
+  ) {
+    return false;
+  }
+  const qStatus = String(item.queue_status || item.queueStatus || '').toLowerCase().trim();
+  if (qStatus === 'completed' || Boolean(item.check_out_time)) {
+    return false;
+  }
+  const primary = primaryAppointmentStatus(item);
+  if (primary) {
+    return (
+      isPendingStatusToken(primary) ||
+      isScheduledStatusToken(primary) ||
+      isConfirmedStatusToken(primary)
+    );
+  }
+  return true;
 }
 
 export function isConfirmedApiAppointment(item: any): boolean {
