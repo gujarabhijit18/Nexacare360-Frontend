@@ -645,12 +645,14 @@ export function ReceptionBillingPage() {
       await loadBills(false);
       loadDailyReport(dailyReportDate);
       if (partialBill) {
+        saveStoredLocalBill(partialBill);
+        setBills((prev) => prev.map(b => (b.id === partialBill.id || b.billId === partialBill.billId || b.billNumber === partialBill.billNumber) ? partialBill : b));
         setEditingBill(partialBill);
         setEditPaidAmount('0');
         setEditPaymentStatus(partialBill.paymentStatus);
-        const stuckMsg = `Billing update stopped at backend state (Paid: Rs. ${partialBill.paidAmount}, Balance: Rs. ${partialBill.balanceAmount}, Status: ${partialBill.paymentStatus}). ${errMsg}`;
+        const stuckMsg = `Billing update stopped at backend state (Paid: Rs. ${(partialBill.paidAmount ?? 0).toLocaleString()}, Balance: Rs. ${(partialBill.balanceAmount ?? 0).toLocaleString()}, Status: ${partialBill.paymentStatus}): ${errMsg}`;
         setError(stuckMsg);
-        toast.error(stuckMsg);
+        toast.warning(stuckMsg);
       } else {
         setError(errMsg);
         toast.error(errMsg);
@@ -1883,6 +1885,27 @@ export function ReceptionBillingPage() {
       if (detail && isBillForExistingPatient(detail)) {
         detail.patientName = resolvePatientName(detail);
         setSummaryBill(detail);
+        // Sync bills table row with authoritative backend detail
+        setBills((prev) =>
+          prev.map((b) => {
+            const matches =
+              (detail.id != null && b.id != null && b.id === detail.id) ||
+              (detail.billId && b.billId === detail.billId) ||
+              (detail.billNumber && b.billNumber === detail.billNumber) ||
+              (detail.appointmentId && b.appointmentId === detail.appointmentId);
+            if (matches) {
+              return {
+                ...b,
+                paidAmount: detail.paidAmount,
+                balanceAmount: detail.balanceAmount,
+                paymentStatus: detail.paymentStatus,
+                totalAmount: detail.totalAmount,
+                consultationFee: detail.consultationFee,
+              };
+            }
+            return b;
+          })
+        );
       } else {
         const local = billObj || bills.find((b) => b.billId === String(billOrId) || String((b as any).id) === String(billOrId));
         if (local && (isPharmacyBill(local) || local.is_pharmacy)) {
@@ -2221,6 +2244,11 @@ export function ReceptionBillingPage() {
       const errMsg = getApiErrorMessage(err);
       const partialBill: ReceptionBill | undefined = err?.partialBill;
       if (partialBill) {
+        saveStoredLocalBill(partialBill);
+        setBills((prev) => [
+          partialBill,
+          ...prev.filter(b => b.billId !== partialBill.billId && b.billNumber !== partialBill.billNumber && b.id !== partialBill.id)
+        ]);
         handleCloseGenerateModal();
         setSearch('');
         if (dateFilter !== 'All' && dateFilter !== 'Today') {
@@ -2231,9 +2259,9 @@ export function ReceptionBillingPage() {
         }
         await loadBills(false);
         loadDailyReport(dailyReportDate);
-        const stuckMsg = `Bill created on server (Paid: Rs. ${partialBill.paidAmount}, Balance: Rs. ${partialBill.balanceAmount}, Status: ${partialBill.paymentStatus}), but payment collection failed: ${errMsg}`;
+        const stuckMsg = `Bill created on server as ${partialBill.paymentStatus} (Paid: Rs. ${(partialBill.paidAmount ?? 0).toLocaleString()}, Balance: Rs. ${(partialBill.balanceAmount ?? 0).toLocaleString()}), but payment collection could not be completed: ${errMsg}`;
         setError(stuckMsg);
-        toast.error(stuckMsg);
+        toast.warning(stuckMsg);
       } else {
         await loadBills(false);
         setError(errMsg);
@@ -3258,7 +3286,7 @@ export function ReceptionBillingPage() {
                 key: 'paid',
                 header: t('receptionBilling.table.paidAmount', 'Paid Amount'),
                 render: (row) => {
-                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
+                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null)
                     ? row.paidAmount
                     : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
                   return <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">Rs. {paid.toLocaleString()}</span>;
@@ -3268,7 +3296,7 @@ export function ReceptionBillingPage() {
                 key: 'balance',
                 header: t('receptionBilling.table.balanceAmount', 'Balance Amount'),
                 render: (row) => {
-                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
+                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null)
                     ? row.paidAmount
                     : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
                   const bal = (row.paymentStatus === 'Paid' || row.paymentStatus === 'Cancelled')
@@ -3308,10 +3336,10 @@ export function ReceptionBillingPage() {
                 key: 'status',
                 header: t('receptionBilling.table.status', 'Payment Status'),
                 render: (row) => {
-                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
+                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null)
                     ? row.paidAmount
                     : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
-                  const effectiveStatus = (row.paymentStatus !== 'Cancelled' && row.paymentStatus !== 'Refunded') && (paid >= row.totalAmount && row.totalAmount > 0)
+                  const effectiveStatus = (row.paymentStatus !== 'Cancelled' && row.paymentStatus !== 'Refunded') && (paid >= row.totalAmount && row.totalAmount > 0 && (row.balanceAmount == null || row.balanceAmount <= 0))
                     ? 'Paid'
                     : row.paymentStatus;
                   return <StatusBadge status={effectiveStatus} />;

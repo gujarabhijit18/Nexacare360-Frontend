@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -338,6 +339,7 @@ const getEventCardStyle = (title: string) => {
 };
 
 export const TransactionHistoryPage: React.FC = () => {
+    const { t } = useTranslation();
     const location = useLocation();
     // ── Main Page Tab State (Transactions active on load, or history if navigated with tab=history) ──
     const [activeTab, setActiveTab] = useState<'transactions' | 'history'>(() => {
@@ -1268,11 +1270,11 @@ export const TransactionHistoryPage: React.FC = () => {
             {/* ── Header ─────────────────────────────────────────────────────────── */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200 pb-5">
                 <PageHeader
-                    title="Transaction Management"
+                    title={t('transactionHistoryPage.title', 'Transaction Management')}
                     subtitle={
                         activeTab === 'transactions'
-                            ? 'Manage and view live department payments and financial transactions.'
-                            : 'Complete financial audit log — invoices, payments, refunds, expenses, and insurance events.'
+                            ? t('transactionHistoryPage.subtitleTxn', 'Manage and view live department payments and financial transactions.')
+                            : t('transactionHistoryPage.subtitleAudit', 'Complete financial audit log — invoices, payments, refunds, expenses, and insurance events.')
                     }
                 />
                 <div className="flex flex-wrap items-center gap-2">
@@ -1289,7 +1291,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 ) : (
                                     <Download size={14} className="mr-1 shrink-0" />
                                 )}
-                                Template
+                                {t('transactionHistoryPage.template', 'Template')}
                             </button>
                             <button
                                 type="button"
@@ -1302,7 +1304,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 ) : (
                                     <Upload size={14} className="mr-1 shrink-0" />
                                 )}
-                                Bulk Upload
+                                {t('transactionHistoryPage.bulkUpload', 'Bulk Upload')}
                             </button>
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -1316,7 +1318,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         ) : (
                                             <Download size={14} className="shrink-0" />
                                         )}
-                                        <span>Export</span>
+                                        <span>{t('transactionHistoryPage.export', 'Export')}</span>
                                         <ChevronDown size={13} className="text-neutral-400" />
                                     </button>
                                 </DropdownMenuTrigger>
@@ -1345,7 +1347,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-md cursor-pointer"
                             >
                                 <Plus size={15} />
-                                New Transaction
+                                {t('transactionHistoryPage.newTransaction', 'New Transaction')}
                             </button>
                         </>
                     )}
@@ -1356,7 +1358,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-md cursor-pointer"
                         >
                             <Plus size={15} />
-                            Create History Entry
+                            {t('transactionHistoryPage.createHistory', 'Create History Entry')}
                         </button>
                     )}
                     <button
@@ -1366,7 +1368,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         title="Reset all filters"
                     >
                         <RefreshCw size={14} />
-                        Reset Filters
+                        {t('transactionHistoryPage.resetFilters', 'Reset Filters')}
                     </button>
                 </div>
             </div>
@@ -1407,25 +1409,25 @@ export const TransactionHistoryPage: React.FC = () => {
                     {/* KPI Cards */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <StatCard
-                            title="Total Transactions"
+                            title={t('transactionHistoryPage.stats.totalTransactions', 'Total Transactions')}
                             value={loadingTxns ? '...' : totalTxnItems}
                             icon={Coins}
                             color="indigo"
                         />
                         <StatCard
-                            title="Page Billed Amount"
+                            title={t('transactionHistoryPage.stats.pageBilledAmount', 'Page Billed Amount')}
                             value={loadingTxns ? '...' : formatCurrency(txnSummary.totalAmount)}
                             icon={DollarSign}
                             color="emerald"
                         />
                         <StatCard
-                            title="Completed Payments"
+                            title={t('transactionHistoryPage.stats.completedPayments', 'Completed Payments')}
                             value={loadingTxns ? '...' : formatCurrency(txnSummary.completedAmount)}
                             icon={TrendingUp}
                             color="blue"
                         />
                         <StatCard
-                            title="Refund Count"
+                            title={t('transactionHistoryPage.stats.refundCount', 'Refund Count')}
                             value={loadingTxns ? '...' : txnSummary.refundCount}
                             icon={CreditCard}
                             color="amber"
@@ -1564,15 +1566,15 @@ export const TransactionHistoryPage: React.FC = () => {
                             <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                        <th className="py-3 px-3">SR. NO.</th>
-                                        <th className="py-3 px-3">Billing ID</th>
-                                        <th className="py-3 px-3">Transaction ID</th>
-                                        <th className="py-3 px-3">Payment Method</th>
-                                        <th className="py-3 px-3">Amount</th>
-                                        <th className="py-3 px-3">Payment Date</th>
-                                        <th className="py-3 px-3">Refund Status</th>
-                                        <th className="py-3 px-3">Status</th>
-                                        <th className="py-3 px-3 text-right">Actions</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.srNo', 'SR. NO.')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.billingId', 'Billing ID')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.transactionId', 'Transaction ID')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.paymentMethod', 'Payment Method')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.amount', 'Amount')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.paymentDate', 'Payment Date')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.refundStatus', 'Refund Status')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.status', 'Status')}</th>
+                                        <th className="py-3 px-3 text-right">{t('transactionHistoryPage.table.actions', 'Actions')}</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-neutral-100">
@@ -2248,35 +2250,35 @@ export const TransactionHistoryPage: React.FC = () => {
                     <div className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                             <StatCard
-                                title="Total Income"
+                                title={t('transactionHistoryPage.stats.totalIncome', 'Total Income')}
                                 value={loadingSummary ? '...' : formatCurrency(summary.total_income)}
                                 icon={TrendingUp}
                                 color="indigo"
                                 hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'payment')} Payments`}
                             />
                             <StatCard
-                                title="Total Expense"
+                                title={t('transactionHistoryPage.stats.totalExpense', 'Total Expense')}
                                 value={loadingSummary ? '...' : formatCurrency(summary.total_expense)}
                                 icon={TrendingDown}
                                 color="amber"
                                 hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'expense')} Expenses`}
                             />
                             <StatCard
-                                title="Net Cash Flow"
+                                title={t('transactionHistoryPage.stats.netCashFlow', 'Net Cash Flow')}
                                 value={loadingSummary ? '...' : formatCurrency(summary.net_cash_flow)}
                                 icon={Check}
                                 color={summary.net_cash_flow >= 0 ? 'emerald' : 'rose'}
                                 hint={loadingSummary ? undefined : summary.net_cash_flow >= 0 ? 'Surplus' : 'Deficit'}
                             />
                             <StatCard
-                                title="Total Refunds"
+                                title={t('transactionHistoryPage.stats.totalRefunds', 'Total Refunds')}
                                 value={loadingSummary ? '...' : formatCurrency(summary.total_refunds)}
                                 icon={RefreshCw}
                                 color="rose"
                                 hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'refund')} Refunds`}
                             />
                             <StatCard
-                                title="Total Receivables"
+                                title={t('transactionHistoryPage.stats.totalReceivables', 'Total Receivables')}
                                 value={loadingSummary ? '...' : formatCurrency(summary.total_receivables)}
                                 icon={FileText}
                                 color="blue"
@@ -2413,14 +2415,14 @@ export const TransactionHistoryPage: React.FC = () => {
                             <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                        <th className="py-3 px-3">SR. NO.</th>
-                                        <th className="py-3 px-3">Date</th>
-                                        <th className="py-3 px-3">Event Type</th>
-                                        <th className="py-3 px-3">Reference</th>
-                                        <th className="py-3 px-3">Related To</th>
-                                        <th className="py-3 px-3">Description</th>
-                                        <th className="py-3 px-3">Amount</th>
-                                        <th className="py-3 px-3">Status</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.srNo', 'SR. NO.')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.date', 'Date')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.eventType', 'Event Type')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.reference', 'Reference')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.relatedTo', 'Related To')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.description', 'Description')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.amount', 'Amount')}</th>
+                                        <th className="py-3 px-3">{t('transactionHistoryPage.table.status', 'Status')}</th>
                                         <th className="py-3 px-3 text-right">Detail</th>
                                     </tr>
                                 </thead>

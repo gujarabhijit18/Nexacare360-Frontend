@@ -59,9 +59,8 @@
     "completed": "Completed",
     "cancelled": "Cancelled",
     "pending": "Pending",
-      "inProgress": "In Progress",
-    "confirmed": "Confirmed",
     "inProgress": "In Progress",
+    "confirmed": "Confirmed",
     "checkedIn": "Checked-In",
     "checkedOut": "Checked-Out",
     "waiting": "Waiting",
@@ -4185,5 +4184,130 @@
       "labelDownloaded": "Specimen label {{id}} downloaded successfully.",
       "labelDownloadFailed": "Failed to download specimen label."
     }
+  },
+  "accountantDashboard": {
+    "title": "Finance Dashboard",
+    "subtitle": "Overview of billing, revenue, expenses and insurance claims",
+    "kpis": {
+      "totalBilled": "Total Billed",
+      "totalBills": "{{count}} Total Bills",
+      "totalRevenue": "Total Revenue",
+      "paymentsReceived": "{{count}} Payments Received",
+      "pendingAmount": "Pending Amount",
+      "pendingOverdue": "{{pending}} Pending | {{overdue}} Overdue",
+      "todayCollection": "Today's Collection",
+      "collectedToday": "Collected Today"
+    },
+    "financialSummary": {
+      "title": "Financial Summary",
+      "monthlyRevenue": "Monthly Revenue",
+      "yearlyRevenue": "Yearly Revenue",
+      "totalRefunds": "Total Refunds",
+      "totalPayments": "Total Payments"
+    },
+    "billingStatus": {
+      "title": "Billing Status",
+      "totalBills": "Total Bills : {{count}}",
+      "paidBills": "Paid Bills",
+      "pendingBills": "Pending Bills",
+      "overdueBills": "Overdue Bills",
+      "bills": "Bills"
+    },
+    "revenueOverview": {
+      "title": "Revenue Overview",
+      "actual": "Actual",
+      "predicted": "Predicted"
+    },
+    "aiForecast": {
+      "title": "AI Revenue Forecast",
+      "monthlyTitle": "AI Revenue Forecast (Monthly)",
+      "monthlySubtitle": "Monthly actual vs AI prediction",
+      "projectedRevenue": "{{month}} projected revenue",
+      "growth": "{{growth}}% growth",
+      "projectedAt": "{{month}} projected at {{amount}}",
+      "noData": "No forecast data available"
+    },
+    "expensePrediction": {
+      "title": "Expense Prediction (Monthly)",
+      "actualExpense": "Actual Expense",
+      "predictedExpense": "Predicted Expense"
+    }
+  },
+  "expensesPage": {
+    "title": "Expense Management",
+    "subtitle": "Track and manage institutional outgoings, vendors, and categorical expenses.",
+    "template": "Template",
+    "bulkUpload": "Bulk Upload",
+    "export": "Export",
+    "recordExpense": "Record Expense",
+    "tabs": {
+      "dashboard": "Dashboard",
+      "history": "Expense History",
+      "categories": "Expense Categories",
+      "vendors": "Vendors"
+    },
+    "stats": {
+      "totalExpenses": "Total Expenses",
+      "totalPaid": "Total Paid",
+      "pendingExpenses": "Pending Expenses",
+      "totalVendors": "Total Vendors",
+      "totalRecords": "{{count}} total records",
+      "paidRecords": "{{count}} paid records",
+      "pendingRecords": "{{count}} pending records"
+    },
+    "table": {
+      "srNo": "SR. NO.",
+      "date": "Date",
+      "category": "Category",
+      "vendor": "Vendor",
+      "amount": "Amount",
+      "status": "Status",
+      "actions": "Actions",
+      "noRecords": "No expenses found",
+      "searchPlaceholder": "Search by description..."
+    }
+  },
+  "transactionHistoryPage": {
+    "title": "Transaction Management",
+    "subtitleTxn": "Manage and view live department payments and financial transactions.",
+    "subtitleAudit": "Complete financial audit log — invoices, payments, refunds, expenses, and insurance events.",
+    "template": "Template",
+    "bulkUpload": "Bulk Upload",
+    "export": "Export",
+    "createHistory": "Create History Entry",
+    "resetFilters": "Reset Filters",
+    "tabs": {
+      "transactions": "Transactions",
+      "auditLog": "Audit Log"
+    },
+    "table": {
+      "srNo": "SR. NO.",
+      "billingId": "Billing ID",
+      "transactionId": "Transaction ID",
+      "paymentMethod": "Payment Method",
+      "amount": "Amount",
+      "paymentDate": "Payment Date",
+      "refundStatus": "Refund Status",
+      "status": "Status",
+      "actions": "Actions",
+      "date": "Date",
+      "eventType": "Event Type",
+      "reference": "Reference",
+      "relatedTo": "Related To",
+      "description": "Description",
+      "noRecords": "No transactions found"
+    },
+    "stats": {
+      "totalTransactions": "Total Transactions",
+      "pageBilledAmount": "Page Billed Amount",
+      "completedPayments": "Completed Payments",
+      "refundCount": "Refund Count",
+      "totalIncome": "Total Income",
+      "totalExpense": "Total Expense",
+      "netCashFlow": "Net Cash Flow",
+      "totalRefunds": "Total Refunds",
+      "totalReceivables": "Total Receivables"
+    },
+    "newTransaction": "New Transaction"
   }
 }

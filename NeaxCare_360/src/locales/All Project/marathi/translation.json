@@ -59,9 +59,8 @@
     "completed": "पूर्ण",
     "cancelled": "रद्द",
     "pending": "प्रलंबित",
-      "inProgress": "प्रगतीपथावर",
-    "confirmed": "पुष्टी",
     "inProgress": "प्रगतीत",
+    "confirmed": "पुष्टी",
     "checkedIn": "चेक-इन",
     "checkedOut": "चेक-आउट",
     "waiting": "प्रतीक्षेत",
@@ -4183,5 +4182,130 @@
       "labelDownloaded": "नमुना लेबल {{id}} यशस्वीरित्या डाउनलोड झाले.",
       "labelDownloadFailed": "नमुना लेबल डाउनलोड करण्यात अयशस्वी."
     }
+  },
+  "accountantDashboard": {
+    "title": "वित्त डॅशबोर्ड",
+    "subtitle": "बिलिंग, महसूल, खर्च आणि विमा दाव्यांचे विहंगावलोकन",
+    "kpis": {
+      "totalBilled": "एकूण बिल रक्कम",
+      "totalBills": "{{count}} एकूण बिले",
+      "totalRevenue": "एकूण महसूल",
+      "paymentsReceived": "{{count}} देयके प्राप्त",
+      "pendingAmount": "प्रलंबित रक्कम",
+      "pendingOverdue": "{{pending}} प्रलंबित | {{overdue}} मुदत उलटलेली",
+      "todayCollection": "आजचे संकलन",
+      "collectedToday": "आज संकलित"
+    },
+    "financialSummary": {
+      "title": "वित्तीय सारांश",
+      "monthlyRevenue": "मासिक महसूल",
+      "yearlyRevenue": "वार्षिक महसूल",
+      "totalRefunds": "एकूण परतावा",
+      "totalPayments": "एकूण देयके"
+    },
+    "billingStatus": {
+      "title": "बिलिंग स्थिती",
+      "totalBills": "एकूण बिले : {{count}}",
+      "paidBills": "भरलेली बिले",
+      "pendingBills": "प्रलंबित बिले",
+      "overdueBills": "मुदत उलटलेली बिले",
+      "bills": "बिले"
+    },
+    "revenueOverview": {
+      "title": "महसूल विहंगावलोकन",
+      "actual": "वास्तविक",
+      "predicted": "अंदाजित"
+    },
+    "aiForecast": {
+      "title": "एआय महसूल अंदाज",
+      "monthlyTitle": "एआय महसूल अंदाज (मासिक)",
+      "monthlySubtitle": "मासिक वास्तविक विरूद्ध एआय अंदाज",
+      "projectedRevenue": "{{month}} अंदाजित महसूल",
+      "growth": "{{growth}}% वाढ",
+      "projectedAt": "{{month}} {{amount}} वर अंदाजित",
+      "noData": "अंदाज डेटा उपलब्ध नाही"
+    },
+    "expensePrediction": {
+      "title": "खर्च अंदाज (मासिक)",
+      "actualExpense": "वास्तविक खर्च",
+      "predictedExpense": "अंदाजित खर्च"
+    }
+  },
+  "expensesPage": {
+    "title": "खर्च व्यवस्थापन",
+    "subtitle": "संस्थात्मक खर्च, विक्रेते आणि वर्गवारीनुसार खर्चाचा मागोवा घ्या आणि व्यवस्थापित करा.",
+    "template": "टेम्पलेट",
+    "bulkUpload": "मोठ्या प्रमाणात अपलोड",
+    "export": "निर्यात",
+    "recordExpense": "खर्च नोंदवा",
+    "tabs": {
+      "dashboard": "डॅशबोर्ड",
+      "history": "खर्च इतिहास",
+      "categories": "खर्च वर्गवारी",
+      "vendors": "विक्रेते"
+    },
+    "stats": {
+      "totalExpenses": "एकूण खर्च",
+      "totalPaid": "एकूण भरलेला खर्च",
+      "pendingExpenses": "प्रलंबित खर्च",
+      "totalVendors": "एकूण विक्रेते",
+      "totalRecords": "{{count}} एकूण नोंदी",
+      "paidRecords": "{{count}} भरलेल्या नोंदी",
+      "pendingRecords": "{{count}} प्रलंबित नोंदी"
+    },
+    "table": {
+      "srNo": "अनु. क्र.",
+      "date": "तारीख",
+      "category": "वर्गवारी",
+      "vendor": "विक्रेता",
+      "amount": "रक्कम",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "noRecords": "कोणतेही खर्च सापडले नाहीत",
+      "searchPlaceholder": "वर्णनानुसार शोधा..."
+    }
+  },
+  "transactionHistoryPage": {
+    "title": "व्यवहार व्यवस्थापन",
+    "subtitleTxn": "विभागीय देयके आणि आर्थिक व्यवहारांचे व्यवस्थापन व निरीक्षण करा.",
+    "subtitleAudit": "संपूर्ण आर्थिक ऑडिट लॉग — पावत्या, देयके, परतावा, खर्च आणि विमा घडामोडी.",
+    "template": "टेम्पलेट",
+    "bulkUpload": "मोठ्या प्रमाणात अपलोड",
+    "export": "निर्यात",
+    "createHistory": "नवीन इतिहास नोंदवा",
+    "resetFilters": "फिल्टर रीसेट करा",
+    "tabs": {
+      "transactions": "व्यवहार",
+      "auditLog": "ऑडिट लॉग"
+    },
+    "table": {
+      "srNo": "अनु. क्र.",
+      "billingId": "बिलिंग आयडी",
+      "transactionId": "व्यवहार आयडी",
+      "paymentMethod": "देयक पद्धत",
+      "amount": "रक्कम",
+      "paymentDate": "देयक तारीख",
+      "refundStatus": "परतावा स्थिती",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "date": "तारीख",
+      "eventType": "घडामोडी प्रकार",
+      "reference": "संदर्भ",
+      "relatedTo": "संबंधित",
+      "description": "वर्णन",
+      "noRecords": "कोणतेही व्यवहार सापडले नाहीत"
+    },
+    "stats": {
+      "totalTransactions": "एकूण व्यवहार",
+      "pageBilledAmount": "पृष्ठ बिल रक्कम",
+      "completedPayments": "पूर्ण झालेली देयके",
+      "refundCount": "परतावा संख्या",
+      "totalIncome": "एकूण उत्पन्न",
+      "totalExpense": "एकूण खर्च",
+      "netCashFlow": "निव्वळ रोख प्रवाह",
+      "totalRefunds": "एकूण परतावा",
+      "totalReceivables": "एकूण येणे रक्कम"
+    },
+    "newTransaction": "नवीन व्यवहार"
   }
 }

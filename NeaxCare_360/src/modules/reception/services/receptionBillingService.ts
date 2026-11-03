@@ -470,7 +470,23 @@ export function getStoredLocalBills(): ReceptionBill[] {
 export function saveStoredLocalBill(bill: ReceptionBill) {
   try {
     const current = getStoredLocalBills();
-    const filtered = current.filter(b => b.billId !== bill.billId && b.billNumber !== bill.billNumber);
+    const targetIdStr = bill.id != null ? String(bill.id).trim() : '';
+    const targetBillId = String(bill.billId || '').trim().toLowerCase();
+    const targetBillNum = String(bill.billNumber || '').trim().toLowerCase();
+    const targetApptId = bill.appointmentId != null ? String(bill.appointmentId).trim() : '';
+
+    const filtered = current.filter((b) => {
+      const bIdStr = b.id != null ? String(b.id).trim() : '';
+      const bBillId = String(b.billId || '').trim().toLowerCase();
+      const bBillNum = String(b.billNumber || '').trim().toLowerCase();
+      const bApptId = b.appointmentId != null ? String(b.appointmentId).trim() : '';
+
+      if (targetIdStr && bIdStr && bIdStr === targetIdStr) return false;
+      if (targetBillId && bBillId && bBillId === targetBillId) return false;
+      if (targetBillNum && bBillNum && bBillNum === targetBillNum) return false;
+      if (targetApptId && bApptId && bApptId === targetApptId) return false;
+      return true;
+    });
     const updated = [bill, ...filtered];
     localStorage.setItem(LOCAL_BILLS_KEY, JSON.stringify(updated));
   } catch (err) {
@@ -757,12 +773,14 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
     if (b.id != null) altKeyMap.set(`id-${b.id}`, primaryKey);
     if (b.billNumber) altKeyMap.set(`num-${b.billNumber.toLowerCase().trim()}`, primaryKey);
     if (b.billId) altKeyMap.set(`bid-${b.billId.toLowerCase().trim()}`, primaryKey);
+    if (b.appointmentId) altKeyMap.set(`appt-${String(b.appointmentId).toLowerCase().trim()}`, primaryKey);
   };
 
   const findExistingKey = (b: ReceptionBill): string | undefined => {
     if (b.id != null && altKeyMap.has(`id-${b.id}`)) return altKeyMap.get(`id-${b.id}`);
     if (b.billNumber && altKeyMap.has(`num-${b.billNumber.toLowerCase().trim()}`)) return altKeyMap.get(`num-${b.billNumber.toLowerCase().trim()}`);
     if (b.billId && altKeyMap.has(`bid-${b.billId.toLowerCase().trim()}`)) return altKeyMap.get(`bid-${b.billId.toLowerCase().trim()}`);
+    if (b.appointmentId && altKeyMap.has(`appt-${String(b.appointmentId).toLowerCase().trim()}`)) return altKeyMap.get(`appt-${String(b.appointmentId).toLowerCase().trim()}`);
     const key = getBillKey(b);
     if (map.has(key)) return key;
     return undefined;
@@ -912,6 +930,8 @@ export async function fetchBillSummary(bill: ReceptionBill | string | number): P
             amount: Number(i.line_total ?? i.lineTotal ?? (uPrice * qty)),
           };
         });
+
+      saveStoredLocalBill(base);
 
       return {
         ...base,
@@ -1150,7 +1170,7 @@ export async function generateBillSummary(payload: {
 
   if (amountRemainingToCollect > 0 && finalTargetId != null) {
     try {
-      await collectPaymentApi(finalTargetId, {
+      const collectRes: any = await collectPaymentApi(finalTargetId, {
         amount: amountRemainingToCollect,
         payment_amount: amountRemainingToCollect,
         paid_amount: amountRemainingToCollect,
@@ -1158,6 +1178,12 @@ export async function generateBillSummary(payload: {
         payment_method: payload.paymentMode || 'Cash',
         notes: `Payment collected during bill summary generation`,
       });
+      if (collectRes && collectRes.success === false) {
+        const error: any = new Error(collectRes.message || 'Payment collection failed due to missing billing permission.');
+        error.status = 403;
+        error.response = { data: collectRes, status: 403 };
+        throw error;
+      }
       const syncedAfterPayment = await syncBillFromBackend(finalTargetId, currentBill);
       if (syncedAfterPayment) {
         currentBill = syncedAfterPayment;
@@ -1210,6 +1236,7 @@ export async function generateBillSummary(payload: {
     }
   }
 
+  saveStoredLocalBill(currentBill);
   return currentBill;
 }
 
@@ -1329,7 +1356,7 @@ export async function updateReceptionBill(
 
   if (newCollection > 0) {
     try {
-      await collectPaymentApi(finalId, {
+      const collectRes: any = await collectPaymentApi(finalId, {
         amount: newCollection,
         payment_amount: newCollection,
         paid_amount: newCollection,
@@ -1340,6 +1367,12 @@ export async function updateReceptionBill(
         transactionReference: payload.transactionReference,
         notes: `Payment of Rs. ${newCollection} collected for bill #${finalId}`,
       });
+      if (collectRes && collectRes.success === false) {
+        const error: any = new Error(collectRes.message || 'Payment collection failed due to missing billing permission.');
+        error.status = 403;
+        error.response = { data: collectRes, status: 403 };
+        throw error;
+      }
       currentSyncedBill = (await syncBillFromBackend(finalId, existingBill)) || currentSyncedBill;
     } catch (collectErr: any) {
       const stuckBill = await syncBillFromBackend(finalId, existingBill);
@@ -1433,7 +1466,7 @@ export async function collectReceptionPayment(
   }
 
   try {
-    await collectPaymentApi(finalId, {
+    const collectRes: any = await collectPaymentApi(finalId, {
       amount: amt,
       payment_amount: amt,
       paid_amount: amt,
@@ -1443,6 +1476,12 @@ export async function collectReceptionPayment(
       transactionReference: payload.transactionReference,
       notes: payload.notes || `Payment of Rs. ${amt} collected for bill #${finalId}`,
     });
+    if (collectRes && collectRes.success === false) {
+      const error: any = new Error(collectRes.message || 'Payment collection failed due to missing billing permission.');
+      error.status = 403;
+      error.response = { data: collectRes, status: 403 };
+      throw error;
+    }
     await syncBillFromBackend(finalId, existingBill);
   } catch (err: any) {
     const stuckBill = await syncBillFromBackend(finalId, existingBill);

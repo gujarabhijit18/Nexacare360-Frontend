@@ -492,17 +492,136 @@ export const queuePatients = [
   { id: 'Q-5', patientName: 'Clinton Barton', type: 'Consultation', doctor: 'Dr. Sarah Vance', queueNo: 'A-14', waitTime: '30 min', status: 'Waiting' }
 ];
 
-/** Matches backend total_scheduled bucket: pending, confirmed, and other pre-visit statuses. */
-export function isScheduledApiAppointment(item: any): boolean {
-  const statusRaw = String(item.appointment_status || item.status || 'Pending')
+const normalizeStatusToken = (value: unknown): string =>
+  String(value ?? '')
     .toLowerCase()
+    .replace(/[_-]+/g, ' ')
     .trim();
 
-  if (statusRaw === 'completed' || statusRaw === 'complete') return false;
-  if (statusRaw === 'cancelled' || statusRaw === 'cancel' || statusRaw === 'canceled') return false;
-  if (statusRaw === 'checked-out' || statusRaw === 'checkout') return false;
-  if (statusRaw === 'checked-in' || statusRaw === 'checkin') return false;
-  if (statusRaw === 'in_progress' || statusRaw === 'in progress') return false;
+const appointmentStatusFieldValues = (item: any): unknown[] => {
+  if (!item) return [];
+  return [
+    item.appointment_status,
+    item.status,
+    item.queue_status,
+    item.queueStatus,
+    item.queue?.status,
+    item.visit_status,
+    item.visitStatus,
+    item.token_status,
+    item.tokenStatus,
+    item.admission_status,
+    item.admissionStatus,
+  ];
+};
+
+const hasStatusToken = (item: any, match: (token: string) => boolean): boolean =>
+  appointmentStatusFieldValues(item).some((value) => {
+    const token = normalizeStatusToken(value);
+    return Boolean(token) && match(token);
+  });
+
+const primaryAppointmentStatus = (item: any): string =>
+  normalizeStatusToken(item?.appointment_status || item?.status);
+
+const matchesPrimaryOrFallback = (item: any, match: (token: string) => boolean): boolean => {
+  const primary = primaryAppointmentStatus(item);
+  if (primary) return match(primary);
+  return hasStatusToken(item, match);
+};
+
+const isCancelledStatusToken = (token: string) =>
+  token === 'cancelled' || token === 'canceled' || token === 'cancel' || token === 'no show' || token === 'noshow' || token === 'absent';
+
+const isCheckedOutStatusToken = (token: string) =>
+  token === 'checked out' || token === 'checkout' || token === 'complete checkout';
+
+const isCompletedStatusToken = (token: string) =>
+  token === 'completed' || token === 'complete' || token === 'done' || token === 'finished' || token === 'fulfilled' || token === 'served' || token === 'attended' || token === 'visited';
+
+const isAdmittedStatusToken = (token: string) => token === 'admitted';
+
+const isCheckedInStatusToken = (token: string) =>
+  token === 'checked in' || token === 'checkin';
+
+const isInProgressStatusToken = (token: string) =>
+  token === 'in progress' || token === 'inprogress' || token === 'in consultation';
+
+const isWaitingStatusToken = (token: string) =>
+  token === 'waiting' || token === 'queued' || token === 'in queue';
+
+const isConfirmedStatusToken = (token: string) =>
+  token === 'confirmed' || token === 'confirm';
+
+const isPendingStatusToken = (token: string) =>
+  token === 'pending';
+
+const isScheduledStatusToken = (token: string) =>
+  token === 'scheduled';
+
+export function isWaitingApiAppointment(item: any): boolean {
+  return hasStatusToken(item, isWaitingStatusToken);
+}
+
+export function isPendingApiAppointment(item: any): boolean {
+  return matchesPrimaryOrFallback(item, isPendingStatusToken);
+}
+
+export function isConfirmedApiAppointment(item: any): boolean {
+  return matchesPrimaryOrFallback(item, isConfirmedStatusToken);
+}
+
+export function isCompletedApiAppointment(item: any): boolean {
+  return hasStatusToken(item, isCompletedStatusToken);
+}
+
+export function isCheckedOutApiAppointment(item: any): boolean {
+  return hasStatusToken(item, isCheckedOutStatusToken);
+}
+
+export function isAdmittedApiAppointment(item: any): boolean {
+  if (!item) return false;
+  const admissionRaw = normalizeStatusToken(item.admission_status || item.admissionStatus);
+  return admissionRaw === 'admitted' || hasStatusToken(item, isAdmittedStatusToken);
+}
+
+export function isCancelledApiAppointment(item: any): boolean {
+  return hasStatusToken(item, isCancelledStatusToken);
+}
+
+export function isCheckedInApiAppointment(item: any): boolean {
+  return hasStatusToken(item, isCheckedInStatusToken);
+}
+
+export function isInProgressApiAppointment(item: any): boolean {
+  return hasStatusToken(item, isInProgressStatusToken);
+}
+
+/** Matches backend total_scheduled bucket: pending, confirmed, and other pre-visit statuses. */
+export function isScheduledApiAppointment(item: any): boolean {
+  if (!item) return false;
+  const primary = primaryAppointmentStatus(item);
+  if (primary) {
+    if (
+      isCancelledStatusToken(primary) ||
+      isCheckedOutStatusToken(primary) ||
+      isCompletedStatusToken(primary) ||
+      isCheckedInStatusToken(primary) ||
+      isInProgressStatusToken(primary) ||
+      isWaitingStatusToken(primary) ||
+      isAdmittedStatusToken(primary)
+    ) {
+      return false;
+    }
+    return (
+      isPendingStatusToken(primary) ||
+      isConfirmedStatusToken(primary) ||
+      isScheduledStatusToken(primary)
+    );
+  }
+  if (isAdmittedApiAppointment(item) || isWaitingApiAppointment(item) || isCompletedApiAppointment(item) || isCheckedOutApiAppointment(item) || isCancelledApiAppointment(item) || isCheckedInApiAppointment(item) || isInProgressApiAppointment(item)) {
+    return false;
+  }
   return true;
 }
 
@@ -589,57 +708,24 @@ export function mapApiAppointmentToFrontend(
     item.specialty ||
     'General Medicine';
 
-  // Map backend status to frontend status
+  // Map backend status to frontend status using appointment, queue, visit, token, and admission fields.
   let status: Appointment['status'] = 'Scheduled';
-  const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase().trim();
-  const queueStatus = String(item.queue_status || '').toLowerCase().replace(/_/g, '-').trim();
-  if (
-    apiStatus === 'checked_out' ||
-    apiStatus === 'checked-out' ||
-    apiStatus === 'checked out' ||
-    apiStatus === 'checkout'
-  ) {
-    status = 'Checked-Out';
-  } else if (
-    apiStatus === 'completed' ||
-    apiStatus === 'done' ||
-    apiStatus === 'finished' ||
-    apiStatus === 'fulfilled' ||
-    apiStatus === 'served' ||
-    apiStatus === 'attended' ||
-    apiStatus === 'visited'
-  ) {
-    status = 'Completed';
-  } else if (
-    apiStatus === 'checked_in' ||
-    apiStatus === 'checked-in' ||
-    apiStatus === 'checked in' ||
-    apiStatus === 'checkin'
-  ) {
-    status = 'Checked-In';
-  } else if (
-    apiStatus === 'in-progress' ||
-    apiStatus === 'in_progress' ||
-    apiStatus === 'in progress' ||
-    apiStatus === 'in consultation' ||
-    apiStatus === 'in_consultation' ||
-    apiStatus === 'in-consultation'
-  ) {
-    status = 'In-Progress';
-  } else if (
-    apiStatus === 'confirmed' ||
-    apiStatus === 'confirm'
-  ) {
-    status = 'Confirmed';
-  } else if (
-    apiStatus === 'cancelled' ||
-    apiStatus === 'canceled' ||
-    apiStatus === 'no_show' ||
-    apiStatus === 'no-show' ||
-    apiStatus === 'noshow' ||
-    apiStatus === 'absent'
-  ) {
+  if (isCancelledApiAppointment(item)) {
     status = 'Cancelled';
+  } else if (isCheckedOutApiAppointment(item)) {
+    status = 'Checked-Out';
+  } else if (isCompletedApiAppointment(item)) {
+    status = 'Completed';
+  } else if (isAdmittedApiAppointment(item)) {
+    status = 'Admitted';
+  } else if (isCheckedInApiAppointment(item)) {
+    status = 'Checked-In';
+  } else if (isInProgressApiAppointment(item)) {
+    status = 'In-Progress';
+  } else if (isWaitingApiAppointment(item)) {
+    status = 'Waiting';
+  } else if (isConfirmedApiAppointment(item)) {
+    status = 'Confirmed';
   } else {
     status = 'Scheduled';
   }

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Wallet,
@@ -142,6 +143,7 @@ const normalizeVendorPaymentMethod = (pm?: string): string => {
 };
 
 export const ExpensesPage: React.FC = () => {
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'categories' | 'vendors'>('dashboard');
     const [vendorSubTab, setVendorSubTab] = useState<'vendors' | 'payments'>('vendors');
     const [vendorViewMode, setVendorViewMode] = useState<'grid' | 'list'>('grid');
@@ -1778,8 +1780,8 @@ export const ExpensesPage: React.FC = () => {
         >
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200 pb-5">
                 <PageHeader
-                    title="Expense Management"
-                    subtitle="Track and manage institutional outgoings, vendors, and categorical expenses."
+                    title={t('expensesPage.title', 'Expense Management')}
+                    subtitle={t('expensesPage.subtitle', 'Track and manage institutional outgoings, vendors, and categorical expenses.')}
                 />
                 <div className="flex flex-wrap items-center gap-2">
                     <RefreshButton
@@ -1806,7 +1808,7 @@ export const ExpensesPage: React.FC = () => {
                                 ) : (
                                     <Download size={14} className="mr-1 shrink-0" />
                                 )}
-                                Template
+                                {t('expensesPage.template', 'Template')}
                             </button>
                             <button
                                 type="button"
@@ -1819,7 +1821,7 @@ export const ExpensesPage: React.FC = () => {
                                 ) : (
                                     <Upload size={14} className="mr-1 shrink-0" />
                                 )}
-                                Bulk Upload
+                                {t('expensesPage.bulkUpload', 'Bulk Upload')}
                             </button>
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -1833,7 +1835,7 @@ export const ExpensesPage: React.FC = () => {
                                         ) : (
                                             <Download size={14} className="shrink-0" />
                                         )}
-                                        <span>Export</span>
+                                        <span>{t('expensesPage.export', 'Export')}</span>
                                         <ChevronDown size={13} className="text-neutral-400" />
                                     </button>
                                 </DropdownMenuTrigger>
@@ -1860,7 +1862,7 @@ export const ExpensesPage: React.FC = () => {
                                 onClick={() => setShowExpenseModal(true)}
                                 className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
                             >
-                                <Plus size={15} /> Record Expense
+                                <Plus size={15} /> {t('expensesPage.recordExpense', 'Record Expense')}
                             </button>
                         </>
                     )}
@@ -1877,7 +1879,7 @@ export const ExpensesPage: React.FC = () => {
                             : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
                             }`}
                     >
-                        {tab === 'dashboard' ? 'Dashboard' : tab === 'history' ? 'Expense History' : tab === 'categories' ? 'Expense Categories' : 'Vendors'}
+                        {tab === 'dashboard' ? t('expensesPage.tabs.dashboard', 'Dashboard') : tab === 'history' ? t('expensesPage.tabs.history', 'Expense History') : tab === 'categories' ? t('expensesPage.tabs.categories', 'Expense Categories') : t('expensesPage.tabs.vendors', 'Vendors')}
                     </button>
                 ))}
             </div>
@@ -1887,28 +1889,28 @@ export const ExpensesPage: React.FC = () => {
                     <motion.div key="dashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                             <StatCard
-                                title="Total Expenses"
+                                title={t('expensesPage.stats.totalExpenses', 'Total Expenses')}
                                 value={summaryLoading ? '...' : formatCurrency(expensesSummary?.total_amount || 0)}
-                                hint={summaryLoading ? undefined : `${expensesSummary?.total_count || 0} total records`}
+                                hint={summaryLoading ? undefined : t('expensesPage.stats.totalRecords', '{{count}} total records', { count: expensesSummary?.total_count || 0 })}
                                 icon={Wallet}
                                 color="blue"
                             />
                             <StatCard
-                                title="Total Paid"
+                                title={t('expensesPage.stats.totalPaid', 'Total Paid')}
                                 value={summaryLoading ? '...' : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Paid')?.total_amount || 0)}
-                                hint={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0} paid records`}
+                                hint={summaryLoading ? undefined : t('expensesPage.stats.paidRecords', '{{count}} paid records', { count: expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0 })}
                                 icon={Check}
                                 color="emerald"
                             />
                             <StatCard
-                                title="Pending Expenses"
+                                title={t('expensesPage.stats.pendingExpenses', 'Pending Expenses')}
                                 value={summaryLoading ? '...' : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Pending')?.total_amount || 0)}
-                                hint={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0} pending records`}
+                                hint={summaryLoading ? undefined : t('expensesPage.stats.pendingRecords', '{{count}} pending records', { count: expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0 })}
                                 icon={AlertCircle}
                                 color="amber"
                             />
                             <StatCard
-                                title="Total Vendors"
+                                title={t('expensesPage.stats.totalVendors', 'Total Vendors')}
                                 value={summaryLoading ? '...' : (expensesSummary?.by_vendor.length || vendors.length).toString()}
                                 icon={Building}
                                 color="cyan"
@@ -2049,7 +2051,7 @@ export const ExpensesPage: React.FC = () => {
                                 <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                                 <input
                                     type="text"
-                                    placeholder="Search by description..."
+                                    placeholder={t('expensesPage.table.searchPlaceholder', 'Search by description...')}
                                     value={searchQuery}
                                     onChange={(e) => {
                                         setSearchQuery(e.target.value);
@@ -2095,13 +2097,13 @@ export const ExpensesPage: React.FC = () => {
                                 <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                     <thead>
                                         <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                            <th className="py-3 px-3">SR. NO.</th>
-                                            <th className="py-3 px-3">Date</th>
-                                            <th className="py-3 px-3">Category</th>
-                                            <th className="py-3 px-3">Vendor</th>
-                                            <th className="py-3 px-3">Amount</th>
-                                            <th className="py-3 px-3">Status</th>
-                                            <th className="py-3 px-3 text-right">Actions</th>
+                                            <th className="py-3 px-3">{t('expensesPage.table.srNo', 'SR. NO.')}</th>
+                                            <th className="py-3 px-3">{t('expensesPage.table.date', 'Date')}</th>
+                                            <th className="py-3 px-3">{t('expensesPage.table.category', 'Category')}</th>
+                                            <th className="py-3 px-3">{t('expensesPage.table.vendor', 'Vendor')}</th>
+                                            <th className="py-3 px-3">{t('expensesPage.table.amount', 'Amount')}</th>
+                                            <th className="py-3 px-3">{t('expensesPage.table.status', 'Status')}</th>
+                                            <th className="py-3 px-3 text-right">{t('expensesPage.table.actions', 'Actions')}</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-neutral-100">
@@ -2167,7 +2169,7 @@ export const ExpensesPage: React.FC = () => {
                                                 })}
                                                 {filteredExpenses.length === 0 && (
                                                     <tr>
-                                                        <td colSpan={7} className="py-8 text-center text-neutral-500 italic">No expenses match the current filters.</td>
+                                                        <td colSpan={7} className="py-8 text-center text-neutral-500 italic">{t('expensesPage.table.noRecords', 'No expenses found')}</td>
                                                     </tr>
                                                 )}
                                             </>

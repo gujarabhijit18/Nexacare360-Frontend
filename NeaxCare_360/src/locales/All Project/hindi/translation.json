@@ -59,9 +59,8 @@
     "completed": "पूर्ण",
     "cancelled": "रद्द",
     "pending": "लंबित",
-      "inProgress": "प्रगति पर",
-    "confirmed": "पुष्टि",
     "inProgress": "प्रगति में",
+    "confirmed": "पुष्टि",
     "checkedIn": "चेक-इन",
     "checkedOut": "चेक-आउट",
     "waiting": "प्रतीक्षा में",
@@ -4183,5 +4182,130 @@
       "labelDownloaded": "नमूना लेबल {{id}} सफलतापूर्वक डाउनलोड किया गया।",
       "labelDownloadFailed": "नमूना लेबल डाउनलोड करने में विफल।"
     }
+  },
+  "accountantDashboard": {
+    "title": "वित्त डैशबोर्ड",
+    "subtitle": "बिलिंग, राजस्व, व्यय और बीमा दावों का अवलोकन",
+    "kpis": {
+      "totalBilled": "कुल बिल राशि",
+      "totalBills": "{{count}} कुल बिल",
+      "totalRevenue": "कुल राजस्व",
+      "paymentsReceived": "{{count}} भुगतान प्राप्त",
+      "pendingAmount": "बकाया राशि",
+      "pendingOverdue": "{{pending}} लंबित | {{overdue}} अतिदेय",
+      "todayCollection": "आज का संग्रह",
+      "collectedToday": "आज एकत्रित"
+    },
+    "financialSummary": {
+      "title": "वित्तीय सारांश",
+      "monthlyRevenue": "मासिक राजस्व",
+      "yearlyRevenue": "वार्षिक राजस्व",
+      "totalRefunds": "कुल रिफंड",
+      "totalPayments": "कुल भुगतान"
+    },
+    "billingStatus": {
+      "title": "बिलिंग स्थिति",
+      "totalBills": "कुल बिल : {{count}}",
+      "paidBills": "भुगतान किए गए बिल",
+      "pendingBills": "लंबित बिल",
+      "overdueBills": "अतिदेय बिल",
+      "bills": "बिल"
+    },
+    "revenueOverview": {
+      "title": "राजस्व अवलोकन",
+      "actual": "वास्तविक",
+      "predicted": "अनुमानित"
+    },
+    "aiForecast": {
+      "title": "एआई राजस्व पूर्वानुमान",
+      "monthlyTitle": "एआई राजस्व पूर्वानुमान (मासिक)",
+      "monthlySubtitle": "मासिक वास्तविक बनाम एआई पूर्वानुमान",
+      "projectedRevenue": "{{month}} अनुमानित राजस्व",
+      "growth": "{{growth}}% वृद्धि",
+      "projectedAt": "{{month}} {{amount}} पर अनुमानित",
+      "noData": "कोई पूर्वानुमान डेटा उपलब्ध नहीं"
+    },
+    "expensePrediction": {
+      "title": "व्यय पूर्वानुमान (मासिक)",
+      "actualExpense": "वास्तविक व्यय",
+      "predictedExpense": "अनुमानित व्यय"
+    }
+  },
+  "expensesPage": {
+    "title": "खर्च प्रबंधन",
+    "subtitle": "संस्थागत खर्चों, विक्रेताओं और श्रेणीबद्ध खर्चों को ट्रैक और प्रबंधित करें।",
+    "template": "टेम्प्लेट",
+    "bulkUpload": "बल्क अपलोड",
+    "export": "निर्यात",
+    "recordExpense": "खर्च दर्ज करें",
+    "tabs": {
+      "dashboard": "डैशबोर्ड",
+      "history": "खर्च इतिहास",
+      "categories": "खर्च श्रेणियां",
+      "vendors": "विक्रेता"
+    },
+    "stats": {
+      "totalExpenses": "कुल खर्च",
+      "totalPaid": "कुल भुगतान",
+      "pendingExpenses": "लंबित खर्च",
+      "totalVendors": "कुल विक्रेता",
+      "totalRecords": "{{count}} कुल रिकॉर्ड",
+      "paidRecords": "{{count}} भुगतान रिकॉर्ड",
+      "pendingRecords": "{{count}} लंबित रिकॉर्ड"
+    },
+    "table": {
+      "srNo": "क्र. सं.",
+      "date": "दिनांक",
+      "category": "श्रेणी",
+      "vendor": "विक्रेता",
+      "amount": "राशि",
+      "status": "स्थिति",
+      "actions": "कार्रवाई",
+      "noRecords": "कोई खर्च नहीं मिला",
+      "searchPlaceholder": "विवरण द्वारा खोजें..."
+    }
+  },
+  "transactionHistoryPage": {
+    "title": "लेन-देन प्रबंधन",
+    "subtitleTxn": "विभाग के भुगतानों और वित्तीय लेन-देन को प्रबंधित और देखें।",
+    "subtitleAudit": "पूर्ण वित्तीय ऑडिट लॉग — चालान, भुगतान, रिफंड, खर्च और बीमा घटनाएं।",
+    "template": "टेम्प्लेट",
+    "bulkUpload": "बल्क अपलोड",
+    "export": "निर्यात",
+    "createHistory": "नया इतिहास दर्ज करें",
+    "resetFilters": "फ़िल्टर रीसेट करें",
+    "tabs": {
+      "transactions": "लेन-देन",
+      "auditLog": "ऑडिट लॉग"
+    },
+    "table": {
+      "srNo": "क्र. सं.",
+      "billingId": "बिलिंग आईडी",
+      "transactionId": "लेन-देन आईडी",
+      "paymentMethod": "भुगतान विधि",
+      "amount": "राशि",
+      "paymentDate": "भुगतान तिथि",
+      "refundStatus": "रिफंड स्थिति",
+      "status": "स्थिति",
+      "actions": "कार्रवाई",
+      "date": "दिनांक",
+      "eventType": "घटना प्रकार",
+      "reference": "संदर्भ",
+      "relatedTo": "संबंधित",
+      "description": "विवरण",
+      "noRecords": "कोई लेन-देन नहीं मिला"
+    },
+    "stats": {
+      "totalTransactions": "कुल लेन-देन",
+      "pageBilledAmount": "पेज बिल राशि",
+      "completedPayments": "पूर्ण भुगतान",
+      "refundCount": "रिफंड संख्या",
+      "totalIncome": "कुल आय",
+      "totalExpense": "कुल व्यय",
+      "netCashFlow": "शुद्ध नकदी प्रवाह",
+      "totalRefunds": "कुल रिफंड",
+      "totalReceivables": "कुल प्राप्य"
+    },
+    "newTransaction": "नया लेन-देन"
   }
 }
