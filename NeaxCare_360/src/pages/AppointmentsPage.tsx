@@ -1857,23 +1857,119 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
   const getAppointmentStepIndex = (statusStr: string): number => {
-    const status = (statusStr || '').toLowerCase().replace(/_/g, '-').trim();
-    if (status === 'completed' || status === 'done' || status === 'finished') return 4;
-    if (status === 'checked-out' || status === 'checkout') return 3;
-    if (status === 'checked-in' || status === 'checkin' || status === 'in-progress' || status === 'in consultation') return 2;
+    const status = (statusStr || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
+    if (status === 'completed' || status === 'complete' || status === 'done' || status === 'finished') return 4;
+    if (status === 'checked out' || status === 'checkout') return 3;
+    if (status === 'checked in' || status === 'checkin' || status === 'in progress' || status === 'in consultation') return 2;
     if (status === 'confirmed' || status === 'confirm') return 1;
     return 0;
   };
 
-  const refreshWorkflowAppointment = async (appointmentId: string) => {
+  const unwrapAppointmentRecord = (res: any): any | null => {
+    if (!res || typeof res !== 'object') return null;
+    const candidates = [
+      res.data?.data,
+      res.data?.appointment,
+      res.data?.item,
+      res.appointment,
+      res.data,
+      res,
+    ];
+    for (const candidate of candidates) {
+      if (
+        candidate &&
+        typeof candidate === 'object' &&
+        !Array.isArray(candidate) &&
+        (candidate.id != null ||
+          candidate.appointment_id != null ||
+          candidate.appointment_status ||
+          candidate.status)
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  const refreshWorkflowAppointment = async (
+    appointmentId: string,
+    sourceRes?: any,
+    fallbackStatus?: Appointment['status']
+  ) => {
+    clearApiCache('/appointments');
+    const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+    const appliedState: { current: Appointment | null } = { current: null };
+
+    const applyWorkflowItem = async (raw: any, nextFallback?: Appointment['status']) => {
+      if (!raw) return;
+      const mergedRaw = {
+        ...raw,
+        id: raw.id ?? raw.appointment_id ?? appointmentId,
+        appointment_status: raw.appointment_status || raw.status || nextFallback,
+      };
+      const detailed = mapApiAppointmentToFrontend(mergedRaw, lookups, { preserveScheduledStatus: true });
+      const nextStatus =
+        nextFallback && getAppointmentStepIndex(detailed.status) === 0
+          ? nextFallback
+          : detailed.status;
+      const next = { ...detailed, status: nextStatus };
+      let bedAllocation = next.bedAllocation;
+      try {
+        bedAllocation = await resolveAppointmentBedAllocation(next);
+      } catch {
+        // Keep current allocation if lookup fails; status still needs to advance.
+      }
+      const withBed = { ...next, bedAllocation: bedAllocation ?? next.bedAllocation };
+      appliedState.current = withBed;
+      setSelectedApptDetails((current) => {
+        if (!current) return withBed;
+        const sameRecord =
+          String(current.id) === String(appointmentId) ||
+          String(current.id) === String(withBed.id);
+        return sameRecord ? { ...current, ...withBed } : current;
+      });
+      setAppointmentsList((prev) =>
+        prev.map((a) =>
+          String(a.id) === String(withBed.id) || String(a.id) === String(appointmentId)
+            ? { ...a, ...withBed }
+            : a
+        )
+      );
+    };
+
+    const fromSource = unwrapAppointmentRecord(sourceRes);
+    if (fromSource) {
+      await applyWorkflowItem(fromSource, fallbackStatus);
+    }
+
+    try {
+      const response: any = await getAppointmentByIdApi(appointmentId);
+      const item = unwrapAppointmentRecord(response);
+      if (item) {
+        await applyWorkflowItem(item, fallbackStatus);
+      }
+    } catch (err) {
+      console.warn('Failed to refresh appointment after workflow action:', err);
+    }
+
     await Promise.all([fetchAppointmentsData(), fetchCounts()]);
-    const response: any = await getAppointmentByIdApi(appointmentId);
-    const item = response?.data ?? response?.appointment ?? response;
-    if (item?.id) {
-      const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-      const detailed = mapApiAppointmentToFrontend(item, lookups);
-      const bedAllocation = await resolveAppointmentBedAllocation(detailed);
-      setSelectedApptDetails({ ...detailed, bedAllocation });
+
+    const applied = appliedState.current;
+    if (applied) {
+      setSelectedApptDetails((current) => {
+        if (!current) return applied;
+        const sameRecord =
+          String(current.id) === String(appointmentId) ||
+          String(current.id) === String(applied.id);
+        return sameRecord ? { ...current, ...applied, status: applied.status } : current;
+      });
+      setAppointmentsList((prev) =>
+        prev.map((a) =>
+          String(a.id) === String(applied.id) || String(a.id) === String(appointmentId)
+            ? { ...a, status: applied.status }
+            : a
+        )
+      );
     }
   };
 
@@ -1885,7 +1981,15 @@ export const AppointmentsPage: React.FC = () => {
       const res = await confirmAppointmentApi({ appointment_id: apptIdNum });
       if (!res?.success) throw new Error(res?.message || 'Unable to confirm appointment.');
       showStatus(t('appointmentManagement.toasts.confirmed'), 'success');
-      await refreshWorkflowAppointment(apptId);
+      setSelectedApptDetails((current) =>
+        current && String(current.id) === String(apptId)
+          ? { ...current, status: 'Confirmed' }
+          : current
+      );
+      setAppointmentsList((prev) =>
+        prev.map((a) => (String(a.id) === String(apptId) ? { ...a, status: 'Confirmed' } : a))
+      );
+      await refreshWorkflowAppointment(apptId, res, 'Confirmed');
     } catch (err: any) {
       showStatus(getMutationError(err, t('appointmentManagement.toasts.confirmFailed')), 'error');
     } finally {
