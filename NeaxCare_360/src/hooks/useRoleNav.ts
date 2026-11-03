@@ -88,7 +88,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'pharmacy-billing',
     'expenses',
     'transaction-history',
-    'admissions',
+    'discharge-clearances',
     'reports',
     'notifications',
     'profile',
