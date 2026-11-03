@@ -906,11 +906,15 @@ export function PatientsPage() {
   const [apiNewTodayCount, setApiNewTodayCount] = useState<number | null>(null);
   const [allPatientsForCount, setAllPatientsForCount] = useState<PatientApi[]>([]);
 
+  const totalPatientsCountRef = useRef<number | null>(null);
+  totalPatientsCountRef.current = totalPatientsCount;
+
   const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
     if (!res) return;
     const data = res?.data ?? res;
     if (typeof data.total === 'number') {
-      if (isUnfiltered || totalPatientsCount === null) {
+      if (isUnfiltered || totalPatientsCountRef.current === null) {
+        totalPatientsCountRef.current = data.total;
         setTotalPatientsCount(data.total);
       }
     }
@@ -938,7 +942,7 @@ export function PatientsPage() {
     if (typeof data.new_today === 'number') {
       setApiNewTodayCount(data.new_today);
     }
-  }, [totalPatientsCount]);
+  }, []);
 
   // Date Range Filter States
   const [fromDate, setFromDate] = useState('');
@@ -955,6 +959,9 @@ export function PatientsPage() {
   const allPatientsForCountRef = useRef<PatientApi[]>([]);
   const todayNow = new Date();
   const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
+  const [doctorScopeReady, setDoctorScopeReady] = useState(
+    () => !isDoctorRoleUser(currentUser, activeRole)
+  );
   const [pagination, setPagination] = useState({
     page: 1,
     size: 20,
@@ -1261,7 +1268,10 @@ export function PatientsPage() {
 
 
   useEffect(() => {
-    if (!isDoctorRoleUser(currentUser, activeRole)) return;
+    if (!isDoctorRoleUser(currentUser, activeRole)) {
+      setDoctorScopeReady(true);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -1279,13 +1289,15 @@ export function PatientsPage() {
         dbAppointmentsRef.current = apptItems;
         setDbAppointments(apptItems);
       } catch {
-        // Keep existing lists; fetchPatients will retry doctor-scoped data.
+        // Keep existing lists; fetchPatients will retry doctor-scoped data if refs are empty.
+      } finally {
+        if (!cancelled) setDoctorScopeReady(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [activeRole, currentUser, currentUser?.role, currentUser?.id]);
+  }, [activeRole, currentUser?.role, currentUser?.id]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
@@ -1328,7 +1340,7 @@ export function PatientsPage() {
       }
 
       const isDoctor = isDoctorRoleUser(currentUser, activeRole);
-      if (isDoctor) {
+      if (isDoctor && (isManualRefresh || dbDoctorsRef.current.length === 0 || dbAppointmentsRef.current.length === 0)) {
         try {
           const docRes = await listDoctorsApi({ page: 1, size: 1000 });
           const docItems = unwrapPaginated(docRes).items || [];
@@ -1613,16 +1625,15 @@ export function PatientsPage() {
     appliedFromDate,
     appliedToDate,
     activeRole,
-    currentUser,
     currentUser?.role,
     currentUser?.id,
+    currentUser?.email,
     sortBy,
     sortOrder,
     showToast,
-    dbDoctors,
-    dbAppointments,
     applyPatientApiCounts,
     todayStr,
+    doctorScopeReady,
   ]);
 
   useEffect(() => {
@@ -1646,7 +1657,7 @@ export function PatientsPage() {
       }
     };
     fetchAllForCount();
-  }, [applyPatientApiCounts, currentUser, activeRole]);
+  }, [applyPatientApiCounts, currentUser?.id, currentUser?.role, activeRole]);
 
   const handleApplyDateFilter = () => {
     if (fromDate && toDate && fromDate > toDate) {
