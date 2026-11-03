@@ -245,6 +245,22 @@ function isOpdPatient(patient: PatientApi): boolean {
   return typeToken.includes('OPD') || typeToken.includes('OUTPATIENT');
 }
 
+/**
+ * OPD list/count: currently not IPD, and either tagged OPD or tied to an OPD/outpatient appointment.
+ */
+function matchesOpdCardPatient(
+  patient: PatientApi,
+  opdAppointmentPatientIds?: Set<number> | null
+): boolean {
+  if (!patient) return false;
+  if (hasActiveBedAllocation(patient)) return false;
+  if (isOpdPatient(patient)) return true;
+  if (opdAppointmentPatientIds && opdAppointmentPatientIds.size > 0) {
+    return opdAppointmentPatientIds.has(Number(patient.id));
+  }
+  return false;
+}
+
 function isSameCalendarDay(d: any, todayStr: string): boolean {
   if (d == null || d === '') return false;
   if (typeof d === 'number' && Number.isFinite(d)) {
@@ -302,23 +318,30 @@ function appointmentPatientId(appt: any): number | null {
 }
 
 function isOpdAppointment(appt: any): boolean {
-  const t = String(appt?.appointment_type ?? appt?.type ?? appt?.consultation_type ?? '').toUpperCase();
-  return t.includes('OPD') || t.includes('OUTPATIENT');
+  const t = String(appt?.appointment_type ?? appt?.type ?? appt?.consultation_type ?? '').toUpperCase().trim();
+  if (t.includes('IPD') || t.includes('INPATIENT') || t.includes('ADMIT') || t.includes('SURGERY')) {
+    return false;
+  }
+  if (!t) return true;
+  return (
+    t.includes('OPD') ||
+    t.includes('OUTPATIENT') ||
+    t.includes('CONSULT') ||
+    t.includes('FOLLOW') ||
+    t.includes('CHECKUP') ||
+    t.includes('GENERAL')
+  );
 }
 
-function collectOpdPatientIds(appointments: any[], todayStr: string): Set<number> {
-  const todayIds = new Set<number>();
+function collectOpdPatientIds(appointments: any[]): Set<number> {
   const allIds = new Set<number>();
   for (const appt of appointments) {
     if (!isOpdAppointment(appt)) continue;
     const pid = appointmentPatientId(appt);
     if (pid == null) continue;
     allIds.add(pid);
-    if (isSameCalendarDay(appt?.appointment_date, todayStr) || isSameCalendarDay(appt?.created_at, todayStr)) {
-      todayIds.add(pid);
-    }
   }
-  return todayIds.size > 0 ? todayIds : allIds;
+  return allIds;
 }
 
 function wasDischargedToday(patient: PatientApi, todayStr: string): boolean {
@@ -957,6 +980,7 @@ export function PatientsPage() {
   const dbDoctorsRef = useRef<any[]>([]);
   const dbAppointmentsRef = useRef<any[]>([]);
   const allPatientsForCountRef = useRef<PatientApi[]>([]);
+  const opdLiveLoadedRef = useRef(false);
   const todayNow = new Date();
   const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const [doctorScopeReady, setDoctorScopeReady] = useState(
@@ -1308,6 +1332,12 @@ export function PatientsPage() {
     setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
   }, [debouncedSearch, filters, appliedFromDate, appliedToDate]);
 
+  useEffect(() => {
+    if (filters.category !== 'opd') {
+      opdLiveLoadedRef.current = false;
+    }
+  }, [filters.category]);
+
   const tableData = useMemo(() => {
     return patients.map((p, idx) => {
       const baseRow = mapPatientToTableRow(p);
@@ -1356,10 +1386,15 @@ export function PatientsPage() {
         } catch { }
       }
 
-      // Ensure full dataset is loaded for exact card counts & 1:1 corresponding below list
+      // OPD card uses live API `opd` count — refresh once so the list is that same live set.
+      const refreshOpdLive = filters.category === 'opd' && (isManualRefresh || !opdLiveLoadedRef.current);
       let fullList = allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount;
-      if (fullList.length === 0 || isManualRefresh) {
+      if (fullList.length === 0 || isManualRefresh || refreshOpdLive) {
         try {
+          if (isManualRefresh || refreshOpdLive) {
+            clearApiCache('/patients');
+            clearApiCache('/appointments');
+          }
           const { items: fullItems, res: fullRes } = await fetchAllPatientsList();
           if (fullItems.length > 0) {
             fullList = fullItems;
@@ -1369,6 +1404,9 @@ export function PatientsPage() {
             if (!isDoctor) {
               applyPatientApiCounts(fullRes, true);
             }
+          }
+          if (filters.category === 'opd') {
+            opdLiveLoadedRef.current = true;
           }
         } catch (fetchErr) {
           console.warn('Could not fetch full patient list, falling back to paginated list:', fetchErr);
@@ -1382,11 +1420,11 @@ export function PatientsPage() {
       let opdPatientIds: Set<number> | null = null;
       let todayDischargePatientIds: Set<number> | null = null;
       if (filters.category === 'opd') {
-        const [allAppointments, scopedAppointments] = await Promise.all([
-          fetchAllAppointmentsList(),
+        const [typedOpdAppointments, allAppointments] = await Promise.all([
           fetchAllAppointmentsList({ appointment_type: 'OPD' }),
+          fetchAllAppointmentsList(),
         ]);
-        opdPatientIds = collectOpdPatientIds(allAppointments.concat(scopedAppointments), todayStr);
+        opdPatientIds = collectOpdPatientIds(typedOpdAppointments.concat(allAppointments));
       }
       if (filters.category === 'today_discharge') {
         todayDischargePatientIds = await collectBackendTodayDischargePatientIds(todayStr);
@@ -1417,9 +1455,10 @@ export function PatientsPage() {
           } else if (filters.category === 'ipd') {
             scoped = scoped.filter(isIpdPatient);
           } else if (filters.category === 'opd') {
-            scoped = scoped.filter(
-              (p) => !isIpdPatient(p) && (isOpdPatient(p) || opdPatientIds?.has(Number(p.id)) === true)
-            );
+            const opdScoped = scoped.filter((p) => matchesOpdCardPatient(p, opdPatientIds));
+            scoped = opdScoped.length > 0
+              ? opdScoped
+              : scoped.filter((p) => !hasActiveBedAllocation(p) && String(p.status || '').toLowerCase() === 'active');
           } else if (filters.category === 'new_today') {
             scoped = scoped.filter((p) => isNewTodayPatient(p, todayStr));
           }
@@ -1564,9 +1603,10 @@ export function PatientsPage() {
           } else if (filters.category === 'ipd') {
             fallbackItems = fallbackItems.filter(isIpdPatient);
           } else if (filters.category === 'opd') {
-            fallbackItems = fallbackItems.filter(
-              (p) => !isIpdPatient(p) && (isOpdPatient(p) || opdPatientIds?.has(Number(p.id)) === true)
-            );
+            const opdScoped = fallbackItems.filter((p) => matchesOpdCardPatient(p, opdPatientIds));
+            fallbackItems = opdScoped.length > 0
+              ? opdScoped
+              : fallbackItems.filter((p) => !hasActiveBedAllocation(p) && String(p.status || '').toLowerCase() === 'active');
           } else if (filters.category === 'new_today') {
             fallbackItems = fallbackItems.filter((p) => isNewTodayPatient(p, todayStr));
           }
@@ -2417,15 +2457,20 @@ export function PatientsPage() {
     return 0;
   }, [isDoctorView, apiIpdCount, countSourcePatients]);
 
+  const opdAppointmentPatientIds = useMemo(
+    () => collectOpdPatientIds(dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments),
+    [dbAppointments]
+  );
+
   const opdCount = useMemo(() => {
     if (!isDoctorView && typeof apiOpdCount === 'number') {
       return apiOpdCount;
     }
     if (countSourcePatients.length > 0) {
-      return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active' && !hasActiveBedAllocation(p)).length;
+      return countSourcePatients.filter((p) => matchesOpdCardPatient(p, opdAppointmentPatientIds)).length;
     }
     return 0;
-  }, [isDoctorView, apiOpdCount, countSourcePatients]);
+  }, [isDoctorView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
 
   const newTodayCount = useMemo(() => {
     if (!isDoctorView && typeof apiNewTodayCount === 'number') {
