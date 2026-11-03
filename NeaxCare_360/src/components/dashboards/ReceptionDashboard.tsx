@@ -1889,16 +1889,16 @@ export function ReceptionDashboard() {
               </div>
 
               <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-                <table className="w-full min-w-[720px] table-fixed text-left text-xs text-neutral-700 border-collapse">
+                <table className="w-full min-w-[760px] text-left text-xs text-neutral-700 border-collapse">
                   <thead className="sticky top-0 z-10 bg-neutral-50 dark:bg-slate-900 border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 font-bold shadow-2xs">
                     <tr>
-                      <th className="w-[64px] whitespace-nowrap px-3 text-center py-3">Sr. No.</th>
-                      <th className="w-[12%] py-3 px-3 whitespace-nowrap">Time</th>
-                      {showAllDates && <th className="w-[12%] py-3 px-3 whitespace-nowrap">Date</th>}
-                      <th className={`${showAllDates ? 'w-[24%]' : 'w-[28%]'} py-3 px-3 whitespace-nowrap`}>Patient</th>
-                      <th className={`${showAllDates ? 'w-[24%]' : 'w-[28%]'} py-3 px-3 whitespace-nowrap`}>Doctor</th>
-                      <th className="w-[12%] py-3 px-3 whitespace-nowrap">Type</th>
-                      <th className="w-[14%] py-3 pl-3 pr-5 whitespace-nowrap">Status</th>
+                      <th className="w-[60px] min-w-[60px] whitespace-nowrap px-3 text-center py-3">Sr. No.</th>
+                      <th className="min-w-[90px] py-3 px-3 whitespace-nowrap">Time</th>
+                      {showAllDates && <th className="min-w-[100px] py-3 px-3 whitespace-nowrap">Date</th>}
+                      <th className="min-w-[150px] py-3 px-3 whitespace-nowrap">Patient</th>
+                      <th className="min-w-[150px] py-3 px-3 whitespace-nowrap">Doctor</th>
+                      <th className="min-w-[90px] py-3 px-3 whitespace-nowrap">Type</th>
+                      <th className="min-w-[110px] py-3 pl-3 pr-5 whitespace-nowrap">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
@@ -2134,17 +2134,17 @@ export function ReceptionDashboard() {
               {docViewMode === 'table' ? (
                 /* Doctor Schedule Tabular Form */
                 <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full min-w-[840px] table-fixed text-left text-xs border-collapse">
+                  <table className="w-full min-w-[1120px] text-left text-xs border-collapse">
                     <thead>
                       <tr className="border-b border-neutral-200 dark:border-white/10 bg-neutral-50/75 dark:bg-white/[0.02] text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                        <th className="w-[64px] whitespace-nowrap px-3 py-3 text-center">Sr. No.</th>
-                        <th className="w-[22%] px-3 py-3 text-left whitespace-nowrap">Doctor</th>
-                        <th className="w-[12%] px-3 py-3 text-center whitespace-nowrap">Status</th>
-                        <th className="w-[9%] px-3 py-3 text-center whitespace-nowrap">Fee</th>
-                        <th className="w-[21%] px-3 py-3 text-left whitespace-nowrap">Shift / Timings</th>
-                        <th className="w-[11%] px-3 py-3 text-center whitespace-nowrap">Today's Appts</th>
-                        <th className="w-[17%] px-3 py-3 text-center whitespace-nowrap">Week Schedule</th>
-                        <th className="w-[8%] px-3 py-3 text-center whitespace-nowrap">Actions</th>
+                        <th className="w-[70px] min-w-[70px] whitespace-nowrap px-3 py-3 text-center">Sr. No.</th>
+                        <th className="min-w-[200px] px-4 py-3 text-left whitespace-nowrap">Doctor</th>
+                        <th className="w-[110px] min-w-[110px] px-3 py-3 text-center whitespace-nowrap">Status</th>
+                        <th className="w-[100px] min-w-[100px] px-3 py-3 text-center whitespace-nowrap">Cons. Fee</th>
+                        <th className="min-w-[280px] px-4 py-3 text-left whitespace-nowrap">Shift / Timings</th>
+                        <th className="w-[120px] min-w-[120px] px-3 py-3 text-center whitespace-nowrap">Today's Appts</th>
+                        <th className="w-[170px] min-w-[170px] px-3 py-3 text-center whitespace-nowrap">Week Schedule</th>
+                        <th className="w-[70px] min-w-[70px] px-3 py-3 text-center whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200/70 dark:divide-white/5">
@@ -2262,12 +2262,12 @@ export function ReceptionDashboard() {
                               className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.02] transition-colors border-b border-neutral-200/60 dark:border-white/5"
                             >
                               {/* Sr. No. */}
-                              <td className="w-[64px] whitespace-nowrap px-3 py-3 text-center text-xs text-neutral-400 font-mono font-medium">
+                              <td className="w-[70px] min-w-[70px] whitespace-nowrap px-3 py-3 text-center text-xs text-neutral-400 font-mono font-medium">
                                 {(docPage - 1) * DOC_PAGE_SIZE + idx + 1}
                               </td>
 
                               {/* Doctor Profile */}
-                              <td className="px-3 py-3 text-left min-w-0">
+                              <td className="min-w-[200px] px-4 py-3 text-left min-w-0">
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <div className="relative shrink-0">
                                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[11px] font-bold shadow-2xs">
@@ -2296,7 +2296,7 @@ export function ReceptionDashboard() {
                               </td>
 
                               {/* Status */}
-                              <td className="px-3 py-3 text-center whitespace-nowrap">
+                              <td className="w-[110px] min-w-[110px] px-3 py-3 text-center whitespace-nowrap">
                                 <span
                                   className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isAvailable
                                       ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
@@ -2312,16 +2312,16 @@ export function ReceptionDashboard() {
                               </td>
 
                               {/* Fee */}
-                              <td className="px-3 py-3 text-center whitespace-nowrap font-semibold text-slate-900 dark:text-white text-xs font-mono">
+                              <td className="w-[100px] min-w-[100px] px-3 py-3 text-center whitespace-nowrap font-semibold text-slate-900 dark:text-white text-xs font-mono">
                                 {docFee}
                               </td>
 
                               {/* Shift / Timings */}
-                              <td className="px-3 py-3 text-left whitespace-nowrap">
-                                <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+                              <td className="min-w-[280px] px-4 py-3 text-left whitespace-nowrap">
+                                <div className="flex items-center gap-2.5 whitespace-nowrap">
                                   {selectedDaySlots.length > 0 ? (
                                     selectedDaySlots.slice(0, 2).map((s: DoctorScheduleSlot, sIdx: number) => (
-                                      <div key={sIdx} className="inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-neutral-300 font-mono whitespace-nowrap">
+                                      <div key={sIdx} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-neutral-50 dark:bg-white/5 border border-neutral-200/80 dark:border-white/10 text-[11px] text-slate-700 dark:text-neutral-300 font-mono whitespace-nowrap">
                                         <Clock size={11} className="text-indigo-500 shrink-0" />
                                         <span className="whitespace-nowrap">
                                           {formatShiftTime(s.start_time)} - {formatShiftTime(s.end_time)}
@@ -2335,7 +2335,7 @@ export function ReceptionDashboard() {
                               </td>
 
                               {/* Today's Appts */}
-                              <td className="px-3 py-3 text-center whitespace-nowrap">
+                              <td className="w-[120px] min-w-[120px] px-3 py-3 text-center whitespace-nowrap">
                                 <span className="inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20 font-mono">
                                   <Users size={11} />
                                   {apptCount}
@@ -2343,7 +2343,7 @@ export function ReceptionDashboard() {
                               </td>
 
                               {/* Week Schedule (Day Pills Only — No 'Mon - Sat' summary text) */}
-                              <td className="px-3 py-3 text-center whitespace-nowrap">
+                              <td className="w-[170px] min-w-[170px] px-3 py-3 text-center whitespace-nowrap">
                                 <div className="inline-flex items-center justify-center gap-1">
                                   {ALL_WEEK_DAYS.map((day) => {
                                     const isWorking = workingDaysSet.has(day);
@@ -2374,7 +2374,7 @@ export function ReceptionDashboard() {
                               </td>
 
                               {/* Actions */}
-                              <td className="px-3 py-3 text-center whitespace-nowrap">
+                              <td className="w-[70px] min-w-[70px] px-3 py-3 text-center whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => fetchSingleDoctorSchedule(doc.id, true)}

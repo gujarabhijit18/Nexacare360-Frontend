@@ -1436,10 +1436,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             const val = res.value;
             if (Array.isArray(val)) return val;
             if (Array.isArray(val?.items)) return val.items;
+            if (Array.isArray(val?.data?.items)) return val.data.items;
             if (Array.isArray(val?.data)) return val.data;
+            if (Array.isArray(val?.alerts)) return val.alerts;
+            if (Array.isArray(val?.data?.alerts)) return val.data.alerts;
             const raw = val?.data ?? val;
             if (Array.isArray(raw)) return raw;
             if (Array.isArray(raw?.items)) return raw.items;
+            if (Array.isArray(raw?.data?.items)) return raw.data.items;
             if (Array.isArray(raw?.data)) return raw.data;
             if (Array.isArray(raw?.alerts)) return raw.alerts;
           }
