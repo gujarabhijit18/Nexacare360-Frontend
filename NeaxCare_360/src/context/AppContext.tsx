@@ -390,25 +390,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resolveNurseId = async (): Promise<number> => {
-    if (currentNurseId) {
-      const parsed = typeof currentNurseId === 'number' ? currentNurseId : Number(String(currentNurseId).replace(/\D/g, ''));
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    if ((currentUser as any)?.nurseId) {
-      const parsed = Number(String((currentUser as any).nurseId).replace(/\D/g, ''));
-      if (!isNaN(parsed) && parsed > 0) {
-        const code = String((currentUser as any).nurseId);
-        setCurrentNurseId(code);
-        localStorage.setItem('nexacare_current_nurse_id', code);
-        return parsed;
-      }
-    }
-    if (currentUser?.dbId && currentUser.role === 'nurse') {
-      const dbIdNum = Number(currentUser.dbId);
-      if (!isNaN(dbIdNum) && dbIdNum > 0) {
-        setCurrentNurseId(dbIdNum);
-        localStorage.setItem('nexacare_current_nurse_id', String(dbIdNum));
-      }
+    const verifiedDbId = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000 && Number(verifiedDbId) !== authUserId && Number(verifiedDbId) !== 24) {
+      return Number(verifiedDbId);
     }
 
     if (hasApiAccessToken()) {
@@ -417,13 +402,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const dataObj: any = res?.data ?? res;
         const items: any[] = Array.isArray(dataObj?.items)
           ? dataObj.items
+          : Array.isArray(dataObj?.data?.items)
+          ? dataObj.data.items
           : (Array.isArray(dataObj) ? dataObj : []);
 
         if (items.length > 0) {
           let matched = items.find(
             (n: any) =>
               (currentUser?.email && n.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
-              (currentUser?.id && (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id)))
+              (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
+              (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
+              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId)))
           );
           if (!matched && currentUser?.role === 'nurse') {
             matched = items[0];
@@ -431,14 +420,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (matched && matched.id) {
             const foundId = Number(matched.id);
             const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
-            setCurrentNurseId(code);
+            setCurrentNurseId(foundId);
             localStorage.setItem('nexacare_current_nurse_id', String(code));
+            localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
+            localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
             return foundId;
           }
         }
       } catch (err) {
         console.error('Failed to list nurses for resolution:', err);
       }
+    }
+
+    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000) {
+      return Number(verifiedDbId);
     }
 
     const fallback = (currentUser as any)?.nurseId || '1';
@@ -565,15 +560,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         demoUsers[0].avatar,
       status: 'active',
       userCode: profile.user_code,
-      nurseId: profile.nurse_id || (Number(profile.id) < 1000000 ? profile.id : 1),
+      nurseId: profile.nurse_id || (localStorage.getItem('nexacare_current_nurse_db_id') ? Number(localStorage.getItem('nexacare_current_nurse_db_id')) : 1),
     };
 
     if (role === 'nurse') {
-      const rawNurse = profile.nurse_id || profile.user_code;
-      const num = Number(String(rawNurse).replace(/\D/g, ''));
-      const nurseVal = !isNaN(num) && num > 0 && num < 1000000 ? num : (Number(profile.id) < 1000000 ? Number(profile.id) : 1);
+      const storedDb = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
+      const nurseVal = profile.nurse_id
+        ? Number(profile.nurse_id)
+        : (storedDb && Number(storedDb) !== Number(profile.id) ? Number(storedDb) : 1);
       setCurrentNurseId(nurseVal);
       localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
+      if (profile.nurse_id) {
+        localStorage.setItem('nexacare_current_nurse_db_id', String(profile.nurse_id));
+        localStorage.setItem('nexacare_current_nurse_numeric_id', String(profile.nurse_id));
+      }
     }
 
     setCurrentUser(apiUser);
