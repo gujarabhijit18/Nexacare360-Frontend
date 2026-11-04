@@ -830,6 +830,17 @@ const parseFinalBillsList = (data: unknown): FinalBillListItem[] => {
   return [];
 };
 
+const parseActiveDischargesList = (payload: unknown): ActiveDischarge[] => {
+  if (Array.isArray(payload)) return payload as ActiveDischarge[];
+  if (!payload || typeof payload !== 'object') return [];
+  const nested = payload as Record<string, unknown>;
+  const candidates = [nested.data, nested.items, (nested.data as any)?.items, (nested.data as any)?.data];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate as ActiveDischarge[];
+  }
+  return [];
+};
+
 const buildFinalBillsParams = (query: { patient_id: string; status: string }) => {
   const params: { skip: number; limit: number; patient_id?: number; status?: string } = {
     skip: 0,
@@ -1754,7 +1765,7 @@ const DischargeClearancesPage: React.FC = () => {
   const fetchActiveDischarges = useCallback(async () => {
     try {
       const response = await getActiveDischargesApi();
-      setActiveDischarges(response.data || []);
+      setActiveDischarges(parseActiveDischargesList(response?.data ?? response));
     } catch (error) {
       showApiError(error, 'Failed to load active discharges');
     }
@@ -3205,18 +3216,19 @@ const DischargeClearancesPage: React.FC = () => {
 
   // Calculate statistics
   const stats = useMemo(() => {
+    const list = Array.isArray(activeDischarges) ? activeDischarges : [];
     return {
-      active: activeDischarges.length,
-      pharmacyPending: activeDischarges.filter((d) => !d.pharmacy_cleared).length,
-      billingPending: activeDischarges.filter((d) => !d.billing_cleared).length,
-      paymentPending: activeDischarges.filter((d) => !d.payment_cleared).length,
-      doctorPending: activeDischarges.filter((d) => !d.doctor_approved).length,
+      active: list.length,
+      pharmacyPending: list.filter((d) => !d.pharmacy_cleared).length,
+      billingPending: list.filter((d) => !d.billing_cleared).length,
+      paymentPending: list.filter((d) => !d.payment_cleared).length,
+      doctorPending: list.filter((d) => !d.doctor_approved).length,
     };
   }, [activeDischarges]);
 
   // Filter active discharges
   const filteredDischarges = useMemo(() => {
-    let result = activeDischarges;
+    let result = Array.isArray(activeDischarges) ? activeDischarges : [];
 
     if (searchQuery) {
       const q = searchQuery.toLowerCase().trim();

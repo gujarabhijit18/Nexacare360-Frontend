@@ -731,27 +731,39 @@ export function mapApiAppointmentToFrontend(
     item.specialty ||
     'General Medicine';
 
-  // Map backend status to frontend status using appointment, queue, visit, token, and admission fields.
+  // Journey status follows appointment_status/status first so Confirm can
+  // advance to Check-In even if queue/token is still "waiting".
   let status: Appointment['status'] = 'Scheduled';
-  if (isCancelledApiAppointment(item)) {
-    status = 'Cancelled';
-  } else if (isCheckedOutApiAppointment(item)) {
-    status = 'Checked-Out';
-  } else if (isCompletedApiAppointment(item)) {
-    status = 'Completed';
-  } else if (isAdmittedApiAppointment(item)) {
-    status = 'Admitted';
-  } else if (isCheckedInApiAppointment(item)) {
-    status = 'Checked-In';
-  } else if (isInProgressApiAppointment(item)) {
-    status = 'In-Progress';
-  } else if (isWaitingApiAppointment(item)) {
-    status = 'Waiting';
-  } else if (isConfirmedApiAppointment(item)) {
-    status = 'Confirmed';
-  } else {
-    status = 'Scheduled';
-  }
+  const statusFromToken = (token: string): Appointment['status'] | null => {
+    if (!token) return null;
+    if (isCancelledStatusToken(token)) return 'Cancelled';
+    if (isCheckedOutStatusToken(token)) return 'Checked-Out';
+    if (isCompletedStatusToken(token)) return 'Completed';
+    if (isAdmittedStatusToken(token)) return 'Admitted';
+    if (isCheckedInStatusToken(token)) return 'Checked-In';
+    if (isInProgressStatusToken(token)) return 'In-Progress';
+    if (isConfirmedStatusToken(token)) return 'Confirmed';
+    if (isWaitingStatusToken(token)) return 'Waiting';
+    if (isPendingStatusToken(token) || isScheduledStatusToken(token)) return 'Scheduled';
+    return null;
+  };
+  status =
+    statusFromToken(primaryAppointmentStatus(item)) ||
+    (isAdmittedApiAppointment(item)
+      ? 'Admitted'
+      : isCheckedOutApiAppointment(item)
+        ? 'Checked-Out'
+        : isCompletedApiAppointment(item)
+          ? 'Completed'
+          : isCheckedInApiAppointment(item)
+            ? 'Checked-In'
+            : isInProgressApiAppointment(item)
+              ? 'In-Progress'
+              : isWaitingApiAppointment(item)
+                ? 'Waiting'
+                : isConfirmedApiAppointment(item)
+                  ? 'Confirmed'
+                  : 'Scheduled');
 
 
   // Check date: if an appointment's date is in the past (before today), mark as Completed
