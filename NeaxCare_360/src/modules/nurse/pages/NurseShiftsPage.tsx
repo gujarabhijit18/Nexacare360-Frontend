@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Calendar,
   Clock,
@@ -179,7 +179,6 @@ export function NurseShiftsPage() {
   const {
     currentUser,
     currentNurseId,
-    resolveNurseId,
     addHandoverNote: addContextHandoverNote,
     markAttendance: markContextAttendance,
   } = useApp();
@@ -187,18 +186,26 @@ export function NurseShiftsPage() {
   const { toast } = useToast();
 
   // Active Nurse Identification (parsed to valid integer for Swagger endpoints)
-  const resolvedNurseId = useMemo(() => {
+  const activeNurseId = useMemo(() => {
+    const verifiedDb =
+      localStorage.getItem('nexacare_current_nurse_db_id') ||
+      localStorage.getItem('nexacare_current_nurse_numeric_id');
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+    if (verifiedDb && Number(verifiedDb) > 0 && Number(verifiedDb) < 1000000 && Number(verifiedDb) !== authUserId && Number(verifiedDb) !== 24) {
+      return Number(verifiedDb);
+    }
     return parseNurseId(
+      currentNurseId ||
       (currentUser as any)?.staff_id ||
       (currentUser as any)?.staffId ||
-      currentNurseId ||
       (currentUser as any)?.nurseId ||
       (currentUser as any)?.nurse_id ||
-      currentUser?.dbId
+      currentUser?.dbId ||
+      currentUser?.id ||
+      localStorage.getItem('nexacare_current_nurse_id') ||
+      1
     );
   }, [currentNurseId, currentUser]);
-
-  const [activeNurseId, setActiveNurseId] = useState<number>(resolvedNurseId || 1);
 
   // State for live API data
   const [loading, setLoading] = useState<boolean>(true);
@@ -260,31 +267,16 @@ export function NurseShiftsPage() {
 
   useOverlayScrollLock(showAttendanceModal || showAddShiftModal || showCreateHandoverModal);
 
-  // Resolve Nurse ID from current user / API lookup
-  useEffect(() => {
-    if (resolvedNurseId && resolvedNurseId !== activeNurseId) {
-      setActiveNurseId(resolvedNurseId);
-    }
-  }, [resolvedNurseId, activeNurseId]);
-
-  useEffect(() => {
-    let isMounted = true;
-    if (resolveNurseId) {
-      resolveNurseId()
-        .then(id => {
-          if (isMounted && id && id !== activeNurseId) {
-            setActiveNurseId(id);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [resolveNurseId, activeNurseId]);
+  // Guard to prevent concurrent duplicate API calls and network storms
+  const isFetchingRef = useRef<boolean>(false);
+  // Cache to store the verified nurseId and staffId so lookup runs only once
+  const resolvedDbIdsRef = useRef<{ nurseId: number; staffId: number } | null>(null);
 
   // Fetch all live data for the active nurse
   const fetchShiftData = useCallback(async (isManualRefresh = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
     if (isManualRefresh) {
       setRefreshing(true);
     } else {
@@ -292,118 +284,148 @@ export function NurseShiftsPage() {
     }
     setApiError(null);
 
-    let nurseId = parseNurseId(activeNurseId);
+    const storedDb = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
 
-    try {
-      // 0. Query nurses directory to resolve active nurse ID
+    let validNurseId = parseNurseId(
+      resolvedDbIdsRef.current?.nurseId ||
+      (storedDb && Number(storedDb) !== authUserId && Number(storedDb) !== 24 ? storedDb : null) ||
+      activeNurseId
+    );
+    let validStaffId = parseNurseId(
+      resolvedDbIdsRef.current?.staffId ||
+      localStorage.getItem('nexacare_current_staff_db_id') ||
+      (currentUser as any)?.staff_id ||
+      validNurseId
+    );
+
+    // If true database IDs are not yet confirmed or evaluate to invalid 24, query directory once to match valid records
+    if (!resolvedDbIdsRef.current || validNurseId === 24 || validNurseId === authUserId) {
       try {
-        const nurseRes = await listNursesApi({ size: 10 });
-        const nurseData: any = (nurseRes as any)?.data ?? nurseRes;
-        const nurseItems: any[] = Array.isArray(nurseData?.items)
-          ? nurseData.items
-          : Array.isArray(nurseData)
-          ? nurseData
-          : [];
-        if (nurseItems.length > 0) {
-          const matched = nurseItems.find(
-            (n: any) =>
-              (currentUser?.email && n.email && n.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-              (currentUser?.name && n.full_name && n.full_name.toLowerCase() === currentUser.name.toLowerCase()) ||
-              (currentUser?.id && n.user_id === Number(currentUser.id))
-          ) || nurseItems[0];
-          if (matched && matched.id && Number(matched.id) < 1000000) {
-            nurseId = Number(matched.id);
-            if (nurseId !== activeNurseId) {
-              setActiveNurseId(nurseId);
-              localStorage.setItem('nexacare_current_nurse_id', String(nurseId));
-            }
-          }
-        }
-      } catch (nurseListErr) {
-        console.warn('Nurse list lookup note:', nurseListErr);
-      }
+        const [nursesRes, staffRes] = await Promise.allSettled([
+          listNursesApi({ size: 50 }),
+          listStaffApi({ size: 100 }),
+        ]);
 
-      // 1. Fetch Staff Member Details (Reference Endpoint: GET /api/v1/staff/{staff_id})
-      let staffProfile: Staff | null = null;
-      let dutyScheduleSlots: StaffScheduleSlot[] = [];
-      let resolvedStaffId = nurseId;
-
-      try {
-        const staffRes = await getStaffByIdApi(resolvedStaffId);
-        const rawStaff: any = (staffRes as any)?.data ?? staffRes;
-        if (rawStaff && (rawStaff.id || rawStaff.full_name)) {
-          staffProfile = rawStaff;
-          if (rawStaff.id) resolvedStaffId = Number(rawStaff.id);
-        }
-      } catch (err: any) {
-        // Fallback: search staff directory to match nurse by email, name, staff_code, or role
-        try {
-          const listRes = await listStaffApi({ size: 100 });
-          const listData: any = (listRes as any)?.data ?? listRes;
-          const items: Staff[] = Array.isArray(listData?.items)
-            ? listData.items
-            : Array.isArray(listData)
-            ? listData
+        if (nursesRes.status === 'fulfilled') {
+          const rawData: any = (nursesRes.value as any)?.data ?? nursesRes.value;
+          const nurseItems: any[] = Array.isArray(rawData?.items)
+            ? rawData.items
+            : Array.isArray(rawData?.data?.items)
+            ? rawData.data.items
+            : Array.isArray(rawData)
+            ? rawData
             : [];
 
-          const matched = items.find((s) => {
-            const emailMatch = currentUser?.email && s.email && s.email.toLowerCase() === currentUser.email.toLowerCase();
-            const nameMatch = currentUser?.name && s.full_name && s.full_name.toLowerCase() === currentUser.name.toLowerCase();
-            const codeMatch = currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode;
-            return emailMatch || nameMatch || codeMatch;
-          }) || items.find((s) => s.role_name && s.role_name.toLowerCase().includes('nurse'));
+          if (nurseItems.length > 0) {
+            const matched = nurseItems.find(
+              (n: any) =>
+                (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) ||
+                (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
+                (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
+                (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
+                (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId)))
+            ) || nurseItems.find((n: any) => n.id && Number(n.id) !== 24 && Number(n.id) !== authUserId) || nurseItems[0];
 
-          if (matched) {
-            resolvedStaffId = Number(matched.id);
-            try {
-              const staffRes = await getStaffByIdApi(matched.id);
-              staffProfile = (staffRes as any)?.data ?? staffRes ?? matched;
-            } catch {
-              staffProfile = matched;
+            if (matched?.id && Number(matched.id) < 1000000) {
+              validNurseId = Number(matched.id);
+              localStorage.setItem('nexacare_current_nurse_db_id', String(validNurseId));
+              localStorage.setItem('nexacare_current_nurse_numeric_id', String(validNurseId));
             }
           }
-        } catch (listErr) {
-          console.warn('Staff directory lookup note:', listErr);
+        }
+
+        if (staffRes.status === 'fulfilled') {
+          const rawStaffData: any = (staffRes.value as any)?.data ?? staffRes.value;
+          const staffItems: Staff[] = Array.isArray(rawStaffData?.items)
+            ? rawStaffData.items
+            : Array.isArray(rawStaffData?.data?.items)
+            ? rawStaffData.data.items
+            : Array.isArray(rawStaffData)
+            ? rawStaffData
+            : [];
+
+          if (staffItems.length > 0) {
+            const matched = staffItems.find((s) => {
+              const emailMatch = currentUser?.email && s.email && s.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase();
+              const nameMatch = currentUser?.name && s.full_name && s.full_name.trim().toLowerCase() === currentUser.name.trim().toLowerCase();
+              const codeMatch = currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode;
+              return emailMatch || nameMatch || codeMatch;
+            }) || staffItems.find((s) => s.role_name && s.role_name.toLowerCase().includes('nurse')) || staffItems[0];
+
+            if (matched?.id) {
+              validStaffId = Number(matched.id);
+              localStorage.setItem('nexacare_current_staff_db_id', String(validStaffId));
+            }
+          }
+        }
+      } catch (lookupErr) {
+        console.warn('Nurse/Staff directory lookup notice:', lookupErr);
+      }
+
+      resolvedDbIdsRef.current = { nurseId: validNurseId, staffId: validStaffId };
+    }
+
+    try {
+      // Execute only relevant shift management API calls in a single parallel batch using verified database IDs
+      const [
+        staffResResult,
+        scheduleResResult,
+        shiftDetailsResResult,
+        shiftsResResult,
+        attendanceResResult,
+        notesResResult,
+      ] = await Promise.allSettled([
+        getStaffByIdApi(validStaffId),
+        getStaffScheduleApi(validStaffId),
+        getNurseShiftDetailsApi(validNurseId),
+        listNurseShiftsApi(validNurseId, {
+          page: 1,
+          size: 50,
+          sort_by: 'shift_date',
+          sort_order: 'desc',
+        }),
+        listNurseAttendanceApi(validNurseId, {
+          page: 1,
+          size: 50,
+          sort_by: 'attendance_date',
+          sort_order: 'desc',
+        }),
+        listNurseHandoverNotesApi(validNurseId),
+      ]);
+
+      // 1. Staff Profile
+      let staffProfile: Staff | null = null;
+      if (staffResResult.status === 'fulfilled') {
+        const rawStaff: any = (staffResResult.value as any)?.data ?? staffResResult.value;
+        if (rawStaff && (rawStaff.id || rawStaff.full_name)) {
+          staffProfile = rawStaff;
+          setStaffDetails(rawStaff);
         }
       }
 
-      // 2. Fetch Duty Staff Schedule (GET /api/v1/staff/{staff_id}/schedule)
-      try {
-        const schedRes = await getStaffScheduleApi(resolvedStaffId);
-        const rawSched: any = (schedRes as any)?.data ?? schedRes;
-        const slotList: StaffScheduleSlot[] = Array.isArray(rawSched)
+      // 2. Duty Schedule Slots
+      let dutyScheduleSlots: StaffScheduleSlot[] = [];
+      if (scheduleResResult.status === 'fulfilled') {
+        const rawSched: any = (scheduleResResult.value as any)?.data ?? scheduleResResult.value;
+        dutyScheduleSlots = Array.isArray(rawSched)
           ? rawSched
           : Array.isArray(rawSched?.items)
           ? rawSched.items
           : Array.isArray(rawSched?.data)
           ? rawSched.data
           : [];
-        dutyScheduleSlots = slotList;
-      } catch (schedErr) {
-        console.warn('Duty staff schedule fetch note:', schedErr);
+        setDutySchedule(dutyScheduleSlots);
       }
 
-      if (staffProfile) {
-        setStaffDetails(staffProfile);
-        if (resolvedStaffId && resolvedStaffId < 1000000 && resolvedStaffId !== activeNurseId) {
-          setActiveNurseId(resolvedStaffId);
-          localStorage.setItem('nexacare_current_nurse_id', String(resolvedStaffId));
-        }
-      }
-      setDutySchedule(dutyScheduleSlots);
-
-      // 3. Fetch Current Shift Details (GET /api/v1/nurses/{nurse_id}/shift-details)
+      // 3. Current Shift Details
       let shiftDetailsData: any = null;
-      try {
-        const detailsRes = await getNurseShiftDetailsApi(nurseId);
-        shiftDetailsData = (detailsRes as any)?.data ?? detailsRes;
-      } catch (err: any) {
-        console.warn('Nurse shift details endpoint returned fallback:', err?.message || err);
+      if (shiftDetailsResResult.status === 'fulfilled') {
+        shiftDetailsData = (shiftDetailsResResult.value as any)?.data ?? shiftDetailsResResult.value;
       }
 
-      // Determine Assigned Shift Timing from duty schedule slots or staff details
       const now = new Date();
-      const jsDay = now.getDay(); // 0 is Sun, 1 is Mon, 2 is Tue, ... 6 is Sat
+      const jsDay = now.getDay(); // 0 is Sun, 1 is Mon, ... 6 is Sat
       const apiDay = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon, ..., 6=Sun
       const todaySlot = dutyScheduleSlots.find(
         (s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false
@@ -431,7 +453,7 @@ export function NurseShiftsPage() {
         (staffProfile?.department_id ? 'General & ICU Ward' : 'ICU & Emergency Ward');
 
       setCurrentShiftDetail({
-        nurse_id: staffProfile?.id || resolvedStaffId,
+        nurse_id: staffProfile?.id || validNurseId,
         nurse_name: staffProfile?.full_name || currentUser?.name || 'Nurse',
         shift_name: resolvedShiftName,
         start_time: startFmt,
@@ -442,22 +464,16 @@ export function NurseShiftsPage() {
         notes: staffProfile?.staff_code ? `Staff Code: ${staffProfile.staff_code}` : (staffProfile?.role_name ? `Role: ${staffProfile.role_name}` : null),
       });
 
-      // 4. Fetch Shift Schedule List (GET /api/v1/nurses/{nurse_id}/shifts)
+      // 4. Mapped Shifts
       let mappedShifts: ShiftEntry[] = [];
-      try {
-        const shiftsRes = await listNurseShiftsApi(nurseId, {
-          page: 1,
-          size: 20,
-          sort_by: 'shift_date',
-          sort_order: 'desc',
-        });
-        const resData: any = shiftsRes;
+      if (shiftsResResult.status === 'fulfilled') {
+        const resData: any = (shiftsResResult.value as any)?.data ?? shiftsResResult.value;
         const shiftItems: any[] = Array.isArray(resData)
           ? resData
-          : Array.isArray(resData?.data?.items)
-          ? resData.data.items
           : Array.isArray(resData?.items)
           ? resData.items
+          : Array.isArray(resData?.data?.items)
+          ? resData.data.items
           : Array.isArray(resData?.data)
           ? resData.data
           : Array.isArray(resData?.data?.data?.items)
@@ -481,8 +497,6 @@ export function NurseShiftsPage() {
             };
           });
         }
-      } catch (err: any) {
-        console.warn('Nurse shifts list API note:', err?.message || err);
       }
 
       // If nurse shifts endpoint returned empty, generate scheduled duty shifts from duty schedule slots
@@ -516,16 +530,24 @@ export function NurseShiftsPage() {
 
       setShifts(mappedShifts.length > 0 ? mappedShifts : nurseShiftSchedule);
 
-      // 3. Fetch Attendance Records via Swagger API GET /api/v1/nurses/{nurse_id}/attendance
-      // OperationId: list_nurse_attendance_api_v1_nurses__nurse_id__attendance_get
-      try {
-        const attendanceRes = await listNurseAttendanceApi(nurseId, {
-          page: 1,
-          size: 50,
-          sort_by: 'attendance_date',
-          sort_order: 'desc',
-        });
-        const rawAttendance: any = (attendanceRes as any)?.data ?? attendanceRes;
+      // 5. Attendance Records
+      const formatTimeString = (timeStr?: string | null) => {
+        if (!timeStr) return undefined;
+        const parts = String(timeStr).trim().split(':');
+        if (parts.length >= 2) {
+          const hours = parseInt(parts[0], 10);
+          const minutes = parts[1];
+          if (!isNaN(hours)) {
+            const ampm = hours >= 12 ? 'PM' : 'AM';
+            const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
+            return `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
+          }
+        }
+        return timeStr;
+      };
+
+      if (attendanceResResult.status === 'fulfilled') {
+        const rawAttendance: any = (attendanceResResult.value as any)?.data ?? attendanceResResult.value;
         const innerData: any = rawAttendance?.data ?? rawAttendance;
         const attendanceItems: any[] = Array.isArray(innerData)
           ? innerData
@@ -534,21 +556,6 @@ export function NurseShiftsPage() {
           : Array.isArray(rawAttendance?.items)
           ? rawAttendance.items
           : [];
-
-        const formatTimeString = (timeStr?: string | null) => {
-          if (!timeStr) return undefined;
-          const parts = String(timeStr).trim().split(':');
-          if (parts.length >= 2) {
-            const hours = parseInt(parts[0], 10);
-            const minutes = parts[1];
-            if (!isNaN(hours)) {
-              const ampm = hours >= 12 ? 'PM' : 'AM';
-              const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
-              return `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
-            }
-          }
-          return timeStr;
-        };
 
         if (attendanceItems.length > 0) {
           const mappedAttendance: AttendanceRecord[] = attendanceItems.map((a, idx) => ({
@@ -566,23 +573,20 @@ export function NurseShiftsPage() {
               ? 'Absent'
               : 'Present') as AttendanceRecord['status'],
             notes: a.notes || null,
-            nurseId: a.nurse_id || nurseId,
+            nurseId: a.nurse_id || validNurseId,
             source: 'Cloud Synced',
           }));
           setAttendance(mappedAttendance);
         } else {
-          // If backend has no records recorded yet for this nurse, supply baseline records
           setAttendance(nurseAttendance.map(a => ({ ...a, source: 'Baseline' })));
         }
-      } catch (err: any) {
-        console.warn('Nurse attendance list note:', err?.message || err);
+      } else {
         setAttendance(nurseAttendance.map(a => ({ ...a, source: 'Cached' })));
       }
 
-      // 4. Fetch Shift Handover Notes
-      try {
-        const notesRes = await listNurseHandoverNotesApi(nurseId);
-        const rawNotes: any = (notesRes as any)?.data ?? notesRes;
+      // 6. Handover Notes
+      if (notesResResult.status === 'fulfilled') {
+        const rawNotes: any = (notesResResult.value as any)?.data ?? notesResResult.value;
         const noteItems: any[] = Array.isArray(rawNotes)
           ? rawNotes
           : Array.isArray(rawNotes?.items)
@@ -605,8 +609,7 @@ export function NurseShiftsPage() {
         } else {
           setNotes([]);
         }
-      } catch (err: any) {
-        console.warn('Nurse handover notes list API note:', err?.message || err);
+      } else {
         setNotes([]);
       }
 
@@ -614,13 +617,19 @@ export function NurseShiftsPage() {
         toast.success('Shift management data refreshed from backend');
       }
     } catch (err: any) {
-      console.error('Failed to load shift details:', err);
-      setApiError('Unable to sync shift details with backend.');
+      console.warn('Nurse shift details sync note:', err?.message || err);
+      const errMsg = String(err?.response?.data?.detail || err?.message || '');
+      if (err?.response?.status === 404 || errMsg.toLowerCase().includes('not found')) {
+        setApiError(null);
+      } else {
+        setApiError('Unable to sync shift details with backend.');
+      }
     } finally {
+      isFetchingRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeNurseId, currentUser, toast]);
+  }, [activeNurseId, currentUser?.name, toast]);
 
   useEffect(() => {
     fetchShiftData();
@@ -752,7 +761,7 @@ export function NurseShiftsPage() {
     const evalResult = evaluateCheckOut(customNotes);
 
     try {
-      const nurseId = parseNurseId(activeNurseId);
+      const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
         attendance_date: todayStr,
@@ -817,7 +826,7 @@ export function NurseShiftsPage() {
     const evalResult = evaluateCheckIn(customNotes);
 
     try {
-      const nurseId = parseNurseId(activeNurseId);
+      const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_in',
         attendance_date: todayStr,
@@ -879,7 +888,7 @@ export function NurseShiftsPage() {
     const evalResult = evaluateCheckOut(record.notes || undefined);
 
     try {
-      const nurseId = parseNurseId(activeNurseId);
+      const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
         attendance_date: record.date,
@@ -935,7 +944,7 @@ export function NurseShiftsPage() {
     }
 
     setIsSubmittingNote(true);
-    const nurseId = activeNurseId || 1;
+    const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
 
     try {
       await createNurseHandoverNoteApi(nurseId, {
@@ -995,7 +1004,7 @@ export function NurseShiftsPage() {
     }
 
     setIsCreatingShift(true);
-    const nurseId = parseNurseId(activeNurseId);
+    const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
 
     const formatTimeToSeconds = (t: string) => {
       if (!t) return '07:00:00';

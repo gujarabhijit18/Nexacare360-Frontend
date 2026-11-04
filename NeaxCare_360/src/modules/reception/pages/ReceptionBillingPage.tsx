@@ -3051,14 +3051,7 @@ export function ReceptionBillingPage() {
             />
           </div>
 
-          {/* 1. Bill Type Filter */}
-          <select
-            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem] cursor-pointer"
-            value={creatorFilter}
-            onChange={(e) => setCreatorFilter(e.target.value)}
-          >
-            <option value="Consultation">{t('receptionBilling.filters.consultation', 'Consultation')}</option>
-          </select>
+
 
           {/* 2. Payment Status Filter */}
           <select
@@ -3117,31 +3110,7 @@ export function ReceptionBillingPage() {
           )}
 
           {/* Reset Filters Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setSearch('');
-              setCreatorFilter('Consultation');
-              setStatusFilter('All');
-              setDateFilter('All');
-              setStartDate('');
-              setEndDate('');
-            }}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 hover:text-neutral-900 dark:hover:text-white font-semibold text-xs px-3 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
-            title={t('receptionBilling.filters.resetTitle', 'Reset Search and Filters')}
-          >
-            <RotateCcw size={13} className="text-neutral-500 dark:text-neutral-400 shrink-0" />
-            <span>{t('receptionBilling.filters.reset', 'Reset')}</span>
-          </button>
 
-          {/* Hidden File Input for Bulk Upload */}
-          <input
-            ref={bulkFileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleBulkFileSelected}
-            className="hidden"
-          />
 
           {/* Action Buttons (Right Aligned) */}
           <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
@@ -3155,43 +3124,11 @@ export function ReceptionBillingPage() {
               <span>{t('receptionBilling.actions.generateBillSummary', 'Generate Bill Summary')}</span>
             </button>
 
-            {/* 2. Download Template Button */}
-            <button
-              type="button"
-              disabled={downloadingTemplate || uploadingBulk || exportingBills}
-              onClick={handleDownloadTemplate}
-              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap"
-              title={t('receptionBilling.actions.downloadTemplate', 'Download Template')}
-            >
-              {downloadingTemplate ? (
-                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
-              ) : (
-                <Download size={14} className="mr-1 shrink-0" />
-              )}
-              <span>{t('patientsPage.actions.template', 'Template')}</span>
-            </button>
-
-            {/* 3. Bulk Upload Button */}
-            <button
-              type="button"
-              disabled={downloadingTemplate || uploadingBulk || exportingBills}
-              onClick={() => bulkFileInputRef.current?.click()}
-              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap"
-              title={t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}
-            >
-              {uploadingBulk ? (
-                <Loader2 size={14} className="animate-spin mr-1 shrink-0" />
-              ) : (
-                <Upload size={14} className="mr-1 shrink-0" />
-              )}
-              <span>{t('patientsPage.actions.bulkUpload', 'Bulk Upload')}</span>
-            </button>
-
-            {/* 4. Export Bills Dropdown */}
+            {/* 2. Export Bills Dropdown */}
             <div className="relative" ref={exportDropdownRef}>
               <button
                 type="button"
-                disabled={downloadingTemplate || uploadingBulk || exportingBills}
+                disabled={exportingBills}
                 onClick={() => setExportDropdownOpen((prev) => !prev)}
                 className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl border border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs whitespace-nowrap"
                 title={t('receptionBilling.actions.exportBills', 'Export Bills')}
