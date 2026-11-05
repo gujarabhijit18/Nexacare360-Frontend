@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '@/context/AppContext';
 import {
   RefreshCw,
@@ -36,17 +37,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAnalyticsDashboard } from '@/hooks/useAnalyticsDashboard';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 interface SectionHeaderProps {
   title: string;
@@ -56,107 +46,110 @@ const SECTION_CONFIG: Record<
   string,
   {
     icon: React.ElementType;
-    badge: string;
-    description: string;
+    titleKey: string;
+    descKey: string;
     badgeStyle: string;
     iconBg: string;
   }
 > = {
   'Hospital Overview': {
     icon: Building2,
-    badge: 'Hospital Overview',
-    description: 'High-level operational metrics and key performance indicators',
+    titleKey: 'analyticsReportsPage.tabs.hospitalOverview',
+    descKey: 'analyticsReportsPage.sections.hospitalOverview',
     badgeStyle: 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
     iconBg: 'bg-indigo-600 text-white',
   },
   'Revenue Analytics': {
     icon: TrendingUp,
-    badge: 'Revenue Analytics',
-    description: 'Financial performance, billing trends, and payment methods',
+    titleKey: 'analyticsReportsPage.tabs.revenueAnalytics',
+    descKey: 'analyticsReportsPage.sections.revenueAnalytics',
     badgeStyle: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
     iconBg: 'bg-emerald-600 text-white',
   },
   'Appointment Analytics': {
     icon: Calendar,
-    badge: 'Appointment Analytics',
-    description: 'Booking volume, status breakdowns, and department distribution',
+    titleKey: 'analyticsReportsPage.tabs.appointmentAnalytics',
+    descKey: 'analyticsReportsPage.sections.appointmentAnalytics',
     badgeStyle: 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800',
     iconBg: 'bg-blue-600 text-white',
   },
   'Doctor Analytics': {
     icon: Stethoscope,
-    badge: 'Doctor Analytics',
-    description: 'Workforce productivity, doctor availability, and performance rankings',
+    titleKey: 'analyticsReportsPage.tabs.doctorAnalytics',
+    descKey: 'analyticsReportsPage.sections.doctorAnalytics',
     badgeStyle: 'bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800',
     iconBg: 'bg-violet-600 text-white',
   },
   'Patient Analytics': {
     icon: Users,
-    badge: 'Patient Analytics',
-    description: 'Demographic insights, gender distribution, and registration trends',
+    titleKey: 'analyticsReportsPage.tabs.patientAnalytics',
+    descKey: 'analyticsReportsPage.sections.patientAnalytics',
     badgeStyle: 'bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800',
     iconBg: 'bg-rose-600 text-white',
   },
   'AI Chatbot Analytics': {
     icon: Bot,
-    badge: 'AI Chatbot Analytics',
-    description: 'Automated assistant engagements, intent tracking, and resolution rates',
+    titleKey: 'analyticsReportsPage.tabs.aiChatbotAnalytics',
+    descKey: 'analyticsReportsPage.sections.aiChatbotAnalytics',
     badgeStyle: 'bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-400 border-fuchsia-200 dark:border-fuchsia-800',
     iconBg: 'bg-fuchsia-600 text-white',
   },
   'Voice Reminder Analytics': {
     icon: PhoneCall,
-    badge: 'Voice Reminder Analytics',
-    description: 'Outbound voice call metrics, language distribution, and call statuses',
+    titleKey: 'analyticsReportsPage.tabs.voiceReminderAnalytics',
+    descKey: 'analyticsReportsPage.sections.voiceReminderAnalytics',
     badgeStyle: 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-200 dark:border-sky-800',
     iconBg: 'bg-sky-600 text-white',
   },
   'WhatsApp Analytics': {
     icon: MessageCircle,
-    badge: 'WhatsApp Analytics',
-    description: 'Patient notification delivery, read rates, and message breakdown',
+    titleKey: 'analyticsReportsPage.tabs.whatsappAnalytics',
+    descKey: 'analyticsReportsPage.sections.whatsappAnalytics',
     badgeStyle: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800',
     iconBg: 'bg-green-600 text-white',
   },
   'KPI List': {
     icon: Target,
-    badge: 'KPI List',
-    description: 'Cross-module key performance indicators with target tracking',
+    titleKey: 'analyticsReportsPage.tabs.kpiList',
+    descKey: 'analyticsReportsPage.sections.kpiList',
     badgeStyle: 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800',
     iconBg: 'bg-amber-600 text-white',
   },
   'Analytics Section': {
     icon: FileText,
-    badge: 'Analytics Section',
-    description: 'Generated analytical reports, export tools, and data archives',
+    titleKey: 'analyticsReportsPage.tabs.analyticsSection',
+    descKey: 'analyticsReportsPage.sections.analyticsSection',
     badgeStyle: 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
     iconBg: 'bg-indigo-600 text-white',
   },
 };
 
 const REPORT_TABS = [
-  { id: 'Hospital Overview', label: 'Hospital Overview', icon: Building2 },
-  { id: 'Revenue Analytics', label: 'Revenue Analytics', icon: TrendingUp },
-  { id: 'Appointment Analytics', label: 'Appointment Analytics', icon: Calendar },
-  { id: 'Doctor Analytics', label: 'Doctor Analytics', icon: Stethoscope },
-  { id: 'Patient Analytics', label: 'Patient Analytics', icon: Users },
-  { id: 'AI Chatbot Analytics', label: 'AI Chatbot Analytics', icon: Bot },
-  { id: 'Voice Reminder Analytics', label: 'Voice Reminder Analytics', icon: PhoneCall },
-  { id: 'WhatsApp Analytics', label: 'WhatsApp Analytics', icon: MessageCircle },
-  { id: 'KPI List', label: 'KPI List', icon: Target },
-  { id: 'Analytics Section', label: 'Analytics Section', icon: FileText },
-  { id: 'All', label: 'All Analytics', icon: Activity },
+  { id: 'Hospital Overview', labelKey: 'analyticsReportsPage.tabs.hospitalOverview', icon: Building2 },
+  { id: 'Revenue Analytics', labelKey: 'analyticsReportsPage.tabs.revenueAnalytics', icon: TrendingUp },
+  { id: 'Appointment Analytics', labelKey: 'analyticsReportsPage.tabs.appointmentAnalytics', icon: Calendar },
+  { id: 'Doctor Analytics', labelKey: 'analyticsReportsPage.tabs.doctorAnalytics', icon: Stethoscope },
+  { id: 'Patient Analytics', labelKey: 'analyticsReportsPage.tabs.patientAnalytics', icon: Users },
+  { id: 'AI Chatbot Analytics', labelKey: 'analyticsReportsPage.tabs.aiChatbotAnalytics', icon: Bot },
+  { id: 'Voice Reminder Analytics', labelKey: 'analyticsReportsPage.tabs.voiceReminderAnalytics', icon: PhoneCall },
+  { id: 'WhatsApp Analytics', labelKey: 'analyticsReportsPage.tabs.whatsappAnalytics', icon: MessageCircle },
+  { id: 'KPI List', labelKey: 'analyticsReportsPage.tabs.kpiList', icon: Target },
+  { id: 'Analytics Section', labelKey: 'analyticsReportsPage.tabs.analyticsSection', icon: FileText },
+  { id: 'All', labelKey: 'analyticsReportsPage.tabs.all', icon: Activity },
 ];
 
 const SectionHeader = ({ title }: SectionHeaderProps) => {
+  const { t } = useTranslation();
   const config = SECTION_CONFIG[title] || {
     icon: Activity,
-    badge: title,
-    description: 'Section analytics and reporting data',
+    titleKey: '',
+    descKey: 'analyticsReportsPage.sectionFallbackDescription',
     badgeStyle: 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-800',
     iconBg: 'bg-neutral-700 text-white',
   };
   const Icon = config.icon;
+  const heading = config.titleKey ? t(config.titleKey) : title;
+  const description = t(config.descKey);
 
   return (
     <div className="mt-6 mb-6 space-y-3">
@@ -168,14 +161,14 @@ const SectionHeader = ({ title }: SectionHeaderProps) => {
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">
-                {title}
+                {heading}
               </h2>
               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${config.badgeStyle}`}>
-                Section
+                {t('analyticsReportsPage.sectionBadge')}
               </span>
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              {config.description}
+              {description}
             </p>
           </div>
         </div>
@@ -189,6 +182,7 @@ const SectionHeader = ({ title }: SectionHeaderProps) => {
 
 export const ReportsPage = () => {
   const { theme } = useApp();
+  const { t } = useTranslation();
   const {
     data: dashboard,
     isLoading,
@@ -227,11 +221,11 @@ export const ReportsPage = () => {
             ) : isError ? (
               <Card className="border-rose-500/30 bg-rose-500/10">
                 <CardHeader>
-                  <CardTitle className="text-rose-200">Unable to load analytics dashboard.</CardTitle>
+                  <CardTitle className="text-rose-200">{t('analyticsReportsPage.unableToLoadDashboard')}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <p className="text-sm text-rose-100/90">
-                    {(error as Error)?.message || 'Please try again later.'}
+                    {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
                   </p>
                   <Button
                     type="button"
@@ -241,7 +235,7 @@ export const ReportsPage = () => {
                     }}
                   >
                     <RefreshCw className="h-4 w-4" />
-                    Retry
+                    {t('analyticsReportsPage.retry')}
                   </Button>
                 </CardContent>
               </Card>
@@ -322,11 +316,11 @@ export const ReportsPage = () => {
             ) : isError ? (
               <Card className="border-rose-500/30 bg-rose-500/10">
                 <CardHeader>
-                  <CardTitle className="text-rose-200">Unable to load analytics dashboard.</CardTitle>
+                  <CardTitle className="text-rose-200">{t('analyticsReportsPage.unableToLoadDashboard')}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <p className="text-sm text-rose-100/90">
-                    {(error as Error)?.message || 'Please try again later.'}
+                    {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
                   </p>
                   <Button
                     type="button"
@@ -336,7 +330,7 @@ export const ReportsPage = () => {
                     }}
                   >
                     <RefreshCw className="h-4 w-4" />
-                    Retry
+                    {t('analyticsReportsPage.retry')}
                   </Button>
                 </CardContent>
               </Card>
@@ -394,28 +388,28 @@ export const ReportsPage = () => {
           className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('pdf')}
         >
-          <FileText size={16} className="mr-2 text-indigo-600 dark:text-indigo-400" /> Export PDF
+          <FileText size={16} className="mr-2 text-indigo-600 dark:text-indigo-400" /> {t('analyticsReportsPage.exportPdf')}
         </Button>
         <Button 
           variant="outline" 
           className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('excel')}
         >
-          <FileSpreadsheet size={16} className="mr-2 text-emerald-600 dark:text-emerald-400" /> Export Excel
+          <FileSpreadsheet size={16} className="mr-2 text-emerald-600 dark:text-emerald-400" /> {t('analyticsReportsPage.exportExcel')}
         </Button>
         <Button 
           variant="outline" 
           className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('list')}
         >
-          <List size={16} className="mr-2 text-amber-600 dark:text-amber-400" /> List Export
+          <List size={16} className="mr-2 text-amber-600 dark:text-amber-400" /> {t('analyticsReportsPage.listExport')}
         </Button>
         <Button 
           variant="outline" 
           className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 shadow-sm"
           onClick={() => handleOpenExportDialog('download')}
         >
-          <Download size={16} className="mr-2 text-cyan-600" /> Download Export
+          <Download size={16} className="mr-2 text-cyan-600" /> {t('analyticsReportsPage.downloadExport')}
         </Button>
       </div>
 
@@ -436,7 +430,7 @@ export const ReportsPage = () => {
                 }`}
               >
                 <Icon size={15} className={isActive ? 'text-white' : 'text-neutral-500 dark:text-neutral-400'} />
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
               </button>
             );
           })}

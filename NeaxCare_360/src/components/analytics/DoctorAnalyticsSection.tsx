@@ -1,4 +1,5 @@
 
+import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
 import { DoctorKPICards } from './DoctorKPICards';
 import { TopDoctorsChart } from './TopDoctorsChart';
@@ -9,6 +10,7 @@ import { useDoctorAnalytics } from '@/hooks/useDoctorAnalytics';
 
 
 export function DoctorAnalyticsSection() {
+  const { t } = useTranslation();
   const {
     data: doctors,
     isLoading,
@@ -25,10 +27,10 @@ export function DoctorAnalyticsSection() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
-            Doctor Analytics
+            {t('analyticsReportsPage.doctors.title')}
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Workforce performance, availability, and top performer rankings
+            {t('analyticsReportsPage.doctors.description')}
           </p>
         </div>
         <Button
@@ -41,7 +43,7 @@ export function DoctorAnalyticsSection() {
           disabled={isFetching}
         >
           <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-          Refresh Doctors
+          {t('analyticsReportsPage.doctors.refresh')}
         </Button>
       </div>
 
@@ -63,13 +65,13 @@ export function DoctorAnalyticsSection() {
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">
           <CardContent className="space-y-4 pt-6">
-            <p className="text-sm font-semibold text-rose-200">Unable to load doctor analytics.</p>
+            <p className="text-sm font-semibold text-rose-200">{t('analyticsReportsPage.doctors.unableToLoad')}</p>
             <p className="text-sm text-rose-100/90">
-              {(error as Error)?.message || 'Please try again later.'}
+              {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
             </p>
             <Button type="button" variant="secondary" onClick={() => void refetch()}>
               <RefreshCw className="h-4 w-4" />
-              Retry
+              {t('analyticsReportsPage.retry')}
             </Button>
           </CardContent>
         </Card>

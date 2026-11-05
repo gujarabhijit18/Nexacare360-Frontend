@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import { APPOINTMENT_TREND_COLOR } from '@/components/charts/chartConfig';
@@ -10,6 +11,7 @@ interface AppointmentDailyTrendChartProps {
 }
 
 export function AppointmentDailyTrendChart({ data }: AppointmentDailyTrendChartProps) {
+  const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
       data.map((item) => ({
@@ -21,12 +23,12 @@ export function AppointmentDailyTrendChart({ data }: AppointmentDailyTrendChartP
 
   return (
     <ChartCardShell
-      title="Daily Appointment Trend"
-      subtitle="Booking volume across the selected period"
+      title={t('analyticsReportsPage.appointments.dailyTrendTitle')}
+      subtitle={t('analyticsReportsPage.appointments.dailyTrendSubtitle')}
       variant="light"
       height="large"
       isEmpty={mappedData.length === 0}
-      emptyMessage="No appointment activity recorded for this period."
+      emptyMessage={t('analyticsReportsPage.appointments.dailyTrendEmpty')}
     >
       <AreaAnalyticsChart
         data={mappedData}
@@ -37,7 +39,7 @@ export function AppointmentDailyTrendChart({ data }: AppointmentDailyTrendChartP
         areas={[
           {
             dataKey: 'value',
-            name: 'Appointments',
+            name: t('analyticsReportsPage.appointments.appointmentsSeries'),
             color: APPOINTMENT_TREND_COLOR,
             gradientTopOpacity: 0.25,
           },

@@ -1,4 +1,5 @@
 import { CalendarRange } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -14,13 +15,15 @@ interface AnalyticsDateFilterProps {
 }
 
 export function AnalyticsDateFilter({
-  label = 'Date Range',
+  label,
   value,
   onChange,
   onApply,
   isApplying = false,
   className,
 }: AnalyticsDateFilterProps) {
+  const { t } = useTranslation();
+  const resolvedLabel = label ?? t('analyticsReportsPage.common.dateRange');
   return (
     <div
       className={cn(
@@ -30,12 +33,12 @@ export function AnalyticsDateFilter({
     >
       <div className="flex w-[200px] items-center gap-2 text-neutral-700 dark:text-neutral-300 shrink-0">
         <CalendarRange className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-        <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
+        <span className="text-xs font-semibold uppercase tracking-wide">{resolvedLabel}</span>
       </div>
       <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">Start Date</span>
+            <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">{t('analyticsReportsPage.common.startDate')}</span>
             <Input
               type="date"
               value={value.start_date ?? ''}
@@ -45,7 +48,7 @@ export function AnalyticsDateFilter({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">End Date</span>
+            <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">{t('analyticsReportsPage.common.endDate')}</span>
             <Input
               type="date"
               value={value.end_date ?? ''}
@@ -56,7 +59,7 @@ export function AnalyticsDateFilter({
           </label>
         </div>
         <Button type="button" size="sm" className="h-10 w-full sm:w-auto shrink-0" onClick={onApply} disabled={isApplying}>
-          Apply Range
+          {t('analyticsReportsPage.common.applyRange')}
         </Button>
       </div>
     </div>

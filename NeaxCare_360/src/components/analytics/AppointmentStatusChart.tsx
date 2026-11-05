@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import type { DashboardChartItem } from '@/types/analytics';
@@ -33,6 +34,7 @@ function getStatusColor(label: string, index: number): string {
 }
 
 export function AppointmentStatusChart({ data }: AppointmentStatusChartProps) {
+  const { t } = useTranslation();
   const pieData = useMemo(
     () =>
       data.map((item, index) => ({
@@ -47,11 +49,11 @@ export function AppointmentStatusChart({ data }: AppointmentStatusChartProps) {
 
   return (
     <ChartCardShell
-      title="Status Breakdown"
-      subtitle="Appointment distribution by current status"
+      title={t('analyticsReportsPage.appointments.statusTitle')}
+      subtitle={t('analyticsReportsPage.appointments.statusSubtitle')}
       variant="light"
       isEmpty={pieData.length === 0}
-      emptyMessage="No appointment status data for this period."
+      emptyMessage={t('analyticsReportsPage.appointments.statusEmpty')}
     >
       <PieAnalyticsChart data={pieData} variant="light" donut showLegend />
       <div className="mt-4 space-y-2">

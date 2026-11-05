@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import type { WhatsappMessageTypeItem } from '@/types/analytics';
@@ -34,6 +35,7 @@ function getTypeColor(type: string, index: number): string {
 }
 
 export function WhatsappMessageTypeChart({ data }: WhatsappMessageTypeChartProps) {
+  const { t } = useTranslation();
   const pieData = useMemo(
     () =>
       data.map((item, index) => ({
@@ -49,11 +51,11 @@ export function WhatsappMessageTypeChart({ data }: WhatsappMessageTypeChartProps
 
   return (
     <ChartCardShell
-      title="Message Type Breakdown"
-      subtitle="Distribution of WhatsApp messages by content type"
+      title={t('analyticsReportsPage.whatsapp.typeTitle')}
+      subtitle={t('analyticsReportsPage.whatsapp.typeSubtitle')}
       variant="light"
       isEmpty={pieData.length === 0}
-      emptyMessage="No message type data available for this period."
+      emptyMessage={t('analyticsReportsPage.whatsapp.typeEmpty')}
     >
       <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">

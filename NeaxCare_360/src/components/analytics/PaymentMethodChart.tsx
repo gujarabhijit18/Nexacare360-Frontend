@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import type { PaymentMethodBreakdownItem } from '@/types/analytics';
@@ -18,8 +19,8 @@ const COLOR_PALETTE = [
   '#3b82f6', // Blue
 ];
 
-function formatMethodName(method: string): string {
-  if (!method) return 'Unknown';
+function formatMethodName(method: string, unknownLabel: string): string {
+  if (!method) return unknownLabel;
   const trimmed = String(method).trim();
   const upper = trimmed.toUpperCase();
   if (['UPI', 'POS', 'NEFT', 'RTGS', 'DD', 'COD', 'IMPS'].includes(upper)) {
@@ -31,11 +32,11 @@ function formatMethodName(method: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function normalizeBreakdown(data: PaymentMethodBreakdownItem[]) {
+function normalizeBreakdown(data: PaymentMethodBreakdownItem[], unknownLabel: string, methodFallback: (index: number) => string) {
   return (data || [])
     .map((item, index) => {
-      const rawMethod = item.label ?? item.method ?? item.name ?? `Method ${index + 1}`;
-      const rawName = formatMethodName(rawMethod);
+      const rawMethod = item.label ?? item.method ?? item.name ?? methodFallback(index + 1);
+      const rawName = formatMethodName(rawMethod, unknownLabel);
       const rawValue = item.value ?? item.amount ?? 0;
       const value = Number(Number(rawValue).toFixed(2));
       return {
@@ -140,7 +141,16 @@ const renderCustomizedLabel = (props: any) => {
 };
 
 export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
-  const pieData = useMemo(() => normalizeBreakdown(data), [data]);
+  const { t } = useTranslation();
+  const pieData = useMemo(
+    () =>
+      normalizeBreakdown(
+        data,
+        t('analyticsReportsPage.common.unknown'),
+        (index) => t('analyticsReportsPage.common.methodFallback', { index })
+      ),
+    [data, t]
+  );
   const total = useMemo(
     () => pieData.reduce((sum, item) => sum + item.value, 0),
     [pieData]
@@ -148,12 +158,12 @@ export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
 
   return (
     <ChartCardShell
-      title="Payment Method Breakdown"
-      subtitle="Distribution of collected payments by channel"
+      title={t('analyticsReportsPage.revenue.paymentBreakdownTitle')}
+      subtitle={t('analyticsReportsPage.revenue.paymentBreakdownSubtitle')}
       variant="light"
       height="large"
       isEmpty={pieData.length === 0}
-      emptyMessage="No payment method data available for this period."
+      emptyMessage={t('analyticsReportsPage.revenue.paymentBreakdownEmpty')}
     >
       <div className="h-full flex flex-col justify-between">
         <div className="flex-1 min-h-[190px] relative">
@@ -190,7 +200,7 @@ export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
                 dominantBaseline="central"
                 className="fill-neutral-400 dark:fill-neutral-500 font-semibold text-[9px] uppercase tracking-wider"
               >
-                Total
+                {t('analyticsReportsPage.common.total')}
               </text>
               <text
                 x="50%"
