@@ -2064,8 +2064,7 @@ export interface LabResult {
 }
 
 export declare const enterLabResultApi: (payload: {
-  sample_id?: number;
-  test_order_id?: number;
+  sample_id: number;
   parameter_name: string;
   result_value: string;
   remark?: string;
@@ -2122,9 +2121,9 @@ export interface LabReport {
 }
 
 export declare const createLabReportApi: (payload: {
-  test_order_id: number;
-  test_result_id?: number;
-  summary: string;
+  test_result_id: number;
+  summary?: string;
+  remarks?: string;
 }) => Promise<ApiResponse<LabReport>>;
 
 export declare const listLabReportsApi: (params?: {

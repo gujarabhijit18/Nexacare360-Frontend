@@ -31,6 +31,7 @@ import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
+import { QueryErrorState } from '@/shared/performance';
 
 interface OrderDetailView {
   api: LabOrder | null;
@@ -130,6 +131,7 @@ export function LabTestOrderManagementPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [apiOrders, setApiOrders] = useState<LabOrder[]>([]);
   const [isApiLoading, setIsApiLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -239,6 +241,7 @@ export function LabTestOrderManagementPage() {
   const fetchOrders = useCallback(async () => {
     if (!hasApiAccessToken()) return;
     setIsApiLoading(true);
+    setOrdersError(null);
     try {
       const res = await listLabOrdersApi({
         page: 1,
@@ -268,9 +271,13 @@ export function LabTestOrderManagementPage() {
         setApiOrders(allItems.filter(Boolean));
         setTotalItems(res.data?.total ?? allItems.length);
         setTotalPages(totalPagesCount);
+      } else {
+        setApiOrders([]);
       }
     } catch (err) {
       console.error('Failed to fetch orders:', err);
+      setApiOrders([]);
+      setOrdersError((err as any)?.message || 'Failed to load test orders from the server.');
     } finally {
       setIsApiLoading(false);
     }
@@ -723,29 +730,7 @@ export function LabTestOrderManagementPage() {
   };
 
   const resolvedOrders = useMemo((): ResolvedLabOrder[] => {
-    const sourceList = apiOrders.length > 0 ? apiOrders : [];
-    if (sourceList.length === 0 && testOrders && testOrders.length > 0) {
-      return (testOrders || []).filter(Boolean).map(t => {
-        const matchedLabTest = (labTests || []).find(lt =>
-          lt && (
-            lt.test_name?.toLowerCase() === t.testType?.toLowerCase() ||
-            String(lt.id) === String((t as any).labTestId)
-          )
-        );
-        const matchedPatient = (patients || []).find(p => p && String(p.id) === String(t.patientId));
-        return {
-          ...t,
-          dbId: t.dbId ?? (Number(String(t.id).replace(/\D/g, '')) || undefined),
-          category: matchedLabTest?.category || '',
-          testCode: matchedLabTest?.test_code || '',
-          sampleType: matchedLabTest?.sample_type || '',
-          department: matchedLabTest?.department || '',
-          patientPhone: (matchedPatient as any)?.contact || (matchedPatient as any)?.phone || '',
-          apiOriginal: null
-        };
-      });
-    }
-    return sourceList.filter(Boolean).map(item => {
+    return apiOrders.filter(Boolean).map(item => {
       let patientName = item.patient_name || `Patient #${item.patient_id}`;
 
       const isPlaceholder = !patientName || /^Patient\s*#\d+/i.test(patientName) || patientName.includes('#');
@@ -803,7 +788,7 @@ export function LabTestOrderManagementPage() {
         apiOriginal: item
       };
     });
-  }, [apiOrders, testOrders, labTests, patients, resolvePatientName, resolveDoctorName]);
+  }, [apiOrders, labTests, patients, resolvePatientName, resolveDoctorName]);
 
   const filteredOrders = useMemo(() => {
     let result: ResolvedLabOrder[] = resolvedOrders;
@@ -1096,7 +1081,13 @@ export function LabTestOrderManagementPage() {
         </div>
 
         {/* Order Table */}
-        {(isRefreshing || (isApiLoading && apiOrders.length === 0)) ? (
+        {ordersError ? (
+          <QueryErrorState
+            error={ordersError}
+            message="Failed to load test orders"
+            onRetry={fetchOrders}
+          />
+        ) : (isRefreshing || (isApiLoading && apiOrders.length === 0)) ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 size={28} className="text-neutral-600 dark:text-neutral-300 animate-spin" />
           </div>

@@ -68,6 +68,17 @@ function getStatusBadgeClass(status?: string): string {
   return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
 }
 
+function toPositiveIntId(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const n = parseInt(value.trim(), 10);
+    return n > 0 ? n : null;
+  }
+  return null;
+}
+
 function isDecided(status?: string): boolean {
   if (!status) return false;
   const s = status.toLowerCase();
@@ -458,18 +469,15 @@ export function LabReportsManagementPage() {
       // Resolve test_result_id required by the API
       let testResultId: number | null = null;
       const selectedOrder = availableOrders.find((o) => Number(o.id) === orderId);
-      if ((selectedOrder as any)?.test_result_id) {
-        testResultId = Number((selectedOrder as any).test_result_id);
-      } else if ((selectedOrder as any)?.result_id) {
-        testResultId = Number((selectedOrder as any).result_id);
-      }
+      testResultId = toPositiveIntId((selectedOrder as any)?.test_result_id)
+        ?? toPositiveIntId((selectedOrder as any)?.result_id);
 
       if (!testResultId && resultsRaw) {
         const rawRes = resultsRaw as any;
         const cachedItems = rawRes?.data?.items ?? rawRes?.data ?? rawRes?.items;
         if (Array.isArray(cachedItems)) {
-          const found = cachedItems.find((r: any) => Number(r.test_order_id) === orderId || Number(r.order_id) === orderId);
-          if (found?.id) testResultId = Number(found.id);
+          const found = cachedItems.find((r: any) => Number(r.test_order_id) === orderId);
+          testResultId = toPositiveIntId(found?.id);
         }
       }
 
@@ -477,8 +485,9 @@ export function LabReportsManagementPage() {
         try {
           const directRes = await listLabResultsApi({ test_order_id: orderId });
           const items = (directRes as any)?.data?.items ?? (directRes as any)?.data ?? (directRes as any)?.items;
-          if (Array.isArray(items) && items.length > 0) {
-            testResultId = Number(items[0].id);
+          if (Array.isArray(items)) {
+            const found = items.find((r: any) => Number(r.test_order_id) === orderId);
+            testResultId = toPositiveIntId(found?.id);
           }
         } catch (e) {
           console.warn('Failed to query results for order:', e);
@@ -486,25 +495,12 @@ export function LabReportsManagementPage() {
       }
 
       if (!testResultId) {
-        try {
-          const listRes = await listLabResultsApi({ page: 1, size: 500 });
-          const items = (listRes as any)?.data?.items ?? (listRes as any)?.data ?? (listRes as any)?.items;
-          if (Array.isArray(items)) {
-            const found = items.find((r: any) => Number(r.test_order_id) === orderId || Number(r.order_id) === orderId);
-            if (found?.id) testResultId = Number(found.id);
-          }
-        } catch (e) {
-          console.warn('Failed to search in results list:', e);
-        }
+        toast.error('No test result was found for this order. Enter a test result before creating a report.');
+        return;
       }
 
-      if (!testResultId) {
-        testResultId = orderId;
-      }
-
-      await (createLabReportApi as any)({
-        test_result_id: Number(testResultId),
-        test_order_id: Number(orderId),
+      await createLabReportApi({
+        test_result_id: testResultId,
         summary: createForm.summary.trim(),
         remarks: createForm.remarks.trim(),
       });

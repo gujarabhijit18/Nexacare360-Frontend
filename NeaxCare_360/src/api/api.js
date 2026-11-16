@@ -4761,16 +4761,33 @@ export const exportLabOrdersApi = async (params = {}) =>
     });
     return response.data;
   });
+const parsePositiveLabId = (value) => {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = parseInt(value.trim(), 10);
+    return parsed > 0 ? parsed : null;
+  }
+  return null;
+};
+
+const requirePositiveLabId = (value, message) => {
+  const parsed = parsePositiveLabId(value);
+  if (!parsed) {
+    throw new Error(message);
+  }
+  return parsed;
+};
+
 // LAB SAMPLES
 export const collectSampleApi = async (payload) => {
-  let cleanOrderId = 0;
-  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id)) {
-    cleanOrderId = payload.test_order_id;
-  } else {
-    const rawVal = payload.test_order_id || payload.orderId || payload.testOrderId || payload.id || "";
-    const parsed = parseInt(String(rawVal).replace(/\D/g, ""), 10);
-    cleanOrderId = !isNaN(parsed) ? parsed : 0;
-  }
+  const cleanOrderId = requirePositiveLabId(
+    typeof payload.test_order_id === "number" || (typeof payload.test_order_id === "string" && /^\d+$/.test(String(payload.test_order_id).trim()))
+      ? payload.test_order_id
+      : (payload.orderId || payload.testOrderId),
+    "A valid test order ID is required to collect a sample."
+  );
 
   let colDate = null;
   try {
@@ -4801,12 +4818,12 @@ export const listLabSamplesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/samples", { params }));
 
 export const getLabSampleByIdApi = async (id) => {
-  const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
+  const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
   return handleApiRequest(() => api.get(`/lab/samples/${cleanId}`));
 };
 
 export const updateLabSampleApi = async (id, payload) => {
-  const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
+  const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
   const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
   // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
   delete cleanPayload.status;
@@ -4821,25 +4838,17 @@ export const enterLabResultApi = async (payload) => {
   let body = payload;
   let headers = {};
 
-  if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
+  if (payload instanceof FormData) {
+    requirePositiveLabId(
+      payload.get("sample_id"),
+      "A valid sample ID from the Sample API is required to enter a test result."
+    );
+  } else if (typeof payload === "object" && payload !== null) {
     const formData = new FormData();
-    let cleanSampleId = 1;
-    if (typeof payload.sample_id === "number" && !isNaN(payload.sample_id) && payload.sample_id > 0) {
-      cleanSampleId = Math.floor(payload.sample_id);
-    } else if (typeof payload.sample_id === "string" && /^\d+$/.test(payload.sample_id.trim())) {
-      cleanSampleId = parseInt(payload.sample_id.trim(), 10);
-    } else if (typeof payload.sample_id === "string" && /^(?:SAM|SMP)-?(\d+)$/i.test(payload.sample_id.trim())) {
-      cleanSampleId = parseInt(payload.sample_id.trim().replace(/^(?:SAM|SMP)-?/i, ""), 10);
-    } else if (typeof payload.sample_id === "string" && /\d+/.test(payload.sample_id)) {
-      const match = payload.sample_id.match(/\d+/);
-      if (match) cleanSampleId = parseInt(match[0], 10);
-    } else if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
-      cleanSampleId = Math.floor(payload.test_order_id);
-    }
-
-    if (typeof cleanSampleId !== "number" || isNaN(cleanSampleId) || cleanSampleId <= 0) {
-      cleanSampleId = 1;
-    }
+    const cleanSampleId = requirePositiveLabId(
+      payload.sample_id,
+      "A valid sample ID from the Sample API is required to enter a test result."
+    );
 
     formData.append("sample_id", String(cleanSampleId));
 
@@ -4865,6 +4874,8 @@ export const enterLabResultApi = async (payload) => {
       formData.append("document", payload.document);
     }
     body = formData;
+  } else {
+    throw new Error("A valid sample ID from the Sample API is required to enter a test result.");
   }
 
   if (body instanceof FormData) {
@@ -4921,8 +4932,20 @@ export const updateLabResultApi = async (id, payload) => {
 };
 
 // LAB REPORTS
-export const createLabReportApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/reports", payload));
+export const createLabReportApi = async (payload) => {
+  const testResultId = requirePositiveLabId(
+    payload?.test_result_id,
+    "A valid test result ID from the Result API is required to create a lab report."
+  );
+  const body = { test_result_id: testResultId };
+  if (payload?.summary != null && String(payload.summary).trim() !== "") {
+    body.summary = String(payload.summary).trim();
+  }
+  if (payload?.remarks != null && String(payload.remarks).trim() !== "") {
+    body.remarks = String(payload.remarks).trim();
+  }
+  return handleApiRequest(() => api.post("/lab/reports", body));
+};
 
 export const listLabReportsApi = async (params = {}) => {
   const cleanParams = {};
@@ -4934,17 +4957,13 @@ export const listLabReportsApi = async (params = {}) => {
 };
 
 export const getLabReportByIdApi = async (id) => {
-  let reportId = 1;
-  if (typeof id === "number" && !isNaN(id) && id > 0) {
-    reportId = id;
-  } else if (typeof id === "object" && id !== null) {
-    const raw = id.id || id.report_id || id.reportId;
-    const parsed = parseInt(String(raw).replace(/\D/g, ""), 10);
-    reportId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
-  } else {
-    const parsed = parseInt(String(id).replace(/\D/g, ""), 10);
-    reportId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
-  }
+  const raw = typeof id === "object" && id !== null
+    ? (id.id || id.report_id || id.reportId)
+    : id;
+  const reportId = requirePositiveLabId(
+    raw,
+    "A valid lab report ID is required."
+  );
   return handleApiRequest(() => api.get(`/lab/reports/${reportId}`));
 };
 

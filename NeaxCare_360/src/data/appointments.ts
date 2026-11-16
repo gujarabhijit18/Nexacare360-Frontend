@@ -502,6 +502,7 @@ const appointmentStatusFieldValues = (item: any): unknown[] => {
   if (!item) return [];
   return [
     item.appointment_status,
+    item.appointmentStatus,
     item.status,
     item.queue_status,
     item.queueStatus,
@@ -522,7 +523,7 @@ const hasStatusToken = (item: any, match: (token: string) => boolean): boolean =
   });
 
 const primaryAppointmentStatus = (item: any): string =>
-  normalizeStatusToken(item?.appointment_status || item?.status);
+  normalizeStatusToken(item?.appointment_status || item?.appointmentStatus || item?.status);
 
 const matchesPrimaryOrFallback = (item: any, match: (token: string) => boolean): boolean => {
   const primary = primaryAppointmentStatus(item);
@@ -548,7 +549,13 @@ const isInProgressStatusToken = (token: string) =>
   token === 'in progress' || token === 'inprogress' || token === 'in consultation';
 
 const isWaitingStatusToken = (token: string) =>
-  token === 'waiting' || token === 'queued' || token === 'in queue';
+  token === 'waiting' ||
+  token.startsWith('waiting ') ||
+  token === 'queued' ||
+  token === 'in queue' ||
+  token === 'waitlisted' ||
+  token === 'wait list' ||
+  token === 'on queue';
 
 const isConfirmedStatusToken = (token: string) =>
   token === 'confirmed' || token === 'confirm';
@@ -560,6 +567,17 @@ const isScheduledStatusToken = (token: string) =>
   token === 'scheduled';
 
 export function isWaitingApiAppointment(item: any): boolean {
+  if (!item) return false;
+  if (
+    isCompletedApiAppointment(item) ||
+    isCheckedOutApiAppointment(item) ||
+    isCancelledApiAppointment(item) ||
+    isAdmittedApiAppointment(item) ||
+    isCheckedInApiAppointment(item) ||
+    isInProgressApiAppointment(item)
+  ) {
+    return false;
+  }
   return hasStatusToken(item, isWaitingStatusToken);
 }
 
@@ -599,7 +617,13 @@ export function isCompletedApiAppointment(item: any): boolean {
 }
 
 export function isCheckedOutApiAppointment(item: any): boolean {
-  return hasStatusToken(item, isCheckedOutStatusToken);
+  if (!item) return false;
+  const primary = primaryAppointmentStatus(item);
+  if (primary) {
+    if (isCancelledStatusToken(primary) || isCompletedStatusToken(primary)) return false;
+    return isCheckedOutStatusToken(primary);
+  }
+  return matchesPrimaryOrFallback(item, isCheckedOutStatusToken);
 }
 
 export function isAdmittedApiAppointment(item: any): boolean {
