@@ -412,19 +412,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               (currentUser?.email && n.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
               (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
               (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
-              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId)))
+              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
+              (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode)))
           );
           if (!matched && currentUser?.role === 'nurse') {
-            matched = items[0];
+            matched = items.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId)) || items[0];
           }
           if (matched && matched.id) {
             const foundId = Number(matched.id);
-            const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
-            setCurrentNurseId(foundId);
-            localStorage.setItem('nexacare_current_nurse_id', String(code));
-            localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
-            localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
-            return foundId;
+            if (foundId !== 24 && (!authUserId || foundId !== authUserId)) {
+              const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
+              setCurrentNurseId(foundId);
+              localStorage.setItem('nexacare_current_nurse_id', String(code));
+              localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
+              localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
+              return foundId;
+            }
           }
         }
       } catch (err) {
@@ -432,14 +435,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000) {
+    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000 && Number(verifiedDbId) !== authUserId && Number(verifiedDbId) !== 24) {
       return Number(verifiedDbId);
     }
 
-    const fallback = (currentUser as any)?.nurseId || '1';
-    setCurrentNurseId(fallback);
-    localStorage.setItem('nexacare_current_nurse_id', String(fallback));
-    return Number(String(fallback).replace(/\D/g, '')) || 1;
+    const rawFallback = (currentUser as any)?.nurseId || '1';
+    const fallbackNum = Number(String(rawFallback).replace(/\D/g, '')) || 1;
+    const finalFallback = fallbackNum === 24 || (authUserId && fallbackNum === authUserId) ? 1 : fallbackNum;
+    setCurrentNurseId(finalFallback);
+    localStorage.setItem('nexacare_current_nurse_id', String(finalFallback));
+    return finalFallback;
   };
 
   const refreshNurseTasks = async (patientsList?: Patient[]) => {

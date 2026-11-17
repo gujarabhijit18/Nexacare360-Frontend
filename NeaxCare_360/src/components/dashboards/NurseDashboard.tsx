@@ -41,6 +41,7 @@ import {
   listNurseTasksApi,
   listNurseShiftsApi,
   listNursesApi,
+  listStaffApi,
   listDoctorsApi,
   createEmergencyAlertApi,
   parseNurseId,
@@ -155,6 +156,93 @@ export function NurseDashboard() {
 
   useOverlayScrollLock(showCodeBlueModal);
 
+  const resolveActiveNurseId = useCallback(async (): Promise<number> => {
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+    const userKey = currentUser?.id ? `nexacare_nurse_id_u_${currentUser.id}` : null;
+    const userCached = userKey ? localStorage.getItem(userKey) : null;
+    if (userCached && Number(userCached) > 0 && Number(userCached) < 1000000 && Number(userCached) !== authUserId && Number(userCached) !== 24) {
+      return Number(userCached);
+    }
+
+    try {
+      const [nursesRes, staffRes] = await Promise.allSettled([
+        listNursesApi({ size: 100 }),
+        listStaffApi({ size: 100 }),
+      ]);
+
+      let nurseItems: any[] = [];
+      if (nursesRes.status === 'fulfilled') {
+        const dataObj: any = (nursesRes.value as any)?.data ?? nursesRes.value;
+        nurseItems = Array.isArray(dataObj?.items)
+          ? dataObj.items
+          : Array.isArray(dataObj?.data?.items)
+          ? dataObj.data.items
+          : (Array.isArray(dataObj) ? dataObj : []);
+      }
+
+      let staffItems: any[] = [];
+      if (staffRes.status === 'fulfilled') {
+        const sObj: any = (staffRes.value as any)?.data ?? staffRes.value;
+        staffItems = Array.isArray(sObj?.items)
+          ? sObj.items
+          : Array.isArray(sObj?.data?.items)
+          ? sObj.data.items
+          : (Array.isArray(sObj) ? sObj : []);
+      }
+
+      // 1. Direct match in registered nurses list by user_id, email, name, or code
+      let matched = nurseItems.find((n: any) => {
+        if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
+        if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
+        if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+        if (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+        if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
+        if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
+        return false;
+      });
+
+      // 2. Cross-reference via staff directory if nurse record wasn't directly matched
+      if (!matched && staffItems.length > 0) {
+        const matchedStaff = staffItems.find((s: any) => {
+          if (currentUser?.id && (String(s.user_id) === String(currentUser.id) || Number(s.user_id) === Number(currentUser.id))) return true;
+          if (currentUser?.email && s.email && s.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+          if (currentUser?.name && s.full_name && s.full_name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+          if (currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode) return true;
+          return false;
+        });
+        if (matchedStaff) {
+          matched = nurseItems.find((n: any) =>
+            (matchedStaff.user_id && Number(n.user_id) === Number(matchedStaff.user_id)) ||
+            (matchedStaff.id && (Number(n.staff_id) === Number(matchedStaff.id) || Number(n.id) === Number(matchedStaff.id)))
+          );
+        }
+      }
+
+      if (matched?.id && Number(matched.id) < 1000000 && Number(matched.id) !== 24 && (!authUserId || Number(matched.id) !== authUserId)) {
+        const resolved = Number(matched.id);
+        localStorage.setItem('nexacare_current_nurse_db_id', String(resolved));
+        localStorage.setItem('nexacare_current_nurse_numeric_id', String(resolved));
+        if (userKey) localStorage.setItem(userKey, String(resolved));
+        return resolved;
+      }
+
+      // 3. Fallback to first valid registered nurse entity (excluding user auth id)
+      const firstValid = nurseItems.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId));
+      if (firstValid?.id) {
+        const resolved = Number(firstValid.id);
+        localStorage.setItem('nexacare_current_nurse_db_id', String(resolved));
+        localStorage.setItem('nexacare_current_nurse_numeric_id', String(resolved));
+        if (userKey) localStorage.setItem(userKey, String(resolved));
+        return resolved;
+      }
+    } catch (err) {
+      console.warn('Failed to resolve active nurse ID in dashboard:', err);
+    }
+
+    const fallback = nurseId && nurseId !== 24 && (!authUserId || nurseId !== authUserId) ? nurseId : 1;
+    return fallback;
+  }, [currentUser, currentNurseId, nurseId]);
+
   const fetchAllDashboardData = useCallback(async (isManual = false) => {
     try {
       if (isManual) {
@@ -163,43 +251,7 @@ export function NurseDashboard() {
         setLoading(true);
       }
 
-      let effectiveNurseId = nurseId;
-      const storedDb =
-        localStorage.getItem('nexacare_current_nurse_db_id') ||
-        localStorage.getItem('nexacare_current_nurse_numeric_id');
-      const authUserId = currentUser?.id ? Number(currentUser.id) : null;
-      if (storedDb && Number(storedDb) > 0 && Number(storedDb) !== authUserId && Number(storedDb) !== 24) {
-        effectiveNurseId = Number(storedDb);
-      } else {
-        try {
-          const nursesRes = await listNursesApi({ size: 50 });
-          const dataObj: any = (nursesRes as any)?.data ?? nursesRes;
-          const items: any[] = Array.isArray(dataObj?.items)
-            ? dataObj.items
-            : Array.isArray(dataObj?.data?.items)
-            ? dataObj.data.items
-            : Array.isArray(dataObj)
-            ? dataObj
-            : [];
-          if (items.length > 0) {
-            const matched = items.find((n: any) =>
-              (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) ||
-              (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
-              (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
-              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId)))
-            ) || items.find((n: any) => n.id && Number(n.id) !== 24 && Number(n.id) !== authUserId) || items[0];
-            if (matched?.id && Number(matched.id) < 1000000 && Number(matched.id) !== 24 && Number(matched.id) !== authUserId) {
-              effectiveNurseId = Number(matched.id);
-              localStorage.setItem('nexacare_current_nurse_db_id', String(effectiveNurseId));
-              localStorage.setItem('nexacare_current_nurse_numeric_id', String(effectiveNurseId));
-            }
-          }
-        } catch (_) {}
-      }
-
-      if (effectiveNurseId === 24 || (authUserId && effectiveNurseId === authUserId) || !effectiveNurseId) {
-        effectiveNurseId = 1;
-      }
+      const effectiveNurseId = await resolveActiveNurseId();
 
       const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes, docRes] = await Promise.allSettled([
         getNurseDashboardApi(),
