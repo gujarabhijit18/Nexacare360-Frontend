@@ -4,6 +4,9 @@ import './i18n'
 import './index.css'
 import App from './App.tsx'
 import { queryClient } from './lib/queryClient'
+import { initNetworkConnectivity } from './utils/networkConnectivity'
+
+initNetworkConnectivity()
 
 const savedTheme = localStorage.getItem('nexacare_theme')
 if (savedTheme === 'dark') {

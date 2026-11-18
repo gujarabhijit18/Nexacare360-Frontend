@@ -75,6 +75,14 @@ import type {
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
+import {
+  getOfflineMetadata,
+  readOfflinePatients,
+  replaceOfflinePatients,
+  saveOfflinePatients,
+} from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { 
   useApiQuery, 
@@ -741,6 +749,115 @@ function isPatientInDateRange(patient: PatientApi, fromDateStr: string, toDateSt
   return true;
 }
 
+function applyPatientListView(options: {
+  fullList: PatientApi[];
+  isDoctor: boolean;
+  currentUser: any;
+  activeRole?: string;
+  doctorsList: any[];
+  apptsList: any[];
+  filters: {
+    gender: string;
+    blood_group: string;
+    city: string;
+    state: string;
+    status: string;
+    category?: string;
+  };
+  appliedFromDate: string;
+  appliedToDate: string;
+  searchQuery: string;
+  page: number;
+  pageSize: number;
+  todayStr: string;
+  opdPatientIds?: Set<number> | null;
+  todayDischargePatientIds?: Set<number> | null;
+}): { items: PatientApi[]; totalCount: number; safePage: number; totalPages: number } {
+  let scoped = options.fullList;
+  if (options.isDoctor) {
+    scoped = scoped.filter((p) =>
+      isPatientAccessibleByDoctor(
+        p,
+        options.currentUser,
+        options.doctorsList,
+        options.apptsList,
+        options.activeRole
+      )
+    );
+  }
+
+  const hasCategoryFilter = Boolean(options.filters.category && options.filters.category !== 'All');
+  if (hasCategoryFilter) {
+    if (options.filters.category === 'this_month') {
+      scoped = scoped.filter(isThisMonthPatient);
+    } else if (options.filters.category === 'today_discharge') {
+      scoped = scoped.filter(
+        (p) => wasDischargedToday(p, options.todayStr) || options.todayDischargePatientIds?.has(Number(p.id)) === true
+      );
+    } else if (options.filters.category === 'ipd') {
+      scoped = scoped.filter(isIpdPatient);
+    } else if (options.filters.category === 'opd') {
+      const opdScoped = scoped.filter((p) => matchesOpdCardPatient(p, options.opdPatientIds));
+      scoped = opdScoped.length > 0
+        ? opdScoped
+        : scoped.filter((p) => !hasActiveBedAllocation(p) && String(p.status || '').toLowerCase() === 'active');
+    } else if (options.filters.category === 'new_today') {
+      scoped = scoped.filter((p) => isNewTodayPatient(p, options.todayStr));
+    }
+  }
+
+  if (options.filters.status && options.filters.status !== 'All') {
+    if (options.filters.status.toLowerCase() === 'active') {
+      scoped = scoped.filter((p) => p.status?.toLowerCase() === 'active');
+    } else if (options.filters.status.toLowerCase() === 'inactive') {
+      scoped = scoped.filter((p) => p.status?.toLowerCase() !== 'active');
+    } else {
+      scoped = scoped.filter((p) => p.status?.toLowerCase() === options.filters.status.toLowerCase());
+    }
+  }
+
+  if (options.appliedFromDate || options.appliedToDate) {
+    scoped = scoped.filter((p) => isPatientInDateRange(p, options.appliedFromDate, options.appliedToDate));
+  }
+
+  const query = options.searchQuery.toLowerCase().trim();
+  if (query) {
+    scoped = scoped.filter(
+      (p) =>
+        `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().includes(query) ||
+        (p.phone || '').includes(query) ||
+        (p.email || '').toLowerCase().includes(query) ||
+        (p.patient_code || '').toLowerCase().includes(query)
+    );
+  }
+
+  if (options.filters.gender !== 'All') {
+    scoped = scoped.filter((p) => p.gender?.toLowerCase() === options.filters.gender.toLowerCase());
+  }
+  if (options.filters.blood_group !== 'All') {
+    scoped = scoped.filter((p) => p.blood_group === options.filters.blood_group);
+  }
+  if (options.filters.city.trim()) {
+    const cityQuery = options.filters.city.toLowerCase().trim();
+    scoped = scoped.filter((p) => (p.city || '').toLowerCase().includes(cityQuery));
+  }
+  if (options.filters.state.trim()) {
+    const stateQuery = options.filters.state.toLowerCase().trim();
+    scoped = scoped.filter((p) => (p.state || '').toLowerCase().includes(stateQuery));
+  }
+
+  const totalCount = scoped.length;
+  const totalPages = Math.ceil(totalCount / options.pageSize) || 1;
+  const safePage = Math.min(Math.max(1, options.page), totalPages);
+  const startIndex = (safePage - 1) * options.pageSize;
+  return {
+    items: scoped.slice(startIndex, startIndex + options.pageSize),
+    totalCount,
+    safePage,
+    totalPages,
+  };
+}
+
 function isDoctorRoleUser(user: any, activeRole?: string): boolean {
   return (
     String(activeRole || '').toLowerCase() === 'doctor' ||
@@ -915,6 +1032,7 @@ export function PatientsPage() {
   const [allPatients, setAllPatients] = useState<PatientApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineCacheNotice, setOfflineCacheNotice] = useState<{ lastSyncedAt: number | null } | null>(null);
 
   // Summary Card API State Metrics
   const [totalPatientsCount, setTotalPatientsCount] = useState<number | null>(null);
@@ -1322,6 +1440,65 @@ export function PatientsPage() {
   const fetchPatients = useCallback(async (isManualRefresh = false) => {
     setLoading(true);
     setError(null);
+
+    const presentFromCache = async (): Promise<boolean> => {
+      const cached = await readOfflinePatients();
+      const meta = await getOfflineMetadata('patients');
+      if (!cached.length) {
+        setOfflineCacheNotice(null);
+        setPatients([]);
+        setAllPatients([]);
+        setAllPatientsForCount([]);
+        allPatientsForCountRef.current = [];
+        setError('No cached patient records are available offline. Connect to the network to load patients.');
+        return false;
+      }
+
+      const isDoctor = isDoctorRoleUser(currentUser, activeRole);
+      const view = applyPatientListView({
+        fullList: cached,
+        isDoctor,
+        currentUser,
+        activeRole,
+        doctorsList: dbDoctorsRef.current,
+        apptsList: dbAppointmentsRef.current,
+        filters,
+        appliedFromDate,
+        appliedToDate,
+        searchQuery: debouncedSearch,
+        page: pagination.page,
+        pageSize: pagination.size,
+        todayStr,
+      });
+
+      setOfflineCacheNotice({ lastSyncedAt: meta?.lastSyncedAt ?? null });
+      setAllPatients(cached);
+      setAllPatientsForCount(cached);
+      allPatientsForCountRef.current = cached;
+      setPatients(view.items);
+      setPagination((p) => ({
+        ...p,
+        page: view.safePage,
+        total: view.totalCount,
+        pages: view.totalPages,
+      }));
+      return true;
+    };
+
+    if (isBrowserOffline()) {
+      const ok = await presentFromCache();
+      if (isManualRefresh) {
+        showToast(
+          ok
+            ? 'Showing cached patients while offline.'
+            : 'No cached patient records are available offline.',
+          ok ? 'success' : 'error'
+        );
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       if (isManualRefresh) {
         clearApiCache('/patients');
@@ -1598,6 +1775,17 @@ export function PatientsPage() {
         }
       }
 
+      setOfflineCacheNotice(null);
+
+      const catalogToCache = fullList.length > 0 ? fullList : items;
+      if (catalogToCache.length > 0) {
+        if (fullList.length > 0) {
+          void replaceOfflinePatients(fullList);
+        } else {
+          void saveOfflinePatients(items);
+        }
+      }
+
       if (selectedPatientId) {
         refreshDrawerData(selectedPatientId).catch(() => { });
       }
@@ -1606,13 +1794,28 @@ export function PatientsPage() {
         showToast(t('patientsPage.toasts.refreshSuccess'), 'success');
       }
     } catch (err) {
-      const msg = getApiErrorMessage(err);
-      setError(msg);
-      setPatients([]);
-      if (isManualRefresh) {
-        showToast(msg || t('patientsPage.toasts.refreshFailed'), 'error');
-      } else if (msg.toLowerCase().includes('authenticated')) {
-        showToast(t('patientsPage.toasts.loginRequired'), 'error');
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        const ok = await presentFromCache();
+        if (!ok) {
+          const msg = getApiErrorMessage(err);
+          setError('No cached patient records are available offline. Connect to the network to load patients.');
+          setPatients([]);
+          if (isManualRefresh) {
+            showToast(msg || t('patientsPage.toasts.refreshFailed'), 'error');
+          }
+        } else if (isManualRefresh) {
+          showToast('Showing cached patients while offline.', 'success');
+        }
+      } else {
+        const msg = getApiErrorMessage(err);
+        setError(msg);
+        setPatients([]);
+        setOfflineCacheNotice(null);
+        if (isManualRefresh) {
+          showToast(msg || t('patientsPage.toasts.refreshFailed'), 'error');
+        } else if (msg.toLowerCase().includes('authenticated')) {
+          showToast(t('patientsPage.toasts.loginRequired'), 'error');
+        }
       }
     } finally {
       setLoading(false);
@@ -2954,6 +3157,13 @@ export function PatientsPage() {
 
 
 
+      {offlineCacheNotice && (
+        <OfflineCachedDataNotice
+          entityLabel="patients"
+          lastSyncedAt={offlineCacheNotice.lastSyncedAt}
+        />
+      )}
+
       {error && (
         <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
           <p className="text-sm text-rose-700 dark:text-rose-300 break-words min-w-0">{error}</p>
@@ -3054,13 +3264,20 @@ export function PatientsPage() {
               />
             </div>
             {patients.length === 0 && (
-              <p className="text-center py-12 text-neutral-400 italic">
-                {appliedFromDate || appliedToDate
-                  ? t('patientsPage.search.noResultsDate')
-                  : debouncedSearch.trim()
-                    ? t('patientsPage.search.noResults')
-                    : t('patientsPage.search.noPatients')}
-              </p>
+              error?.toLowerCase().includes('no cached patient') ? (
+                <EmptyDataState
+                  title="No cached patients"
+                  description="Patient records have not been saved on this device yet. Connect to the network while signed in to store them for offline use. Demo data is not shown."
+                />
+              ) : (
+                <p className="text-center py-12 text-neutral-400 italic">
+                  {appliedFromDate || appliedToDate
+                    ? t('patientsPage.search.noResultsDate')
+                    : debouncedSearch.trim()
+                      ? t('patientsPage.search.noResults')
+                      : t('patientsPage.search.noPatients')}
+                </p>
+              )
             )}
           </div>
         )}

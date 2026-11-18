@@ -19,6 +19,14 @@ import {
   registerApi,
   getApiErrorMessage,
 } from '../api/api';
+import { DEMO_AUTH_ENABLED } from '@/config/demoAuth';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
+import {
+  applyUnlockedTokens,
+  markOfflineVerifiedMode,
+  saveVerifiedOfflineSession,
+  unlockVerifiedOfflineSession,
+} from '@/offline/offlineAuth';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -711,6 +719,19 @@ export function LoginPage() {
 
     const sessionOk = loginWithApiUser(appProfile);
     if (sessionOk) {
+      markOfflineVerifiedMode(false);
+      if (password && loginMethod === 'email-password') {
+        await saveVerifiedOfflineSession({
+          profile: {
+            ...appProfile,
+            hospital_id: profileData?.hospital_id,
+          },
+          accessToken,
+          refreshToken,
+          password,
+          hospitalId: profileData?.hospital_id,
+        });
+      }
       if (rememberMe && currentEmail) {
         localStorage.setItem('nexacare_remember_email', currentEmail);
       } else if (!rememberMe) {
@@ -872,25 +893,80 @@ export function LoginPage() {
       }
     }
 
+    const tryVerifiedOfflineUnlock = async (): Promise<boolean> => {
+      if (loginMethod !== 'email-password') return false;
+      const unlocked = await unlockVerifiedOfflineSession(trimmedEmail, password);
+      if (!unlocked.ok) {
+        if (unlocked.reason === 'expired') {
+          setError('Your offline session has expired. Connect to the network and sign in again.');
+        } else if (unlocked.reason === 'invalid_password') {
+          setError('Incorrect email or password for your last verified session.');
+        }
+        return false;
+      }
+      applyUnlockedTokens(unlocked.session);
+      const profile = unlocked.session.profile;
+      const mapped = mapOrgRoleToUserRole(profile.role_name);
+      if (!mapped) {
+        setError('Unable to restore the verified role for this offline session.');
+        return false;
+      }
+      const sessionOk = loginWithApiUser(profile);
+      if (!sessionOk) return false;
+      setSuccessMessage('Offline Mode – Using your last verified session.');
+      navigate(getOrgDashboardRoute(mapped));
+      return true;
+    };
+
+    const tryDemoLogin = (): boolean => {
+      if (!DEMO_AUTH_ENABLED || loginMethod !== 'email-password') return false;
+      const demoSuccess = login(trimmedEmail, password);
+      if (!demoSuccess) return false;
+      setSuccessMessage('Logged in successfully (Demo Mode)');
+      const matchingUser = demoUsers.find(u => u.email.toLowerCase() === trimmedEmail.toLowerCase());
+      if (matchingUser) {
+        navigate(getOrgDashboardRoute(matchingUser.role));
+      } else {
+        navigate('/admin/dashboard');
+      }
+      return true;
+    };
+
+    if (loginMethod === 'email-password' && isBrowserOffline()) {
+      try {
+        const unlocked = await tryVerifiedOfflineUnlock();
+        if (unlocked) {
+          setLoading(false);
+          return;
+        }
+        if (tryDemoLogin()) {
+          setLoading(false);
+          return;
+        }
+        setError('You are offline and no verified session is available for this account.');
+      } catch (err) {
+        setError(getApiErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     try {
       let response;
       try {
         response = await performLogin();
       } catch (loginErr) {
-        if (loginMethod === 'email-password') {
-          const demoSuccess = login(trimmedEmail, password);
-          if (demoSuccess) {
-            setSuccessMessage('Logged in successfully (Demo Mode)');
-            const matchingUser = demoUsers.find(u => u.email.toLowerCase() === trimmedEmail.toLowerCase());
-            if (matchingUser) {
-              const role = matchingUser.role;
-              navigate(getOrgDashboardRoute(role));
-            } else {
-              navigate(`/admin/dashboard`);
-            }
+        if (loginMethod === 'email-password' && (isNetworkFailureError(loginErr) || isBrowserOffline())) {
+          const unlocked = await tryVerifiedOfflineUnlock();
+          if (unlocked) {
             setLoading(false);
             return;
           }
+        }
+        if (tryDemoLogin()) {
+          setLoading(false);
+          return;
         }
 
         if (isNotActivatedError(loginErr)) {

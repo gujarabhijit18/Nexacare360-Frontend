@@ -257,6 +257,7 @@ export declare const hasApiAccessToken: () => boolean;
 export declare const setLoggingOutFlag: (val?: boolean) => void;
 export declare const resetSessionExpiredFlag: () => void;
 export declare const handleGlobalSessionExpiration: () => void;
+export declare const isJwtTokenExpired: (token: string | null | undefined) => boolean;
 
 export declare const getBulkDoctorTemplateApi: () => Promise<Blob>;
 export declare const uploadBulkDoctorsApi: (file: File) => Promise<any>;
