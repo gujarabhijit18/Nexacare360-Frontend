@@ -176,15 +176,25 @@ export function NurseVitalsPage() {
           : [];
 
         if (isMounted && items.length > 0) {
-          const mapped = items.map((n: any) => ({
-            id: Number(n.id),
-            nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
-            user_id: n.user_id,
-            email: n.email,
-            name: n.name || n.full_name || (n.first_name ? `${n.first_name} ${n.last_name || ''}`.trim() : `Nurse #${n.id}`),
-            department_id: n.department_id,
-            shift: n.shift,
-          }));
+          const mapped = items.map((n: any) => {
+            const rawName = n.name || n.full_name || (n.first_name ? `${n.first_name} ${n.last_name || ''}`.trim() : '');
+            const isThisUser =
+              (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
+              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId)));
+            const resolvedName = (rawName && !/^nurse(\s*#?\d+)?$/i.test(rawName.trim()))
+              ? rawName.trim()
+              : (isThisUser && currentUser?.name ? currentUser.name : (rawName || `Nurse #${n.id}`));
+
+            return {
+              id: Number(n.id),
+              nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
+              user_id: n.user_id,
+              email: n.email,
+              name: resolvedName,
+              department_id: n.department_id,
+              shift: n.shift,
+            };
+          });
           setAvailableNurses(mapped);
         }
       } catch (err) {
@@ -217,13 +227,22 @@ export function NurseVitalsPage() {
 
   // Logged-in Nurse Name from current user session / dashboard
   const loggedInNurseName = useMemo(() => {
-    return (
-      loggedInNurseRecord?.name ||
-      currentUser?.name ||
-      (currentUser as any)?.full_name ||
-      (currentUser as any)?.nurseName ||
-      (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse')
-    );
+    const isGeneric = (str?: string | null) => !str || /^nurse(\s*#?\d+)?$/i.test(str.trim());
+
+    // 1. Prioritize authenticated user's real name (e.g. "Nurse Ruby")
+    const currentUserName = currentUser?.name || (currentUser as any)?.full_name || (currentUser as any)?.nurseName;
+    if (currentUserName && !isGeneric(currentUserName)) {
+      return currentUserName.trim();
+    }
+
+    // 2. Logged-in nurse database record name if not generic "Nurse #..."
+    const recordName = loggedInNurseRecord?.name || (loggedInNurseRecord as any)?.full_name;
+    if (recordName && !isGeneric(recordName)) {
+      return recordName.trim();
+    }
+
+    // 3. Fallback
+    return currentUserName?.trim() || recordName?.trim() || (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse');
   }, [loggedInNurseRecord, currentUser, resolvedNurseId]);
 
   // Display ID for logged-in nurse: prioritize userCode or nurse_code or resolved ID
@@ -1245,7 +1264,7 @@ export function NurseVitalsPage() {
                 <span>{nt.vitals.patientRosterTitle}</span>
               </h4>
               <span className="text-xs text-neutral-500">
-                Click <strong>"{nt.vitals.recordVitals}"</strong> on any patient to log vital parameters
+                Inpatient roster with latest vital signs monitoring
               </span>
             </div>
 
@@ -1443,32 +1462,26 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thOptionRecord,
-                  className: 'text-right whitespace-nowrap min-w-[190px]',
+                  className: 'text-right whitespace-nowrap w-20',
                   render: p => {
                     const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
                     return (
-                      <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => handleOpenRecordModal(p)}
-                          className="h-8 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition hover:scale-[1.02] active:scale-[0.98] shrink-0 min-w-[125px]"
-                          title={`Record vitals for ${p.name}`}
-                        >
-                          <Activity size={13} className="text-white shrink-0" />
-                          <span>{nt.vitals.recordVitals}</span>
-                        </Button>
-                        <div className="w-7 h-7 flex items-center justify-center shrink-0">
-                          {latest ? (
-                            <ViewActionButton
-                              onClick={() => handleOpenViewModal(latest)}
-                              title="View Patient's Latest Vitals Details"
-                              size={14}
-                            />
-                          ) : (
-                            <span className="w-7 h-7 inline-block" aria-hidden="true" />
-                          )}
-                        </div>
+                      <div className="flex items-center justify-end whitespace-nowrap">
+                        {latest ? (
+                          <ViewActionButton
+                            onClick={() => handleOpenViewModal(latest)}
+                            title={`View ${p.name}'s Latest Vitals`}
+                            size={14}
+                          />
+                        ) : (
+                          <ViewActionButton
+                            onClick={() => {}}
+                            disabled
+                            title="No vitals recorded yet"
+                            size={14}
+                            className="opacity-40 cursor-not-allowed"
+                          />
+                        )}
                       </div>
                     );
                   },

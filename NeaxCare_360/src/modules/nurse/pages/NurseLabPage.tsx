@@ -2023,7 +2023,6 @@ export function NurseLabPage() {
       >
         <PageHeader
           title={nt.lab.pageTitle}
-          subtitle={`${nt.lab.pageSubtitle} • ${nurseDisplayName} (${loggedInNurseRecord?.nurse_code || `ID: ${nurseId}`})`}
           action={
             <div className="flex items-center gap-2">
               <button
@@ -2038,7 +2037,7 @@ export function NurseLabPage() {
                 onRefresh={() => handleRefresh(true)}
                 loading={refreshing || loading}
                 showText
-                text={nt.lab.refreshLabData}
+                text={nt.common.refresh}
               />
             </div>
           }
@@ -2141,26 +2140,6 @@ export function NurseLabPage() {
                 {loadingReports ? '...' : totalReportsCount}
               </span>
             </button>
-          </div>
-
-          {/* Current Active Tab Info Badge */}
-          <div className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-slate-300 px-2">
-            <span className="text-[11px] font-bold text-neutral-400 dark:text-slate-500 uppercase tracking-wider">
-              Current Tab:
-            </span>
-            <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80 flex items-center gap-1.5 shadow-2xs">
-              {tab === 'requests' ? (
-                <>
-                  <FlaskConical size={14} className="text-blue-600 dark:text-blue-400" />
-                  <span>{nt.lab.tabRequests}</span>
-                </>
-              ) : (
-                <>
-                  <FileText size={14} className="text-blue-600 dark:text-blue-400" />
-                  <span>{nt.lab.tabReports}</span>
-                </>
-              )}
-            </span>
           </div>
         </div>
 
@@ -2730,7 +2709,7 @@ export function NurseLabPage() {
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm">
                   {filter !== 'All' 
                     ? `Try selecting "All" or "Approved" to view all available diagnostic records.`
-                    : 'Fetch live lab reports from Swagger API (/api/v1/lab/reports).'}
+                    : 'No diagnostic reports have been generated yet.'}
                 </p>
                 {filter !== 'All' && (
                   <button

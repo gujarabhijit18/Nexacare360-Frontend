@@ -1505,6 +1505,24 @@
     "filterDoctor": "डॉक्टर",
     "allDepartments": "सभी विभाग",
     "allDoctors": "सभी डॉक्टर",
+    "statuses": {
+      "all": "सभी",
+      "pending": "लंबित",
+      "waiting": "प्रतीक्षा में",
+      "scheduled": "निर्धारित",
+      "called": "बुलाया",
+      "checkedIn": "चेक-इन",
+      "inConsultation": "परामर्श में",
+      "confirmed": "पुष्टि की गई",
+      "checkedOut": "चेक-आउट",
+      "completed": "पूर्ण",
+      "cancelled": "रद्द",
+      "noShow": "अनुपस्थित",
+      "generated": "जनरेट किया",
+      "active": "सक्रिय",
+      "serving": "सेवारत",
+      "skipped": "छोड़ा गया"
+    },
     "table": {
       "srNo": "क्र. सं.",
       "tokenNo": "टोकन सं.",
@@ -1526,12 +1544,16 @@
       "complete": "पूर्ण करें",
       "viewReason": "कारण देखें",
       "cancel": "रद्द करें",
+      "cannotCancelCheckedOut": "चेक-आउट होने के बाद अपॉइंटमेंट रद्द नहीं की जा सकती",
       "delete": "हटाएँ",
       "viewDetails": "विवरण देखें"
     },
     "modals": {
       "callModalTitle": "मरीज को बुलाएँ",
       "selectPatientLabel": "मरीज / टोकन चुनें",
+      "selectPatientPlaceholder": "कॉल करने के लिए मरीज चुनें...",
+      "searchPatientPlaceholder": "नाम, आईडी या फोन से मरीज खोजें...",
+      "noMatchingPatients": "कोई मिलता-जुलता मरीज नहीं मिला",
       "patientNameLabel": "मरीज का नाम",
       "phoneLabel": "फ़ोन नंबर",
       "tokenNoLabel": "टोकन संख्या",
@@ -1883,6 +1905,8 @@
       "selectPatientFirst": "पहले मरीज़ चुनें",
       "noCompletedAppointments": "इस मरीज़ के लिए कोई पूर्ण अपॉइंटमेंट उपलब्ध नहीं है",
       "selectAppointmentPlaceholder": "-- पूर्ण अपॉइंटमेंट चुनें * --",
+      "doctor": "सलाहकार डॉक्टर *",
+      "selectDoctorPlaceholder": "-- सलाहकार डॉक्टर चुनें --",
       "consultedDoctor": "परामर्शदाता डॉक्टर:",
       "consultationFeeLabel": "परामर्श शुल्क (₹) *",
       "feeAutoLoaded": "डॉक्टर / अपॉइंटमेंट से प्राप्त",
@@ -1927,6 +1951,24 @@
       "permanentDeleteHint": "यह कार्रवाई डेटाबेस से बिलिंग प्रविष्टि को हटा देगी।",
       "deletePermanently": "बिलिंग रिकॉर्ड को स्थायी रूप से हटाएं",
       "close": "बंद करें"
+    },
+    "statuses": {
+      "pending": "लंबित",
+      "paid": "भुगतान किया",
+      "partial": "आंशिक भुगतान",
+      "cancelled": "रद्द",
+      "overdue": "अतिदेय",
+      "refunded": "रिफंड किया गया"
+    }
+  },
+  "pharmacy": {
+    "status": {
+      "pending": "लंबित",
+      "paid": "भुगतान किया",
+      "partial": "आंशिक भुगतान",
+      "cancelled": "रद्द",
+      "overdue": "अतिदेय",
+      "refunded": "रिफंड किया गया"
     }
   },
   "staffManagementPage": {

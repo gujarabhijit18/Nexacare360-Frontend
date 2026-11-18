@@ -5311,6 +5311,18 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
     }
   });
 
+// GET /api/v1/nurses/{nurse_id}/patients/status (Swagger: List Nurse Assigned Patient Statuses)
+export const listNursePatientStatusesApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    let nId = parseNurseId(nurseId);
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
+    if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
+    if (params.sort_by) cleanParams.sort_by = params.sort_by;
+    if (params.sort_order) cleanParams.sort_order = params.sort_order;
+    return await api.get(`/nurses/${nId}/patients/status`, { params: cleanParams });
+  });
+
 // GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/lab-tests (Swagger: List Nurse Patient Lab Tests)
 export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {}) =>
   handleApiRequest(async () => {
@@ -5808,15 +5820,24 @@ export const createEmergencyAlertApi = async (payload) =>
   });
 
 // GET /api/v1/nurse/emergency-alerts (Swagger: List Nurse Emergency Alerts)
-export const listNurseEmergencyAlertsApi = async () =>
+export const listNurseEmergencyAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     clearApiCache('/nurse/emergency-alerts');
+    clearApiCache('/nurses/emergency-alerts');
+    clearApiCache('/nurse/emergency-alert');
+    clearApiCache('/emergency-alerts');
     try {
-      return await api.get('/nurse/emergency-alerts');
+      return await api.get('/nurse/emergency-alerts', { params: { _t: Date.now(), ...params } });
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          return await api.get('/nurses/emergency-alerts');
+          return await api.get('/nurses/emergency-alerts', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        try {
+          return await api.get('/nurse/emergency-alert', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        try {
+          return await api.get('/emergency-alerts', { params: { _t: Date.now(), ...params } });
         } catch (_) { }
         return { data: [] };
       }

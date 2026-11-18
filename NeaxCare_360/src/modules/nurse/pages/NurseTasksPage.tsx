@@ -839,27 +839,27 @@ export function NurseTasksPage() {
                   <ArrowUpDown size={12} className="text-primary-600 dark:text-primary-400" />
                   Sort By
                 </label>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={sortBy}
-                    onChange={e => setSortBy(e.target.value as 'priority' | 'due_date' | 'created_at' | 'status')}
-                    className="flex-1 h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
-                  >
-                    <option value="priority">Priority</option>
-                    <option value="due_date">Scheduled Date</option>
-                    <option value="created_at">Created Time</option>
-                    <option value="status">Status</option>
-                  </select>
-                  <select
-                    value={sortOrder}
-                    onChange={e => setSortOrder(e.target.value as 'desc' | 'asc')}
-                    aria-label="Sort Order"
-                    className="w-24 h-9 px-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
-                  >
-                    <option value="desc">Desc</option>
-                    <option value="asc">Asc</option>
-                  </select>
-                </div>
+                <select
+                  value={`${sortBy}-${sortOrder}`}
+                  onChange={e => {
+                    const [newSortBy, newSortOrder] = e.target.value.split('-') as [
+                      'priority' | 'due_date' | 'created_at' | 'status',
+                      'desc' | 'asc'
+                    ];
+                    setSortBy(newSortBy);
+                    setSortOrder(newSortOrder);
+                  }}
+                  className="w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                >
+                  <option value="priority-desc">Priority (Desc)</option>
+                  <option value="priority-asc">Priority (Asc)</option>
+                  <option value="due_date-desc">Scheduled Date (Desc)</option>
+                  <option value="due_date-asc">Scheduled Date (Asc)</option>
+                  <option value="created_at-desc">Created Time (Desc)</option>
+                  <option value="created_at-asc">Created Time (Asc)</option>
+                  <option value="status-desc">Status (Desc)</option>
+                  <option value="status-asc">Status (Asc)</option>
+                </select>
               </div>
             </div>
           </div>

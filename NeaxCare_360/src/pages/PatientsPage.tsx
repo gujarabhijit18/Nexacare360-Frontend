@@ -61,6 +61,10 @@ import {
   uploadPatientsBulkApi,
   downloadPatientsBulkTemplateApi,
   extractPatientRecord,
+  listNursePatientsApi,
+  listNursePatientStatusesApi,
+  listNursesApi,
+  parseNurseId,
 } from '@/api/api';
 import { getActiveDischargesApi } from '@/api/discharge.api';
 import type {
@@ -524,8 +528,9 @@ function getPatientsCountSource(
 }
 
 function normalizePatientRecord(raw: any): PatientApi | null {
-  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.first_name) ? raw : null);
+  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.patient_id != null || raw.first_name) ? raw : null);
   if (!patient) return null;
+  const resolvedId = patient.id ?? patient.patient_id ?? raw?.id ?? raw?.patient_id;
   const bedHistory = Array.isArray(patient.bed_history)
     ? patient.bed_history
     : Array.isArray(raw?.bed_history)
@@ -533,6 +538,8 @@ function normalizePatientRecord(raw: any): PatientApi | null {
       : [];
   return {
     ...patient,
+    id: resolvedId,
+    status: patient.status || patient.assignment_status || patient.patient_status || 'Active',
     bed_history: bedHistory,
   };
 }
@@ -747,6 +754,138 @@ function isDoctorRoleUser(user: any, activeRole?: string): boolean {
     String(user?.role || '').toLowerCase() === 'doctor' ||
     String(user?.role_name || '').toLowerCase() === 'doctor'
   );
+}
+
+function isNurseRoleUser(user: any, activeRole?: string): boolean {
+  return (
+    String(activeRole || '').toLowerCase() === 'nurse' ||
+    String(user?.role || '').toLowerCase() === 'nurse' ||
+    String(user?.role_name || '').toLowerCase() === 'nurse'
+  );
+}
+
+async function resolveLoggedInNurseId(currentUser: any): Promise<number | null> {
+  const cached = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
+  if (cached && Number(cached) > 0 && Number(cached) < 1000000) {
+    return Number(cached);
+  }
+
+  try {
+    const res: any = await listNursesApi();
+    const raw = res?.data ?? res;
+    const list: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+    if (list.length > 0) {
+      const match = list.find((n: any) => {
+        if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
+        if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
+        if (currentUser?.nurseId && (String(n.id) === String(currentUser.nurseId) || String(n.nurse_code) === String(currentUser.nurseId))) return true;
+        if (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+        if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
+        if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
+        return false;
+      }) || list[0];
+
+      if (match?.id) {
+        const id = Number(match.id);
+        localStorage.setItem('nexacare_current_nurse_db_id', String(id));
+        return id;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not resolve nurse from listNursesApi:', err);
+  }
+
+  const directId = parseNurseId(
+    (currentUser as any)?.nurse_id ||
+    (currentUser as any)?.nurseId ||
+    (currentUser as any)?.staff_id ||
+    (currentUser as any)?.staffId ||
+    (currentUser as any)?.userCode ||
+    currentUser?.dbId ||
+    currentUser?.id
+  );
+  if (directId && directId > 0 && directId < 1000000) {
+    return directId;
+  }
+  return 2;
+}
+
+async function fetchAssignedNursePatients(nurseId: number): Promise<PatientApi[]> {
+  try {
+    const [statusesRes, patientsRes] = await Promise.allSettled([
+      listNursePatientStatusesApi(nurseId, { page: 1, size: 100, sort_by: 'updated_at', sort_order: 'desc' }),
+      listNursePatientsApi(nurseId, { page: 1, size: 100 }),
+    ]);
+
+    const patientMap = new Map<number | string, any>();
+
+    // Process statuses
+    if (statusesRes.status === 'fulfilled') {
+      const raw: any = (statusesRes.value as any)?.data ?? statusesRes.value;
+      const items: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+      items.forEach((item: any) => {
+        const id = item.patient_id ?? item.id;
+        if (id != null) {
+          patientMap.set(id, {
+            ...item,
+            id,
+            patient_id: id,
+            status: item.assignment_status || item.patient_status || 'Active',
+          });
+        }
+      });
+    }
+
+    // Process patients endpoint
+    if (patientsRes.status === 'fulfilled') {
+      const raw: any = (patientsRes.value as any)?.data ?? patientsRes.value;
+      const items: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+      items.forEach((item: any) => {
+        const id = item.patient_id ?? item.id;
+        if (id != null) {
+          const existing = patientMap.get(id) || {};
+          patientMap.set(id, {
+            ...item,
+            ...existing,
+            id,
+            patient_id: id,
+            status: existing.status || item.status || 'Active',
+          });
+        }
+      });
+    }
+
+    const assignedList = Array.from(patientMap.values());
+    if (assignedList.length === 0) {
+      return [];
+    }
+
+    // Hydrate each patient with full details via getPatientByIdApi in parallel
+    const hydratedList = await Promise.all(
+      assignedList.map(async (assigned) => {
+        try {
+          const res = await getPatientByIdApi(assigned.id);
+          const full = extractPatientRecord(res) ?? (res as any)?.data ?? res;
+          if (full && typeof full === 'object') {
+            return normalizePatientRecord({
+              ...full,
+              ...assigned,
+              id: assigned.id,
+              status: assigned.status || full.status || 'Active',
+            });
+          }
+        } catch {
+          // fallback
+        }
+        return normalizePatientRecord(assigned);
+      })
+    );
+
+    return hydratedList.filter((p): p is PatientApi => Boolean(p));
+  } catch (err) {
+    console.warn('Error fetching assigned nurse patients:', err);
+    return [];
+  }
 }
 
 function collectNonEmptyIds(...values: unknown[]): string[] {
@@ -1330,6 +1469,7 @@ export function PatientsPage() {
       }
 
       const isDoctor = isDoctorRoleUser(currentUser, activeRole);
+      const isNurse = isNurseRoleUser(currentUser, activeRole);
       if (isDoctor && (isManualRefresh || dbDoctorsRef.current.length === 0 || dbAppointmentsRef.current.length === 0)) {
         try {
           const docRes = await listDoctorsApi({ page: 1, size: 1000 });
@@ -1346,30 +1486,57 @@ export function PatientsPage() {
         } catch { }
       }
 
-      // OPD card uses live API `opd` count — refresh once so the list is that same live set.
-      const refreshOpdLive = filters.category === 'opd' && (isManualRefresh || !opdLiveLoadedRef.current);
       let fullList = allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount;
-      if (fullList.length === 0 || isManualRefresh || refreshOpdLive) {
+
+      if (isNurse) {
+        if (isManualRefresh) {
+          clearApiCache('/nurses');
+        }
         try {
-          if (isManualRefresh || refreshOpdLive) {
-            clearApiCache('/patients');
-            clearApiCache('/appointments');
+          const nurseId = await resolveLoggedInNurseId(currentUser);
+          if (nurseId) {
+            const nursePatients = await fetchAssignedNursePatients(nurseId);
+            fullList = nursePatients;
+            allPatientsForCountRef.current = nursePatients;
+            setAllPatientsForCount(nursePatients);
+            setAllPatients(nursePatients);
+            setTotalPatientsCount(nursePatients.length);
+            setApiActiveCount(nursePatients.filter((p) => String(p.status || '').toLowerCase() === 'active').length);
+            setApiInactiveCount(nursePatients.filter((p) => String(p.status || '').toLowerCase() !== 'active').length);
+            setApiThisMonthCount(nursePatients.filter(isThisMonthPatient).length);
+            setApiTodayDischargeCount(nursePatients.filter((p) => wasDischargedToday(p, todayStr)).length);
+            setApiIpdCount(nursePatients.filter(isIpdPatient).length);
+            setApiOpdCount(nursePatients.filter((p) => !hasActiveBedAllocation(p) && String(p.status || '').toLowerCase() === 'active').length);
+            setApiNewTodayCount(nursePatients.filter((p) => isNewTodayPatient(p, todayStr)).length);
           }
-          const { items: fullItems, res: fullRes } = await fetchAllPatientsList();
-          if (fullItems.length > 0) {
-            fullList = fullItems;
-            allPatientsForCountRef.current = fullItems;
-            setAllPatientsForCount(fullItems);
-            setAllPatients(fullItems);
-            if (!isDoctor) {
-              applyPatientApiCounts(fullRes, true);
+        } catch (nurseErr) {
+          console.warn('Could not fetch assigned nurse patients:', nurseErr);
+        }
+      } else {
+        // OPD card uses live API `opd` count — refresh once so the list is that same live set.
+        const refreshOpdLive = filters.category === 'opd' && (isManualRefresh || !opdLiveLoadedRef.current);
+        if (fullList.length === 0 || isManualRefresh || refreshOpdLive) {
+          try {
+            if (isManualRefresh || refreshOpdLive) {
+              clearApiCache('/patients');
+              clearApiCache('/appointments');
             }
+            const { items: fullItems, res: fullRes } = await fetchAllPatientsList();
+            if (fullItems.length > 0) {
+              fullList = fullItems;
+              allPatientsForCountRef.current = fullItems;
+              setAllPatientsForCount(fullItems);
+              setAllPatients(fullItems);
+              if (!isDoctor) {
+                applyPatientApiCounts(fullRes, true);
+              }
+            }
+            if (filters.category === 'opd') {
+              opdLiveLoadedRef.current = true;
+            }
+          } catch (fetchErr) {
+            console.warn('Could not fetch full patient list, falling back to paginated list:', fetchErr);
           }
-          if (filters.category === 'opd') {
-            opdLiveLoadedRef.current = true;
-          }
-        } catch (fetchErr) {
-          console.warn('Could not fetch full patient list, falling back to paginated list:', fetchErr);
         }
       }
 
@@ -1393,10 +1560,20 @@ export function PatientsPage() {
       let items: PatientApi[] = [];
       let totalCount = 0;
 
-      // Doctor role needs client-side appointment scoping, and category card filters (IPD, OPD, etc.) need scoped dataset
-      const shouldUseClientDataset = isDoctor || hasCategoryFilter;
+      // Doctor and Nurse roles need client-side scoping, and category card filters (IPD, OPD, etc.) need scoped dataset
+      const shouldUseClientDataset = isDoctor || isNurse || hasCategoryFilter;
 
-      if (shouldUseClientDataset && fullList.length > 0) {
+      if (shouldUseClientDataset && (fullList.length > 0 || isNurse)) {
+        if (fullList.length === 0 && isNurse) {
+          setPatients([]);
+          setPagination((p) => ({
+            ...p,
+            page: 1,
+            total: 0,
+            pages: 1,
+          }));
+          return;
+        }
         const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
         const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
         let scoped = fullList;
@@ -1642,6 +1819,9 @@ export function PatientsPage() {
 
   useEffect(() => {
     const fetchAllForCount = async () => {
+      if (isNurseRoleUser(currentUser, activeRole)) {
+        return;
+      }
       try {
         const { items, res } = await fetchAllPatientsList();
         if (res && !isDoctorRoleUser(currentUser, activeRole)) {
@@ -2328,6 +2508,8 @@ export function PatientsPage() {
     patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
 
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
+  const isNurseView = isNurseRoleUser(currentUser, activeRole);
+  const isScopedStaffView = isDoctorView || isNurseView;
 
   const countSourcePatients = useMemo(() => {
     const source = getPatientsCountSource(
@@ -2342,47 +2524,47 @@ export function PatientsPage() {
   }, [allPatientsForCount, allPatients, patients, isDoctorView, currentUser, activeRole, dbDoctors, dbAppointments]);
 
   const totalPatients = useMemo(() => {
-    if (isDoctorView) {
+    if (isScopedStaffView) {
       return countSourcePatients.length || 0;
     }
     if (typeof totalPatientsCount === 'number') {
       return totalPatientsCount;
     }
     return (countSourcePatients.length) || 0;
-  }, [isDoctorView, totalPatientsCount, countSourcePatients]);
+  }, [isScopedStaffView, totalPatientsCount, countSourcePatients]);
 
   const activeCount = useMemo(() => {
-    if (!isDoctorView && typeof apiActiveCount === 'number') {
+    if (!isScopedStaffView && typeof apiActiveCount === 'number') {
       return apiActiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active').length;
     }
     return 0;
-  }, [isDoctorView, apiActiveCount, countSourcePatients]);
+  }, [isScopedStaffView, apiActiveCount, countSourcePatients]);
 
   const inactiveCount = useMemo(() => {
-    if (!isDoctorView && typeof apiInactiveCount === 'number') {
+    if (!isScopedStaffView && typeof apiInactiveCount === 'number') {
       return apiInactiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() !== 'active').length;
     }
     return 0;
-  }, [isDoctorView, apiInactiveCount, countSourcePatients]);
+  }, [isScopedStaffView, apiInactiveCount, countSourcePatients]);
 
   const thisMonthCount = useMemo(() => {
-    if (!isDoctorView && typeof apiThisMonthCount === 'number') {
+    if (!isScopedStaffView && typeof apiThisMonthCount === 'number') {
       return apiThisMonthCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(isThisMonthPatient).length;
     }
     return 0;
-  }, [isDoctorView, apiThisMonthCount, countSourcePatients]);
+  }, [isScopedStaffView, apiThisMonthCount, countSourcePatients]);
 
   const cityCount = useMemo(() => {
-    if (!isDoctorView && typeof apiCityCount === 'number') {
+    if (!isScopedStaffView && typeof apiCityCount === 'number') {
       return apiCityCount;
     }
     if (countSourcePatients.length > 0) {
@@ -2395,27 +2577,27 @@ export function PatientsPage() {
       return set.size;
     }
     return 0;
-  }, [isDoctorView, apiCityCount, countSourcePatients]);
+  }, [isScopedStaffView, apiCityCount, countSourcePatients]);
 
   const todayDischargeCount = useMemo(() => {
-    if (!isDoctorView && typeof apiTodayDischargeCount === 'number') {
+    if (!isScopedStaffView && typeof apiTodayDischargeCount === 'number') {
       return apiTodayDischargeCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
     }
     return 0;
-  }, [isDoctorView, apiTodayDischargeCount, countSourcePatients, todayStr]);
+  }, [isScopedStaffView, apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (!isDoctorView && typeof apiIpdCount === 'number') {
+    if (!isScopedStaffView && typeof apiIpdCount === 'number') {
       return apiIpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(hasActiveBedAllocation).length;
     }
     return 0;
-  }, [isDoctorView, apiIpdCount, countSourcePatients]);
+  }, [isScopedStaffView, apiIpdCount, countSourcePatients]);
 
   const opdAppointmentPatientIds = useMemo(
     () => collectOpdPatientIds(dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments),
@@ -2423,24 +2605,24 @@ export function PatientsPage() {
   );
 
   const opdCount = useMemo(() => {
-    if (!isDoctorView && typeof apiOpdCount === 'number') {
+    if (!isScopedStaffView && typeof apiOpdCount === 'number') {
       return apiOpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => matchesOpdCardPatient(p, opdAppointmentPatientIds)).length;
     }
     return 0;
-  }, [isDoctorView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
+  }, [isScopedStaffView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
 
   const newTodayCount = useMemo(() => {
-    if (!isDoctorView && typeof apiNewTodayCount === 'number') {
+    if (!isScopedStaffView && typeof apiNewTodayCount === 'number') {
       return apiNewTodayCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => isNewTodayPatient(p, todayStr)).length;
     }
     return 0;
-  }, [isDoctorView, apiNewTodayCount, countSourcePatients, todayStr]);
+  }, [isScopedStaffView, apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 

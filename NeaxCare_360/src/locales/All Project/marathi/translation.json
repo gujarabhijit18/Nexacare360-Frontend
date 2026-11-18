@@ -1505,6 +1505,24 @@
     "filterDoctor": "डॉक्टर",
     "allDepartments": "सर्व विभाग",
     "allDoctors": "सर्व डॉक्टर",
+    "statuses": {
+      "all": "सर्व",
+      "pending": "प्रलंबित",
+      "waiting": "प्रतीक्षेत",
+      "scheduled": "नियोजित",
+      "called": "बोलावले",
+      "checkedIn": "चेक-इन",
+      "inConsultation": "सल्लामसलतीत",
+      "confirmed": "पुष्टी केलेले",
+      "checkedOut": "चेक-आउट",
+      "completed": "पूर्ण",
+      "cancelled": "रद्द केलेले",
+      "noShow": "गैरहजर",
+      "generated": "तयार केलेले",
+      "active": "सक्रिय",
+      "serving": "सेवा सुरू",
+      "skipped": "वगळले"
+    },
     "table": {
       "srNo": "अनु. क्र.",
       "tokenNo": "टोकन क्र.",
@@ -1526,12 +1544,16 @@
       "complete": "पूर्ण करा",
       "viewReason": "कारण पहा",
       "cancel": "रद्द करा",
+      "cannotCancelCheckedOut": "चेक-आउट झाल्यानंतर अपॉइंटमेंट रद्द केली जाऊ शकत नाही",
       "delete": "हटवा",
       "viewDetails": "तपशील पहा"
     },
     "modals": {
       "callModalTitle": "रुग्णाला बोलवा",
       "selectPatientLabel": "रुग्ण / टोकन निवडा",
+      "selectPatientPlaceholder": "कॉल करण्यासाठी रुग्ण निवडा...",
+      "searchPatientPlaceholder": "नाव, आयडी किंवा फोनद्वारे रुग्ण शोधा...",
+      "noMatchingPatients": "कोणताही जुळणारा रुग्ण सापडला नाही",
       "patientNameLabel": "रुग्णाचे नाव",
       "phoneLabel": "फोन नंबर",
       "tokenNoLabel": "टोकन क्रमांक",
@@ -1883,6 +1905,8 @@
       "selectPatientFirst": "प्रथम रुग्ण निवडा",
       "noCompletedAppointments": "या रुग्णासाठी कोणतीही पूर्ण अपॉइंटमेंट उपलब्ध नाही",
       "selectAppointmentPlaceholder": "-- पूर्ण अपॉइंटमेंट निवडा * --",
+      "doctor": "सल्लागार डॉक्टर *",
+      "selectDoctorPlaceholder": "-- सल्लागार डॉक्टर निवडा --",
       "consultedDoctor": "सल्लागार डॉक्टर:",
       "consultationFeeLabel": "सल्लामसलत शुल्क (₹) *",
       "feeAutoLoaded": "डॉक्टर / भेटीवरून प्राप्त",
@@ -1927,6 +1951,24 @@
       "permanentDeleteHint": "ही कृती डेटाबेसमधून बिलिंग नोंद हटवेल.",
       "deletePermanently": "बिलिंग रेकॉर्ड कायमस्वरूपी हटवा",
       "close": "बंद करा"
+    },
+    "statuses": {
+      "pending": "प्रलंबित",
+      "paid": "भरलेले",
+      "partial": "अंशतः भरलेले",
+      "cancelled": "रद्द",
+      "overdue": "थकीत",
+      "refunded": "परतावा दिलेला"
+    }
+  },
+  "pharmacy": {
+    "status": {
+      "pending": "प्रलंबित",
+      "paid": "भरलेले",
+      "partial": "अंशतः भरलेले",
+      "cancelled": "रद्द",
+      "overdue": "थकीत",
+      "refunded": "परतावा दिलेला"
     }
   },
   "staffManagementPage": {

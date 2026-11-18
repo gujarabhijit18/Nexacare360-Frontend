@@ -2338,6 +2338,11 @@ export declare const listNursePatientsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const listNursePatientStatusesApi: (
+  nurseId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
 export declare const listNursePatientLabTestsApi: (
   nurseId: number | string,
   patientId: number | string,
@@ -2626,6 +2631,9 @@ export interface EmergencyAlertPayload {
   patient_id?: number;
   emergency_type: string;
   message: string;
+  appointment_id?: number;
+  doctor_id?: number;
+  doctor_name?: string;
 }
 
 export interface EmergencyAlertResponseItem {
@@ -2641,7 +2649,7 @@ export declare const createEmergencyAlertApi: (
   payload: EmergencyAlertPayload
 ) => Promise<ApiResponse<EmergencyAlertResponseItem>>;
 
-export declare const listNurseEmergencyAlertsApi: () => Promise<ApiResponse<EmergencyAlertResponseItem[]>>;
+export declare const listNurseEmergencyAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<EmergencyAlertResponseItem[]>>;
 
 export declare const getNurseEmergencyAlertByIdApi: (
   alertId: number | string

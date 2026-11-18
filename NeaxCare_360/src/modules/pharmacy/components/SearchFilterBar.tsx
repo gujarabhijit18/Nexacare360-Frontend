@@ -66,11 +66,32 @@ function InlineFilterDropdown({
   const normalizedOptions: FilterOption[] = useMemo(() => {
     return (options || ['All']).map((opt) => {
       if (typeof opt === 'string') {
-        const lbl = opt.toLowerCase() === 'all' ? t('common.all', 'All') : opt;
+        const lower = opt.toLowerCase().trim();
+        let lbl = opt;
+        if (lower === 'all') lbl = t('tokenQueuePage.statuses.all', t('common.all', 'All'));
+        else if (lower === 'all departments') lbl = t('tokenQueuePage.allDepartments', 'All Departments');
+        else if (lower === 'all doctors') lbl = t('tokenQueuePage.allDoctors', 'All Doctors');
+        else if (lower === 'pending') lbl = t('tokenQueuePage.statuses.pending', 'Pending');
+        else if (lower === 'waiting') lbl = t('tokenQueuePage.statuses.waiting', 'Waiting');
+        else if (lower === 'scheduled') lbl = t('tokenQueuePage.statuses.scheduled', 'Scheduled');
+        else if (lower === 'confirmed') lbl = t('tokenQueuePage.statuses.confirmed', 'Confirmed');
+        else if (lower === 'completed') lbl = t('tokenQueuePage.statuses.completed', 'Completed');
+        else if (lower === 'cancelled' || lower === 'canceled') lbl = t('tokenQueuePage.statuses.cancelled', 'Cancelled');
         return { value: opt, label: lbl };
       }
-      if (opt.value.toLowerCase() === 'all' && opt.label.toLowerCase() === 'all') {
-        return { value: opt.value, label: t('common.all', 'All') };
+      if (opt && typeof opt === 'object') {
+        const valLower = String(opt.value || '').toLowerCase().trim();
+        const lblLower = String(opt.label || '').toLowerCase().trim();
+        if (valLower === 'all' && lblLower === 'all') {
+          return { value: opt.value, label: t('tokenQueuePage.statuses.all', t('common.all', 'All')) };
+        }
+        if (valLower === 'all departments' && (lblLower === 'all departments' || lblLower === 'all')) {
+          return { value: opt.value, label: t('tokenQueuePage.allDepartments', 'All Departments') };
+        }
+        if (valLower === 'all doctors' && (lblLower === 'all doctors' || lblLower === 'all')) {
+          return { value: opt.value, label: t('tokenQueuePage.allDoctors', 'All Doctors') };
+        }
+        return opt;
       }
       return opt;
     });
@@ -181,7 +202,7 @@ function InlineFilterDropdown({
                   ref={searchInputRef}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`Search ${label.toLowerCase()}...`}
+                  placeholder={t('common.searchField', { field: label, defaultValue: `Search ${label.toLowerCase()}...` })}
                   className="w-full pl-7 pr-2.5 py-1 text-xs rounded-lg bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
@@ -190,7 +211,7 @@ function InlineFilterDropdown({
 
           <div className="max-h-56 overflow-y-auto space-y-0.5">
             {filteredOptions.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-neutral-400 text-center">No options found</div>
+              <div className="px-3 py-2 text-xs text-neutral-400 text-center">{t('common.noOptions', 'No options found')}</div>
             ) : (
               filteredOptions.map((opt) => {
                 const isSelected = String(opt.value) === String(value);

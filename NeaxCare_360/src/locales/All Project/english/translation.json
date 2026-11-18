@@ -1505,6 +1505,24 @@
     "filterDoctor": "Doctor",
     "allDepartments": "All Departments",
     "allDoctors": "All Doctors",
+    "statuses": {
+      "all": "All",
+      "pending": "Pending",
+      "waiting": "Waiting",
+      "scheduled": "Scheduled",
+      "called": "Called",
+      "checkedIn": "Checked In",
+      "inConsultation": "In Consultation",
+      "confirmed": "Confirmed",
+      "checkedOut": "Checked Out",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "noShow": "No Show",
+      "generated": "Generated",
+      "active": "Active",
+      "serving": "Serving",
+      "skipped": "Skipped"
+    },
     "table": {
       "srNo": "Sr. No.",
       "tokenNo": "Token No",
@@ -1526,12 +1544,16 @@
       "complete": "Complete",
       "viewReason": "View Reason",
       "cancel": "Cancel",
+      "cannotCancelCheckedOut": "Cannot cancel appointment once checked out",
       "delete": "Delete",
       "viewDetails": "View Details"
     },
     "modals": {
       "callModalTitle": "Call Patient",
       "selectPatientLabel": "Select Patient / Token",
+      "selectPatientPlaceholder": "Select a patient to call...",
+      "searchPatientPlaceholder": "Search patient by name, ID or phone...",
+      "noMatchingPatients": "No matching patients found",
       "patientNameLabel": "Patient Name",
       "phoneLabel": "Phone Number",
       "tokenNoLabel": "Token Number",
@@ -1885,6 +1907,8 @@
       "selectPatientFirst": "Select a patient first",
       "noCompletedAppointments": "No completed appointments available for this patient",
       "selectAppointmentPlaceholder": "-- Select Completed Appointment * --",
+      "doctor": "Consulting Doctor *",
+      "selectDoctorPlaceholder": "-- Select Consulting Doctor --",
       "consultedDoctor": "Consulted Doctor:",
       "consultationFeeLabel": "Consultation Fee (₹) *",
       "feeAutoLoaded": "fetched from doctor / appointment",
@@ -1929,6 +1953,24 @@
       "permanentDeleteHint": "This action will delete the billing entry from the database.",
       "deletePermanently": "Permanently remove billing record",
       "close": "Close"
+    },
+    "statuses": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "partial": "Partial",
+      "cancelled": "Cancelled",
+      "overdue": "Overdue",
+      "refunded": "Refunded"
+    }
+  },
+  "pharmacy": {
+    "status": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "partial": "Partial",
+      "cancelled": "Cancelled",
+      "overdue": "Overdue",
+      "refunded": "Refunded"
     }
   },
   "staffManagementPage": {

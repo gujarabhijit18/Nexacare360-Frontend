@@ -820,10 +820,11 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer"
+            title="Add Vendor"
+            aria-label="Add Vendor"
+            className="flex items-center justify-center w-9 h-9 text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer"
           >
-            <Plus size={15} />
-            + Add Vendor
+            <Plus size={18} />
           </button>
         </div>
       </div>

@@ -159,38 +159,66 @@ export function NurseMedicationsPage() {
 
   const [availableNurses, setAvailableNurses] = useState<any[]>([]);
 
-  const nurseId = parseNurseId(
-    currentNurseId ||
-    (currentUser as any)?.nurseId ||
-    (currentUser as any)?.nurse_id ||
-    (currentUser as any)?.userCode ||
-    currentUser?.dbId ||
-    currentUser?.id ||
-    localStorage.getItem('nexacare_current_nurse_id') ||
-    1
-  );
+  const resolveActiveNurseId = useCallback((): number => {
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+    const userKey = currentUser?.id ? `nexacare_nurse_id_u_${currentUser.id}` : null;
+    const userCached = userKey ? localStorage.getItem(userKey) : null;
+    if (userCached && Number(userCached) > 0 && Number(userCached) < 1000000 && Number(userCached) !== authUserId && Number(userCached) !== 24) {
+      return Number(userCached);
+    }
+
+    const verifiedDb =
+      localStorage.getItem('nexacare_current_nurse_db_id') ||
+      localStorage.getItem('nexacare_current_nurse_numeric_id');
+    if (verifiedDb && Number(verifiedDb) > 0 && Number(verifiedDb) < 1000000 && Number(verifiedDb) !== authUserId && Number(verifiedDb) !== 24) {
+      return Number(verifiedDb);
+    }
+
+    if (currentNurseId && Number(currentNurseId) > 0 && Number(currentNurseId) < 1000000 && Number(currentNurseId) !== authUserId && Number(currentNurseId) !== 24) {
+      return Number(currentNurseId);
+    }
+
+    return 1;
+  }, [currentUser, currentNurseId]);
 
   // Match logged-in nurse record from backend
   const loggedInNurseRecord = useMemo(() => {
     if (!availableNurses || availableNurses.length === 0) return null;
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
     return (
       availableNurses.find(n => {
         if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
         if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
         if (currentUser?.nurseId && (String(n.id) === String(currentUser.nurseId) || String(n.nurse_code) === String(currentUser.nurseId))) return true;
         if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
-        if (currentUser?.name && n.name && n.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
+        if (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
         if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
         if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
         return false;
-      }) || null
+      }) || availableNurses.find(n => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId)) || null
     );
   }, [availableNurses, currentUser, currentNurseId]);
 
   const effectiveNurseId = useMemo(() => {
-    if (loggedInNurseRecord?.id) return Number(loggedInNurseRecord.id);
-    return nurseId;
-  }, [loggedInNurseRecord, nurseId]);
+    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+    if (loggedInNurseRecord?.id && Number(loggedInNurseRecord.id) !== 24 && (!authUserId || Number(loggedInNurseRecord.id) !== authUserId)) {
+      return Number(loggedInNurseRecord.id);
+    }
+    return resolveActiveNurseId();
+  }, [loggedInNurseRecord, currentUser, resolveActiveNurseId]);
+
+  useEffect(() => {
+    if (loggedInNurseRecord?.id && Number(loggedInNurseRecord.id) !== 24) {
+      const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+      if (!authUserId || Number(loggedInNurseRecord.id) !== authUserId) {
+        localStorage.setItem('nexacare_current_nurse_db_id', String(loggedInNurseRecord.id));
+        localStorage.setItem('nexacare_current_nurse_numeric_id', String(loggedInNurseRecord.id));
+        if (currentUser?.id) {
+          localStorage.setItem(`nexacare_nurse_id_u_${currentUser.id}`, String(loggedInNurseRecord.id));
+        }
+      }
+    }
+  }, [loggedInNurseRecord, currentUser]);
 
   // Helper to determine if a patient record is active (not discharged, not inactive, not deceased)
   const isPatientActive = useCallback((p: any): boolean => {
@@ -217,7 +245,6 @@ export function NurseMedicationsPage() {
   const [loading, setLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'schedule' | 'ehr' | 'inactive'>('schedule');
-  const [patientScope, setPatientScope] = useState<'assigned' | 'all'>('assigned');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [inactiveFilter, setInactiveFilter] = useState('All');
@@ -1267,11 +1294,8 @@ export function NurseMedicationsPage() {
   }, []);
 
   const scopedMedications = useMemo(() => {
-    if (patientScope === 'assigned') {
-      return medications.filter(m => m.is_assigned);
-    }
-    return medications;
-  }, [medications, patientScope]);
+    return medications.filter(m => m.is_assigned);
+  }, [medications]);
 
   const activePrescriptions = useMemo(() => {
     return scopedMedications.filter(m => !isPrescriptionInactive(m));
@@ -1877,35 +1901,10 @@ export function NurseMedicationsPage() {
               />
             </div>
 
-            {/* Assigned Patients vs All Patients toggle */}
-            <div className="flex items-center gap-1 p-1 bg-neutral-100 dark:bg-slate-800/80 rounded-xl border border-neutral-200 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setPatientScope('assigned')}
-                className={cn(
-                  'px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5',
-                  patientScope === 'assigned'
-                    ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-xs border border-neutral-200 dark:border-slate-700'
-                    : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-slate-200'
-                )}
-                title="Display prescriptions of assigned patients only"
-              >
-                <UserCheck size={14} className="text-cyan-600 dark:text-cyan-400" />
-                <span>Assigned Patients Only ({medications.filter(m => m.is_assigned && !isPrescriptionInactive(m)).length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPatientScope('all')}
-                className={cn(
-                  'px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer',
-                  patientScope === 'all'
-                    ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-xs border border-neutral-200 dark:border-slate-700'
-                    : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-slate-200'
-                )}
-                title="Display all hospital prescriptions"
-              >
-                All Hospital Patients
-              </button>
+            {/* Assigned Patients Badge */}
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-100 dark:bg-slate-800/80 rounded-xl border border-neutral-200 dark:border-slate-700 text-xs font-bold text-cyan-700 dark:text-cyan-300">
+              <UserCheck size={14} className="text-cyan-600 dark:text-cyan-400" />
+              <span>Assigned Patients ({medications.filter(m => m.is_assigned && !isPrescriptionInactive(m)).length})</span>
             </div>
           </div>
 
@@ -1979,18 +1978,11 @@ export function NurseMedicationsPage() {
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            {patientScope === 'assigned' ? 'No doses found for assigned patients' : nt.medications.emptyDosesTitle}
+                            No doses found for assigned patients
                           </p>
                           <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            {patientScope === 'assigned'
-                              ? 'Currently no active doses scheduled for your assigned patients. Switch to "All Hospital Patients" above to view all doses.'
-                              : nt.medications.emptyDosesSubtitle}
+                            Currently no active doses scheduled for your assigned patients.
                           </p>
-                          {patientScope === 'assigned' && (
-                            <Button size="sm" variant="outline" onClick={() => setPatientScope('all')} className="mt-1 text-xs">
-                              View All Hospital Patients
-                            </Button>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -2163,18 +2155,11 @@ export function NurseMedicationsPage() {
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            {patientScope === 'assigned' ? 'No active prescriptions for assigned patients' : t('nurse.medications.noPrescriptions', 'No active prescription records found')}
+                            No active prescriptions for assigned patients
                           </p>
                           <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            {patientScope === 'assigned'
-                              ? 'Currently no active doctor prescriptions for your assigned patients. Switch to "All Hospital Patients" above to view all records.'
-                              : nt.medications.emptyDosesSubtitle}
+                            Currently no active doctor prescriptions for your assigned patients.
                           </p>
-                          {patientScope === 'assigned' && (
-                            <Button size="sm" variant="outline" onClick={() => setPatientScope('all')} className="mt-1 text-xs">
-                              View All Hospital Patients
-                            </Button>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -2381,18 +2366,11 @@ export function NurseMedicationsPage() {
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            {patientScope === 'assigned' ? 'No inactive prescriptions for assigned patients' : 'No inactive prescriptions found'}
+                            No inactive prescriptions for assigned patients
                           </p>
                           <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            {patientScope === 'assigned'
-                              ? 'Currently no inactive prescriptions for your assigned patients. Switch to "All Hospital Patients" above to view all records.'
-                              : 'Prescriptions with completed dosage or dosage stopped by doctor are displayed here.'}
+                            Currently no inactive prescriptions for your assigned patients.
                           </p>
-                          {patientScope === 'assigned' && (
-                            <Button size="sm" variant="outline" onClick={() => setPatientScope('all')} className="mt-1 text-xs">
-                              View All Hospital Patients
-                            </Button>
-                          )}
                         </div>
                       </td>
                     </tr>
