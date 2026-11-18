@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { UserProfile } from '../../../types/profile';
 import { User, Mail, Phone, Calendar, MapPin, Camera, Trash2, Check, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -22,6 +23,7 @@ interface ProfileFormProps {
 }
 
 export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onCancel, isSaving, onImagePreview, onDeleteImage }) => {
+  const { t } = useTranslation();
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [email, setEmail] = useState(profile.email || '');
   const [phone, setPhone] = useState(profile.phone || '');
@@ -86,7 +88,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
       className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-6"
     >
       <div className="flex justify-between items-center">
-        <h4 className="font-bold text-sm uppercase tracking-wider text-white">Edit Profile</h4>
+        <h4 className="font-bold text-sm uppercase tracking-wider text-white">{t('profilePage.editProfile', 'Edit Profile')}</h4>
         
         <div className="flex items-center gap-2">
           {profile.profile_image && (
@@ -96,7 +98,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
               disabled={isSaving}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold transition-all border border-rose-500/20 cursor-pointer disabled:opacity-50"
             >
-              <Trash2 size={14} /> Remove Photo
+              <Trash2 size={14} /> {t('profilePage.removePhoto', 'Remove Photo')}
             </button>
           )}
           <div className="relative overflow-hidden group inline-block">
@@ -109,7 +111,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
                   disabled={isSaving}
               />
               <label htmlFor="profile-image-upload" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-xs font-bold transition-all border border-indigo-500/20 cursor-pointer">
-                  <Camera size={14} /> Change Photo
+                  <Camera size={14} /> {t('profilePage.changePhoto', 'Change Photo')}
               </label>
           </div>
         </div>
@@ -120,7 +122,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-1.5">
           <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-            <User size={10} /> Full Name <span className="text-rose-500">*</span>
+            <User size={10} /> {t('profilePage.fields.fullName', 'Full Name')} <span className="text-rose-500">*</span>
           </label>
           <input
             type="text"
@@ -133,7 +135,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
 
         <div className="space-y-1.5">
           <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-            <Mail size={10} /> Email <span className="text-rose-500">*</span>
+            <Mail size={10} /> {t('profilePage.fields.email', 'Email')} <span className="text-rose-500">*</span>
           </label>
           <input
             type="email"
@@ -146,7 +148,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
 
         <div className="space-y-1.5">
           <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-            <Phone size={10} /> Phone
+            <Phone size={10} /> {t('profilePage.fields.phone', 'Phone')}
           </label>
           <input
             type="text"
@@ -158,23 +160,23 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
 
         <div className="space-y-1.5">
           <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-            <User size={10} /> Gender
+            <User size={10} /> {t('profilePage.fields.gender', 'Gender')}
           </label>
           <select
             value={gender}
             onChange={e => setGender(e.target.value)}
             className="w-full bg-[#030712] border border-white/5 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none"
           >
-            <option value="">Select Gender</option>
-            <option value="Male">Male</option>
-            <option value="Female">Female</option>
-            <option value="Other">Other</option>
+            <option value="">{t('profilePage.fields.genderSelect', 'Select Gender')}</option>
+            <option value="Male">{t('profilePage.fields.genderMale', 'Male')}</option>
+            <option value="Female">{t('profilePage.fields.genderFemale', 'Female')}</option>
+            <option value="Other">{t('profilePage.fields.genderOther', 'Other')}</option>
           </select>
         </div>
 
         <div className="space-y-1.5">
           <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-            <Calendar size={10} /> Date of Birth
+            <Calendar size={10} /> {t('profilePage.fields.dob', 'Date of Birth')}
           </label>
           <input
             type="date"
@@ -186,7 +188,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
 
         <div className="space-y-1.5 md:col-span-2">
           <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-            <MapPin size={10} /> Address
+            <MapPin size={10} /> {t('profilePage.fields.workAddress', 'Address')}
           </label>
           <textarea
             value={address}
@@ -204,7 +206,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
           disabled={isSaving}
           className="px-4 py-2 rounded-xl bg-white hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 text-sm font-semibold border border-neutral-300 dark:border-white/10 shadow-xs hover:shadow-sm transition-all disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
         >
-          Cancel
+          {t('profilePage.cancel', 'Cancel')}
         </button>
         <button
           type="submit"
@@ -212,7 +214,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
           className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98]"
         >
           {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-          {isSaving ? 'Saving...' : 'Save Changes'}
+          {isSaving ? t('profilePage.saving', 'Saving...') : t('profilePage.saveChanges', 'Save Changes')}
         </button>
       </div>
     </motion.form>

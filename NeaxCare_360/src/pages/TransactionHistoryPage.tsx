@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import { StatCard } from '@/components/cards/StatCard';
 import { showApiError } from '@/utils/showApiError';
@@ -1255,12 +1256,11 @@ export const TransactionHistoryPage: React.FC = () => {
         showToast('Filters cleared', 'success');
     };
 
-    const handleManualRefresh = useCallback(() => {
+    const handleManualRefresh = useCallback(async () => {
         if (activeTab === 'transactions') {
-            fetchTransactions();
+            await fetchTransactions();
         } else {
-            fetchSummary();
-            fetchTransactionHistories();
+            await Promise.all([fetchSummary(), fetchTransactionHistories()]);
         }
         showToast('Data refreshed', 'success');
     }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories]);
@@ -1361,15 +1361,10 @@ export const TransactionHistoryPage: React.FC = () => {
                             {t('transactionHistoryPage.createHistory', 'Create History Entry')}
                         </button>
                     )}
-                    <button
-                        id="txn-reset-btn"
-                        onClick={activeTab === 'history' ? handleReset : handleResetTxnFilters}
-                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-600 text-xs font-bold transition-all cursor-pointer"
-                        title="Reset all filters"
-                    >
-                        <RefreshCw size={14} />
-                        {t('transactionHistoryPage.resetFilters', 'Reset Filters')}
-                    </button>
+                    <RefreshButton
+                        onRefresh={handleManualRefresh}
+                        loading={activeTab === 'transactions' ? loadingTxns : (loadingHistory || loadingSummary)}
+                    />
                 </div>
             </div>
 
