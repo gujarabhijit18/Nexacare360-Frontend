@@ -2148,7 +2148,7 @@
     "receptionCheckIn": "चेक-इन / चेक-आउट",
     "prescriptionManagement": "प्रिस्क्रिप्शन व्यवस्थापन",
     "medicalRecords": "वैद्यकीय नोंदी",
-    "labReports": "लॅब अहवाल",
+    "labReports": "लॅब टेस्ट ऑर्डर्स",
     "labPatientTestManagement": "नवीन लॅब चाचणी",
     "doctorManagement": "डॉक्टर व्यवस्थापन",
     "departmentManagement": "विभाग व्यवस्थापन",
@@ -2375,7 +2375,7 @@
     }
   },
   "labReportsPage": {
-    "pageTitle": "लॅब अहवाल आणि चाचण्या",
+    "pageTitle": "लॅब टेस्ट ऑर्डर्स",
     "pageSubtitle": "चाचणी टेम्पलेट्स व्यवस्थापित करा आणि रुग्णांच्या लॅब ऑर्डर्सवर प्रक्रिया करा",
     "createLabTest": "लॅब चाचणी तयार करा",
     "orderLabReport": "लॅब अहवाल ऑर्डर करा",
@@ -4636,6 +4636,110 @@
     "charts": {
       "trendSubtitle": "रुग्णालय कार्य डेटावरील ट्रेंड अंतर्दृष्टी",
       "trendEmpty": "विश्लेषण उपलब्ध नाही. रुग्णालय क्रियाकलाप वाढल्यानंतर डेटा दिसेल."
+    }
+  },
+  "doctorDashboard": {
+    "workspaceTitle": "डॉक्टर कार्यक्षेत्र",
+    "kpis": {
+      "todaysPatients": "आजचे रुग्ण",
+      "activePatientCount": "सक्रिय रुग्ण संख्या",
+      "upcoming": "आगामी",
+      "scheduledAppointments": "नियोजित अपॉइंटमेंट्स",
+      "completedConsultations": "पूर्ण सल्लामसलत",
+      "finishedConsultations": "समाप्त सल्लामसलत",
+      "pendingLabReports": "प्रलंबित लॅब अहवाल",
+      "awaitingLabCompletion": "लॅब पूर्णतेची प्रतीक्षा",
+      "totalPrescriptions": "एकूण प्रिस्क्रिप्शन्स",
+      "generatedPrescriptions": "तयार केलेले प्रिस्क्रिप्शन्स"
+    },
+    "upcomingAppointments": {
+      "title": "आगामी अपॉइंटमेंट्स आणि कार्यक्षेत्र तपशील",
+      "empty": "आजसाठी कोणतीही अपॉइंटमेंट नियोजित नाही.",
+      "token": "टोकन",
+      "patient": "रुग्ण",
+      "dateTime": "तारीख आणि वेळ",
+      "type": "प्रकार",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "viewAppointment": "अपॉइंटमेंट पहा"
+    },
+    "pendingLabReports": {
+      "title": "प्रलंबित लॅब अहवाल तपशील आणि यादी",
+      "subtitle": "प्रक्रिया आणि निकालांच्या प्रतीक्षेत असलेले अलीकडील प्रलंबित लॅब चाचणी अहवाल",
+      "totalPending": "एकूण प्रलंबित",
+      "pendingReports": "प्रलंबित अहवाल",
+      "urgentHighPriority": "तातडीचे / उच्च प्राधान्य",
+      "sampleCollected": "नमुना गोळा केला",
+      "empty": "या वेळी कोणतेही प्रलंबित लॅब अहवाल नाहीत.",
+      "patient": "रुग्ण",
+      "labTest": "लॅब चाचणी",
+      "priority": "प्राधान्य",
+      "status": "स्थिती",
+      "createdDate": "तयार केल्याची तारीख",
+      "actions": "कृती",
+      "viewDetails": "लॅब अहवाल तपशील पहा"
+    },
+    "prescriptionsSummary": {
+      "title": "आजच्या प्रिस्क्रिप्शन्सचा सारांश आणि यादी",
+      "subtitle": "रोजी तयार केलेले अलीकडील प्रिस्क्रिप्शन्स",
+      "totalPrescriptions": "एकूण प्रिस्क्रिप्शन्स",
+      "pending": "प्रलंबित",
+      "dispensed": "वितरित",
+      "empty": "आजसाठी कोणतेही प्रिस्क्रिप्शन तयार केले नाही.",
+      "rxNumber": "आरएक्स क्रमांक",
+      "patient": "रुग्ण",
+      "date": "तारीख",
+      "instructions": "सूचना",
+      "status": "स्थिती"
+    },
+    "appointmentModal": {
+      "title": "अपॉइंटमेंट तपशील",
+      "patientName": "रुग्णाचे नाव",
+      "statusLabel": "स्थिती",
+      "tokenLabel": "टोकन",
+      "reminderLabel": "स्मरणपत्र",
+      "sent": "पाठवले",
+      "notSent": "पाठवले नाही",
+      "doctorDept": "डॉक्टर / विभाग",
+      "dateTime": "तारीख आणि वेळ",
+      "typeConsultation": "प्रकार / सल्लामसलत",
+      "timestamps": "वेळ-मुद्रा",
+      "created": "तयार केले",
+      "updated": "अपडेट केले",
+      "symptoms": "लक्षणे",
+      "notesAiInsights": "नोंदी / एआय अंतर्दृष्टी"
+    },
+    "labReportModal": {
+      "title": "प्रलंबित लॅब अहवाल तपशील",
+      "reportId": "अहवाल आयडी",
+      "patient": "रुग्ण",
+      "patientId": "रुग्ण आयडी",
+      "priorityLabel": "प्राधान्य",
+      "statusLabel": "स्थिती",
+      "labTest": "लॅब चाचणी",
+      "labTestId": "लॅब चाचणी आयडी",
+      "appointmentReference": "अपॉइंटमेंट संदर्भ",
+      "appointmentId": "अपॉइंटमेंट आयडी",
+      "createdTimestamp": "तयार केलेला वेळ",
+      "updatedTimestamp": "अपडेट केलेला वेळ"
+    },
+    "statuses": {
+      "completed": "पूर्ण",
+      "cancelled": "रद्द",
+      "pending": "प्रलंबित",
+      "sample_collected": "नमुना गोळा केला",
+      "in_progress": "प्रगतीपथावर",
+      "dispensed": "वितरित",
+      "active": "सक्रिय",
+      "normal": "सामान्य",
+      "urgent": "तातडीचे",
+      "high": "उच्च",
+      "stat": "तातडीचे",
+      "critical": "गंभीर"
+    },
+    "toasts": {
+      "refreshSuccess": "डॅशबोर्ड डेटा यशस्वीरित्या रीफ्रेश केला",
+      "refreshError": "डॅशबोर्ड डेटा रीफ्रेश करण्यात अयशस्वी"
     }
   }
 }

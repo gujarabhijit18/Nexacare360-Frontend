@@ -2150,7 +2150,7 @@
     "receptionCheckIn": "Check-In / Check-Out",
     "prescriptionManagement": "Prescription Management",
     "medicalRecords": "Medical Records",
-    "labReports": "Lab Reports",
+    "labReports": "Lab Test Orders",
     "labPatientTestManagement": "New Lab Test",
     "doctorManagement": "Doctor Management",
     "departmentManagement": "Department Management",
@@ -2377,7 +2377,7 @@
     }
   },
   "labReportsPage": {
-    "pageTitle": "Lab Reports & Tests",
+    "pageTitle": "Lab Test Orders",
     "pageSubtitle": "Manage test templates and process patient lab orders",
     "createLabTest": "Create Lab Test",
     "orderLabReport": "Order Lab Report",
@@ -4638,6 +4638,110 @@
     "charts": {
       "trendSubtitle": "Trend insights from hospital operations data",
       "trendEmpty": "No analytics available. Data will appear as hospital activity increases."
+    }
+  },
+  "doctorDashboard": {
+    "workspaceTitle": "Doctor Workspace",
+    "kpis": {
+      "todaysPatients": "Today's Patients",
+      "activePatientCount": "Active patient count",
+      "upcoming": "Upcoming",
+      "scheduledAppointments": "Scheduled appointments",
+      "completedConsultations": "Completed Consultations",
+      "finishedConsultations": "Finished consultations",
+      "pendingLabReports": "Pending Lab Reports",
+      "awaitingLabCompletion": "Awaiting lab completion",
+      "totalPrescriptions": "Total Prescriptions",
+      "generatedPrescriptions": "Generated prescriptions"
+    },
+    "upcomingAppointments": {
+      "title": "Upcoming Appointments & Workspace Details",
+      "empty": "No appointments scheduled for today.",
+      "token": "Token",
+      "patient": "Patient",
+      "dateTime": "Date & Time",
+      "type": "Type",
+      "status": "Status",
+      "actions": "Actions",
+      "viewAppointment": "View Appointment"
+    },
+    "pendingLabReports": {
+      "title": "Pending Lab Reports Details & List",
+      "subtitle": "Recent pending lab test reports awaiting lab processing and results",
+      "totalPending": "Total Pending",
+      "pendingReports": "Pending Reports",
+      "urgentHighPriority": "Urgent / High Priority",
+      "sampleCollected": "Sample Collected",
+      "empty": "No pending lab reports at this time.",
+      "patient": "Patient",
+      "labTest": "Lab Test",
+      "priority": "Priority",
+      "status": "Status",
+      "createdDate": "Created Date",
+      "actions": "Actions",
+      "viewDetails": "View Lab Report Details"
+    },
+    "prescriptionsSummary": {
+      "title": "Today's Prescriptions Summary & List",
+      "subtitle": "Recent prescriptions generated on",
+      "totalPrescriptions": "Total Prescriptions",
+      "pending": "Pending",
+      "dispensed": "Dispensed",
+      "empty": "No prescriptions generated for today.",
+      "rxNumber": "RX Number",
+      "patient": "Patient",
+      "date": "Date",
+      "instructions": "Instructions",
+      "status": "Status"
+    },
+    "appointmentModal": {
+      "title": "Appointment Details",
+      "patientName": "Patient Name",
+      "statusLabel": "Status",
+      "tokenLabel": "Token",
+      "reminderLabel": "Reminder",
+      "sent": "Sent",
+      "notSent": "Not Sent",
+      "doctorDept": "Doctor / Dept",
+      "dateTime": "Date & Time",
+      "typeConsultation": "Type / Consultation",
+      "timestamps": "Timestamps",
+      "created": "Created",
+      "updated": "Updated",
+      "symptoms": "Symptoms",
+      "notesAiInsights": "Notes / AI Insights"
+    },
+    "labReportModal": {
+      "title": "Pending Lab Report Details",
+      "reportId": "Report ID",
+      "patient": "Patient",
+      "patientId": "Patient ID",
+      "priorityLabel": "Priority",
+      "statusLabel": "Status",
+      "labTest": "Lab Test",
+      "labTestId": "Lab Test ID",
+      "appointmentReference": "Appointment Reference",
+      "appointmentId": "Appointment ID",
+      "createdTimestamp": "Created Timestamp",
+      "updatedTimestamp": "Updated Timestamp"
+    },
+    "statuses": {
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "pending": "Pending",
+      "sample_collected": "Sample Collected",
+      "in_progress": "In Progress",
+      "dispensed": "Dispensed",
+      "active": "Active",
+      "normal": "Normal",
+      "urgent": "Urgent",
+      "high": "High",
+      "stat": "STAT",
+      "critical": "Critical"
+    },
+    "toasts": {
+      "refreshSuccess": "Dashboard data refreshed successfully",
+      "refreshError": "Failed to refresh dashboard data"
     }
   }
 }
