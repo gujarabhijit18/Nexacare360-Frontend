@@ -1,5 +1,13 @@
 import axios from "axios";
 import { toast } from "../hooks/useToast";
+import {
+  initNetworkConnectivity,
+  isBrowserOffline,
+  isNetworkFailureError,
+} from "../utils/networkConnectivity";
+import { clearAllOfflineData, getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
+
+initNetworkConnectivity();
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const BASE_URL =
@@ -141,6 +149,11 @@ export const getApiAccessToken = () => {
   if (isJwtTokenExpired(rawToken)) {
     const refreshToken = localStorage.getItem("refresh_token");
     if (!refreshToken || isJwtTokenExpired(refreshToken)) {
+      // Keep tokens while offline so a dropped network cannot wipe a stored session.
+      // Confirmed expiry is still enforced once the browser is online.
+      if (isBrowserOffline()) {
+        return rawToken.trim();
+      }
       clearApiTokens();
       return "";
     }
@@ -179,6 +192,9 @@ export const handleGlobalSessionExpiration = () => {
 
   clearApiTokens();
   localStorage.removeItem("nexacare_session");
+  setStoredAuthSource(null);
+  markOfflineVerifiedMode(false);
+  void clearAllOfflineData();
 
   if (isPublicBrowsePath(path)) {
     resetSessionExpiredFlag();
@@ -282,6 +298,7 @@ api.interceptors.response.use(
       if (!refreshToken || isJwtTokenExpired(refreshToken)) {
         isRefreshing = false;
         processQueue(error, null);
+        // 401 with no usable refresh token is confirmed expiration — not a network drop.
         handleGlobalSessionExpiration();
         return Promise.reject(error);
       }
@@ -315,9 +332,13 @@ api.interceptors.response.use(
           throw new Error("No access token in refresh response");
         }
       } catch (refreshError) {
-        console.error("Refresh token expired or invalid", refreshError);
         isRefreshing = false;
         processQueue(refreshError, null);
+        if (isNetworkFailureError(refreshError)) {
+          console.warn("Token refresh failed due to network; session preserved.");
+          return Promise.reject(refreshError);
+        }
+        console.error("Refresh token expired or invalid", refreshError);
         handleGlobalSessionExpiration();
         return Promise.reject(refreshError);
       }
@@ -336,12 +357,17 @@ export function getApiErrorMessage(error) {
   const data = error?.response?.data ?? error;
   const status = error?.response?.status ?? error?.status;
 
+  if (!error?.response && isBrowserOffline()) {
+    return "You are currently offline. Your session is still saved; retry when the connection returns.";
+  }
+
   if (
     !error?.response &&
     (error?.code === "ERR_NETWORK" ||
       error?.message === "Network Error" ||
       error?.message?.includes("ETIMEDOUT") ||
-      error?.message?.includes("ENETUNREACH"))
+      error?.message?.includes("ENETUNREACH") ||
+      isNetworkFailureError(error))
   ) {
     return "Cannot reach the backend server. Ensure the API is running and VITE_API_PROXY_TARGET points to the correct host.";
   }
@@ -479,38 +505,48 @@ export const getMeApi = async (token) => {
       }
     }
 
+    const verified = await getVerifiedOfflineProfileForRestore();
+    if (verified) {
+      return { success: true, data: verified };
+    }
+
     let sessionUser = null;
     try {
       const rawSession = localStorage.getItem("nexacare_session");
-      if (rawSession) sessionUser = JSON.parse(rawSession);
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession);
+        sessionUser = parsed?.user || parsed;
+      }
     } catch { }
 
-    return {
-      success: true,
-      data: {
-        id: sessionUser?.id || 1,
-        full_name: sessionUser?.name || sessionUser?.full_name || "Pharmacy Staff",
-        name: sessionUser?.name || sessionUser?.full_name || "Pharmacy Staff",
-        email: sessionUser?.email || "pharmacy@nexacare.com",
-        phone: sessionUser?.phone || "+91 98765 43210",
-        phone_number: sessionUser?.phone || "+91 98765 43210",
-        role_name: sessionUser?.role || "pharmacy",
-      },
-    };
-  } catch (error) {
-    if (typeof error?.response?.data === "string" && error.response.data.includes("<")) {
+    if (sessionUser?.authSource === "demo") {
+      throw { message: "Demo Mode cannot restore a verified hospital profile." };
+    }
+
+    if (sessionUser?.id || sessionUser?.email) {
       return {
         success: true,
         data: {
-          id: 1,
-          full_name: "Pharmacy Staff",
-          name: "Pharmacy Staff",
-          email: "pharmacy@nexacare.com",
-          phone: "+91 98765 43210",
-          phone_number: "+91 98765 43210",
-          role_name: "pharmacy",
+          id: sessionUser.id || sessionUser.dbId,
+          full_name: sessionUser.name || sessionUser.full_name,
+          name: sessionUser.name || sessionUser.full_name,
+          email: sessionUser.email,
+          role_name: sessionUser.role || sessionUser.role_name,
+          profile_image: sessionUser.avatar || sessionUser.profile_image || null,
+          user_code: sessionUser.userCode || sessionUser.user_code,
+          nurse_id: sessionUser.nurseId || sessionUser.nurse_id,
         },
       };
+    }
+
+    throw { message: "Unable to load the current user profile." };
+  } catch (error) {
+    const verified = await getVerifiedOfflineProfileForRestore();
+    if (verified) {
+      return { success: true, data: verified };
+    }
+    if (typeof error?.response?.data === "string" && error.response.data.includes("<")) {
+      throw { message: "Unable to load the current user profile." };
     }
     throw error.response?.data ?? { message: error.message };
   }
@@ -5311,6 +5347,18 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
     }
   });
 
+// GET /api/v1/nurses/{nurse_id}/patients/status (Swagger: List Nurse Assigned Patient Statuses)
+export const listNursePatientStatusesApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    let nId = parseNurseId(nurseId);
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
+    if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
+    if (params.sort_by) cleanParams.sort_by = params.sort_by;
+    if (params.sort_order) cleanParams.sort_order = params.sort_order;
+    return await api.get(`/nurses/${nId}/patients/status`, { params: cleanParams });
+  });
+
 // GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/lab-tests (Swagger: List Nurse Patient Lab Tests)
 export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {}) =>
   handleApiRequest(async () => {
@@ -5808,15 +5856,24 @@ export const createEmergencyAlertApi = async (payload) =>
   });
 
 // GET /api/v1/nurse/emergency-alerts (Swagger: List Nurse Emergency Alerts)
-export const listNurseEmergencyAlertsApi = async () =>
+export const listNurseEmergencyAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     clearApiCache('/nurse/emergency-alerts');
+    clearApiCache('/nurses/emergency-alerts');
+    clearApiCache('/nurse/emergency-alert');
+    clearApiCache('/emergency-alerts');
     try {
-      return await api.get('/nurse/emergency-alerts');
+      return await api.get('/nurse/emergency-alerts', { params: { _t: Date.now(), ...params } });
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          return await api.get('/nurses/emergency-alerts');
+          return await api.get('/nurses/emergency-alerts', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        try {
+          return await api.get('/nurse/emergency-alert', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        try {
+          return await api.get('/emergency-alerts', { params: { _t: Date.now(), ...params } });
         } catch (_) { }
         return { data: [] };
       }

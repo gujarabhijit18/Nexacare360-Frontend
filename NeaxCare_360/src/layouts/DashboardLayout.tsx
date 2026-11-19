@@ -23,7 +23,7 @@ export function DashboardLayout() {
 
   return (
     <div
-      className={`flex h-screen overflow-hidden bg-grid-pattern ${
+      className={`flex h-full overflow-hidden bg-grid-pattern ${
         theme === 'dark' ? 'bg-[#030712] text-neutral-100' : 'bg-neutral-100 text-neutral-900'
       }`}
     >

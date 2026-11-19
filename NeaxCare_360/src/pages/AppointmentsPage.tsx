@@ -100,6 +100,13 @@ import {
   EmptyDataState
 } from '@/shared/performance';
 import { isAppointmentBeforeScheduledTime } from '@/modules/reception/services/checkInService';
+import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
+import {
+  getOfflineMetadata,
+  readOfflineAppointments,
+  saveOfflineAppointments,
+} from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
 
 const APPOINTMENT_STATUS_I18N_KEY: Record<string, string> = {
@@ -263,6 +270,7 @@ export const AppointmentsPage: React.FC = () => {
     (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
+  const [offlineCacheNotice, setOfflineCacheNotice] = useState<{ lastSyncedAt: number | null } | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
   const [metricCardFilter, setMetricCardFilter] = useState<MetricCardFilter | null>(null);
@@ -1040,6 +1048,31 @@ export const AppointmentsPage: React.FC = () => {
   // Fetch appointments data based on current page / view Type / dates
   const fetchAppointmentsData = async () => {
     setError(null);
+
+    const presentFromCache = async (): Promise<boolean> => {
+      const cached = await readOfflineAppointments();
+      const meta = await getOfflineMetadata('appointments');
+      if (!cached.length) {
+        setOfflineCacheNotice(null);
+        setAppointmentsList([]);
+        setTotalItems(0);
+        setTotalPages(1);
+        setError('No cached appointment records are available offline. Connect to the network to load appointments.');
+        return false;
+      }
+      setOfflineCacheNotice({ lastSyncedAt: meta?.lastSyncedAt ?? null });
+      setAppointmentsList(cached);
+      setTotalItems(cached.length);
+      setTotalPages(Math.max(1, Math.ceil(cached.length / pageSize)));
+      return true;
+    };
+
+    if (isBrowserOffline()) {
+      await presentFromCache();
+      setLoading(false);
+      return;
+    }
+
     try {
       let fetched: Appointment[] = [];
       const preserveDashboardCounts = metricCardFilter !== null;
@@ -1457,9 +1490,21 @@ export const AppointmentsPage: React.FC = () => {
         } catch { }
       }
 
+      setOfflineCacheNotice(null);
       setAppointmentsList(fetched);
+      if (fetched.length > 0) {
+        void saveOfflineAppointments(fetched);
+      }
     } catch (err: any) {
-      setError(err?.message || 'An error occurred while fetching appointments.');
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        const ok = await presentFromCache();
+        if (!ok) {
+          setError('No cached appointment records are available offline. Connect to the network to load appointments.');
+        }
+      } else {
+        setOfflineCacheNotice(null);
+        setError(err?.message || 'An error occurred while fetching appointments.');
+      }
     } finally {
       setLoading(false);
     }
@@ -1553,6 +1598,27 @@ export const AppointmentsPage: React.FC = () => {
   // Fetch stats dashboard counts
   const fetchCounts = useCallback(async () => {
     try {
+      if (isBrowserOffline()) {
+        const cached = await readOfflineAppointments();
+        if (cached.length === 0) return;
+        const isDoctor = (currentUser?.role || '').toLowerCase() === 'doctor';
+        const scoped = isDoctor ? cached.filter((item: any) => isDocItemMatch(item)) : cached;
+        const res = tallyAppointmentMetrics(scoped);
+        setTotalAppointmentsCount(scoped.length);
+        setTodayCount(res.td);
+        setScheduledCount(res.s);
+        setCompletedCount(res.c);
+        setCancelledCount(res.cn);
+        setPendingCount(res.p);
+        setConfirmedCount(res.cf);
+        setInProgressCount(res.ip);
+        setCheckedInCount(res.ci);
+        setCheckedOutCount(res.co);
+        setAdmittedCount(res.a);
+        setWaitingCount(res.w);
+        return;
+      }
+
       const isDoctor = (currentUser?.role || '').toLowerCase() === 'doctor';
       const countPayload: any = { page: 1, size: 500 };
       if (isDoctor && loggedInDoctorId) {
@@ -1571,6 +1637,10 @@ export const AppointmentsPage: React.FC = () => {
           items = [...d.items];
         } else if (Array.isArray(d)) {
           items = [...d];
+        }
+        if (items.length > 0 && !isBrowserOffline()) {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          void saveOfflineAppointments(items.map((item: any) => mapApiAppointmentToFrontend(item, lookups)));
         }
       }
 
@@ -1759,7 +1829,8 @@ export const AppointmentsPage: React.FC = () => {
     viewType === 'list' &&
     statusFilter === 'All' &&
     !metricCardFilter &&
-    !isAdvancedFilterActive;
+    !isAdvancedFilterActive &&
+    !offlineCacheNotice;
 
   useEffect(() => {
     fetchAppointmentsData();
@@ -3159,10 +3230,24 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       )}
 
+      {offlineCacheNotice && (
+        <OfflineCachedDataNotice
+          entityLabel="appointments"
+          lastSyncedAt={offlineCacheNotice.lastSyncedAt}
+        />
+      )}
+
       {error && (
         <div className="p-4 bg-rose-50 dark:bg-rose-500/10 border border-rose-250 text-rose-800 dark:text-rose-400 rounded-2xl text-xs font-bold">
           ⚠️ {error}
         </div>
+      )}
+
+      {!loading && error?.toLowerCase().includes('no cached appointment') && appointmentsList.length === 0 && (
+        <EmptyDataState
+          title="No cached appointments"
+          description="Appointment records have not been saved on this device yet. Connect to the network while signed in to store them for offline use. Demo data is not shown."
+        />
       )}
 
       {/* Daily Calendar View - Single Day Hourly Schedule */}

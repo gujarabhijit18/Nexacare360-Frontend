@@ -174,6 +174,9 @@ export function AttendanceStatusBadge({ status }: { status?: string }) {
   );
 }
 
+// Module-level cache to remember verified nurse & staff IDs across component remounts
+let cachedNurseStaffIds: { nurseId: number; staffId: number } | null = null;
+
 export function NurseShiftsPage() {
   const { nt } = useNurseTranslation();
   const {
@@ -270,7 +273,10 @@ export function NurseShiftsPage() {
   // Guard to prevent concurrent duplicate API calls and network storms
   const isFetchingRef = useRef<boolean>(false);
   // Cache to store the verified nurseId and staffId so lookup runs only once
-  const resolvedDbIdsRef = useRef<{ nurseId: number; staffId: number } | null>(null);
+  const resolvedDbIdsRef = useRef<{ nurseId: number; staffId: number } | null>(cachedNurseStaffIds);
+  // Guard to run mount fetch strictly once per page visit or user session
+  const hasMountedRef = useRef<boolean>(false);
+  const lastFetchedUserIdRef = useRef<string | number | null>(null);
 
   // Fetch all live data for the active nurse
   const fetchShiftData = useCallback(async (isManualRefresh = false) => {
@@ -284,26 +290,38 @@ export function NurseShiftsPage() {
     }
     setApiError(null);
 
-    const storedDb = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
     const authUserId = currentUser?.id ? Number(currentUser.id) : null;
+    const userKey = currentUser?.id ? `nexacare_nurse_id_u_${currentUser.id}` : null;
+    const userCached = userKey ? localStorage.getItem(userKey) : null;
+    const storedNurseDb =
+      localStorage.getItem('nexacare_current_nurse_db_id') ||
+      localStorage.getItem('nexacare_current_nurse_numeric_id');
+    const storedStaffDb = localStorage.getItem('nexacare_current_staff_db_id');
 
     let validNurseId = parseNurseId(
       resolvedDbIdsRef.current?.nurseId ||
-      (storedDb && Number(storedDb) !== authUserId && Number(storedDb) !== 24 ? storedDb : null) ||
+      cachedNurseStaffIds?.nurseId ||
+      (userCached && Number(userCached) !== authUserId && Number(userCached) !== 24 ? userCached : null) ||
+      (storedNurseDb && Number(storedNurseDb) !== authUserId && Number(storedNurseDb) !== 24 ? storedNurseDb : null) ||
+      (currentNurseId && Number(currentNurseId) !== authUserId && Number(currentNurseId) !== 24 ? currentNurseId : null) ||
       activeNurseId
     );
     let validStaffId = parseNurseId(
       resolvedDbIdsRef.current?.staffId ||
-      localStorage.getItem('nexacare_current_staff_db_id') ||
+      cachedNurseStaffIds?.staffId ||
+      (storedStaffDb && Number(storedStaffDb) !== authUserId && Number(storedStaffDb) !== 24 ? storedStaffDb : null) ||
       (currentUser as any)?.staff_id ||
       validNurseId
     );
 
-    // If true database IDs are not yet confirmed or evaluate to invalid 24, query directory once to match valid records
-    if (!resolvedDbIdsRef.current || validNurseId === 24 || validNurseId === authUserId) {
+    const isNurseIdInvalid = !validNurseId || validNurseId === 24 || (authUserId !== null && validNurseId === authUserId);
+    const isStaffIdInvalid = !validStaffId || validStaffId === 24 || (authUserId !== null && validStaffId === authUserId);
+
+    // Only query directory if database IDs are truly unknown or evaluate to invalid auth user ID / 24
+    if (isNurseIdInvalid || isStaffIdInvalid) {
       try {
         const [nursesRes, staffRes] = await Promise.allSettled([
-          listNursesApi({ size: 50 }),
+          listNursesApi({ size: 100 }),
           listStaffApi({ size: 100 }),
         ]);
 
@@ -325,12 +343,13 @@ export function NurseShiftsPage() {
                 (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
                 (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
                 (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId)))
-            ) || nurseItems.find((n: any) => n.id && Number(n.id) !== 24 && Number(n.id) !== authUserId) || nurseItems[0];
+            ) || nurseItems.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId)) || nurseItems[0];
 
-            if (matched?.id && Number(matched.id) < 1000000) {
+            if (matched?.id && Number(matched.id) < 1000000 && Number(matched.id) !== 24 && (!authUserId || Number(matched.id) !== authUserId)) {
               validNurseId = Number(matched.id);
               localStorage.setItem('nexacare_current_nurse_db_id', String(validNurseId));
               localStorage.setItem('nexacare_current_nurse_numeric_id', String(validNurseId));
+              if (userKey) localStorage.setItem(userKey, String(validNurseId));
             }
           }
         }
@@ -353,7 +372,7 @@ export function NurseShiftsPage() {
               return emailMatch || nameMatch || codeMatch;
             }) || staffItems.find((s) => s.role_name && s.role_name.toLowerCase().includes('nurse')) || staffItems[0];
 
-            if (matched?.id) {
+            if (matched?.id && Number(matched.id) !== 24 && (!authUserId || Number(matched.id) !== authUserId)) {
               validStaffId = Number(matched.id);
               localStorage.setItem('nexacare_current_staff_db_id', String(validStaffId));
             }
@@ -362,9 +381,10 @@ export function NurseShiftsPage() {
       } catch (lookupErr) {
         console.warn('Nurse/Staff directory lookup notice:', lookupErr);
       }
-
-      resolvedDbIdsRef.current = { nurseId: validNurseId, staffId: validStaffId };
     }
+
+    resolvedDbIdsRef.current = { nurseId: validNurseId, staffId: validStaffId };
+    cachedNurseStaffIds = { nurseId: validNurseId, staffId: validStaffId };
 
     try {
       // Execute only relevant shift management API calls in a single parallel batch using verified database IDs
@@ -631,9 +651,20 @@ export function NurseShiftsPage() {
     }
   }, [activeNurseId, currentUser?.name, toast]);
 
+  // Trigger shift data fetch strictly once per page visit or when user account changes
   useEffect(() => {
+    const currentUserId = currentUser?.id ?? null;
+    if (hasMountedRef.current) {
+      if (currentUserId && lastFetchedUserIdRef.current && lastFetchedUserIdRef.current !== currentUserId) {
+        lastFetchedUserIdRef.current = currentUserId;
+        fetchShiftData();
+      }
+      return;
+    }
+    hasMountedRef.current = true;
+    lastFetchedUserIdRef.current = currentUserId;
     fetchShiftData();
-  }, [fetchShiftData]);
+  }, [currentUser?.id, fetchShiftData]);
 
   // Determine current attendance state
   const todayStr = new Date().toISOString().split('T')[0];

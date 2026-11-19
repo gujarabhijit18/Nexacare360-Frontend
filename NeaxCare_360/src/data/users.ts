@@ -15,6 +15,8 @@ export interface User {
   dbId?: number | string;
   nurseId?: string | number;
   userCode?: string;
+  /** `backend` = hospital JWT session; `demo` = labeled Demo Mode only. */
+  authSource?: 'backend' | 'demo';
 }
 
 export const demoUsers: User[] = [

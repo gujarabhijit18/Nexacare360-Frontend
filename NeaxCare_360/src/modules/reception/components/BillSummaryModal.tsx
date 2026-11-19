@@ -225,7 +225,16 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                           : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {bill.paymentStatus}
+                      {(() => {
+                        const s = String(bill.paymentStatus || '').toLowerCase().trim();
+                        if (s === 'paid') return t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'));
+                        if (s === 'partial' || s.includes('partial')) return t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'));
+                        if (s === 'pending') return t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'));
+                        if (s === 'overdue') return t('receptionBilling.statuses.overdue', t('billingPage.statuses.overdue', 'Overdue'));
+                        if (s === 'cancelled' || s === 'canceled') return t('receptionBilling.statuses.cancelled', t('billingPage.statuses.cancelled', 'Cancelled'));
+                        if (s === 'refunded') return t('receptionBilling.statuses.refunded', t('billingPage.statuses.refunded', 'Refunded'));
+                        return bill.paymentStatus;
+                      })()}
                     </span>
                   }
                 />

@@ -28,6 +28,16 @@ import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../dat
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
 import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 import { writeProfileOverrideCache } from '../utils/userProfileSync';
+import { clearAllOfflineData } from '../offline';
+import { DEMO_AUTH_ENABLED } from '../config/demoAuth';
+import {
+  getStoredAuthSource,
+  getVerifiedOfflineSessionRecord,
+  isVerifiedSessionExpired,
+  markOfflineVerifiedMode,
+  setStoredAuthSource,
+} from '../offline/offlineAuth';
+import { isBrowserOffline } from '../utils/networkConnectivity';
 
 export type PageId =
   | 'dashboard'
@@ -98,6 +108,9 @@ interface AppContextType {
     full_name: string;
     role_name: string;
     profile_image?: string | null;
+    user_code?: string;
+    nurse_id?: number | string;
+    hospital_id?: string;
   }) => boolean;
   updateCurrentUserProfile: (updates: { name?: string; avatar?: string | null }) => void;
   logout: () => void;
@@ -168,10 +181,19 @@ function loadSessionUser(): User | null {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { userId: string; user?: User };
-    // If full user object was stored (API login), restore it directly
-    if (parsed.user) return parsed.user;
-    // Fallback: demo login – look up by userId
-    return demoUsers.find((u) => u.id === parsed.userId) ?? null;
+    const storedSource = getStoredAuthSource();
+    const hasAccessToken = Boolean(localStorage.getItem('access_token'));
+    if (parsed.user) {
+      const isKnownDemoUser = demoUsers.some((u) => u.id === parsed.user?.id);
+      const authSource =
+        parsed.user.authSource ||
+        storedSource ||
+        (hasAccessToken ? 'backend' : isKnownDemoUser ? 'demo' : 'backend');
+      return { ...parsed.user, authSource };
+    }
+    if (storedSource === 'backend' || hasAccessToken) return null;
+    const demoUser = demoUsers.find((u) => u.id === parsed.userId);
+    return demoUser ? { ...demoUser, authSource: 'demo' } : null;
   } catch {
     return null;
   }
@@ -412,19 +434,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               (currentUser?.email && n.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
               (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
               (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
-              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId)))
+              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
+              (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode)))
           );
           if (!matched && currentUser?.role === 'nurse') {
-            matched = items[0];
+            matched = items.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId)) || items[0];
           }
           if (matched && matched.id) {
             const foundId = Number(matched.id);
-            const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
-            setCurrentNurseId(foundId);
-            localStorage.setItem('nexacare_current_nurse_id', String(code));
-            localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
-            localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
-            return foundId;
+            if (foundId !== 24 && (!authUserId || foundId !== authUserId)) {
+              const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
+              setCurrentNurseId(foundId);
+              localStorage.setItem('nexacare_current_nurse_id', String(code));
+              localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
+              localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
+              return foundId;
+            }
           }
         }
       } catch (err) {
@@ -432,14 +457,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000) {
+    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000 && Number(verifiedDbId) !== authUserId && Number(verifiedDbId) !== 24) {
       return Number(verifiedDbId);
     }
 
-    const fallback = (currentUser as any)?.nurseId || '1';
-    setCurrentNurseId(fallback);
-    localStorage.setItem('nexacare_current_nurse_id', String(fallback));
-    return Number(String(fallback).replace(/\D/g, '')) || 1;
+    const rawFallback = (currentUser as any)?.nurseId || '1';
+    const fallbackNum = Number(String(rawFallback).replace(/\D/g, '')) || 1;
+    const finalFallback = fallbackNum === 24 || (authUserId && fallbackNum === authUserId) ? 1 : fallbackNum;
+    setCurrentNurseId(finalFallback);
+    localStorage.setItem('nexacare_current_nurse_id', String(finalFallback));
+    return finalFallback;
   };
 
   const refreshNurseTasks = async (patientsList?: Patient[]) => {
@@ -479,17 +506,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const user = loadSessionUser();
+    if (!user || user.authSource === 'demo') {
+      markOfflineVerifiedMode(false);
+      return undefined;
+    }
+
+    void (async () => {
+      const record = user.email ? await getVerifiedOfflineSessionRecord(user.email) : null;
+      if (cancelled) return;
+      if (record && isVerifiedSessionExpired(record)) {
+        clearSession();
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        setCurrentUser(null);
+        return;
+      }
+      if (isBrowserOffline() && (record || localStorage.getItem('access_token'))) {
+        markOfflineVerifiedMode(true);
+      } else if (!isBrowserOffline()) {
+        markOfflineVerifiedMode(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
   const persistSession = (user: User) => {
-    // Store the full user object so API-authenticated users survive a page refresh
     localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id, user }));
+    if (user.authSource) setStoredAuthSource(user.authSource);
   };
 
   const clearSession = () => {
     localStorage.removeItem(SESSION_KEY);
+    setStoredAuthSource(null);
+    markOfflineVerifiedMode(false);
   };
 
   const clearApiTokens = () => {
@@ -498,6 +557,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const login = (email: string, password: string): boolean => {
+    if (!DEMO_AUTH_ENABLED) return false;
     resetSessionExpiredFlag();
     const lowerEmail = email.toLowerCase();
     const expectedPassword = ROLE_CREDENTIALS[lowerEmail];
@@ -519,10 +579,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if (matchingUser) {
         clearApiTokens();
-        setCurrentUser(matchingUser);
-        setActiveRole(matchingUser.role);
+        markOfflineVerifiedMode(false);
+        const demoUser: User = { ...matchingUser, authSource: 'demo' };
+        setCurrentUser(demoUser);
+        setActiveRole(demoUser.role);
         setCurrentPage('dashboard');
-        persistSession(matchingUser);
+        persistSession(demoUser);
         setTheme('light');
         localStorage.setItem(THEME_KEY, 'light');
         if (matchingUser.role === 'nurse') {
@@ -544,9 +606,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     profile_image?: string | null;
     user_code?: string;
     nurse_id?: number | string;
+    hospital_id?: string;
   }): boolean => {
     resetSessionExpiredFlag();
     const role = mapApiRoleToUserRole(profile.role_name);
+    if (profile.hospital_id) {
+      localStorage.setItem('hospital_id', String(profile.hospital_id));
+    }
 
     const apiUser: User = {
       id: String(profile.id),
@@ -561,6 +627,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'active',
       userCode: profile.user_code,
       nurseId: profile.nurse_id || (localStorage.getItem('nexacare_current_nurse_db_id') ? Number(localStorage.getItem('nexacare_current_nurse_db_id')) : 1),
+      authSource: 'backend',
     };
 
     if (role === 'nurse') {
@@ -613,9 +680,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Reset React state
     setCurrentUser(null);
     setCurrentPage('dashboard');
-    // Hard redirect so the browser re-evaluates auth from a clean slate.
-    // This prevents stale React-router state from keeping the user on a protected page.
-    window.location.replace('/login');
+    void clearAllOfflineData().finally(() => {
+      window.location.replace('/login');
+    });
   };
 
   const setSimulatedRole = (role: User['role']) => {
