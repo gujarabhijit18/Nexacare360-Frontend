@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import * as XLSX from 'xlsx';
 import {
   Loader2,
@@ -129,6 +131,7 @@ interface PharmacyVendorsPageProps {
 }
 
 export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: PharmacyVendorsPageProps) {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const [vendors, setVendors] = useState<PharmacyVendor[]>([]);
   const [loading, setLoading] = useState(false);
@@ -778,10 +781,10 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
           </div>
           <div>
             <h3 className="text-sm font-bold text-neutral-800">
-              Authorized Vendors Directory
+              {t('pharmacyInventory.vendors.title', 'Authorized Vendors Directory')}
             </h3>
             <p className="text-xs text-neutral-500">
-              Manage commercial vendor accounts, service providers, GST records and contract profiles
+              {t('pharmacyInventory.vendors.subtitle', 'Manage commercial vendor accounts, service providers, GST records and contract profiles')}
             </p>
           </div>
         </div>
@@ -799,7 +802,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
               }`}
             >
               <List size={14} />
-              List View
+              {t('pharmacyInventory.vendors.listView', 'List View')}
             </button>
             <button
               type="button"
@@ -811,7 +814,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
               }`}
             >
               <LayoutGrid size={14} />
-              Grid View
+              {t('pharmacyInventory.vendors.gridView', 'Grid View')}
             </button>
           </div>
 
@@ -820,8 +823,8 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
           <button
             type="button"
             onClick={handleOpenAddModal}
-            title="Add Vendor"
-            aria-label="Add Vendor"
+            title={t('pharmacyInventory.vendors.addVendor', 'Add Vendor')}
+            aria-label={t('pharmacyInventory.vendors.addVendor', 'Add Vendor')}
             className="flex items-center justify-center w-9 h-9 text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer"
           >
             <Plus size={18} />
@@ -832,32 +835,32 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
       {/* KPI Stats Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Vendors"
+          title={t('pharmacyInventory.vendors.totalVendors', 'Total Vendors')}
           value={stats.total}
           icon={Store}
           color="purple"
-          hint="Registered vendor accounts"
+          hint={t('pharmacyInventory.vendors.totalVendorsHint', 'Registered vendor accounts')}
         />
         <StatCard
-          title="Active Vendors"
+          title={t('pharmacyInventory.vendors.activeVendors', 'Active Vendors')}
           value={stats.active}
           icon={CheckCircle2}
           color="emerald"
-          hint="Current commercial partners"
+          hint={t('pharmacyInventory.vendors.activeVendorsHint', 'Current commercial partners')}
         />
         <StatCard
-          title="Inactive Vendors"
+          title={t('pharmacyInventory.vendors.inactiveVendors', 'Inactive Vendors')}
           value={stats.inactive}
           icon={XCircle}
           color="rose"
-          hint="Suspended or closed accounts"
+          hint={t('pharmacyInventory.vendors.inactiveVendorsHint', 'Suspended or closed accounts')}
         />
         <StatCard
-          title="Inventory Goods Vendors"
+          title={t('pharmacyInventory.vendors.inventoryGoodsVendors', 'Inventory Goods Vendors')}
           value={stats.inventoryCount}
           icon={Building2}
           color="indigo"
-          hint="Direct inventory procurement"
+          hint={t('pharmacyInventory.vendors.inventoryGoodsVendorsHint', 'Direct inventory procurement')}
         />
       </div>
 
@@ -872,7 +875,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
             />
             <input
               type="text"
-              placeholder="Search vendor by name, email, phone or GST..."
+              placeholder={t('pharmacyInventory.vendors.searchPlaceholder', 'Search vendor by name, email, phone or GST...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9.5 pr-8 py-2 text-xs font-medium bg-neutral-50/80 border border-neutral-200 rounded-xl focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 focus:outline-none transition-all"
@@ -1472,33 +1475,35 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                 />
               </div>
 
-              {/* Active Checkbox Card */}
-              <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    id="vendorIsActive"
-                    checked={form.is_active}
-                    onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                    className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800 cursor-pointer"
-                  />
-                  <label htmlFor="vendorIsActive" className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 cursor-pointer select-none">
-                    Account Active
-                    <span className="block text-[11px] font-normal text-neutral-500 dark:text-neutral-400">
-                      Ready for purchase orders and inventory inward
-                    </span>
-                  </label>
+              {/* Active Checkbox Card (Edit mode only) */}
+              {modalMode === 'edit' && (
+                <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      id="vendorIsActive"
+                      checked={form.is_active}
+                      onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+                      className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800 cursor-pointer"
+                    />
+                    <label htmlFor="vendorIsActive" className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 cursor-pointer select-none">
+                      Account Active
+                      <span className="block text-[11px] font-normal text-neutral-500 dark:text-neutral-400">
+                        Ready for purchase orders and inventory inward
+                      </span>
+                    </label>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${
+                      form.is_active
+                        ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                        : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
+                    }`}
+                  >
+                    {form.is_active ? 'Active' : 'Inactive'}
+                  </span>
                 </div>
-                <span
-                  className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${
-                    form.is_active
-                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
-                      : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
-                  }`}
-                >
-                  {form.is_active ? 'Active' : 'Inactive'}
-                </span>
-              </div>
+              )}
             </form>
           </SheetBody>
 

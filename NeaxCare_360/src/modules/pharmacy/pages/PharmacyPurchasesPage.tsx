@@ -12,6 +12,16 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetBody,
+  SheetFooter,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -59,11 +69,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
   const selectedSupplier = suppliers[supplierIndex];
-  const supplierMeds = selectedSupplier
-    ? medicines.filter((m) => (m.supplier || '').toLowerCase() === (selectedSupplier.name || '').toLowerCase())
-    : [];
-
-  const medicinesToOrder = supplierMeds.length > 0 ? supplierMeds : medicines;
+  const medicinesToOrder = medicines;
   const selectedMed = medicinesToOrder.find((m) => m.id === selectedMedicineId) || null;
 
   // Reset medicine selection and custom price when supplier changes
@@ -85,10 +91,45 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     }
   }, [selectedMedicineId, supplierIndex, selectedMed]);
 
-  const totalOrdersCount = purchasesSummary?.total_orders ?? purchases.length;
-  const pending = purchasesSummary?.pending_orders ?? purchases.filter((order) => order.deliveryStatus === 'Pending' || order.status === 'pending' || order.status === 'ordered').length;
-  const completed = purchasesSummary?.completed_orders ?? purchases.filter((order) => order.deliveryStatus === 'Delivered' || order.status === 'received' || order.status === 'delivered' || order.status === 'completed').length;
-  const totalSpend = purchasesSummary?.total_spent ?? purchases.reduce((sum, order) => sum + order.totalAmount, 0);
+  const computedPending = purchases.filter((order) => {
+    const st = String(order.status || '').toLowerCase();
+    return (
+      order.deliveryStatus === 'Pending' ||
+      order.deliveryStatus === 'Ordered' ||
+      order.deliveryStatus === 'In Transit' ||
+      st === 'pending' ||
+      st === 'ordered' ||
+      st === 'in_transit'
+    );
+  }).length;
+  const computedCompleted = purchases.filter((order) => {
+    const st = String(order.status || '').toLowerCase();
+    return (
+      order.deliveryStatus === 'Delivered' ||
+      order.deliveryStatus === 'Received' ||
+      st === 'received' ||
+      st === 'delivered' ||
+      st === 'completed'
+    );
+  }).length;
+  const computedTotalSpend = purchases.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
+
+  const totalOrdersCount =
+    purchasesSummary?.total_orders != null && purchasesSummary.total_orders > 0
+      ? purchasesSummary.total_orders
+      : purchases.length;
+  const pending =
+    purchasesSummary?.pending_orders != null && (purchasesSummary.pending_orders > 0 || computedPending === 0)
+      ? purchasesSummary.pending_orders
+      : computedPending;
+  const completed =
+    purchasesSummary?.completed_orders != null && (purchasesSummary.completed_orders > 0 || computedCompleted === 0)
+      ? purchasesSummary.completed_orders
+      : computedCompleted;
+  const totalSpend =
+    purchasesSummary?.total_spent != null && (purchasesSummary.total_spent > 0 || computedTotalSpend === 0)
+      ? purchasesSummary.total_spent
+      : computedTotalSpend;
 
   const [pageError, setPageError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
@@ -125,18 +166,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [editStatus, setEditStatus] = useState<string>('ordered');
   const [editOrderItems, setEditOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (editMedicineId) {
-      const med = medicines.find((m) => m.id === editMedicineId);
-      if (med) {
-        setEditPrice(med.price);
-        if (med.expiryDate) {
-          setEditExpiryDate(med.expiryDate);
-        }
-      }
-    }
-  }, [editMedicineId, medicines]);
+  const [editTopFieldsDirty, setEditTopFieldsDirty] = useState<boolean>(false);
 
   const handleAddItem = () => {
     if (!selectedMed) {
@@ -226,7 +256,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       setExpiryDate('');
       setOrderStatus('Pending');
       setOrderNotes('');
-      await loadAllData();
+      await loadAllData({ force: true });
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -269,13 +299,36 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           else if (s.includes('order') || s.includes('pend')) initialStatus = 'ordered';
         }
         setEditStatus(initialStatus);
-        const supplierIdx = suppliers.findIndex(s => s.name === detail.supplier);
+        const targetSupplierId = detail.supplierId ?? detail.data?.supplier_id;
+        const supplierIdx = suppliers.findIndex((s) =>
+          (targetSupplierId != null &&
+            (String(s.id) === String(targetSupplierId) ||
+              String(s.id).replace(/\D/g, '') === String(targetSupplierId).replace(/\D/g, ''))) ||
+          (detail.supplier && s.name.toLowerCase().trim() === String(detail.supplier).toLowerCase().trim())
+        );
         setEditSupplierIndex(supplierIdx >= 0 ? supplierIdx : 0);
-        setEditOrderItems(detail.items || []);
-        setEditMedicineId('');
-        setEditQuantity(50);
-        setEditPrice('');
-        setEditExpiryDate('');
+
+        const loadedItems = Array.isArray(detail.items) ? detail.items : [];
+        setEditOrderItems(loadedItems);
+        setEditTopFieldsDirty(false);
+        if (loadedItems.length > 0) {
+          const firstItem = loadedItems[0];
+          const matchedMed = medicines.find(
+            (m) =>
+              String(m.id) === String(firstItem.medicineId) ||
+              String(m.dbId) === String(firstItem.medicineId) ||
+              (firstItem.medicineName && m.name.toLowerCase().trim() === String(firstItem.medicineName).toLowerCase().trim())
+          );
+          setEditMedicineId(matchedMed ? String(matchedMed.id) : String(firstItem.medicineId || ''));
+          setEditQuantity(firstItem.quantity ?? 50);
+          setEditPrice(firstItem.price ?? '');
+          setEditExpiryDate(firstItem.expiryDate || '');
+        } else {
+          setEditMedicineId('');
+          setEditQuantity(50);
+          setEditPrice('');
+          setEditExpiryDate('');
+        }
         setEditError(null);
       } else {
         setPageError('Purchase order not found.');
@@ -303,7 +356,9 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     }
     setEditError(null);
 
-    const existingIdx = editOrderItems.findIndex(item => item.medicineId === med.id);
+    const existingIdx = editOrderItems.findIndex(
+      (item) => String(item.medicineId) === String(med.id) || (med.dbId != null && String(item.medicineId) === String(med.dbId))
+    );
     if (existingIdx > -1) {
       setEditOrderItems(prev => prev.map((item, idx) => idx === existingIdx ? {
         ...item,
@@ -320,20 +375,70 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         expiryDate: editExpiryDate
       }]);
     }
+    setEditTopFieldsDirty(false);
     setEditPrice('');
     setEditMedicineId('');
     setEditExpiryDate('');
   };
 
   const handleEditRemoveItem = (medId: string) => {
-    setEditOrderItems(prev => prev.filter(item => item.medicineId !== medId));
+    setEditOrderItems(prev => prev.filter(item => String(item.medicineId) !== String(medId)));
+    if (String(editMedicineId) === String(medId)) {
+      setEditTopFieldsDirty(false);
+    }
+  };
+
+  const handleEditOrderItemField = (
+    idx: number,
+    field: 'price' | 'quantity' | 'expiryDate',
+    value: number | string
+  ) => {
+    setEditTopFieldsDirty(false);
+    setEditOrderItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const updated = { ...item, [field]: value };
+        if (String(item.medicineId) === String(editMedicineId)) {
+          if (field === 'price') setEditPrice(Number(value) || 0);
+          if (field === 'quantity') setEditQuantity(Number(value) || 1);
+          if (field === 'expiryDate') setEditExpiryDate(String(value || ''));
+        }
+        return updated;
+      })
+    );
   };
 
   const handleSaveEdit = async () => {
     if (!editingPurchase) return;
     const targetSupplier = suppliers[editSupplierIndex];
     if (!targetSupplier) return;
-    if (editOrderItems.length === 0) {
+
+    let finalItems = [...editOrderItems];
+    if (editTopFieldsDirty && editMedicineId) {
+      const targetMed = medicines.find(
+        (m) => String(m.id) === String(editMedicineId) || String(m.dbId) === String(editMedicineId)
+      );
+      const matchIdx = finalItems.findIndex(
+        (it) =>
+          String(it.medicineId) === String(editMedicineId) ||
+          (targetMed?.dbId != null && String(it.medicineId) === String(targetMed.dbId)) ||
+          (targetMed && it.medicineName.toLowerCase().trim() === targetMed.name.toLowerCase().trim())
+      );
+      if (matchIdx > -1) {
+        finalItems = finalItems.map((it, idx) =>
+          idx === matchIdx
+            ? {
+                ...it,
+                price: editPrice !== '' && Number(editPrice) >= 0 ? Number(editPrice) : it.price,
+                quantity: editQuantity !== '' && Number(editQuantity) > 0 ? Number(editQuantity) : it.quantity,
+                expiryDate: editExpiryDate || it.expiryDate,
+              }
+            : it
+        );
+      }
+    }
+
+    if (finalItems.length === 0) {
       setEditError('Please add at least one item to the order.');
       return;
     }
@@ -341,9 +446,9 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     setPageError(null);
     try {
       await updatePurchaseOrder(
-        editingPurchase.id,
+        String(editingPurchase.dbId ?? editingPurchase.id),
         targetSupplier.name,
-        editOrderItems.map(it => ({
+        finalItems.map(it => ({
           medicineId: it.medicineId,
           quantity: it.quantity,
           price: it.price,
@@ -353,6 +458,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         editStatus
       );
       setEditingPurchase(null);
+      await loadAllData({ force: true });
     } catch (err) {
       setEditError(getApiErrorMessage(err));
     }
@@ -363,7 +469,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     setPageError(null);
     try {
       await receivePurchaseOrder(id);
-      await loadAllData();
+      await loadAllData({ force: true });
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     } finally {
@@ -378,6 +484,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     setPageError(null);
     try {
       await deletePurchaseOrder(id);
+      await loadAllData({ force: true });
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -391,7 +498,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           subtitle={t('pharmacyPurchases.pageSubtitle', 'Create and monitor medicine purchase orders')}
           action={
             <div className="flex items-center gap-2">
-              <RefreshButton onRefresh={loadAllData} loading={loading} showText />
+              <RefreshButton onRefresh={() => loadAllData({ force: true })} loading={loading} showText />
               <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
                 {[
                   { id: 'list', label: t('pharmacyPurchases.listView', 'List View'), icon: List },
@@ -420,7 +527,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         />
       ) : (
         <div className="flex items-center justify-end gap-2">
-          <RefreshButton onRefresh={loadAllData} loading={loading} showText />
+          <RefreshButton onRefresh={() => loadAllData({ force: true })} loading={loading} showText />
           <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
             {[
               { id: 'list', label: t('pharmacyPurchases.listView', 'List View'), icon: List },
@@ -682,14 +789,15 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               header: t('pharmacyPurchases.table.actions', 'Actions'),
               className: 'text-right',
               render: (row) => {
-                const isToggling = fetchingPurchaseId === row.id;
+                const actionId = String(row.dbId ?? row.id);
+                const isToggling = fetchingPurchaseId === actionId || fetchingPurchaseId === row.id;
                 return (
                   <div className="flex items-center gap-1.5 justify-end">
                     {row.deliveryStatus !== 'Delivered' ? (
                       <button
                         type="button"
                         disabled={isToggling}
-                        onClick={() => handleReceiveStock(row.id)}
+                        onClick={() => handleReceiveStock(actionId)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                       >
                         <CheckCircle size={13} className={isToggling ? 'animate-spin' : ''} />
@@ -703,7 +811,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     )}
 
                     <ViewActionButton
-                      onClick={() => handleViewPurchase(row.id)}
+                      onClick={() => handleViewPurchase(actionId)}
                       title={t('pharmacyPurchases.table.viewDetails', 'View Details')}
                       size={12}
                       disabled={isToggling}
@@ -712,7 +820,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     <button
                       type="button"
                       disabled={isToggling}
-                      onClick={() => handleStartEdit(row.id)}
+                      onClick={() => handleStartEdit(actionId)}
                       className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:text-amber-300 transition-all disabled:opacity-50 cursor-pointer"
                       title={t('pharmacyPurchases.table.editOrder', 'Edit Purchase')}
                     >
@@ -722,7 +830,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     <button
                       type="button"
                       disabled={isToggling}
-                      onClick={() => handleDeletePurchase(row.id)}
+                      onClick={() => handleDeletePurchase(actionId)}
                       className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 hover:text-rose-300 transition-all disabled:opacity-50 cursor-pointer"
                       title={t('pharmacyPurchases.table.deleteOrder', 'Delete Purchase')}
                     >
@@ -736,15 +844,18 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {purchases.map((order) => (
-            <PurchaseCard
-              key={order.id}
-              purchase={order}
-              onView={() => handleViewPurchase(order.id)}
-              onEdit={() => handleStartEdit(order.id)}
-              onDelete={() => handleDeletePurchase(order.id)}
-            />
-          ))}
+          {purchases.map((order) => {
+            const actionId = String(order.dbId ?? order.id);
+            return (
+              <PurchaseCard
+                key={order.id}
+                purchase={order}
+                onView={() => handleViewPurchase(actionId)}
+                onEdit={() => handleStartEdit(actionId)}
+                onDelete={() => handleDeletePurchase(actionId)}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -827,205 +938,272 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         </div>
       )}
 
-      {/* Edit Purchase Modal */}
-      {editingPurchase && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-[min(48rem,calc(100vw-1.5rem))] max-w-3xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-white">Edit Purchase Order</h3>
-                <p className="text-xs text-neutral-400">Modifying: <span className="text-indigo-400 font-mono font-bold">{editingPurchase.purchaseNumber || editingPurchase.id}</span></p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingPurchase(null)}
-                className="text-neutral-400 hover:text-white text-xs font-bold"
-              >
-                Cancel
-              </button>
-            </div>
+      {/* DRAWER / SHEET: EDIT PURCHASE ORDER */}
+      <Sheet open={Boolean(editingPurchase)} onOpenChange={(open) => { if (!open) setEditingPurchase(null); }}>
+        <SheetContent className="max-w-[min(36rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg lg:max-w-xl">
+          {editingPurchase && (
+            <>
+              <SheetHeader className="flex flex-row items-center justify-between p-5 border-b border-neutral-100 dark:border-white/10">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+                    <ShoppingCart size={20} />
+                  </div>
+                  <div className="text-left">
+                    <SheetTitle className="text-base font-bold text-neutral-900 dark:text-white">
+                      Edit Purchase Order
+                    </SheetTitle>
+                    <SheetDescription className="text-xs text-neutral-500 dark:text-neutral-400">
+                      Modifying:{' '}
+                      <span className="text-indigo-600 dark:text-indigo-400 font-mono font-bold">
+                        {editingPurchase.purchaseNumber || editingPurchase.id}
+                      </span>
+                    </SheetDescription>
+                  </div>
+                </div>
+                <SheetCloseButton />
+              </SheetHeader>
 
-            {editError && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2 shadow-md">
-                <AlertCircle size={14} className="shrink-0 text-rose-455" />
-                <span className="font-bold text-rose-100">{editError}</span>
-              </div>
-            )}
+              <SheetBody className="space-y-4 py-4 text-xs font-medium">
+                {editError && (
+                  <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-2 shadow-xs">
+                    <AlertCircle size={14} className="shrink-0 text-rose-600 dark:text-rose-400" />
+                    <span className="font-bold">{editError}</span>
+                  </div>
+                )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Supplier
-                <select
-                  value={editSupplierIndex}
-                  onChange={(e) => setEditSupplierIndex(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                >
-                  {suppliers.map((item, idx) => (
-                    <option key={item.id} value={idx} className="bg-neutral-900 text-neutral-200">
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1">
+                    <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                      Supplier
+                    </label>
+                    <select
+                      value={editSupplierIndex}
+                      onChange={(e) => setEditSupplierIndex(Number(e.target.value))}
+                      className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#111827] text-neutral-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
+                    >
+                      {suppliers.map((item, idx) => (
+                        <option key={item.id} value={idx}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Status
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="ordered" className="bg-neutral-900 text-neutral-200">ordered</option>
-                  <option value="received" className="bg-neutral-900 text-neutral-200">received</option>
-                  <option value="canceled" className="bg-neutral-900 text-neutral-200">canceled</option>
-                </select>
-              </label>
+                  <div className="space-y-1">
+                    <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                      Status
+                    </label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#111827] text-neutral-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
+                    >
+                      <option value="ordered">ordered</option>
+                      <option value="received">received</option>
+                      <option value="canceled">canceled</option>
+                    </select>
+                  </div>
+                </div>
 
-              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                Order Notes
-                <input
-                  type="text"
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                  placeholder="E.g., Monthly refill notes..."
-                />
-              </label>
-            </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Order Notes
+                  </label>
+                  <input
+                    type="text"
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    placeholder="E.g., Monthly refill notes..."
+                    className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all"
+                  />
+                </div>
 
-            {/* Add Item Panel within edit */}
-            <div className="border border-white/10 bg-white/5 p-4 rounded-xl space-y-3">
-              <h4 className="text-xs font-bold text-white">Add Medicine Item</h4>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
-                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                  Medicine
-                  <select
-                    value={editMedicineId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setEditMedicineId(id);
-                      const m = medicines.find(item => item.id === id);
-                      setEditPrice(m ? m.price : '');
-                    }}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
+                {/* Add Item Panel within edit */}
+                <div className="border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.03] p-3.5 rounded-xl space-y-3">
+                  <h4 className="text-xs font-bold text-neutral-900 dark:text-white">Add Medicine Item</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="space-y-1">
+                      <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                        Medicine
+                      </label>
+                      <select
+                        value={editMedicineId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          setEditMedicineId(id);
+                          setEditTopFieldsDirty(false);
+                          const m = medicines.find(item => String(item.id) === String(id));
+                          if (m) {
+                            setEditPrice(m.price);
+                            setEditExpiryDate(m.expiryDate || '');
+                          } else {
+                            setEditPrice('');
+                            setEditExpiryDate('');
+                          }
+                        }}
+                        className="w-full px-3 py-2 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#111827] text-neutral-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
+                      >
+                        <option value="">Select medicine...</option>
+                        {medicines.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                        Unit Price (Rs.)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editPrice}
+                        onChange={(e) => {
+                          setEditPrice(e.target.value === '' ? '' : Number(e.target.value));
+                          setEditTopFieldsDirty(true);
+                        }}
+                        placeholder="0.00"
+                        className="w-full px-3 py-2 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                        Quantity
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editQuantity}
+                        onChange={(e) => {
+                          setEditQuantity(e.target.value === '' ? '' : Number(e.target.value));
+                          setEditTopFieldsDirty(true);
+                        }}
+                        className="w-full px-3 py-2 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                        Expiry Date
+                      </label>
+                      <input
+                        type="date"
+                        value={editExpiryDate}
+                        onChange={(e) => {
+                          setEditExpiryDate(e.target.value);
+                          setEditTopFieldsDirty(true);
+                        }}
+                        className="w-full px-3 py-2 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none transition-all font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleEditAddItem}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
-                    <option value="">Select medicine...</option>
-                    {medicines.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <Plus size={12} />
+                    Add to List
+                  </button>
+                </div>
 
-                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                  Unit Price (Rs.)
-                  <input
-                    type="number"
-                    min={0}
-                    value={editPrice}
-                    onChange={(e) => setEditPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </label>
+                {/* Table of items in Edit */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] text-neutral-600 dark:text-neutral-400 uppercase font-bold tracking-wider">
+                    Items in this Order ({editOrderItems.length})
+                  </span>
+                  <div className="overflow-x-auto border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5">
+                    <table className="w-full table-auto text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/5 text-[10px] uppercase text-neutral-500 dark:text-neutral-400 font-bold">
+                          <th className="p-2.5">Medicine</th>
+                          <th className="p-2.5 text-right">Price</th>
+                          <th className="p-2.5 text-right">Qty</th>
+                          <th className="p-2.5 text-right">Total</th>
+                          <th className="p-2.5 text-center">Expiry</th>
+                          <th className="p-2.5 text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {editOrderItems.map((item, idx) => (
+                          <tr key={idx} className="border-b border-neutral-100 dark:border-white/10 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/5">
+                            <td className="p-2.5 font-semibold text-neutral-900 dark:text-white">{item.medicineName}</td>
+                            <td className="p-2 text-right">
+                              <input
+                                type="number"
+                                min={0}
+                                value={item.price}
+                                onChange={(e) => handleEditOrderItemField(idx, 'price', e.target.value === '' ? 0 : Number(e.target.value))}
+                                className="w-20 px-2 py-1 text-right font-mono text-xs border border-neutral-200 dark:border-white/10 rounded-lg bg-white dark:bg-white/5 text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                              />
+                            </td>
+                            <td className="p-2 text-right">
+                              <input
+                                type="number"
+                                min={1}
+                                value={item.quantity}
+                                onChange={(e) => handleEditOrderItemField(idx, 'quantity', Math.max(1, Number(e.target.value) || 1))}
+                                className="w-16 px-2 py-1 text-right font-mono text-xs border border-neutral-200 dark:border-white/10 rounded-lg bg-white dark:bg-white/5 text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                              />
+                            </td>
+                            <td className="p-2.5 text-right font-mono text-indigo-600 dark:text-indigo-300 whitespace-nowrap">Rs. {(item.price * item.quantity).toLocaleString()}</td>
+                            <td className="p-2 text-center">
+                              <input
+                                type="date"
+                                value={item.expiryDate || ''}
+                                onChange={(e) => handleEditOrderItemField(idx, 'expiryDate', e.target.value)}
+                                className="px-2 py-1 font-mono text-xs border border-neutral-200 dark:border-white/10 rounded-lg bg-white dark:bg-white/5 text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                              />
+                            </td>
+                            <td className="p-2.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleEditRemoveItem(item.medicineId)}
+                                className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200 dark:border-rose-500/20 bg-rose-50 dark:bg-rose-500/10 cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-neutral-50 dark:bg-white/5 text-xs font-bold text-neutral-900 dark:text-white border-t border-neutral-200 dark:border-white/10">
+                          <td colSpan={3} className="p-2.5 text-right">Grand Total:</td>
+                          <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-mono">
+                            Rs. {editOrderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}
+                          </td>
+                          <td colSpan={2}></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </SheetBody>
 
-                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                  Quantity
-                  <input
-                    type="number"
-                    min={1}
-                    value={editQuantity}
-                    onChange={(e) => setEditQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </label>
-
-                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
-                  Expiry Date
-                  <input
-                    type="date"
-                    value={editExpiryDate}
-                    onChange={(e) => setEditExpiryDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </label>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleEditAddItem}
-                className="px-3 py-1.5 rounded bg-white/5 border border-white/10 text-xs font-bold text-neutral-200 hover:bg-white/10"
-              >
-                Add to List
-              </button>
-            </div>
-
-            {/* Table of items in Edit */}
-            <div className="space-y-1.5">
-              <span className="text-[10px] text-neutral-400 uppercase font-bold">Items in this Order ({editOrderItems.length})</span>
-              <div className="border border-white/10 rounded-xl bg-white/5 overflow-hidden">
-                <table className="w-full min-w-[720px] table-auto text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-neutral-400 font-bold">
-                      <th className="p-2.5">Medicine</th>
-                      <th className="p-2.5 text-right">Price</th>
-                      <th className="p-2.5 text-right">Qty</th>
-                      <th className="p-2.5 text-right">Total</th>
-                      <th className="p-2.5 text-center">Expiry</th>
-                      <th className="p-2.5 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {editOrderItems.map((item, idx) => (
-                      <tr key={idx} className="border-b border-white/10 text-xs text-neutral-200 hover:bg-white/5">
-                        <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
-                        <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
-                        <td className="p-2.5 text-right font-mono">{item.quantity}</td>
-                        <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
-                        <td className="p-2.5 text-center font-mono text-neutral-400">{item.expiryDate || 'N/A'}</td>
-                        <td className="p-2.5 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleEditRemoveItem(item.medicineId)}
-                            className="text-rose-400 hover:text-rose-300 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-500/20 bg-rose-500/10"
-                          >
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="bg-white/5 text-xs font-bold text-white border-t border-white/10">
-                      <td colSpan={3} className="p-2.5 text-right">Grand Total:</td>
-                      <td className="p-2.5 text-right text-emerald-400 font-mono">
-                        Rs. {editOrderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}
-                      </td>
-                      <td colSpan={2}></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => setEditingPurchase(null)}
-                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-neutral-200 hover:bg-white/10"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveEdit}
-                disabled={editOrderItems.length === 0}
-                className="px-4 py-2 rounded-lg bg-indigo-600 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <SheetFooter className="bg-neutral-50 dark:bg-white/[0.02]">
+                <button
+                  type="button"
+                  onClick={() => setEditingPurchase(null)}
+                  className="px-4 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/10 rounded-xl transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEdit}
+                  disabled={editOrderItems.length === 0}
+                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-xl shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  Save Changes
+                </button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </ResponsiveLayout>
   );
 }

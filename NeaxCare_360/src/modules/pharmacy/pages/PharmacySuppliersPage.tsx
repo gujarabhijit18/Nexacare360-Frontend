@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../i18n';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -87,6 +89,7 @@ interface PharmacySuppliersPageProps {
 }
 
 export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPageProps) {
+  const { t } = useTranslation();
   const { suppliers, loading, error, addSupplier, updateSupplier, deleteSupplier, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -819,8 +822,8 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
       {embedded ? (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs">
           <div>
-            <h3 className="text-sm font-bold text-neutral-800">Authorized Suppliers Directory</h3>
-            <p className="text-xs text-neutral-500">Track medicine distributors, registered supplier partners and purchase orders</p>
+            <h3 className="text-sm font-bold text-neutral-800">{t('pharmacyInventory.suppliers.title', 'Authorized Suppliers Directory')}</h3>
+            <p className="text-xs text-neutral-500">{t('pharmacyInventory.suppliers.subtitle', 'Track medicine distributors, registered supplier partners and purchase orders')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200 mr-1">
@@ -921,9 +924,9 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Suppliers" value={suppliers.length} hint="Registered vendor partners" icon={Truck} color="indigo" className="h-full" />
-        <StatCard title="Active Suppliers" value={suppliers.filter(s => s.status === 'Active').length} hint="Current supply partners" icon={CheckCircle2} color="emerald" className="h-full" />
-        <StatCard title="Inactive Suppliers" value={suppliers.filter(s => s.status === 'Inactive').length} hint="Suspended vendor accounts" icon={XCircle} color="rose" className="h-full" />
+        <StatCard title={t('pharmacyInventory.suppliers.totalSuppliers', 'Total Suppliers')} value={suppliers.length} hint={t('pharmacyInventory.stats.totalSuppliersHint', 'Active suppliers')} icon={Truck} color="indigo" className="h-full" />
+        <StatCard title={t('pharmacyInventory.suppliers.activeSuppliers', 'Active Suppliers')} value={suppliers.filter(s => s.status === 'Active').length} hint={t('pharmacyInventory.stats.totalSuppliersHint', 'Active suppliers')} icon={CheckCircle2} color="emerald" className="h-full" />
+        <StatCard title={t('pharmacyInventory.suppliers.inactiveSuppliers', 'Inactive Suppliers')} value={suppliers.filter(s => s.status === 'Inactive').length} hint={t('pharmacyInventory.warehouses.inactive', 'Inactive')} icon={XCircle} color="rose" className="h-full" />
         <StatCard title="Total Orders" value={suppliers.reduce((sum, s) => sum + (s.totalOrders || 0), 0)} hint="Purchase orders placed" icon={ShoppingCart} color="purple" className="h-full" />
       </div>
 
