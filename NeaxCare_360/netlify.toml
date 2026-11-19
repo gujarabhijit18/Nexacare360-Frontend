@@ -3,7 +3,11 @@
   command = "npm run build"
   publish = "dist"
 
-# Proxy all API calls server-side via Serverless Function → bypasses Netlify CDN non-standard port block
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Frontend uses /api/v1/* → testing API https://api-testing.nexacare360.com/api/v1/*
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/proxy/:splat"
