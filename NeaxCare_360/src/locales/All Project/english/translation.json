@@ -2232,6 +2232,7 @@
       "voice-ai": "Voice AI",
       "ai-whatsapp": "WhatsApp Reminder",
       "ai-message-reminder": "Message Reminder",
+      "ai-email-reminder": "Email Reminder",
       "ai-voice-reminder": "Calling Reminder",
       "ai-incoming-call": "Incoming Call Router"
     },
