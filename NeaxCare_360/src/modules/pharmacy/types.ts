@@ -154,19 +154,32 @@ export interface PurchasesSummary {
   total_spent?: number;
 }
 
+export interface PurchaseOrderItem {
+  id?: number | string;
+  medicineId: string;
+  medicineName: string;
+  quantity: number;
+  price: number;
+  lineTotal?: number;
+  expiryDate?: string;
+}
+
 export interface PurchaseOrder {
   id: string;
   dbId?: number;
+  supplierId?: number | string;
   supplier: string;
   medicineCount: number;
   totalAmount: number;
   orderDate: string;
+  receivedAt?: string;
   deliveryStatus: PurchaseStatus;
   medicines?: string;
   purchaseNumber?: string;
   expiryDate?: string;
   status?: string;
   notes?: string;
+  items?: PurchaseOrderItem[];
   data?: any;
 }
 
