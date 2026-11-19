@@ -257,6 +257,7 @@ export declare const hasApiAccessToken: () => boolean;
 export declare const setLoggingOutFlag: (val?: boolean) => void;
 export declare const resetSessionExpiredFlag: () => void;
 export declare const handleGlobalSessionExpiration: () => void;
+export declare const isJwtTokenExpired: (token: string | null | undefined) => boolean;
 
 export declare const getBulkDoctorTemplateApi: () => Promise<Blob>;
 export declare const uploadBulkDoctorsApi: (file: File) => Promise<any>;
@@ -2064,8 +2065,7 @@ export interface LabResult {
 }
 
 export declare const enterLabResultApi: (payload: {
-  sample_id?: number;
-  test_order_id?: number;
+  sample_id: number;
   parameter_name: string;
   result_value: string;
   remark?: string;
@@ -2122,9 +2122,9 @@ export interface LabReport {
 }
 
 export declare const createLabReportApi: (payload: {
-  test_order_id: number;
-  test_result_id?: number;
-  summary: string;
+  test_result_id: number;
+  summary?: string;
+  remarks?: string;
 }) => Promise<ApiResponse<LabReport>>;
 
 export declare const listLabReportsApi: (params?: {
@@ -2335,6 +2335,11 @@ export declare const assignPatientToNurseApi: (
 ) => Promise<ApiResponse<any>>;
 
 export declare const listNursePatientsApi: (
+  nurseId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const listNursePatientStatusesApi: (
   nurseId: number | string,
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
@@ -2627,6 +2632,9 @@ export interface EmergencyAlertPayload {
   patient_id?: number;
   emergency_type: string;
   message: string;
+  appointment_id?: number;
+  doctor_id?: number;
+  doctor_name?: string;
 }
 
 export interface EmergencyAlertResponseItem {
@@ -2642,7 +2650,7 @@ export declare const createEmergencyAlertApi: (
   payload: EmergencyAlertPayload
 ) => Promise<ApiResponse<EmergencyAlertResponseItem>>;
 
-export declare const listNurseEmergencyAlertsApi: () => Promise<ApiResponse<EmergencyAlertResponseItem[]>>;
+export declare const listNurseEmergencyAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<EmergencyAlertResponseItem[]>>;
 
 export declare const getNurseEmergencyAlertByIdApi: (
   alertId: number | string

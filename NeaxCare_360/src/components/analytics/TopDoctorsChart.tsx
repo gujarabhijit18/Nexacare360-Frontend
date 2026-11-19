@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Award, Medal, Trophy } from 'lucide-react';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import type { TopDoctor } from '@/types/analytics';
@@ -18,6 +19,7 @@ const RANK_STYLES = [
 const RANK_ICONS = [Trophy, Medal, Award];
 
 export function TopDoctorsChart({ doctors }: TopDoctorsChartProps) {
+  const { t } = useTranslation();
   const sortedDoctors = useMemo(
     () => [...doctors].sort((a, b) => b.appointments - a.appointments),
     [doctors]
@@ -30,12 +32,12 @@ export function TopDoctorsChart({ doctors }: TopDoctorsChartProps) {
 
   return (
     <ChartCardShell
-      title="Top Performing Doctors"
-      subtitle="Ranked by total appointment volume"
+      title={t('analyticsReportsPage.doctors.topTitle')}
+      subtitle={t('analyticsReportsPage.doctors.topSubtitle')}
       variant="light"
       height="large"
       isEmpty={sortedDoctors.length === 0}
-      emptyMessage="No doctor performance data available yet."
+      emptyMessage={t('analyticsReportsPage.doctors.topEmpty')}
     >
       <div className="space-y-3">
         {sortedDoctors.map((doctor, index) => {
@@ -59,7 +61,7 @@ export function TopDoctorsChart({ doctors }: TopDoctorsChartProps) {
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{doctor.name}</p>
-                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400">ID #{doctor.doctor_id}</p>
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400">{t('analyticsReportsPage.doctors.doctorId', { id: doctor.doctor_id })}</p>
                   </div>
                 </div>
                 <p className="text-sm font-bold text-cyan-600">

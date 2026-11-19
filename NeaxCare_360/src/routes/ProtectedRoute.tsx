@@ -33,7 +33,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const allowedItems = ROLE_NAV_ITEMS[currentUser.role as UserRole] || [];
 
   if (page !== 'dashboard' || !allowedItems.includes('dashboard')) {
-    const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-voice-reminder', 'ai-incoming-call', 'ai-faq', 'ai-insights', 'ai-revenue-forecast'].includes(page);
+    const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-email-reminder', 'ai-voice-reminder', 'ai-incoming-call', 'ai-faq', 'ai-insights', 'ai-revenue-forecast'].includes(page);
     const isCmsModule = ['cms-icu-dashboard', 'cms-live-monitoring', 'cms-critical-alerts', 'cms-vital-history', 'cms-reports'].includes(page);
     const isVoiceAiControlCenter = page === 'voice-ai';
 

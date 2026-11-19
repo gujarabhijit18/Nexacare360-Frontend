@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import type { VoiceReminderLanguageItem } from '@/types/analytics';
@@ -18,6 +19,7 @@ const LANGUAGE_DOT_CLASSES = [
 ];
 
 export function VoiceReminderLanguageChart({ data }: VoiceReminderLanguageChartProps) {
+  const { t } = useTranslation();
   const chartData = useMemo(
     () =>
       data.map((item) => ({
@@ -31,16 +33,16 @@ export function VoiceReminderLanguageChart({ data }: VoiceReminderLanguageChartP
 
   return (
     <ChartCardShell
-      title="Language Breakdown"
-      subtitle="Voice reminders distributed by patient language"
+      title={t('analyticsReportsPage.voice.languageTitle')}
+      subtitle={t('analyticsReportsPage.voice.languageSubtitle')}
       variant="light"
       isEmpty={chartData.length === 0}
-      emptyMessage="No language distribution data available."
+      emptyMessage={t('analyticsReportsPage.voice.languageEmpty')}
     >
       <BarAnalyticsChart
         data={chartData}
         xKey="language"
-        bars={[{ dataKey: 'calls', name: 'Calls', color: '#3b82f6' }]}
+        bars={[{ dataKey: 'calls', name: t('analyticsReportsPage.voice.callsSeries'), color: '#3b82f6' }]}
         variant="light"
         showLegend={false}
       />

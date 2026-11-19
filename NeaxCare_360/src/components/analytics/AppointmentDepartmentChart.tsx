@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import type { DashboardChartItem } from '@/types/analytics';
@@ -9,6 +10,7 @@ interface AppointmentDepartmentChartProps {
 }
 
 export function AppointmentDepartmentChart({ data }: AppointmentDepartmentChartProps) {
+  const { t } = useTranslation();
   const pieData = useMemo(
     () =>
       data.map((item, index) => ({
@@ -23,11 +25,11 @@ export function AppointmentDepartmentChart({ data }: AppointmentDepartmentChartP
 
   return (
     <ChartCardShell
-      title="Department Breakdown"
-      subtitle="Appointments distributed across hospital departments"
+      title={t('analyticsReportsPage.appointments.departmentTitle')}
+      subtitle={t('analyticsReportsPage.appointments.departmentSubtitle')}
       variant="light"
       isEmpty={pieData.length === 0}
-      emptyMessage="No department-level appointment data for this period."
+      emptyMessage={t('analyticsReportsPage.appointments.departmentEmpty')}
     >
       <PieAnalyticsChart data={pieData} variant="light" donut showLegend />
       <div className="mt-4 space-y-2">

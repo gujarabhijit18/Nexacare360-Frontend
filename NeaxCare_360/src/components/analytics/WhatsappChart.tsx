@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import type { DashboardChart } from '@/types/analytics';
@@ -9,6 +10,7 @@ interface WhatsappChartProps {
 }
 
 export function WhatsappChart({ chart }: WhatsappChartProps) {
+  const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
       chart.data.map((item) => ({
@@ -21,11 +23,11 @@ export function WhatsappChart({ chart }: WhatsappChartProps) {
   return (
     <ChartCardShell
       title={chart.name}
-      subtitle="WhatsApp messaging analytics visualization"
+      subtitle={t('analyticsReportsPage.whatsapp.chartSubtitle')}
       variant="light"
       height="large"
       isEmpty={mappedData.length === 0}
-      emptyMessage="No chart data available for this period."
+      emptyMessage={t('analyticsReportsPage.whatsapp.chartEmpty')}
     >
       <BarAnalyticsChart
         data={mappedData}

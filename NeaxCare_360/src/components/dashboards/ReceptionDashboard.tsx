@@ -1327,6 +1327,7 @@ export function ReceptionDashboard() {
 
   // Page-scoped schedule fetching: Triggers for doctors on the active page
   useEffect(() => {
+    if (activeWorkspaceTab !== 'doctorSchedule') return;
     if (paginatedDoctorsList.length === 0) return;
 
     // Filter doctors on the active page whose schedules haven't been loaded yet
@@ -1388,7 +1389,7 @@ export function ReceptionDashboard() {
     return () => {
       isMounted = false;
     };
-  }, [docPage, paginatedDoctorsList]);
+  }, [activeWorkspaceTab, docPage, paginatedDoctorsList]);
 
   // Statistics counters for selected date (strictly reflects backend API stats when present)
   const totalRegisteredPatients = (apiStats && apiStats.total_registered_patients !== undefined)

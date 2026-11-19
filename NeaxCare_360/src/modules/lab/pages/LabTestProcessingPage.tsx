@@ -29,12 +29,28 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageTitleBlock } from '@/components/ui/typography';
 import {
   TableLoadingSkeleton,
-  EmptyDataState
+  EmptyDataState,
+  QueryErrorState
 } from '@/shared/performance';
 
+function toPositiveIntId(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const parsed = parseInt(value.trim(), 10);
+    return parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
+function getNumericResultId(result: any): number | null {
+  if (!result || result.isStatusOnly) return null;
+  return toPositiveIntId(result.dbId) ?? toPositiveIntId(result.id) ?? toPositiveIntId(result.result_id);
+}
 
 export function LabTestProcessingPage() {
-  const { testOrders, samples, testResults, submitForApproval, refreshOrders, loading } = useLab();
+  const { testOrders, samples, testResults, submitForApproval, refreshOrders, loading, error } = useLab();
   const { toast } = useToast();
 
   // State
@@ -221,10 +237,10 @@ export function LabTestProcessingPage() {
         if (Array.isArray(items) && items.length > 0) {
           const matched = (orderSampleCode ? items.find((s: any) => s.sample_code === orderSampleCode || String(s.id) === orderSampleCode) : null)
             || (orderDbId ? items.find((s: any) => Number(s.test_order_id) === Number(orderDbId)) : null)
-            || items.find((s: any) => s.order_number === order.id || String(s.test_order_id) === String(order.id))
-            || items[0];
+            || items.find((s: any) => s.order_number === order.id || String(s.test_order_id) === String(order.id));
           if (matched) {
-            const rawDbId = typeof matched.id === 'number' ? matched.id : Number(matched.id);
+            const rawDbId = toPositiveIntId(matched.id);
+            if (!rawDbId) return existing || null;
             setLiveSamples(prev => {
               const ids = new Set(prev.map(p => p.id));
               const newOnes = items.filter((it: any) => !ids.has(it.id));
@@ -353,7 +369,7 @@ export function LabTestProcessingPage() {
 
     // 4. Completed / Approved status indicates result is already entered
     if (order.status === 'Completed' || order.status === 'Approved') {
-      return { id: orderDbId || 1, status: order.status, isStatusOnly: true };
+      return { status: order.status, isStatusOnly: true };
     }
 
     return null;
@@ -493,7 +509,7 @@ export function LabTestProcessingPage() {
     const existingResult = await fetchResultForOrder(order);
 
     if (existingResult) {
-      setSelectedResultId(existingResult.id);
+      setSelectedResultId(getNumericResultId(existingResult));
       if (existingResult.sample_id) {
         setSampleDbId(Number(existingResult.sample_id));
         const resCode = `SAM-${existingResult.sample_id}`;
@@ -560,8 +576,7 @@ export function LabTestProcessingPage() {
     const existingResult = await fetchResultForOrder(order);
 
     if (existingResult && !existingResult.isStatusOnly) {
-      const resId = existingResult.id || existingResult.dbId;
-      setSelectedResultId(typeof resId === 'number' ? resId : (Number(String(resId).replace(/\D+/g, '')) || null));
+      setSelectedResultId(getNumericResultId(existingResult));
       if (existingResult.sample_id || existingResult.sampleId) {
         const sId = Number(existingResult.sample_id || existingResult.sampleId);
         setSampleDbId(sId);
@@ -593,7 +608,7 @@ export function LabTestProcessingPage() {
       }
     } else {
       // Keep in update mode, populate with existing order notes/template values
-      setSelectedResultId(typeof order.dbId === 'number' ? order.dbId : null);
+      setSelectedResultId(null);
       populateDefaultParameters(order.testType);
       const defVal = getDefaultResultValue(order.testType);
       setResultValue(order.resultValue || order.notes || defVal);
@@ -636,42 +651,22 @@ export function LabTestProcessingPage() {
 
     setIsSubmitting(true);
     try {
-      const orderDbId = typeof selectedOrder.dbId === 'number' && !isNaN(selectedOrder.dbId)
-        ? selectedOrder.dbId
-        : (typeof selectedOrder.id === 'number' && !isNaN(selectedOrder.id)
-          ? selectedOrder.id
-          : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
-
-      let cleanSampleId: number | null = null;
-      if (typeof sampleDbId === 'number' && !isNaN(sampleDbId) && sampleDbId > 0) {
-        cleanSampleId = sampleDbId;
-      } else {
+      let cleanSampleId: number | null = toPositiveIntId(sampleDbId);
+      if (!cleanSampleId) {
         const sData = resolveSampleData(selectedOrder);
-        if (typeof sData.dbId === 'number' && !isNaN(sData.dbId) && sData.dbId > 0) {
-          cleanSampleId = sData.dbId;
-        } else if (typeof selectedOrder.sampleId === 'number' && selectedOrder.sampleId > 0) {
-          cleanSampleId = selectedOrder.sampleId;
-        }
+        cleanSampleId = toPositiveIntId(sData.dbId) ?? toPositiveIntId(selectedOrder.sampleId);
       }
 
       if (!cleanSampleId) {
         const liveSample = await findSampleForOrderAsync(selectedOrder);
-        if (liveSample && typeof liveSample.dbId === 'number' && liveSample.dbId > 0) {
-          cleanSampleId = liveSample.dbId;
+        const liveSampleId = toPositiveIntId(liveSample?.dbId) ?? toPositiveIntId(liveSample?.id);
+        if (liveSampleId) {
+          cleanSampleId = liveSampleId;
           setSampleDbId(cleanSampleId);
         }
       }
 
-      if (!cleanSampleId) {
-        if (orderDbId && typeof orderDbId === 'number' && orderDbId > 0) {
-          cleanSampleId = orderDbId;
-        } else {
-          const digits = String(selectedOrder.sampleId || sampleCodeDisplay || '').match(/\d+/);
-          cleanSampleId = digits ? parseInt(digits[0], 10) : 1;
-        }
-      }
-
-      const updateResultId = selectedResultId || getOrderResult(selectedOrder)?.id;
+      const updateResultId = selectedResultId || getNumericResultId(getOrderResult(selectedOrder));
       if (formMode === 'update' && updateResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
@@ -690,6 +685,10 @@ export function LabTestProcessingPage() {
         await updateLabResultApi(updateResultId, updatePayload);
         toast.success('Test result updated successfully.');
       } else {
+        if (!cleanSampleId) {
+          toast.error('No sample ID was found for this order. Collect a sample before entering results.');
+          return;
+        }
         // POST /api/v1/lab/results
         const enterPayload: any = {
           sample_id: cleanSampleId,
@@ -700,16 +699,14 @@ export function LabTestProcessingPage() {
           normal_range: normalRange.trim() || null,
           is_critical: abnormalFlag === 'Critical',
         };
-        if (orderDbId) {
-          enterPayload.test_order_id = orderDbId;
-        }
         if (documentFile) {
           enterPayload.document = documentFile;
         }
 
         const res = await enterLabResultApi(enterPayload);
-        if ((res as any)?.data?.id) {
-          setSelectedResultId((res as any).data.id);
+        const createdResultId = toPositiveIntId((res as any)?.data?.id);
+        if (createdResultId) {
+          setSelectedResultId(createdResultId);
         }
         toast.success('Test result entered successfully.');
       }
@@ -737,42 +734,22 @@ export function LabTestProcessingPage() {
 
     setIsSubmitting(true);
     try {
-      const orderDbId = typeof selectedOrder.dbId === 'number' && !isNaN(selectedOrder.dbId)
-        ? selectedOrder.dbId
-        : (typeof selectedOrder.id === 'number' && !isNaN(selectedOrder.id)
-          ? selectedOrder.id
-          : (/^\d+$/.test(String(selectedOrder.id || '')) ? Number(selectedOrder.id) : undefined));
-
-      let cleanSampleId: number | null = null;
-      if (typeof sampleDbId === 'number' && !isNaN(sampleDbId) && sampleDbId > 0) {
-        cleanSampleId = sampleDbId;
-      } else {
+      let cleanSampleId: number | null = toPositiveIntId(sampleDbId);
+      if (!cleanSampleId) {
         const sData = resolveSampleData(selectedOrder);
-        if (typeof sData.dbId === 'number' && !isNaN(sData.dbId) && sData.dbId > 0) {
-          cleanSampleId = sData.dbId;
-        } else if (typeof selectedOrder.sampleId === 'number' && selectedOrder.sampleId > 0) {
-          cleanSampleId = selectedOrder.sampleId;
-        }
+        cleanSampleId = toPositiveIntId(sData.dbId) ?? toPositiveIntId(selectedOrder.sampleId);
       }
 
       if (!cleanSampleId) {
         const liveSample = await findSampleForOrderAsync(selectedOrder);
-        if (liveSample && typeof liveSample.dbId === 'number' && liveSample.dbId > 0) {
-          cleanSampleId = liveSample.dbId;
+        const liveSampleId = toPositiveIntId(liveSample?.dbId) ?? toPositiveIntId(liveSample?.id);
+        if (liveSampleId) {
+          cleanSampleId = liveSampleId;
           setSampleDbId(cleanSampleId);
         }
       }
 
-      if (!cleanSampleId) {
-        if (orderDbId && typeof orderDbId === 'number' && orderDbId > 0) {
-          cleanSampleId = orderDbId;
-        } else {
-          const digits = String(selectedOrder.sampleId || sampleCodeDisplay || '').match(/\d+/);
-          cleanSampleId = digits ? parseInt(digits[0], 10) : 1;
-        }
-      }
-
-      const updateResultId = selectedResultId || getOrderResult(selectedOrder)?.id;
+      const updateResultId = selectedResultId || getNumericResultId(getOrderResult(selectedOrder));
       let resultDbId = updateResultId;
 
       if (formMode === 'update' && updateResultId) {
@@ -791,6 +768,10 @@ export function LabTestProcessingPage() {
         }
         await updateLabResultApi(updateResultId, updatePayload);
       } else {
+        if (!cleanSampleId) {
+          toast.error('No sample ID was found for this order. Collect a sample before entering results.');
+          return;
+        }
         // POST /api/v1/lab/results
         const enterPayload: any = {
           sample_id: cleanSampleId,
@@ -801,17 +782,20 @@ export function LabTestProcessingPage() {
           normal_range: normalRange.trim() || null,
           is_critical: abnormalFlag === 'Critical',
         };
-        if (orderDbId) {
-          enterPayload.test_order_id = orderDbId;
-        }
         if (documentFile) {
           enterPayload.document = documentFile;
         }
         const res = await enterLabResultApi(enterPayload);
-        resultDbId = (res as any)?.data?.id;
+        resultDbId = toPositiveIntId((res as any)?.data?.id);
       }
 
-      await submitForApproval(selectedOrder.id, resultDbId && !isNaN(Number(resultDbId)) ? Number(resultDbId) : undefined);
+      const numericResultId = toPositiveIntId(resultDbId);
+      if (!numericResultId) {
+        toast.error('A valid test result ID is required to submit a report. Enter the test result first.');
+        return;
+      }
+
+      await submitForApproval(selectedOrder.id, numericResultId);
       toast.success('Results submitted for doctor review and approval.');
       await refreshOrders();
       await fetchLiveResults();
@@ -921,7 +905,13 @@ export function LabTestProcessingPage() {
 
         {/* Table Content */}
         <div className="min-h-[360px]">
-          {loading && allOrders.length === 0 ? (
+          {error ? (
+            <QueryErrorState
+              error={error}
+              message="Failed to load lab tests"
+              onRetry={() => { void refreshOrders(); }}
+            />
+          ) : loading && allOrders.length === 0 ? (
             <div className="p-5"><TableLoadingSkeleton rows={5} columns={8} /></div>
           ) : allOrders.length === 0 ? (
             <EmptyDataState

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
 import { AnalyticsDateFilter } from './AnalyticsDateFilter';
 import { RevenueKPICards } from './RevenueKPICards';
@@ -11,6 +12,7 @@ import type { RevenueDateRange } from '@/types/analytics';
 import { getCurrentMonthRange } from '@/utils/analyticsFormat';
 
 export function RevenueAnalyticsSection() {
+  const { t } = useTranslation();
   const defaultRange = useMemo(() => getCurrentMonthRange(), []);
   const [draftRange, setDraftRange] = useState<RevenueDateRange>(defaultRange);
   const [appliedRange, setAppliedRange] = useState<RevenueDateRange>(defaultRange);
@@ -32,10 +34,10 @@ export function RevenueAnalyticsSection() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
-              Revenue Analytics
+              {t('analyticsReportsPage.revenue.title')}
             </h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Billing, collections, and payment channel insights
+              {t('analyticsReportsPage.revenue.description')}
             </p>
           </div>
           <Button
@@ -48,12 +50,12 @@ export function RevenueAnalyticsSection() {
             disabled={isFetching}
           >
             <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-            Refresh Revenue
+            {t('analyticsReportsPage.revenue.refresh')}
           </Button>
         </div>
 
         <AnalyticsDateFilter
-          label="Revenue Period"
+          label={t('analyticsReportsPage.revenue.periodLabel')}
           value={draftRange}
           onChange={setDraftRange}
           onApply={() => setAppliedRange(draftRange)}
@@ -76,13 +78,13 @@ export function RevenueAnalyticsSection() {
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">
           <CardContent className="space-y-4 pt-6">
-            <p className="text-sm font-semibold text-rose-200">Unable to load revenue analytics.</p>
+            <p className="text-sm font-semibold text-rose-200">{t('analyticsReportsPage.revenue.unableToLoad')}</p>
             <p className="text-sm text-rose-100/90">
-              {(error as Error)?.message || 'Please try again later.'}
+              {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
             </p>
             <Button type="button" variant="secondary" onClick={() => void refetch()}>
               <RefreshCw className="h-4 w-4" />
-              Retry
+              {t('analyticsReportsPage.retry')}
             </Button>
           </CardContent>
         </Card>

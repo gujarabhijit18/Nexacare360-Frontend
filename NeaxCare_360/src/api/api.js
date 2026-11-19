@@ -1,9 +1,20 @@
 import axios from "axios";
 import { toast } from "../hooks/useToast";
+import {
+  initNetworkConnectivity,
+  isBrowserOffline,
+  isNetworkFailureError,
+} from "../utils/networkConnectivity";
+import { clearAllOfflineData, getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
 
+initNetworkConnectivity();
+
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ??
-  (import.meta.env.DEV ? "/api/v1" : "https://api-testing.nexacare360.com/api/v1");
+  configuredBaseUrl &&
+  !/^https:\/\/api\.nexacare360\.com\/api\/v1\/?$/i.test(configuredBaseUrl)
+    ? configuredBaseUrl
+    : "/api/v1";
 
 const API_TIMEOUT_MS = 20_000;
 
@@ -138,6 +149,11 @@ export const getApiAccessToken = () => {
   if (isJwtTokenExpired(rawToken)) {
     const refreshToken = localStorage.getItem("refresh_token");
     if (!refreshToken || isJwtTokenExpired(refreshToken)) {
+      // Keep tokens while offline so a dropped network cannot wipe a stored session.
+      // Confirmed expiry is still enforced once the browser is online.
+      if (isBrowserOffline()) {
+        return rawToken.trim();
+      }
       clearApiTokens();
       return "";
     }
@@ -176,6 +192,9 @@ export const handleGlobalSessionExpiration = () => {
 
   clearApiTokens();
   localStorage.removeItem("nexacare_session");
+  setStoredAuthSource(null);
+  markOfflineVerifiedMode(false);
+  void clearAllOfflineData();
 
   if (isPublicBrowsePath(path)) {
     resetSessionExpiredFlag();
@@ -279,6 +298,7 @@ api.interceptors.response.use(
       if (!refreshToken || isJwtTokenExpired(refreshToken)) {
         isRefreshing = false;
         processQueue(error, null);
+        // 401 with no usable refresh token is confirmed expiration — not a network drop.
         handleGlobalSessionExpiration();
         return Promise.reject(error);
       }
@@ -312,9 +332,13 @@ api.interceptors.response.use(
           throw new Error("No access token in refresh response");
         }
       } catch (refreshError) {
-        console.error("Refresh token expired or invalid", refreshError);
         isRefreshing = false;
         processQueue(refreshError, null);
+        if (isNetworkFailureError(refreshError)) {
+          console.warn("Token refresh failed due to network; session preserved.");
+          return Promise.reject(refreshError);
+        }
+        console.error("Refresh token expired or invalid", refreshError);
         handleGlobalSessionExpiration();
         return Promise.reject(refreshError);
       }
@@ -333,12 +357,17 @@ export function getApiErrorMessage(error) {
   const data = error?.response?.data ?? error;
   const status = error?.response?.status ?? error?.status;
 
+  if (!error?.response && isBrowserOffline()) {
+    return "You are currently offline. Your session is still saved; retry when the connection returns.";
+  }
+
   if (
     !error?.response &&
     (error?.code === "ERR_NETWORK" ||
       error?.message === "Network Error" ||
       error?.message?.includes("ETIMEDOUT") ||
-      error?.message?.includes("ENETUNREACH"))
+      error?.message?.includes("ENETUNREACH") ||
+      isNetworkFailureError(error))
   ) {
     return "Cannot reach the backend server. Ensure the API is running and VITE_API_PROXY_TARGET points to the correct host.";
   }
@@ -476,38 +505,48 @@ export const getMeApi = async (token) => {
       }
     }
 
+    const verified = await getVerifiedOfflineProfileForRestore();
+    if (verified) {
+      return { success: true, data: verified };
+    }
+
     let sessionUser = null;
     try {
       const rawSession = localStorage.getItem("nexacare_session");
-      if (rawSession) sessionUser = JSON.parse(rawSession);
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession);
+        sessionUser = parsed?.user || parsed;
+      }
     } catch { }
 
-    return {
-      success: true,
-      data: {
-        id: sessionUser?.id || 1,
-        full_name: sessionUser?.name || sessionUser?.full_name || "Pharmacy Staff",
-        name: sessionUser?.name || sessionUser?.full_name || "Pharmacy Staff",
-        email: sessionUser?.email || "pharmacy@nexacare.com",
-        phone: sessionUser?.phone || "+91 98765 43210",
-        phone_number: sessionUser?.phone || "+91 98765 43210",
-        role_name: sessionUser?.role || "pharmacy",
-      },
-    };
-  } catch (error) {
-    if (typeof error?.response?.data === "string" && error.response.data.includes("<")) {
+    if (sessionUser?.authSource === "demo") {
+      throw { message: "Demo Mode cannot restore a verified hospital profile." };
+    }
+
+    if (sessionUser?.id || sessionUser?.email) {
       return {
         success: true,
         data: {
-          id: 1,
-          full_name: "Pharmacy Staff",
-          name: "Pharmacy Staff",
-          email: "pharmacy@nexacare.com",
-          phone: "+91 98765 43210",
-          phone_number: "+91 98765 43210",
-          role_name: "pharmacy",
+          id: sessionUser.id || sessionUser.dbId,
+          full_name: sessionUser.name || sessionUser.full_name,
+          name: sessionUser.name || sessionUser.full_name,
+          email: sessionUser.email,
+          role_name: sessionUser.role || sessionUser.role_name,
+          profile_image: sessionUser.avatar || sessionUser.profile_image || null,
+          user_code: sessionUser.userCode || sessionUser.user_code,
+          nurse_id: sessionUser.nurseId || sessionUser.nurse_id,
         },
       };
+    }
+
+    throw { message: "Unable to load the current user profile." };
+  } catch (error) {
+    const verified = await getVerifiedOfflineProfileForRestore();
+    if (verified) {
+      return { success: true, data: verified };
+    }
+    if (typeof error?.response?.data === "string" && error.response.data.includes("<")) {
+      throw { message: "Unable to load the current user profile." };
     }
     throw error.response?.data ?? { message: error.message };
   }
@@ -1165,9 +1204,9 @@ const isJsonBlob = (blob) =>
 const getPatientApiRoot = () => {
   const envBase = import.meta.env.VITE_API_BASE_URL;
   const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-  let backendRoot = "https://api-testing.nexacare360.com/api/v1";
+  let backendRoot = "https://api-testing.nexacare360.com//api/v1";
   if (import.meta.env.DEV) {
-    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com/api/v1";
+    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com//api/v1";
   } else if (envBase && envBase.startsWith("http")) {
     backendRoot = envBase;
   }
@@ -4758,16 +4797,33 @@ export const exportLabOrdersApi = async (params = {}) =>
     });
     return response.data;
   });
+const parsePositiveLabId = (value) => {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = parseInt(value.trim(), 10);
+    return parsed > 0 ? parsed : null;
+  }
+  return null;
+};
+
+const requirePositiveLabId = (value, message) => {
+  const parsed = parsePositiveLabId(value);
+  if (!parsed) {
+    throw new Error(message);
+  }
+  return parsed;
+};
+
 // LAB SAMPLES
 export const collectSampleApi = async (payload) => {
-  let cleanOrderId = 0;
-  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id)) {
-    cleanOrderId = payload.test_order_id;
-  } else {
-    const rawVal = payload.test_order_id || payload.orderId || payload.testOrderId || payload.id || "";
-    const parsed = parseInt(String(rawVal).replace(/\D/g, ""), 10);
-    cleanOrderId = !isNaN(parsed) ? parsed : 0;
-  }
+  const cleanOrderId = requirePositiveLabId(
+    typeof payload.test_order_id === "number" || (typeof payload.test_order_id === "string" && /^\d+$/.test(String(payload.test_order_id).trim()))
+      ? payload.test_order_id
+      : (payload.orderId || payload.testOrderId),
+    "A valid test order ID is required to collect a sample."
+  );
 
   let colDate = null;
   try {
@@ -4798,12 +4854,12 @@ export const listLabSamplesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/samples", { params }));
 
 export const getLabSampleByIdApi = async (id) => {
-  const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
+  const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
   return handleApiRequest(() => api.get(`/lab/samples/${cleanId}`));
 };
 
 export const updateLabSampleApi = async (id, payload) => {
-  const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
+  const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
   const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
   // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
   delete cleanPayload.status;
@@ -4818,25 +4874,17 @@ export const enterLabResultApi = async (payload) => {
   let body = payload;
   let headers = {};
 
-  if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
+  if (payload instanceof FormData) {
+    requirePositiveLabId(
+      payload.get("sample_id"),
+      "A valid sample ID from the Sample API is required to enter a test result."
+    );
+  } else if (typeof payload === "object" && payload !== null) {
     const formData = new FormData();
-    let cleanSampleId = 1;
-    if (typeof payload.sample_id === "number" && !isNaN(payload.sample_id) && payload.sample_id > 0) {
-      cleanSampleId = Math.floor(payload.sample_id);
-    } else if (typeof payload.sample_id === "string" && /^\d+$/.test(payload.sample_id.trim())) {
-      cleanSampleId = parseInt(payload.sample_id.trim(), 10);
-    } else if (typeof payload.sample_id === "string" && /^(?:SAM|SMP)-?(\d+)$/i.test(payload.sample_id.trim())) {
-      cleanSampleId = parseInt(payload.sample_id.trim().replace(/^(?:SAM|SMP)-?/i, ""), 10);
-    } else if (typeof payload.sample_id === "string" && /\d+/.test(payload.sample_id)) {
-      const match = payload.sample_id.match(/\d+/);
-      if (match) cleanSampleId = parseInt(match[0], 10);
-    } else if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
-      cleanSampleId = Math.floor(payload.test_order_id);
-    }
-
-    if (typeof cleanSampleId !== "number" || isNaN(cleanSampleId) || cleanSampleId <= 0) {
-      cleanSampleId = 1;
-    }
+    const cleanSampleId = requirePositiveLabId(
+      payload.sample_id,
+      "A valid sample ID from the Sample API is required to enter a test result."
+    );
 
     formData.append("sample_id", String(cleanSampleId));
 
@@ -4862,6 +4910,8 @@ export const enterLabResultApi = async (payload) => {
       formData.append("document", payload.document);
     }
     body = formData;
+  } else {
+    throw new Error("A valid sample ID from the Sample API is required to enter a test result.");
   }
 
   if (body instanceof FormData) {
@@ -4918,8 +4968,20 @@ export const updateLabResultApi = async (id, payload) => {
 };
 
 // LAB REPORTS
-export const createLabReportApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/reports", payload));
+export const createLabReportApi = async (payload) => {
+  const testResultId = requirePositiveLabId(
+    payload?.test_result_id,
+    "A valid test result ID from the Result API is required to create a lab report."
+  );
+  const body = { test_result_id: testResultId };
+  if (payload?.summary != null && String(payload.summary).trim() !== "") {
+    body.summary = String(payload.summary).trim();
+  }
+  if (payload?.remarks != null && String(payload.remarks).trim() !== "") {
+    body.remarks = String(payload.remarks).trim();
+  }
+  return handleApiRequest(() => api.post("/lab/reports", body));
+};
 
 export const listLabReportsApi = async (params = {}) => {
   const cleanParams = {};
@@ -4931,17 +4993,13 @@ export const listLabReportsApi = async (params = {}) => {
 };
 
 export const getLabReportByIdApi = async (id) => {
-  let reportId = 1;
-  if (typeof id === "number" && !isNaN(id) && id > 0) {
-    reportId = id;
-  } else if (typeof id === "object" && id !== null) {
-    const raw = id.id || id.report_id || id.reportId;
-    const parsed = parseInt(String(raw).replace(/\D/g, ""), 10);
-    reportId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
-  } else {
-    const parsed = parseInt(String(id).replace(/\D/g, ""), 10);
-    reportId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
-  }
+  const raw = typeof id === "object" && id !== null
+    ? (id.id || id.report_id || id.reportId)
+    : id;
+  const reportId = requirePositiveLabId(
+    raw,
+    "A valid lab report ID is required."
+  );
   return handleApiRequest(() => api.get(`/lab/reports/${reportId}`));
 };
 
@@ -5287,6 +5345,18 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
       }
       throw err;
     }
+  });
+
+// GET /api/v1/nurses/{nurse_id}/patients/status (Swagger: List Nurse Assigned Patient Statuses)
+export const listNursePatientStatusesApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    let nId = parseNurseId(nurseId);
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
+    if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
+    if (params.sort_by) cleanParams.sort_by = params.sort_by;
+    if (params.sort_order) cleanParams.sort_order = params.sort_order;
+    return await api.get(`/nurses/${nId}/patients/status`, { params: cleanParams });
   });
 
 // GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/lab-tests (Swagger: List Nurse Patient Lab Tests)
@@ -5786,15 +5856,24 @@ export const createEmergencyAlertApi = async (payload) =>
   });
 
 // GET /api/v1/nurse/emergency-alerts (Swagger: List Nurse Emergency Alerts)
-export const listNurseEmergencyAlertsApi = async () =>
+export const listNurseEmergencyAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     clearApiCache('/nurse/emergency-alerts');
+    clearApiCache('/nurses/emergency-alerts');
+    clearApiCache('/nurse/emergency-alert');
+    clearApiCache('/emergency-alerts');
     try {
-      return await api.get('/nurse/emergency-alerts');
+      return await api.get('/nurse/emergency-alerts', { params: { _t: Date.now(), ...params } });
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          return await api.get('/nurses/emergency-alerts');
+          return await api.get('/nurses/emergency-alerts', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        try {
+          return await api.get('/nurse/emergency-alert', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        try {
+          return await api.get('/emergency-alerts', { params: { _t: Date.now(), ...params } });
         } catch (_) { }
         return { data: [] };
       }

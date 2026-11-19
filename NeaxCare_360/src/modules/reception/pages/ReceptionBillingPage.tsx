@@ -3597,7 +3597,7 @@ export function ReceptionBillingPage() {
                       ? 'bg-amber-100 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/20'
                       : 'bg-neutral-200 dark:bg-slate-800 text-neutral-700 dark:text-neutral-300'
                     }`}>
-                    {t('receptionBilling.modals.status', 'Status')}: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? t('pharmacy.status.paid', 'Paid') : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? t('pharmacy.status.partial', 'Partial') : t('pharmacy.status.pending', 'Pending'))}
+                    {t('receptionBilling.modals.status', 'Status')}: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? (t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'))) : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? (t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'))) : (t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'))))}
                   </span>
                 </div>
 
@@ -3908,12 +3908,12 @@ export function ReceptionBillingPage() {
                   onChange={(e) => setEditPaymentStatus(e.target.value as ReceptionPaymentStatus)}
                   className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900"
                 >
-                  <option value="Pending">{t('pharmacy.status.pending', 'Pending')}</option>
-                  <option value="Paid">{t('pharmacy.status.paid', 'Paid')}</option>
-                  <option value="Partial">{t('pharmacy.status.partial', 'Partial')}</option>
-                  <option value="Cancelled">{t('pharmacy.status.cancelled', 'Cancelled')}</option>
-                  <option value="Overdue">{t('pharmacy.status.overdue', 'Overdue')}</option>
-                  <option value="Refunded">{t('pharmacy.status.refunded', 'Refunded')}</option>
+                  <option value="Pending">{t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'))}</option>
+                  <option value="Paid">{t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'))}</option>
+                  <option value="Partial">{t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'))}</option>
+                  <option value="Cancelled">{t('receptionBilling.statuses.cancelled', t('billingPage.statuses.cancelled', 'Cancelled'))}</option>
+                  <option value="Overdue">{t('receptionBilling.statuses.overdue', t('billingPage.statuses.overdue', 'Overdue'))}</option>
+                  <option value="Refunded">{t('receptionBilling.statuses.refunded', t('billingPage.statuses.refunded', 'Refunded'))}</option>
                 </select>
               </div>
 

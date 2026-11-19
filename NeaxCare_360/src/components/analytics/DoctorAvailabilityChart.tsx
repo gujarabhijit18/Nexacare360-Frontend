@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import type { DashboardChartItem } from '@/types/analytics';
@@ -29,6 +30,7 @@ function getAvailabilityColor(label: string, index: number): string {
 }
 
 export function DoctorAvailabilityChart({ data }: DoctorAvailabilityChartProps) {
+  const { t } = useTranslation();
   const pieData = useMemo(
     () =>
       data.map((item, index) => {
@@ -47,12 +49,12 @@ export function DoctorAvailabilityChart({ data }: DoctorAvailabilityChartProps) 
 
   return (
     <ChartCardShell
-      title="Availability Breakdown"
-      subtitle="Current doctor roster availability status"
+      title={t('analyticsReportsPage.doctors.availabilityTitle')}
+      subtitle={t('analyticsReportsPage.doctors.availabilitySubtitle')}
       variant="light"
       height="large"
       isEmpty={pieData.length === 0}
-      emptyMessage="No availability data available."
+      emptyMessage={t('analyticsReportsPage.doctors.availabilityEmpty')}
     >
       <div className="flex h-full flex-col justify-between overflow-y-auto pr-1">
         <div className="h-64 min-h-[240px] w-full shrink-0 flex-1">

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -16,6 +17,7 @@ interface DownloadExportDialogProps {
 }
 
 export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialogProps) {
+  const { t } = useTranslation();
   const [exportId, setExportId] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
 
   const handleExport = async () => {
     if (!exportId.trim()) {
-      setError('Please enter a valid Export ID.');
+      setError(t('analyticsReportsPage.export.enterValidId'));
       return;
     }
     
@@ -38,7 +40,7 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
       onOpenChange(false);
       setExportId(''); // Reset for next time
     } catch (err) {
-      setError((err as Error).message || 'Failed to download export.');
+      setError((err as Error).message || t('analyticsReportsPage.export.downloadFailed'));
     } finally {
       setIsExporting(false);
     }
@@ -48,7 +50,7 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Download Export</DialogTitle>
+          <DialogTitle>{t('analyticsReportsPage.export.downloadTitle')}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
@@ -60,7 +62,7 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-              Export <span className="text-rose-500">*</span>
+              {t('analyticsReportsPage.export.exportLabel')} <span className="text-rose-500">*</span>
             </label>
             <select
               value={exportId}
@@ -68,10 +70,10 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
               disabled={isLoading}
               className="w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
             >
-              <option value="">Select an export to download</option>
+              <option value="">{t('analyticsReportsPage.export.selectExport')}</option>
               {data?.items?.map((item) => (
                 <option key={item.id} value={item.id}>
-                  #{item.id} - {item.report_type} ({(item.status || 'unknown').toLowerCase()})
+                  #{item.id} - {item.report_type} ({(item.status || t('analyticsReportsPage.export.unknownStatus')).toLowerCase()})
                 </option>
               ))}
             </select>
@@ -86,7 +88,7 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
             className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300"
             disabled={isExporting}
           >
-            Cancel
+            {t('analyticsReportsPage.common.cancel')}
           </Button>
           <Button
             type="button"
@@ -97,7 +99,7 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
             {isExporting ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            Download
+            {t('analyticsReportsPage.export.download')}
           </Button>
         </div>
       </DialogContent>

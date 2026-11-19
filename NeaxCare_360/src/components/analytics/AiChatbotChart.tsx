@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import type { DashboardChart } from '@/types/analytics';
@@ -9,6 +10,7 @@ interface AiChatbotChartProps {
 }
 
 export function AiChatbotChart({ chart }: AiChatbotChartProps) {
+  const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
       chart.data.map((item) => ({
@@ -21,11 +23,11 @@ export function AiChatbotChart({ chart }: AiChatbotChartProps) {
   return (
     <ChartCardShell
       title={chart.name}
-      subtitle="AI conversation intent distribution"
+      subtitle={t('analyticsReportsPage.aiChatbot.intentSubtitle')}
       variant="light"
       height="large"
       isEmpty={mappedData.length === 0}
-      emptyMessage="No intent data yet. Top intents will appear as patients interact with the AI assistant."
+      emptyMessage={t('analyticsReportsPage.aiChatbot.intentEmpty')}
     >
       <BarAnalyticsChart
         data={mappedData}

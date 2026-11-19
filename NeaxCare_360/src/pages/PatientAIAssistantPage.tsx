@@ -1160,7 +1160,7 @@ export function PatientAIAssistantPage() {
     setAnalysisResult(null);
 
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com/api/v1";
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com//api/v1";
       const payload = {
         symptoms: symptomsInput,
         patient_name: patientName,
@@ -1272,7 +1272,7 @@ export function PatientAIAssistantPage() {
       const timeSlot24h = convertTimeTo24h(slot);
 
       try {
-        const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com/api/v1";
+        const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com//api/v1";
         let response;
         let documentId = 0;
 
@@ -1579,7 +1579,7 @@ export function PatientAIAssistantPage() {
     };
 
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com/api/v1";
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com//api/v1";
       const response = await fetch(`${baseUrl}/public/appointments/book`, {
         method: 'POST',
         headers: {

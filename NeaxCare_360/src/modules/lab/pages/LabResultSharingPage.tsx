@@ -22,7 +22,7 @@ import {
 
 
 export function LabResultSharingPage() {
-  const { reports, resultShares, shareReport, refreshOrders } = useLab();
+  const { reports, resultShares, shareReport, refreshOrders, loading, error } = useLab();
   const { toast } = useToast();
 
   // State
@@ -162,7 +162,25 @@ export function LabResultSharingPage() {
 
         {/* Table Content */}
         <div className="overflow-hidden">
-          {activeTab === 'approved' ? (
+          {error ? (
+            <QueryErrorState
+              error={error}
+              message="Failed to load lab reports"
+              onRetry={() => { void refreshOrders(); }}
+            />
+          ) : loading && reports.length === 0 ? (
+            <TableLoadingSkeleton rows={5} columns={6} />
+          ) : activeTab === 'approved' && approvedReportsWithSr.length === 0 ? (
+            <EmptyDataState
+              title="No approved reports"
+              description={searchQuery ? 'No approved reports match your search.' : 'Approved reports from the lab API will appear here.'}
+            />
+          ) : activeTab === 'logs' && filteredLogsWithSr.length === 0 ? (
+            <EmptyDataState
+              title="No sharing logs"
+              description={searchQuery ? 'No sharing logs match your search.' : 'Sharing logs for this session will appear here after you transmit a report.'}
+            />
+          ) : activeTab === 'approved' ? (
             <AISmartTable
               title=""
               columns={[

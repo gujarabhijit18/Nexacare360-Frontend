@@ -1,4 +1,5 @@
 
+import { useTranslation } from 'react-i18next';
 import { Bot, RefreshCw } from 'lucide-react';
 import { AiChatbotKPICards } from './AiChatbotKPICards';
 import { AiChatbotChart } from './AiChatbotChart';
@@ -9,6 +10,7 @@ import { useAiChatbotAnalytics } from '@/hooks/useAiChatbotAnalytics';
 
 
 export function AiChatbotAnalyticsSection() {
+  const { t } = useTranslation();
   const {
     data: chatbot,
     isLoading,
@@ -25,10 +27,10 @@ export function AiChatbotAnalyticsSection() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
-            AI Chatbot Analytics
+            {t('analyticsReportsPage.aiChatbot.title')}
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Conversation volume, intent intelligence, and booking conversion performance
+            {t('analyticsReportsPage.aiChatbot.description')}
           </p>
         </div>
         <Button
@@ -41,7 +43,7 @@ export function AiChatbotAnalyticsSection() {
           disabled={isFetching}
         >
           <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-          Refresh AI Data
+          {t('analyticsReportsPage.aiChatbot.refresh')}
         </Button>
       </div>
 
@@ -61,13 +63,13 @@ export function AiChatbotAnalyticsSection() {
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">
           <CardContent className="space-y-4 pt-6">
-            <p className="text-sm font-semibold text-rose-200">Unable to load AI chatbot analytics.</p>
+            <p className="text-sm font-semibold text-rose-200">{t('analyticsReportsPage.aiChatbot.unableToLoad')}</p>
             <p className="text-sm text-rose-100/90">
-              {(error as Error)?.message || 'Please try again later.'}
+              {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
             </p>
             <Button type="button" variant="secondary" onClick={() => void refetch()}>
               <RefreshCw className="h-4 w-4" />
-              Retry
+              {t('analyticsReportsPage.retry')}
             </Button>
           </CardContent>
         </Card>
@@ -83,9 +85,9 @@ export function AiChatbotAnalyticsSection() {
           {chatbot.charts.length === 0 ? (
             <Card>
               <CardContent className="pt-6">
-                <p className="text-sm text-neutral-600 dark:text-neutral-400">No AI chart data available.</p>
+                <p className="text-sm text-neutral-600 dark:text-neutral-400">{t('analyticsReportsPage.aiChatbot.noChartData')}</p>
                 <p className="text-xs text-neutral-400 dark:text-neutral-500">
-                  Charts will appear as chatbot conversations increase.
+                  {t('analyticsReportsPage.aiChatbot.chartsWillAppear')}
                 </p>
               </CardContent>
             </Card>
@@ -106,7 +108,7 @@ export function AiChatbotAnalyticsSection() {
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
-                  Module
+                  {t('analyticsReportsPage.module')}
                 </p>
                 <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                   {chatbot.module.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}

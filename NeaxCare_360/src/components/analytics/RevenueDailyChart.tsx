@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import type { DashboardChartItem } from '@/types/analytics';
@@ -9,6 +10,7 @@ interface RevenueDailyChartProps {
 }
 
 export function RevenueDailyChart({ data }: RevenueDailyChartProps) {
+  const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
       data.map((item) => ({
@@ -22,12 +24,12 @@ export function RevenueDailyChart({ data }: RevenueDailyChartProps) {
 
   return (
     <ChartCardShell
-      title="Daily Revenue Trend"
-      subtitle="Day-wise billing performance across the selected period"
+      title={t('analyticsReportsPage.revenue.dailyTrendTitle')}
+      subtitle={t('analyticsReportsPage.revenue.dailyTrendSubtitle')}
       variant="light"
       height="large"
       isEmpty={mappedData.length === 0}
-      emptyMessage="No revenue recorded for this period."
+      emptyMessage={t('analyticsReportsPage.revenue.dailyTrendEmpty')}
     >
       {hasActivity ? (
         <AreaAnalyticsChart
@@ -36,7 +38,7 @@ export function RevenueDailyChart({ data }: RevenueDailyChartProps) {
           variant="light"
           showLegend={false}
           gradientIdPrefix="revenue-daily"
-          areas={[{ dataKey: 'value', name: 'Revenue', color: '#10b981' }]}
+          areas={[{ dataKey: 'value', name: t('analyticsReportsPage.revenue.revenueSeries'), color: '#10b981' }]}
         />
       ) : (
         <AreaAnalyticsChart
@@ -45,7 +47,7 @@ export function RevenueDailyChart({ data }: RevenueDailyChartProps) {
           variant="light"
           showLegend={false}
           gradientIdPrefix="revenue-daily-flat"
-          areas={[{ dataKey: 'value', name: 'Revenue', color: '#64748b' }]}
+          areas={[{ dataKey: 'value', name: t('analyticsReportsPage.revenue.revenueSeries'), color: '#64748b' }]}
         />
       )}
     </ChartCardShell>

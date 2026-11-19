@@ -9,6 +9,7 @@ import { PatientPortalProvider } from './modules/patient/context/PatientPortalCo
 import { AppRoutes } from './routes';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppThemeProvider } from './theme/AppThemeProvider';
+import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 
 function App() {
   return (
@@ -22,7 +23,12 @@ function App() {
                 <PharmacyProvider>
                   <LabProvider>
                     <AIProvider>
-                      <AppRoutes />
+                      <div className="flex h-dvh min-h-0 flex-col">
+                        <NetworkStatusBanner />
+                        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                          <AppRoutes />
+                        </div>
+                      </div>
                     </AIProvider>
                   </LabProvider>
                 </PharmacyProvider>

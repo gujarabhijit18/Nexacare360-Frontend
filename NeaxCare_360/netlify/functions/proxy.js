@@ -15,7 +15,7 @@ export const handler = async function (event, context) {
     queryStr = '?' + new URLSearchParams(event.queryStringParameters).toString();
   }
 
-  const targetUrl = `https://api-testing.nexacare360.com/api/${subpath}${queryStr}`;
+  const targetUrl = `https://api-testing.nexacare360.com//api/${subpath}${queryStr}`;
 
   // Filter incoming headers to forward only necessary ones to the backend
   const headers = {};

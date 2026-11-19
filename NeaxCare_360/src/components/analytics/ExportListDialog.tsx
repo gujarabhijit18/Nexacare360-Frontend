@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { RefreshCw, FileText } from 'lucide-react';
 import {
   Dialog,
@@ -30,7 +31,14 @@ const TableSkeleton = () => (
   </div>
 );
 
+function dateLocale(lng: string) {
+  if (lng.startsWith('hi')) return 'hi-IN';
+  if (lng.startsWith('mr')) return 'mr-IN';
+  return 'en-GB';
+}
+
 export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) {
+  const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
 
@@ -44,7 +52,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
     if (!dateString) return '--';
     try {
       const date = new Date(dateString);
-      return date.toLocaleString('en-GB', {
+      return date.toLocaleString(dateLocale(i18n.language), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -59,9 +67,9 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
   const getStatusBadge = (status?: string) => {
     if (!status) return <span className="text-neutral-400 dark:text-neutral-500">--</span>;
     const s = status.toLowerCase();
-    if (s === 'completed' || s === 'success') return <Badge variant="success">Completed</Badge>;
-    if (s === 'failed' || s === 'error') return <Badge variant="destructive">Failed</Badge>;
-    if (s === 'pending' || s === 'processing') return <Badge variant="warning">Processing</Badge>;
+    if (s === 'completed' || s === 'success') return <Badge variant="success">{t('analyticsReportsPage.export.completed')}</Badge>;
+    if (s === 'failed' || s === 'error') return <Badge variant="destructive">{t('analyticsReportsPage.export.failedStatus')}</Badge>;
+    if (s === 'pending' || s === 'processing') return <Badge variant="warning">{t('analyticsReportsPage.export.processing')}</Badge>;
     return <Badge variant="secondary" className="capitalize">{status}</Badge>;
   };
 
@@ -71,7 +79,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[min(56rem,calc(100vw-1.5rem))]">
         <DialogHeader className="flex flex-row items-center justify-between">
-          <DialogTitle>Export History</DialogTitle>
+          <DialogTitle>{t('analyticsReportsPage.export.historyTitle')}</DialogTitle>
           <Button
             type="button"
             size="sm"
@@ -81,7 +89,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
             className="mr-8 h-8"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('analyticsReportsPage.refresh')}
           </Button>
         </DialogHeader>
 
@@ -91,10 +99,10 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
               <div className="p-4"><TableSkeleton /></div>
             ) : isError ? (
               <div className="p-6 text-center">
-                <p className="text-sm font-semibold text-rose-500 mb-2">Unable to load export history.</p>
+                <p className="text-sm font-semibold text-rose-500 mb-2">{t('analyticsReportsPage.export.unableToLoadHistory')}</p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">{(error as Error)?.message}</p>
                 <Button type="button" variant="outline" onClick={() => void refetch()} size="sm">
-                  Retry
+                  {t('analyticsReportsPage.retry')}
                 </Button>
               </div>
             ) : !data?.items || data.items.length === 0 ? (
@@ -102,18 +110,18 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
                 <div className="h-12 w-12 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 flex items-center justify-center mb-4">
                   <FileText size={24} className="text-neutral-400 dark:text-neutral-500" />
                 </div>
-                <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">No Exports Found</h3>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">You haven't requested any exports yet.</p>
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">{t('analyticsReportsPage.export.noExportsTitle')}</h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">{t('analyticsReportsPage.export.noExportsHint')}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
                     <tr className="bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-100 dark:border-neutral-800 text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">
-                      <th className="p-4">ID</th>
-                      <th className="p-4">Report Type</th>
-                      <th className="p-4">Status</th>
-                      <th className="p-4">Created At</th>
+                      <th className="p-4">{t('analyticsReportsPage.export.id')}</th>
+                      <th className="p-4">{t('analyticsReportsPage.reportsSection.reportType')}</th>
+                      <th className="p-4">{t('analyticsReportsPage.reportsSection.status')}</th>
+                      <th className="p-4">{t('analyticsReportsPage.reportsSection.createdAt')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800 text-xs text-neutral-700 dark:text-neutral-300">

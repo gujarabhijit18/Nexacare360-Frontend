@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import type { DashboardChartItem } from '@/types/analytics';
@@ -9,6 +10,7 @@ interface PatientRegistrationTrendChartProps {
 }
 
 export function PatientRegistrationTrendChart({ data }: PatientRegistrationTrendChartProps) {
+  const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
       data.map((item) => ({
@@ -20,12 +22,12 @@ export function PatientRegistrationTrendChart({ data }: PatientRegistrationTrend
 
   return (
     <ChartCardShell
-      title="Registration Trend"
-      subtitle="New patient registrations over time"
+      title={t('analyticsReportsPage.patients.registrationTitle')}
+      subtitle={t('analyticsReportsPage.patients.registrationSubtitle')}
       variant="light"
       height="large"
       isEmpty={mappedData.length === 0}
-      emptyMessage="No registration trend data yet. Data will appear as new patients are onboarded."
+      emptyMessage={t('analyticsReportsPage.patients.registrationEmpty')}
     >
       <AreaAnalyticsChart
         data={mappedData}
@@ -33,7 +35,7 @@ export function PatientRegistrationTrendChart({ data }: PatientRegistrationTrend
         variant="light"
         showLegend={false}
         gradientIdPrefix="patient-registration"
-        areas={[{ dataKey: 'value', name: 'Registrations', color: '#22d3ee' }]}
+        areas={[{ dataKey: 'value', name: t('analyticsReportsPage.patients.registrationsSeries'), color: '#22d3ee' }]}
       />
     </ChartCardShell>
   );

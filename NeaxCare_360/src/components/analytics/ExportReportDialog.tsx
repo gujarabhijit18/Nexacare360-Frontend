@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -24,6 +25,7 @@ interface ExportReportDialogProps {
 }
 
 export function ExportReportDialog({ open, onOpenChange, exportType }: ExportReportDialogProps) {
+  const { t } = useTranslation();
   const [reportType, setReportType] = useState('Doctors');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -50,7 +52,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
       }
       onOpenChange(false);
     } catch (err) {
-      setError((err as Error).message || `Failed to export ${exportType?.toUpperCase() || 'Report'}.`);
+      setError((err as Error).message || t('analyticsReportsPage.export.failed', { type: exportType?.toUpperCase() || 'Report' }));
     } finally {
       setIsExporting(false);
     }
@@ -61,7 +63,11 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Export {exportType === 'excel' ? 'Excel' : exportType === 'pdf' ? 'PDF' : ''} Report
+            {exportType === 'excel'
+              ? t('analyticsReportsPage.export.titleExcel')
+              : exportType === 'pdf'
+                ? t('analyticsReportsPage.export.titlePdf')
+                : t('analyticsReportsPage.export.titleGeneric')}
           </DialogTitle>
         </DialogHeader>
 
@@ -74,7 +80,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-              Report Type <span className="text-rose-500">*</span>
+              {t('analyticsReportsPage.export.reportType')} <span className="text-rose-500">*</span>
             </label>
             <select
               value={reportType}
@@ -83,7 +89,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
             >
               {REPORT_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {t(`analyticsReportsPage.reportsSection.types.${type}`)}
                 </option>
               ))}
             </select>
@@ -92,7 +98,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                Start Date
+                {t('analyticsReportsPage.common.startDate')}
               </label>
               <input
                 type="date"
@@ -103,7 +109,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                End Date
+                {t('analyticsReportsPage.common.endDate')}
               </label>
               <input
                 type="date"
@@ -123,7 +129,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
             className="border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300"
             disabled={isExporting}
           >
-            Cancel
+            {t('analyticsReportsPage.common.cancel')}
           </Button>
           <Button
             type="button"
@@ -134,7 +140,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
             {isExporting ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            Export Report
+            {t('analyticsReportsPage.export.exportReport')}
           </Button>
         </div>
       </DialogContent>

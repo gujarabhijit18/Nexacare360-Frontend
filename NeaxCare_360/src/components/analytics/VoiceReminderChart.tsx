@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import type { DashboardChart } from '@/types/analytics';
@@ -31,6 +32,7 @@ function getStatusColor(label: string, index: number): string {
 }
 
 export function VoiceReminderChart({ chart }: VoiceReminderChartProps) {
+  const { t } = useTranslation();
   const pieData = useMemo(
     () =>
       chart.data.map((item, index) => ({
@@ -47,11 +49,11 @@ export function VoiceReminderChart({ chart }: VoiceReminderChartProps) {
   return (
     <ChartCardShell
       title={chart.name}
-      subtitle="Voice reminder call distribution by status"
+      subtitle={t('analyticsReportsPage.voice.statusSubtitle')}
       variant="light"
       height="large"
       isEmpty={pieData.length === 0}
-      emptyMessage="No call status data available for this period."
+      emptyMessage={t('analyticsReportsPage.voice.statusEmpty')}
     >
       <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">

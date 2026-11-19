@@ -5,7 +5,7 @@
 /* eslint-disable no-useless-assignment */
 /* eslint-disable no-useless-escape */
 /* eslint-disable react-hooks/exhaustive-deps */
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
 import { useApp } from '@/context/AppContext';
@@ -391,6 +391,7 @@ interface LabContextType {
   resultShares: ResultShareLog[];
   alerts: CriticalAlert[];
   loading: boolean;
+  error: string | null;
 
   // Actions
   registerPatientTest: (
@@ -478,212 +479,164 @@ interface LabContextType {
 
 const LabContext = createContext<LabContextType | undefined>(undefined);
 
-const LOCAL_STORAGE_PREFIX = 'nexacare_lab_';
+const LAB_OPERATIONAL_STORAGE_KEYS = [
+  'nexacare_lab_orders',
+  'nexacare_lab_samples',
+  'nexacare_lab_results',
+  'nexacare_lab_reports',
+  'nexacare_lab_shares',
+  'nexacare_lab_alerts',
+];
+
+const clearLabOperationalStorage = () => {
+  LAB_OPERATIONAL_STORAGE_KEYS.forEach((key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors (private mode / disabled storage).
+    }
+  });
+};
+
+const extractApiItems = (res: any): any[] => {
+  if (!res) return [];
+  if (Array.isArray(res.data?.items)) return res.data.items;
+  if (Array.isArray(res.data)) return res.data;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+};
+
+const extractAllPages = async (
+  firstRes: any,
+  listFn: (params: { page: number; size: number }) => Promise<any>
+): Promise<any[]> => {
+  const items = [...extractApiItems(firstRes)];
+  const pages = Number(firstRes?.data?.pages || 1);
+  const size = Number(firstRes?.data?.size || items.length || 20);
+  if (pages > 1) {
+    const extra = await Promise.all(
+      Array.from({ length: pages - 1 }, (_, index) =>
+        listFn({ page: index + 2, size }).catch(() => null)
+      )
+    );
+    extra.forEach((res) => {
+      items.push(...extractApiItems(res));
+    });
+  }
+  return items;
+};
 
 export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { addPatient, patients, currentUser } = useApp();
   const location = useLocation();
 
-  const [testOrders, setTestOrders] = useState<TestOrder[]>(() => {
-    const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}orders`);
-    try {
-      const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [samples, setSamples] = useState<Sample[]>(() => {
-    const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}samples`);
-    try {
-      const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [testResults, setTestResults] = useState<TestResult[]>(() => {
-    const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}results`);
-    try {
-      const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [reports, setReports] = useState<Report[]>(() => {
-    const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}reports`);
-    try {
-      const parsed = saved ? JSON.parse(saved) : null;
-      return parsed && parsed.length > 0 ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [resultShares, setResultShares] = useState<ResultShareLog[]>(() => {
-    const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}shares`);
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  const [alerts, setAlerts] = useState<CriticalAlert[]>(() => {
-    const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}alerts`);
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [testOrders, setTestOrders] = useState<TestOrder[]>([]);
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [testResults, setTestResults] = useState<TestResult[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [resultShares, setResultShares] = useState<ResultShareLog[]>([]);
+  const [alerts, setAlerts] = useState<CriticalAlert[]>([]);
 
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [apiPatients, setApiPatients] = useState<any[]>([]);
   const [apiTests, setApiTests] = useState<any[]>([]);
   const [apiDoctors, setApiDoctors] = useState<any[]>([]);
 
   const isLabPage = location.pathname.includes('lab') || (currentUser?.role === 'lab' && location.pathname.includes('dashboard'));
 
-  useEffect(() => {
-    const loadBackendData = async () => {
-      if (!hasApiAccessToken()) {
-        console.log('No API token found. Skipping live backend load.');
-        return;
-      }
-      if (currentUser?.role === 'pharmacy' || currentUser?.role === 'nurse') {
-        console.log(`Skipping backend lab data load for ${currentUser.role} user.`);
-        return;
-      }
-      setLoading(true);
-      try {
-        const [patientsRes, testsRes, doctorsRes, departmentsRes] = await Promise.all([
-          listPatientsApi({ page: 1, size: 500 }),
-          listLabTestsApi({ page: 1, size: 500 }),
-          listDoctorsApi({ page: 1, size: 500 }).catch(err => {
-            console.error('Failed to load doctors in lab context:', err);
-            return { success: false, data: { items: [] } };
-          }),
-          listDepartmentsApi({ page: 1, size: 100 }).catch(err => {
-            console.error('Failed to load departments in lab context:', err);
-            return { success: false, data: { items: [] } };
-          })
-        ]);
-        const loadedPatients = patientsRes?.data?.items || [];
-        const loadedTests = testsRes?.data?.items || [];
-        const loadedDoctors = doctorsRes?.data?.items || [];
-        const loadedDepartments = departmentsRes?.data?.items || [];
+  const resetOperationalLabState = useCallback(() => {
+    setTestOrders([]);
+    setSamples([]);
+    setTestResults([]);
+    setReports([]);
+    setResultShares([]);
+    setAlerts([]);
+  }, []);
 
-        // Find Pathology or Lab department, otherwise use first available or default to 9
-        const pathDept = loadedDepartments.find((d: any) =>
-          String(d.department_name).toLowerCase().includes('pathology') ||
-          String(d.department_name).toLowerCase().includes('lab')
-        );
-        const seedingDeptId = pathDept ? pathDept.department_id : (loadedDepartments[0]?.department_id || 9);
+  const loadLabOperationalData = useCallback(async (options?: { showLoading?: boolean }) => {
+    const showLoading = options?.showLoading !== false;
+    clearLabOperationalStorage();
 
-        setApiPatients(loadedPatients);
-        setApiTests(loadedTests);
-        setApiDoctors(loadedDoctors);
-
-        const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
-          listLabOrdersApi({ page: 1, size: 200 }),
-          listLabPendingTestsApi({ page: 1, size: 500 }),
-          listLabCompletedTestsApi({ page: 1, size: 500 }),
-          listLabSamplesApi({ page: 1, size: 500 }),
-          listLabResultsApi({ page: 1, size: 500 }),
-          listLabReportsApi({ page: 1, size: 500 }),
-          listLabCriticalAlertsApi({ page: 1, size: 500 })
-        ]);
-        const loadedOrders = ordersRes?.data?.items || [];
-        const loadedPending = pendingRes?.data?.items || [];
-        const loadedCompleted = completedRes?.data?.items || [];
-        const loadedApiSamples = samplesRes?.data?.items || [];
-        const loadedApiResults = resultsRes?.data?.items || [];
-        const loadedApiReports = reportsRes?.data?.items || [];
-        const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
-
-        const allLoadedOrders = [...loadedOrders];
-        loadedPending.forEach((po: any) => {
-          const exists = allLoadedOrders.some(o => Number(o.id) === Number(po.id) || o.order_number === po.order_number);
-          if (!exists) {
-            allLoadedOrders.push(po);
-          }
-        });
-        loadedCompleted.forEach((co: any) => {
-          const exists = allLoadedOrders.some(o => Number(o.id) === Number(co.id) || o.order_number === co.order_number);
-          if (!exists) {
-            allLoadedOrders.push(co);
-          }
-        });
-
-        const combinedPatients = [...(loadedPatients || []), ...(patients || []), ...(apiPatients || [])];
-        const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, combinedPatients, loadedDoctors));
-        setTestOrders(mapped);
-
-        const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
-
-        // Use exact live API samples from backend
-        setSamples(mappedSamples);
-
-        const mappedResults = loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mapped));
-        setTestResults(mappedResults);
-
-        const mappedReports = loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, loadedPatients, loadedDoctors));
-        setReports(mappedReports);
-
-        if (Array.isArray(loadedApiAlerts)) {
-          const mappedAlerts = loadedApiAlerts.map(mapApiLabCriticalAlertToFrontend);
-          setAlerts(prev => {
-            const merged = [...prev];
-            mappedAlerts.forEach(ma => {
-              const idx = merged.findIndex(a => a.id === ma.id);
-              if (idx >= 0) {
-                merged[idx] = ma;
-              } else {
-                merged.unshift(ma);
-              }
-            });
-            return merged;
-          });
-        }
-      } catch (err) {
-        console.warn('Initial backend lab data load handled with fallback:', (err as any)?.detail || err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (currentUser && isLabPage) {
-      loadBackendData();
+    if (!hasApiAccessToken()) {
+      resetOperationalLabState();
+      setError(null);
+      return;
     }
-  }, [currentUser, isLabPage]);
+    if (currentUser?.role === 'pharmacy' || currentUser?.role === 'nurse') {
+      return;
+    }
 
-  // Sync to localStorage (only when user is authenticated)
-  useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(`${LOCAL_STORAGE_PREFIX}orders`, JSON.stringify(testOrders));
-  }, [testOrders, currentUser]);
+    if (showLoading) setLoading(true);
+    setError(null);
+    try {
+      const [patientsRes, testsRes, doctorsRes, ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
+        listPatientsApi({ page: 1, size: 500 }).catch(() => null),
+        listLabTestsApi({ page: 1, size: 500 }).catch(() => null),
+        listDoctorsApi({ page: 1, size: 500 }).catch(() => null),
+        listLabOrdersApi({ page: 1, size: 200 }),
+        listLabPendingTestsApi({ page: 1, size: 500 }).catch(() => null),
+        listLabCompletedTestsApi({ page: 1, size: 500 }).catch(() => null),
+        listLabSamplesApi({ page: 1, size: 500 }),
+        listLabResultsApi({ page: 1, size: 500 }),
+        listLabReportsApi({ page: 1, size: 500 }),
+        listLabCriticalAlertsApi({ page: 1, size: 500 }).catch(() => null),
+      ]);
+
+      const loadedPatients = extractApiItems(patientsRes);
+      const loadedTests = extractApiItems(testsRes);
+      const loadedDoctors = extractApiItems(doctorsRes);
+      setApiPatients(loadedPatients);
+      setApiTests(loadedTests);
+      setApiDoctors(loadedDoctors);
+
+      const loadedOrders = await extractAllPages(ordersRes, (params) => listLabOrdersApi(params));
+      const loadedPending = extractApiItems(pendingRes);
+      const loadedCompleted = extractApiItems(completedRes);
+      const loadedApiSamples = await extractAllPages(samplesRes, (params) => listLabSamplesApi(params));
+      const loadedApiResults = await extractAllPages(resultsRes, (params) => listLabResultsApi(params));
+      const loadedApiReports = await extractAllPages(reportsRes, (params) => listLabReportsApi(params));
+      const loadedApiAlerts = extractApiItems(alertsRes);
+
+      const allLoadedOrders = [...loadedOrders];
+      [...loadedPending, ...loadedCompleted].forEach((extra: any) => {
+        const exists = allLoadedOrders.some((o) => Number(o.id) === Number(extra.id) || o.order_number === extra.order_number);
+        if (!exists) allLoadedOrders.push(extra);
+      });
+
+      const mappedOrders = allLoadedOrders.map((item: any) =>
+        mapApiLabOrderToFrontend(item, [...loadedPatients, ...(patients || [])], loadedDoctors)
+      );
+      setTestOrders(mappedOrders);
+      setSamples(loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mappedOrders)));
+      setTestResults(loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mappedOrders)));
+      setReports(loadedApiReports.map((item: any) =>
+        mapApiLabReportToFrontend(item, mappedOrders, loadedPatients, loadedDoctors)
+      ));
+      setAlerts(loadedApiAlerts.map(mapApiLabCriticalAlertToFrontend));
+    } catch (err) {
+      const message =
+        (err as any)?.message ||
+        (typeof (err as any)?.detail === 'string' ? (err as any).detail : null) ||
+        'Failed to load lab data from the server.';
+      setError(message);
+      if (showLoading) {
+        resetOperationalLabState();
+      }
+      throw err;
+    } finally {
+      if (showLoading) setLoading(false);
+    }
+  }, [currentUser?.role, patients, resetOperationalLabState]);
 
   useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(`${LOCAL_STORAGE_PREFIX}samples`, JSON.stringify(samples));
-  }, [samples, currentUser]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(`${LOCAL_STORAGE_PREFIX}results`, JSON.stringify(testResults));
-  }, [testResults, currentUser]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(`${LOCAL_STORAGE_PREFIX}reports`, JSON.stringify(reports));
-  }, [reports, currentUser]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(`${LOCAL_STORAGE_PREFIX}shares`, JSON.stringify(resultShares));
-  }, [resultShares, currentUser]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    localStorage.setItem(`${LOCAL_STORAGE_PREFIX}alerts`, JSON.stringify(alerts));
-  }, [alerts, currentUser]);
+    clearLabOperationalStorage();
+    if (currentUser && isLabPage) {
+      loadLabOperationalData().catch((err) => {
+        console.error('Failed to load lab operational data:', err);
+      });
+    }
+  }, [currentUser, isLabPage, loadLabOperationalData]);
 
   // Actions
   const registerPatientTest = async (
@@ -798,47 +751,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await createLabOrderApi(orderPayload);
       if (res?.success && res?.data) {
         const mappedOrder = mapApiLabOrderToFrontend(res.data, apiPatients, apiDoctors, registrationData.referredDoctor);
-        setTestOrders(prev => [mappedOrder, ...prev]);
-
-        // Create sample entry
-        let sampleType: Sample['sampleType'] = 'Blood';
-        const lowerTest = registrationData.testType.toLowerCase();
-        if (lowerTest.includes('urine')) sampleType = 'Urine';
-        else if (lowerTest.includes('stool')) sampleType = 'Stool';
-        else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
-        else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
-        else if (lowerTest.includes('tissue') || lowerTest.includes('biopsy')) sampleType = 'Tissue';
-        else if (lowerTest.includes('x-ray') || lowerTest.includes('xray')) sampleType = 'X-Ray';
-        else if (lowerTest.includes('mri')) sampleType = 'MRI';
-        else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
-
-        const sampleId = `SAM-${2000 + samples.length + 1}`;
-        const newSample: Sample = {
-          id: sampleId,
-          orderId: mappedOrder.id,
-          patientName: patientData.name,
-          sampleType,
-          collectionDate: '',
-          collectionTime: '',
-          collectedBy: '',
-          quantity: '',
-          condition: 'Good',
-          status: 'Pending Collection',
-        };
-        setSamples(prev => [newSample, ...prev]);
-
-        // Push alert if priority is Critical
-        if (registrationData.priority === 'Critical') {
-          const newAlert: CriticalAlert = {
-            id: `ALT-${Date.now()}`,
-            type: 'Critical Value',
-            message: `New STAT/Critical order registered for ${patientData.name}: ${registrationData.testType}`,
-            date: new Date().toLocaleString(),
-            isRead: false,
-          };
-          setAlerts(prev => [newAlert, ...prev]);
-        }
-
+        await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
         return mappedOrder.id;
       }
       throw new Error(res?.message || "Failed to create lab order");
@@ -865,8 +778,6 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isDuplicate) {
       throw new Error(`An active order for "${orderData.testType}" already exists for patient "${orderData.patientName}".`);
     }
-
-    const todayStr = new Date().toISOString().split('T')[0];
 
     // Find patient ID if patientName matches
     const matchPatient = apiPatients.find(p => {
@@ -906,35 +817,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const res = await createLabOrderApi(payload);
       if (res?.success && res?.data) {
-        const mappedOrder = mapApiLabOrderToFrontend(res.data, apiPatients, apiDoctors, orderData.doctorName);
-        setTestOrders(prev => [mappedOrder, ...prev]);
-
-        // Create Sample entry
-        let sampleType: Sample['sampleType'] = 'Blood';
-        const lowerTest = orderData.testType.toLowerCase();
-        if (lowerTest.includes('urine')) sampleType = 'Urine';
-        else if (lowerTest.includes('stool')) sampleType = 'Stool';
-        else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
-        else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
-        else if (lowerTest.includes('tissue')) sampleType = 'Tissue';
-        else if (lowerTest.includes('x-ray')) sampleType = 'X-Ray';
-        else if (lowerTest.includes('mri')) sampleType = 'MRI';
-        else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
-
-        const newSample: Sample = {
-          id: `SAM-${2000 + samples.length + 1}`,
-          orderId: mappedOrder.id,
-          patientName: orderData.patientName,
-          sampleType,
-          collectionDate: '',
-          collectionTime: '',
-          collectedBy: '',
-          quantity: '',
-          condition: 'Good',
-          status: 'Pending Collection',
-        };
-
-        setSamples(prev => [newSample, ...prev]);
+        await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
         return;
       }
     } catch (err) {
@@ -969,18 +852,12 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (hasApiAccessToken()) {
       const matchedOrder = testOrders.find(o => o.id === sampleObj?.orderId);
-      let dbOrderId = matchedOrder?.dbId || sampleObj?.dbId || (sampleObj as any)?.test_order_id;
-      if (!dbOrderId && sampleObj?.orderId) {
-        const numMatch = sampleObj.orderId.match(/\d+/);
-        if (numMatch) dbOrderId = Number(numMatch[0]);
+      const dbOrderId = matchedOrder?.dbId || Number(sampleObj?.testOrderId);
+      if (!dbOrderId || isNaN(Number(dbOrderId)) || Number(dbOrderId) <= 0) {
+        throw new Error('A valid test order ID is required to collect a sample.');
       }
-      if (!dbOrderId && sampleId) {
-        const numMatch = sampleId.match(/\d+/);
-        if (numMatch) dbOrderId = Number(numMatch[0]);
-      }
-      if (!dbOrderId) dbOrderId = 31;
 
-      if (dbOrderId && !isNaN(Number(dbOrderId))) {
+      {
         try {
           const payload = {
             test_order_id: Number(dbOrderId),
@@ -1036,6 +913,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateOrderStatus(sampleObj.orderId, 'In Progress');
     }
 
+    if (hasApiAccessToken() && backendSample) {
+      await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
+    }
+
     return finalSample;
   };
 
@@ -1059,18 +940,40 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     processedBy: string;
     attachments?: Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>;
   }) => {
-    let backendResult: TestResult | null = null;
     if (hasApiAccessToken()) {
       const order = testOrders.find(o => o.id === resultData.orderId);
       const dbOrderId = order?.dbId;
-      const matchedSample = samples.find(s => s.orderId === resultData.orderId || String(s.dbId) === String(dbOrderId));
-      const sampleId = matchedSample?.dbId || (matchedSample as any)?.id || dbOrderId || 26;
+      const matchedSample = samples.find(s =>
+        s.orderId === resultData.orderId ||
+        (dbOrderId != null && Number(s.testOrderId) === Number(dbOrderId))
+      );
+      let sampleId: number | null = typeof matchedSample?.dbId === 'number' && matchedSample.dbId > 0
+        ? matchedSample.dbId
+        : null;
 
-      if (dbOrderId || sampleId) {
+      if (!sampleId && dbOrderId && !isNaN(Number(dbOrderId))) {
         try {
+          const samplesRes = await listLabSamplesApi({ test_order_id: Number(dbOrderId) });
+          const sampleItems = (samplesRes as any)?.data?.items ?? (samplesRes as any)?.data ?? (samplesRes as any)?.items;
+          if (Array.isArray(sampleItems)) {
+            const foundSample = sampleItems.find((s: any) => Number(s.test_order_id) === Number(dbOrderId));
+            const foundId = Number(foundSample?.id);
+            if (Number.isFinite(foundId) && foundId > 0) {
+              sampleId = foundId;
+            }
+          }
+        } catch (err) {
+          console.error('Failed to lookup sample id for test result:', err);
+        }
+      }
+
+      if (!sampleId) {
+        throw new Error('No collected sample was found for this test order. Collect a sample before entering results.');
+      }
+
+      try {
           const payload = {
-            sample_id: Number(sampleId || 26),
-            test_order_id: Number(dbOrderId || sampleId || 26),
+            sample_id: sampleId,
             parameter_name: resultData.parameterName || resultData.testName,
             result_value: String(resultData.resultValue),
             remark: resultData.remarks || (resultData.abnormalFlag === 'Normal' ? 'normal' : resultData.abnormalFlag.toLowerCase()),
@@ -1083,23 +986,24 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const res = await enterLabResultApi(payload);
           if (res?.success && res?.data) {
             console.log('Result successfully registered on backend:', res.data);
-            backendResult = mapApiLabResultToFrontend(res.data, testOrders);
-            await refreshOrders();
+            const mapped = mapApiLabResultToFrontend(res.data, testOrders);
+            await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
+            return mapped;
           }
+          throw new Error((res as any)?.message || 'Failed to save test result');
         } catch (err) {
           console.error('Failed to save test result on backend:', err);
           throw err;
         }
-      }
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
-    const resultId = backendResult ? backendResult.id : `RES-${3000 + testResults.length + 1}`;
+    const resultId = `RES-${3000 + testResults.length + 1}`;
 
     const newResult: TestResult = {
       id: resultId,
       orderId: resultData.orderId,
-      testId: backendResult ? backendResult.testId : `T-${100 + testResults.length + 1}`,
+      testId: `T-${100 + testResults.length + 1}`,
       testName: resultData.testName,
       parameterName: resultData.parameterName,
       resultValue: resultData.resultValue,
@@ -1108,7 +1012,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       abnormalFlag: resultData.abnormalFlag,
       remarks: resultData.remarks,
       processedBy: resultData.processedBy,
-      processedDate: backendResult ? backendResult.processedDate : todayStr,
+      processedDate: todayStr,
       attachments: resultData.attachments || [],
       status: 'Completed',
     };
@@ -1152,20 +1056,21 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (!order) return;
 
-    let backendReport: Report | null = null;
     if (hasApiAccessToken()) {
-      const dbOrderId = order.dbId || (orderId.includes('ORD-') ? orderId.replace('ORD-', '') : orderId);
-      let resultDbId = passedTestResultId || result?.dbId;
+      const dbOrderId = order.dbId;
+      let resultDbId = (passedTestResultId && passedTestResultId > 0 ? passedTestResultId : undefined) || result?.dbId;
 
-      if (!resultDbId && hasApiAccessToken()) {
+      if (!resultDbId && dbOrderId) {
         try {
-          const liveRes = await listLabResultsApi({ page: 1, size: 500 });
-          if (liveRes?.success && liveRes?.data?.items) {
-            const matchedLive = liveRes.data.items.find(
+          const liveRes = await listLabResultsApi({ test_order_id: Number(dbOrderId) });
+          const items = (liveRes as any)?.data?.items ?? (liveRes as any)?.data ?? (liveRes as any)?.items;
+          if (Array.isArray(items)) {
+            const matchedLive = items.find(
               (item: any) => Number(item.test_order_id) === Number(dbOrderId)
             );
-            if (matchedLive) {
-              resultDbId = matchedLive.id;
+            const matchedId = Number(matchedLive?.id);
+            if (Number.isFinite(matchedId) && matchedId > 0) {
+              resultDbId = matchedId;
             }
           }
         } catch (err) {
@@ -1173,26 +1078,25 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      if (!resultDbId) {
-        resultDbId = 28;
+      if (!resultDbId || Number(resultDbId) <= 0) {
+        throw new Error('No test result ID was found for this order. Enter a test result before creating a report.');
       }
 
-      if (dbOrderId && !isNaN(Number(dbOrderId))) {
+      {
         try {
           const summaryText = result
             ? `Patient ${order.testType} test completed. Parameter: ${result.testName || result.parameterName}, Value: ${result.resultValue} ${result.unit || ''}, Normal Range: ${result.normalRange || 'N/A'}.${result.remarks ? ' Remarks: ' + result.remarks : ''}`
             : `Patient ${order.testType} test completed. Results recorded.`;
 
-          const payload: any = {
-            test_order_id: Number(dbOrderId),
+          const payload = {
             test_result_id: Number(resultDbId),
             summary: summaryText
           };
 
           const res = await createLabReportApi(payload);
           if (res?.success && res?.data) {
-            console.log('Report successfully registered on backend:', res.data);
-            backendReport = mapApiLabReportToFrontend(res.data, testOrders, apiPatients, apiDoctors);
+            await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
+            return;
           }
         } catch (err) {
           console.error('Failed to submit report for approval on backend:', err);
@@ -1204,10 +1108,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateOrderStatus(orderId, 'Completed');
 
     // Create Report Draft
-    const reportId = backendReport ? backendReport.id : `REP-${4000 + reports.length + 1}`;
+    const reportId = `REP-${4000 + reports.length + 1}`;
     const todayStr = new Date().toISOString().split('T')[0];
 
-    const newReport: Report = backendReport || {
+    const newReport: Report = {
       id: reportId,
       orderId,
       patientId: order.patientId,
@@ -1255,20 +1159,21 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const patientObj = patients.find(p => p.id === (order?.patientId || ''));
     if (!order) return;
 
-    let backendReport: Report | null = null;
     if (hasApiAccessToken()) {
-      const dbOrderId = order.dbId || (orderId.includes('ORD-') ? orderId.replace('ORD-', '') : orderId);
-      let resultDbId = passedTestResultId || result?.dbId;
+      const dbOrderId = order.dbId;
+      let resultDbId = (passedTestResultId && passedTestResultId > 0 ? passedTestResultId : undefined) || result?.dbId;
 
-      if (!resultDbId && hasApiAccessToken()) {
+      if (!resultDbId && dbOrderId) {
         try {
-          const liveRes = await listLabResultsApi({ page: 1, size: 500 });
-          if (liveRes?.success && liveRes?.data?.items) {
-            const matchedLive = liveRes.data.items.find(
+          const liveRes = await listLabResultsApi({ test_order_id: Number(dbOrderId) });
+          const items = (liveRes as any)?.data?.items ?? (liveRes as any)?.data ?? (liveRes as any)?.items;
+          if (Array.isArray(items)) {
+            const matchedLive = items.find(
               (item: any) => Number(item.test_order_id) === Number(dbOrderId)
             );
-            if (matchedLive) {
-              resultDbId = matchedLive.id;
+            const matchedId = Number(matchedLive?.id);
+            if (Number.isFinite(matchedId) && matchedId > 0) {
+              resultDbId = matchedId;
             }
           }
         } catch (err) {
@@ -1276,21 +1181,20 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      if (!resultDbId) {
-        resultDbId = 28;
+      if (!resultDbId || Number(resultDbId) <= 0) {
+        throw new Error('No test result ID was found for this order. Enter a test result before creating a report.');
       }
 
-      if (dbOrderId && !isNaN(Number(dbOrderId))) {
+      {
         try {
-          const payload: any = {
-            test_order_id: Number(dbOrderId),
+          const payload = {
             test_result_id: Number(resultDbId),
             summary: resultSummary
           };
           const res = await createLabReportApi(payload);
           if (res?.success && res?.data) {
-            console.log('Report successfully registered on backend via generateReport:', res.data);
-            backendReport = mapApiLabReportToFrontend(res.data, testOrders, apiPatients, apiDoctors);
+            await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
+            return;
           }
         } catch (err) {
           console.error('Failed to generate report on backend:', err);
@@ -1299,10 +1203,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const reportId = backendReport ? backendReport.id : `REP-${4000 + reports.length + 1}`;
+    const reportId = `REP-${4000 + reports.length + 1}`;
     const todayStr = new Date().toISOString().split('T')[0];
 
-    const newReport: Report = backendReport || {
+    const newReport: Report = {
       id: reportId,
       orderId,
       patientId: order.patientId,
@@ -1370,6 +1274,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             prev.map(r => (r.id === reportId || r.dbId === reportObj.dbId ? updated : r))
           );
           updateOrderStatus(reportObj.orderId, 'Approved');
+          await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
           return updated;
         }
       } catch (err) {
@@ -1449,6 +1354,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             isRead: false,
           };
           setAlerts(prevAlerts => [newAlert, ...prevAlerts]);
+          await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
           return updated;
         }
       } catch (err) {
@@ -1621,205 +1527,10 @@ startxref
   };
 
   const refreshOrders = async () => {
-    if (!hasApiAccessToken()) return;
-    setLoading(true);
     try {
-      const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes, patientsRes, doctorsRes] = await Promise.all([
-        listLabOrdersApi({ page: 1, size: 200 }),
-        listLabPendingTestsApi({ page: 1, size: 500 }),
-        listLabCompletedTestsApi({ page: 1, size: 500 }),
-        listLabSamplesApi({ page: 1, size: 500 }),
-        listLabResultsApi({ page: 1, size: 500 }),
-        listLabReportsApi({ page: 1, size: 500 }),
-        listLabCriticalAlertsApi({ page: 1, size: 500 }),
-        listPatientsApi({ page: 1, size: 500 }).catch(() => null),
-        listDoctorsApi({ page: 1, size: 500 }).catch(() => null)
-      ]);
-      const orderPageCount = Number(ordersRes?.data?.pages || 1);
-      const samplePageCount = Number(samplesRes?.data?.pages || 1);
-      const [additionalOrderResponses, additionalSampleResponses] = await Promise.all([
-        orderPageCount > 1
-          ? Promise.all(Array.from({ length: orderPageCount - 1 }, (_, index) =>
-            listLabOrdersApi({ page: index + 2, size: ordersRes?.data?.size || 20 })
-          ))
-          : [],
-        samplePageCount > 1
-          ? Promise.all(Array.from({ length: samplePageCount - 1 }, (_, index) =>
-            listLabSamplesApi({ page: index + 2, size: samplesRes?.data?.size || 20 })
-          ))
-          : [],
-      ]);
-      const loadedOrders = [
-        ...(ordersRes?.data?.items || []),
-        ...additionalOrderResponses.flatMap((response: any) => response?.data?.items || []),
-      ];
-      const loadedPending = pendingRes?.data?.items || [];
-      const loadedCompleted = completedRes?.data?.items || [];
-      const loadedApiSamples = [
-        ...(samplesRes?.data?.items || []),
-        ...additionalSampleResponses.flatMap((response: any) => response?.data?.items || []),
-      ];
-      const loadedApiResults = resultsRes?.data?.items || [];
-      const loadedApiReports = reportsRes?.data?.items || [];
-      const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
-
-      const latestPatients = patientsRes?.data?.items || apiPatients;
-      const latestDoctors = doctorsRes?.data?.items || apiDoctors;
-
-      if (patientsRes?.data?.items) {
-        setApiPatients(patientsRes.data.items);
-      }
-      if (doctorsRes?.data?.items) {
-        setApiDoctors(doctorsRes.data.items);
-      }
-
-      const allLoadedOrders = [...loadedOrders];
-      loadedPending.forEach((po: any) => {
-        const exists = allLoadedOrders.some(o => Number(o.id) === Number(po.id) || o.order_number === po.order_number);
-        if (!exists) {
-          allLoadedOrders.push(po);
-        }
-      });
-      loadedCompleted.forEach((co: any) => {
-        const exists = allLoadedOrders.some(o => Number(o.id) === Number(co.id) || o.order_number === co.order_number);
-        if (!exists) {
-          allLoadedOrders.push(co);
-        }
-      });
-
-      const combinedPatients = [...(latestPatients || []), ...(patients || []), ...(apiPatients || [])];
-      const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, combinedPatients, latestDoctors));
-      if (allLoadedOrders.length > 0) {
-        setTestOrders(prev => {
-          const merged = [...prev];
-          mapped.forEach((m: TestOrder) => {
-            const idx = merged.findIndex(o => o.id === m.id);
-            if (idx >= 0) {
-              merged[idx] = m;
-            } else {
-              merged.unshift(m);
-            }
-          });
-          return merged;
-        });
-
-        const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
-        setSamples(prev => {
-          const merged = [...prev];
-
-          mappedSamples.forEach((ms: Sample) => {
-            const idx = merged.findIndex(s => s.id === ms.id || s.orderId === ms.orderId);
-            if (idx >= 0) {
-              merged[idx] = ms;
-            } else {
-              merged.unshift(ms);
-            }
-          });
-
-          mapped.forEach((order: TestOrder) => {
-            const hasSample = merged.some(s => s.orderId === order.id);
-            if (!hasSample) {
-              let sampleType: Sample['sampleType'] = 'Blood';
-              const lowerTest = order.testType.toLowerCase();
-              if (lowerTest.includes('urine')) sampleType = 'Urine';
-              else if (lowerTest.includes('stool')) sampleType = 'Stool';
-              else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
-              else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
-              else if (lowerTest.includes('tissue')) sampleType = 'Tissue';
-              else if (lowerTest.includes('x-ray')) sampleType = 'X-Ray';
-              else if (lowerTest.includes('mri')) sampleType = 'MRI';
-              else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
-
-              let sampleStatus: Sample['status'] = 'Pending Collection';
-              if (order.status === 'In Progress' || order.status === 'Completed' || order.status === 'Approved') {
-                sampleStatus = 'Completed';
-              }
-
-              merged.unshift({
-                id: `SAM-${3000 + merged.length + 1}`,
-                orderId: order.id,
-                patientName: order.patientName,
-                sampleType,
-                collectionDate: order.status !== 'Pending' ? order.orderDate : '',
-                collectionTime: order.status !== 'Pending' ? '08:00' : '',
-                collectedBy: order.status !== 'Pending' ? 'System Migrated' : '',
-                quantity: order.status !== 'Pending' ? '1 tube' : '',
-                condition: 'Good',
-                status: sampleStatus,
-              });
-            }
-          });
-          return merged;
-        });
-
-        const mappedResults = loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mapped));
-        setTestResults(prev => {
-          const merged = [...prev];
-          mappedResults.forEach((mr: TestResult) => {
-            const idx = merged.findIndex(r => r.id === mr.id || r.orderId === mr.orderId);
-            if (idx >= 0) {
-              merged[idx] = mr;
-            } else {
-              merged.unshift(mr);
-            }
-          });
-          return merged;
-        });
-      }
-
-      if (loadedApiSamples.length > 0 && allLoadedOrders.length === 0) {
-        const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
-        setSamples(prev => {
-          const merged = [...prev];
-          mappedSamples.forEach((sample: Sample) => {
-            const index = merged.findIndex(existing => existing.id === sample.id);
-            if (index >= 0) merged[index] = sample;
-            else merged.unshift(sample);
-          });
-          return merged;
-        });
-      }
-
-      if (loadedApiReports.length > 0) {
-        const ordersForMapping = allLoadedOrders.length > 0
-          ? allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, latestPatients, latestDoctors))
-          : testOrders;
-        const mappedReports = loadedApiReports.map((item: any) =>
-          mapApiLabReportToFrontend(item, ordersForMapping, latestPatients, latestDoctors)
-        );
-        setReports(prev => {
-          const merged = [...prev];
-          mappedReports.forEach((mr: Report) => {
-            const idx = merged.findIndex(r => r.id === mr.id || r.orderId === mr.orderId || (r.dbId && r.dbId === mr.dbId));
-            if (idx >= 0) {
-              merged[idx] = mr;
-            } else {
-              merged.unshift(mr);
-            }
-          });
-          return merged;
-        });
-      }
-
-      if (Array.isArray(loadedApiAlerts)) {
-        const mappedAlerts = loadedApiAlerts.map(mapApiLabCriticalAlertToFrontend);
-        setAlerts(prev => {
-          const merged = [...prev];
-          mappedAlerts.forEach(ma => {
-            const idx = merged.findIndex(a => a.id === ma.id);
-            if (idx >= 0) {
-              merged[idx] = ma;
-            } else {
-              merged.unshift(ma);
-            }
-          });
-          return merged;
-        });
-      }
-    } catch (err) {
-      console.error('Failed to refresh orders from API:', err);
-    } finally {
-      setLoading(false);
+      await loadLabOperationalData();
+    } catch {
+      // Error is stored on lab context; callers already surface loading/error UI.
     }
   };
 
@@ -1887,8 +1598,7 @@ startxref
 
           const res = await updateLabSampleApi(String(dbId), payload);
           if (res?.success && res?.data) {
-            const mapped = mapApiLabSampleToFrontend(res.data, testOrders);
-            setSamples(prev => prev.map(s => s.id === sampleId ? mapped : s));
+            await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
           }
           console.log(`Sample ${sampleId} updated on backend`);
         }
@@ -1911,8 +1621,7 @@ startxref
     if (hasApiAccessToken() && dbId && /^\d+$/.test(String(dbId))) {
       try {
         await deleteLabSampleApi(String(dbId));
-        setSamples(prev => prev.filter(s => s.id !== sampleId));
-        console.log(`Sample ${sampleId} deleted on backend`);
+        await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
       } catch (err) {
         console.error('Failed to delete sample on backend:', err);
         throw err;
@@ -2078,6 +1787,7 @@ startxref
         resultShares,
         alerts,
         loading,
+        error,
         registerPatientTest,
         createOrderFromPrescription,
         updateOrderStatus,

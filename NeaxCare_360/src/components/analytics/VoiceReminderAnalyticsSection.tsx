@@ -1,4 +1,5 @@
 
+import { useTranslation } from 'react-i18next';
 import { PhoneCall, RefreshCw } from 'lucide-react';
 import { AnalyticsPeriodBanner } from './AnalyticsPeriodBanner';
 import { VoiceReminderKPICards } from './VoiceReminderKPICards';
@@ -10,6 +11,7 @@ import { useVoiceReminderAnalytics } from '@/hooks/useVoiceReminderAnalytics';
 import { formatLabelText, formatNumberIN } from '@/utils/analyticsFormat';
 
 export function VoiceReminderAnalyticsSection() {
+  const { t } = useTranslation();
   const {
     data: voice,
     isLoading,
@@ -26,10 +28,10 @@ export function VoiceReminderAnalyticsSection() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
-            Voice Reminder Analytics
+            {t('analyticsReportsPage.voice.title')}
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Outbound call performance, status tracking, and language distribution
+            {t('analyticsReportsPage.voice.description')}
           </p>
         </div>
         <Button
@@ -42,7 +44,7 @@ export function VoiceReminderAnalyticsSection() {
           disabled={isFetching}
         >
           <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-          Refresh Voice Data
+          {t('analyticsReportsPage.voice.refresh')}
         </Button>
       </div>
 
@@ -65,13 +67,13 @@ export function VoiceReminderAnalyticsSection() {
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">
           <CardContent className="space-y-4 pt-6">
-            <p className="text-sm font-semibold text-rose-200">Unable to load voice reminder analytics.</p>
+            <p className="text-sm font-semibold text-rose-200">{t('analyticsReportsPage.voice.unableToLoad')}</p>
             <p className="text-sm text-rose-100/90">
-              {(error as Error)?.message || 'Please try again later.'}
+              {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
             </p>
             <Button type="button" variant="secondary" onClick={() => void refetch()}>
               <RefreshCw className="h-4 w-4" />
-              Retry
+              {t('analyticsReportsPage.retry')}
             </Button>
           </CardContent>
         </Card>
@@ -89,9 +91,9 @@ export function VoiceReminderAnalyticsSection() {
             {voice.charts.length === 0 ? (
               <Card className="xl:col-span-2">
                 <CardContent className="pt-6">
-                  <p className="text-sm text-neutral-600 dark:text-neutral-400">No call status chart data available.</p>
+                  <p className="text-sm text-neutral-600 dark:text-neutral-400">{t('analyticsReportsPage.voice.noStatusChart')}</p>
                   <p className="text-xs text-neutral-400 dark:text-neutral-500">
-                    Charts will appear as voice reminder calls are processed.
+                    {t('analyticsReportsPage.voice.chartsWillAppear')}
                   </p>
                 </CardContent>
               </Card>
@@ -106,7 +108,7 @@ export function VoiceReminderAnalyticsSection() {
           {voice.metrics.status_breakdown.length > 0 && (
             <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
               <CardContent className="space-y-3 pt-6">
-                <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Call Status Summary</p>
+                <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{t('analyticsReportsPage.voice.callStatusSummary')}</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {voice.metrics.status_breakdown.map((item) => (
                     <div
@@ -135,7 +137,7 @@ export function VoiceReminderAnalyticsSection() {
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
-                  Module
+                  {t('analyticsReportsPage.module')}
                 </p>
                 <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                   {formatLabelText(voice.module)}

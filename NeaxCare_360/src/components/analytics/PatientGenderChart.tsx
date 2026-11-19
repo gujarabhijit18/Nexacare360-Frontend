@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import type { DashboardChartItem } from '@/types/analytics';
@@ -23,10 +24,10 @@ const LEGEND_DOT_CLASSES: Record<string, string> = {
   other: 'bg-violet-400',
 };
 
-function formatGenderLabel(label: string): string {
+function formatGenderLabel(label: string, t: (key: string, options?: Record<string, string>) => string): string {
   const normalized = label.toLowerCase();
-  if (normalized === 'male' || normalized === 'female') {
-    return label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+  if (normalized === 'male' || normalized === 'female' || normalized === 'other' || normalized === 'unknown') {
+    return t(`analyticsReportsPage.genders.${normalized}`);
   }
   return formatLabelText(label);
 }
@@ -37,26 +38,27 @@ function getGenderColor(label: string, index: number): string {
 }
 
 export function PatientGenderChart({ data }: PatientGenderChartProps) {
+  const { t } = useTranslation();
   const pieData = useMemo(
     () =>
       data.map((item, index) => ({
-        name: formatGenderLabel(item.label),
+        name: formatGenderLabel(item.label, t),
         value: item.value,
         color: getGenderColor(item.label, index),
         rawLabel: item.label.toLowerCase(),
       })),
-    [data]
+    [data, t]
   );
 
   const total = useMemo(() => pieData.reduce((sum, item) => sum + item.value, 0), [pieData]);
 
   return (
     <ChartCardShell
-      title="Gender Distribution"
-      subtitle="Patient demographic breakdown by gender"
+      title={t('analyticsReportsPage.patients.genderTitle')}
+      subtitle={t('analyticsReportsPage.patients.genderSubtitle')}
       variant="light"
       isEmpty={pieData.length === 0}
-      emptyMessage="No gender demographic data available."
+      emptyMessage={t('analyticsReportsPage.patients.genderEmpty')}
     >
       <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
       <div className="mt-4 space-y-2">

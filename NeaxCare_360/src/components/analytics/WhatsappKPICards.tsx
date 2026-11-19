@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   CheckCheck,
@@ -17,71 +18,72 @@ interface WhatsappKPICardsProps {
 }
 
 export function WhatsappKPICards({ metrics }: WhatsappKPICardsProps) {
+  const { t } = useTranslation();
   const cards = useMemo(
     () => [
       {
-        title: 'Total Sent',
+        title: t('analyticsReportsPage.whatsapp.totalSent'),
         value: formatNumberIN(metrics.total_sent),
-        subtitle: 'Messages dispatched via WhatsApp',
+        subtitle: t('analyticsReportsPage.whatsapp.messagesDispatched'),
         Icon: Send,
         iconClassName: 'text-green-600 dark:text-green-400',
         iconContainerClassName: 'bg-green-50 dark:bg-green-900/30',
       },
       {
-        title: 'Delivered',
+        title: t('analyticsReportsPage.whatsapp.delivered'),
         value: formatNumberIN(metrics.total_delivered),
-        subtitle: 'Successfully reached patients',
+        subtitle: t('analyticsReportsPage.whatsapp.reachedPatients'),
         Icon: CheckCheck,
         iconClassName: 'text-emerald-600 dark:text-emerald-400',
         iconContainerClassName: 'bg-emerald-50 dark:bg-emerald-900/30',
       },
       {
-        title: 'Read',
+        title: t('analyticsReportsPage.whatsapp.read'),
         value: formatNumberIN(metrics.total_read),
-        subtitle: 'Opened by recipients',
+        subtitle: t('analyticsReportsPage.whatsapp.openedByRecipients'),
         Icon: Eye,
         iconClassName: 'text-cyan-600',
         iconContainerClassName: 'bg-cyan-50',
       },
       {
-        title: 'Failed',
+        title: t('analyticsReportsPage.whatsapp.failed'),
         value: formatNumberIN(metrics.total_failed),
-        subtitle: 'Delivery failures',
+        subtitle: t('analyticsReportsPage.whatsapp.deliveryFailures'),
         Icon: XCircle,
         iconClassName: 'text-rose-600 dark:text-rose-400',
         iconContainerClassName: 'bg-rose-50 dark:bg-rose-900/30',
         showAlertDot: metrics.total_failed > 0,
       },
       {
-        title: 'Delivery Rate',
+        title: t('analyticsReportsPage.whatsapp.deliveryRate'),
         value: formatPercent(metrics.delivery_rate),
-        subtitle: 'Sent to delivered conversion',
+        subtitle: t('analyticsReportsPage.whatsapp.sentToDelivered'),
         Icon: TrendingUp,
         iconClassName: 'text-lime-600',
         iconContainerClassName: 'bg-lime-50',
       },
       {
-        title: 'Read Rate',
+        title: t('analyticsReportsPage.whatsapp.readRate'),
         value: formatPercent(metrics.read_rate),
-        subtitle: 'Delivered to read conversion',
+        subtitle: t('analyticsReportsPage.whatsapp.deliveredToRead'),
         Icon: MessageCircleMore,
         iconClassName: 'text-teal-600',
         iconContainerClassName: 'bg-teal-50',
       },
     ],
-    [metrics]
+    [metrics, t]
   );
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300 dark:text-neutral-600">
-          WhatsApp Messaging Performance
+          {t('analyticsReportsPage.whatsapp.performanceTitle')}
         </h3>
         {metrics.total_failed > 0 && (
           <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[10px] font-semibold text-rose-300">
             <AlertTriangle className="h-3 w-3" />
-            {formatNumberIN(metrics.total_failed)} failed message{metrics.total_failed > 1 ? 's' : ''}
+            {t('analyticsReportsPage.whatsapp.failedMessages', { count: formatNumberIN(metrics.total_failed) })}
           </div>
         )}
       </div>

@@ -1680,27 +1680,7 @@ export function LabReportsPage() {
         </div>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-neutral-200 dark:border-white/10 gap-6">
-        <button
-          onClick={() => setActiveTab('templates')}
-          className={`pb-3 font-semibold text-sm transition-colors border-b-2 px-1 -mb-[2px] ${activeTab === 'templates'
-            ? 'border-cyan-600 text-cyan-600'
-            : 'border-transparent text-neutral-500 hover:text-neutral-700'
-            }`}
-        >
-          {t('labReportsPage.tabs.testOrders')}
-        </button>
-        <button
-          onClick={() => setActiveTab('orders')}
-          className={`pb-3 font-semibold text-sm transition-colors border-b-2 px-1 -mb-[2px] ${activeTab === 'orders'
-            ? 'border-cyan-600 text-cyan-600'
-            : 'border-transparent text-neutral-500 hover:text-neutral-700'
-            }`}
-        >
-          {t('labReportsPage.tabs.labReports')}
-        </button>
-      </div>
+
 
       {activeTab === 'templates' ? (
         <>

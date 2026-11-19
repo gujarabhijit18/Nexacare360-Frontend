@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Activity, UserPlus, Users } from 'lucide-react';
 import { DashboardCard } from './DashboardCard';
 import type { PatientAnalytics } from '@/types/analytics';
@@ -9,6 +10,7 @@ interface PatientKPICardsProps {
 }
 
 export function PatientKPICards({ patients }: PatientKPICardsProps) {
+  const { t } = useTranslation();
   const activeRate = useMemo(() => {
     if (patients.total_patients <= 0) return 0;
     return Math.round((patients.active_patients / patients.total_patients) * 100);
@@ -17,38 +19,38 @@ export function PatientKPICards({ patients }: PatientKPICardsProps) {
   const cards = useMemo(
     () => [
       {
-        title: 'Total Patients',
+        title: t('analyticsReportsPage.patients.totalPatients'),
         value: formatNumberIN(patients.total_patients),
-        subtitle: 'Registered in hospital system',
+        subtitle: t('analyticsReportsPage.patients.registeredInSystem'),
         Icon: Users,
         iconClassName: 'text-cyan-600',
         iconContainerClassName: 'bg-cyan-50',
       },
       {
-        title: 'New Patients',
+        title: t('analyticsReportsPage.patients.newPatients'),
         value: formatNumberIN(patients.new_patients),
-        subtitle: 'Recently onboarded registrations',
+        subtitle: t('analyticsReportsPage.patients.recentlyOnboarded'),
         Icon: UserPlus,
         iconClassName: 'text-emerald-600 dark:text-emerald-400',
         iconContainerClassName: 'bg-emerald-50 dark:bg-emerald-900/30',
         showAlertDot: patients.new_patients > 0,
       },
       {
-        title: 'Active Patients',
+        title: t('analyticsReportsPage.patients.activePatients'),
         value: formatNumberIN(patients.active_patients),
-        subtitle: `${activeRate}% of total roster`,
+        subtitle: t('analyticsReportsPage.patients.ofTotalRoster', { rate: activeRate }),
         Icon: Activity,
         iconClassName: 'text-indigo-600 dark:text-indigo-400',
         iconContainerClassName: 'bg-indigo-50 dark:bg-indigo-900/30',
       },
     ],
-    [activeRate, patients]
+    [activeRate, patients, t]
   );
 
   return (
     <div className="space-y-3">
       <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300 dark:text-neutral-600">
-        Patient Population Summary
+        {t('analyticsReportsPage.patients.summaryTitle')}
       </h3>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {cards.map((card) => (

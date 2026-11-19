@@ -45,7 +45,7 @@ const isScanOrRay = (type: string) => {
 export function LabSampleCollectionPage() {
   const { t } = useTranslation();
   const { patients } = useApp();
-  const { samples, testOrders, collectSample, refreshOrders, loading, getSample, deleteSample, updateSample } = useLab();
+  const { samples, testOrders, collectSample, refreshOrders, loading, error, getSample, deleteSample, updateSample } = useLab();
   const { toast } = useToast();
 
   const getSampleTypeLabel = (type: string) => {
@@ -167,9 +167,10 @@ export function LabSampleCollectionPage() {
 
       // 3. If no sample exists yet on backend (or PUT returned 404), create it via POST /api/v1/lab/samples
       if (!success) {
-        const cleanOrderId = selectedSample.testOrderId || 
-          (typeof selectedSample.dbId === 'number' ? selectedSample.dbId : undefined) ||
-          parseInt(String(selectedSample.orderId || selectedSample.id || '').replace(/\D/g, ''), 10) || 0;
+        const cleanOrderId = Number(selectedSample.testOrderId);
+        if (!Number.isFinite(cleanOrderId) || cleanOrderId <= 0) {
+          throw new Error('A valid test order ID is required to collect a sample.');
+        }
 
         const createPayload = {
           test_order_id: cleanOrderId,
@@ -230,22 +231,25 @@ export function LabSampleCollectionPage() {
   // Direct API Samples & Orders state
   const [liveApiSamples, setLiveApiSamples] = useState<any[]>([]);
   const [liveApiOrders, setLiveApiOrders] = useState<any[]>([]);
+  const [samplesError, setSamplesError] = useState<string | null>(null);
 
   const fetchLiveSamples = async () => {
     if (hasApiAccessToken()) {
+      setSamplesError(null);
       try {
         const [samplesRes, ordersRes] = await Promise.all([
           listLabSamplesApi({ page: 1, size: 500 }),
           listLabOrdersApi({ page: 1, size: 500 }).catch(() => null)
         ]);
-        if (samplesRes?.success && samplesRes?.data?.items) {
-          setLiveApiSamples(samplesRes.data.items);
-        }
-        if (ordersRes?.success && ordersRes?.data?.items) {
-          setLiveApiOrders(ordersRes.data.items);
-        }
+        const sampleItems = (samplesRes as any)?.data?.items ?? (Array.isArray((samplesRes as any)?.data) ? (samplesRes as any).data : []);
+        setLiveApiSamples(Array.isArray(sampleItems) ? sampleItems : []);
+        const orderItems = (ordersRes as any)?.data?.items ?? (Array.isArray((ordersRes as any)?.data) ? (ordersRes as any).data : []);
+        setLiveApiOrders(Array.isArray(orderItems) ? orderItems : []);
       } catch (err) {
         console.error('Failed to fetch live samples and orders:', err);
+        setLiveApiSamples([]);
+        setLiveApiOrders([]);
+        setSamplesError((err as any)?.message || 'Failed to load samples from the server.');
       }
     }
   };
@@ -417,13 +421,6 @@ export function LabSampleCollectionPage() {
         }
       }
 
-      if (!resolvedOrderId && typeof selectedSample.dbId === 'number' && selectedSample.dbId > 0) {
-        resolvedOrderId = selectedSample.dbId;
-      }
-      if (!resolvedOrderId && !isNaN(Number(selectedSample.id)) && Number(selectedSample.id) > 0) {
-        resolvedOrderId = Number(selectedSample.id);
-      }
-
       const sampleIdToCollect = selectedSample.dbId || selectedSample.id;
       if (hasApiAccessToken()) {
          let isoDate = new Date().toISOString();
@@ -434,7 +431,11 @@ export function LabSampleCollectionPage() {
              isoDate = new Date().toISOString();
            }
          }
-         const cleanOrderIdNum = Number(collectOrderId) || resolvedOrderId || 0;
+         const cleanOrderIdNum = Number(collectOrderId) || resolvedOrderId;
+         if (!cleanOrderIdNum || Number(cleanOrderIdNum) <= 0) {
+           toast.error(t('labSampleCollectionPage.toasts.missingOrderId', 'A valid test order ID is required to collect a sample.'));
+           return;
+         }
 
          const payload = {
             test_order_id: cleanOrderIdNum,
@@ -719,6 +720,22 @@ Status      : ${sample.status}
 
         {/* Samples Table */}
         <div className="overflow-hidden">
+          {(error || samplesError) ? (
+            <QueryErrorState
+              error={error || samplesError}
+              message="Failed to load samples"
+              onRetry={() => { void Promise.all([refreshOrders(), fetchLiveSamples()]); }}
+            />
+          ) : (loading && collectedSamplesWithSerialNumber.length === 0) ? (
+            <TableLoadingSkeleton rows={5} columns={7} />
+          ) : collectedSamplesWithSerialNumber.length === 0 ? (
+            <EmptyDataState
+              title={t('labSampleCollectionPage.empty.title', 'No samples found')}
+              description={searchQuery
+                ? t('labSampleCollectionPage.empty.search', 'No samples match your search.')
+                : t('labSampleCollectionPage.empty.description', 'Collected samples from the lab API will appear here.')}
+            />
+          ) : (
           <AISmartTable
             title=""
             columns={[
@@ -832,6 +849,7 @@ Status      : ${sample.status}
             ]}
             data={collectedSamplesWithSerialNumber}
           />
+          )}
         </div>
       </GlassCard>
 

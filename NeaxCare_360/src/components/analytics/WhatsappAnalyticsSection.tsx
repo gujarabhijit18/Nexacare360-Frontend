@@ -1,4 +1,5 @@
 
+import { useTranslation } from 'react-i18next';
 import { MessageCircle, RefreshCw } from 'lucide-react';
 import { AnalyticsPeriodBanner } from './AnalyticsPeriodBanner';
 import { WhatsappKPICards } from './WhatsappKPICards';
@@ -10,6 +11,7 @@ import { useWhatsappAnalytics } from '@/hooks/useWhatsappAnalytics';
 import { formatLabelText, formatNumberIN } from '@/utils/analyticsFormat';
 
 export function WhatsappAnalyticsSection() {
+  const { t } = useTranslation();
   const {
     data: whatsapp,
     isLoading,
@@ -28,10 +30,10 @@ export function WhatsappAnalyticsSection() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">
-            WhatsApp Analytics
+            {t('analyticsReportsPage.whatsapp.title')}
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Message delivery, read rates, and content type distribution
+            {t('analyticsReportsPage.whatsapp.description')}
           </p>
         </div>
         <Button
@@ -44,7 +46,7 @@ export function WhatsappAnalyticsSection() {
           disabled={isFetching}
         >
           <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-          Refresh WhatsApp Data
+          {t('analyticsReportsPage.whatsapp.refresh')}
         </Button>
       </div>
 
@@ -64,13 +66,13 @@ export function WhatsappAnalyticsSection() {
       ) : isError ? (
         <Card className="border-rose-500/30 bg-rose-500/10">
           <CardContent className="space-y-4 pt-6">
-            <p className="text-sm font-semibold text-rose-200">Unable to load WhatsApp analytics.</p>
+            <p className="text-sm font-semibold text-rose-200">{t('analyticsReportsPage.whatsapp.unableToLoad')}</p>
             <p className="text-sm text-rose-100/90">
-              {(error as Error)?.message || 'Please try again later.'}
+              {(error as Error)?.message || t('analyticsReportsPage.tryAgainLater')}
             </p>
             <Button type="button" variant="secondary" onClick={() => void refetch()}>
               <RefreshCw className="h-4 w-4" />
-              Retry
+              {t('analyticsReportsPage.retry')}
             </Button>
           </CardContent>
         </Card>
@@ -91,9 +93,9 @@ export function WhatsappAnalyticsSection() {
               <Card className="flex h-full items-center justify-center border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
                 <CardContent className="pt-6 text-center">
                   <MessageCircle className="mx-auto mb-3 h-8 w-8 text-green-400/50" />
-                  <p className="text-sm text-neutral-600 dark:text-neutral-400">No additional charts available.</p>
+                  <p className="text-sm text-neutral-600 dark:text-neutral-400">{t('analyticsReportsPage.whatsapp.noAdditionalCharts')}</p>
                   <p className="text-xs text-neutral-400 dark:text-neutral-500">
-                    Dynamic charts will appear as WhatsApp activity grows.
+                    {t('analyticsReportsPage.whatsapp.chartsWillAppear')}
                   </p>
                 </CardContent>
               </Card>
@@ -105,7 +107,7 @@ export function WhatsappAnalyticsSection() {
           {whatsapp.metrics.message_type_breakdown.length > 0 && (
             <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
               <CardContent className="space-y-3 pt-6">
-                <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Message Type Summary</p>
+                <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{t('analyticsReportsPage.whatsapp.messageTypeSummary')}</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {whatsapp.metrics.message_type_breakdown.map((item) => (
                     <div
@@ -132,7 +134,7 @@ export function WhatsappAnalyticsSection() {
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
-                  Module
+                  {t('analyticsReportsPage.module')}
                 </p>
                 <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                   {formatLabelText(whatsapp.module)}

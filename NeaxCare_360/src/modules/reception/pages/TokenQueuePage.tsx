@@ -146,19 +146,19 @@ export function TokenQueuePage() {
   const patientSelectOptions = useMemo(() => {
     const optionsMap = new Map<string, { value: string; label: string; details?: string; badge?: string }>();
 
-    (tokens || []).forEach((t) => {
+    (tokens || []).forEach((item) => {
       const matchedPatient = (patients || []).find(
-        (p) => String(p.id) === String(t.appointmentId) || p.name.toLowerCase() === (t.patientName || '').toLowerCase()
+        (p) => String(p.id) === String(item.appointmentId) || p.name.toLowerCase() === (item.patientName || '').toLowerCase()
       );
-      const phoneNum = matchedPatient?.phone || t.patientPhone || '7866554433';
+      const phoneNum = matchedPatient?.phone || item.patientPhone || '7866554433';
       const formattedPhone = phoneNum.startsWith('+') ? phoneNum : `+91${phoneNum}`;
-      const val = `token-${t.tokenId}`;
+      const val = `token-${item.tokenId}`;
 
       optionsMap.set(val, {
         value: val,
-        label: cleanPatientDisplayName(t.patientName),
+        label: cleanPatientDisplayName(item.patientName),
         badge: matchedPatient?.status || 'Inpatient',
-        details: `Phone: ${formattedPhone}`,
+        details: `${t('common.phone', 'Phone')}: ${formattedPhone}`,
       });
     });
 
@@ -170,13 +170,13 @@ export function TokenQueuePage() {
           value: val,
           label: cleanPatientDisplayName(p.name),
           badge: p.status || 'Inpatient',
-          details: `Phone: ${formattedPhone}`,
+          details: `${t('common.phone', 'Phone')}: ${formattedPhone}`,
         });
       }
     });
 
     return Array.from(optionsMap.values());
-  }, [tokens, patients]);
+  }, [tokens, patients, t]);
 
   const handleOpenCallModal = (token?: QueueToken) => {
     let targetToken = token;
@@ -362,9 +362,18 @@ export function TokenQueuePage() {
     loadDepartments();
   }, [loadDoctors, loadDepartments]);
 
+  const statusFilterOptions = useMemo(() => [
+    { value: 'All', label: t('tokenQueuePage.statuses.all', t('common.all', 'All')) },
+    { value: 'Pending', label: t('tokenQueuePage.statuses.pending', 'Pending') },
+    { value: 'Waiting', label: t('tokenQueuePage.statuses.waiting', 'Waiting') },
+    { value: 'Confirmed', label: t('tokenQueuePage.statuses.confirmed', 'Confirmed') },
+    { value: 'Completed', label: t('tokenQueuePage.statuses.completed', 'Completed') },
+    { value: 'Cancelled', label: t('tokenQueuePage.statuses.cancelled', 'Cancelled') },
+  ], [t]);
+
   const departmentOptions = useMemo(() => {
     const options: { value: string; label: string }[] = [
-      { value: 'All Departments', label: 'All Departments' }
+      { value: 'All Departments', label: t('tokenQueuePage.allDepartments', 'All Departments') }
     ];
 
     // If a specific doctor is selected, restrict department options to that doctor's department
@@ -437,11 +446,11 @@ export function TokenQueuePage() {
     }
 
     return options;
-  }, [departmentsList, doctorsList, doctorFilter, tokens]);
+  }, [departmentsList, doctorsList, doctorFilter, tokens, t]);
 
   const doctorOptions = useMemo(() => {
     const options: { value: string; label: string }[] = [
-      { value: 'All Doctors', label: 'All Doctors' }
+      { value: 'All Doctors', label: t('tokenQueuePage.allDoctors', 'All Doctors') }
     ];
 
     let filteredDocs = doctorsList.filter(d => !d.id.startsWith('doc-'));
@@ -515,7 +524,7 @@ export function TokenQueuePage() {
     }
 
     return options;
-  }, [doctorsList, departmentFilter, departmentsList, tokens]);
+  }, [doctorsList, departmentFilter, departmentsList, tokens, t]);
 
   const loadTokens = useCallback(async (docId?: string, deptId?: string, status?: string) => {
     setLoading(true);
@@ -1132,6 +1141,18 @@ export function TokenQueuePage() {
 
   const handleConfirmCancel = async () => {
     if (!cancellingToken) return;
+    const isCheckedOut = isAppointmentCheckedOut(cancellingToken.appointmentId) ||
+      cancellingToken.status === 'Checked Out' ||
+      cancellingToken.appointmentStatus === 'Checked Out' ||
+      String(cancellingToken.status || '').toLowerCase().includes('checked out') ||
+      String(cancellingToken.appointmentStatus || '').toLowerCase().includes('checked out') ||
+      String(cancellingToken.status || '').toLowerCase().includes('checked-out') ||
+      String(cancellingToken.appointmentStatus || '').toLowerCase().includes('checked-out');
+    if (isCheckedOut) {
+      setError(t('tokenQueuePage.actions.cannotCancelCheckedOut', 'Cannot cancel appointment once checked out'));
+      setCancellingToken(null);
+      return;
+    }
     const reason = cancelReasonInput.trim();
     if (!reason) {
       setError('Cancellation reason is mandatory. Please enter a reason.');
@@ -1340,7 +1361,7 @@ export function TokenQueuePage() {
               {
                 label: t('tokenQueuePage.filterStatus'),
                 value: statusFilter,
-                options: STATUS_FILTERS,
+                options: statusFilterOptions,
                 onChange: setStatusFilter,
               },
               {
@@ -1472,71 +1493,86 @@ export function TokenQueuePage() {
                 key: 'actions',
                 header: t('tokenQueuePage.table.actions'),
                 className: 'min-w-[260px] whitespace-nowrap',
-                render: (row) => (
-                  <div className="flex items-center gap-1.5 py-1 whitespace-nowrap">
-                    {/* 1. Confirm / Complete Button (First) */}
-                    {(() => {
-                      const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.status) || row.status === 'Confirmed' || row.status === 'Checked In' || row.status === 'Checked Out';
-                      const isCompleted = row.status === 'Completed';
-                      const isCancelled = row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show';
-                      const isCheckedOut = isAppointmentCheckedOut(row.appointmentId) || row.status === 'Checked Out';
+                render: (row) => {
+                  const isRowCheckedOut = isAppointmentCheckedOut(row.appointmentId) ||
+                    row.status === 'Checked Out' ||
+                    row.appointmentStatus === 'Checked Out' ||
+                    String(row.status || '').toLowerCase().includes('checked out') ||
+                    String(row.appointmentStatus || '').toLowerCase().includes('checked out') ||
+                    String(row.status || '').toLowerCase().includes('checked-out') ||
+                    String(row.appointmentStatus || '').toLowerCase().includes('checked-out');
 
-                      if (isCompleted || isCancelled) return null;
+                  return (
+                    <div className="flex items-center gap-1.5 py-1 whitespace-nowrap">
+                      {/* 1. Confirm / Complete Button (First) */}
+                      {(() => {
+                        const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.status) || row.status === 'Confirmed' || row.status === 'Checked In' || row.status === 'Checked Out';
+                        const isCompleted = row.status === 'Completed';
+                        const isCancelled = row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show';
+                        const isCheckedOut = isRowCheckedOut;
 
-                      if (!isConfirmed) {
+                        if (isCompleted || isCancelled) return null;
+
+                        if (!isConfirmed) {
+                          return (
+                            <button
+                              type="button"
+                              disabled={actionLoading}
+                              title={t('tokenQueuePage.actions.confirm')}
+                              onClick={() => handleConfirmAppointment(row)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+                            >
+                              <CheckCircle2 size={12} className="stroke-[2.5]" />
+                              {t('tokenQueuePage.actions.confirm')}
+                            </button>
+                          );
+                        }
+
                         return (
                           <button
                             type="button"
-                            disabled={actionLoading}
-                            title={t('tokenQueuePage.actions.confirm')}
-                            onClick={() => handleConfirmAppointment(row)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+                            disabled={actionLoading || !isCheckedOut}
+                            title={!isCheckedOut ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : t('tokenQueuePage.actions.complete')}
+                            onClick={() => handleCompleteQueueToken(row)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <CheckCircle2 size={12} className="stroke-[2.5]" />
-                            {t('tokenQueuePage.actions.confirm')}
+                            {t('tokenQueuePage.actions.complete')}
                           </button>
                         );
-                      }
+                      })()}
 
-                      return (
-                        <button
-                          type="button"
-                          disabled={actionLoading || !isCheckedOut}
-                          title={!isCheckedOut ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : t('tokenQueuePage.actions.complete')}
-                          onClick={() => handleCompleteQueueToken(row)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <CheckCircle2 size={12} className="stroke-[2.5]" />
-                          {t('tokenQueuePage.actions.complete')}
-                        </button>
-                      );
-                    })()}
-
-                    {/* 2. View Appointment Eye Icon Button (Second) */}
-                    <button
-                      type="button"
-                      title={t('tokenQueuePage.actions.viewDetails')}
-                      onClick={() => handleViewAppointment(row)}
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 border border-sky-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs"
-                    >
-                      <Eye size={13} className="stroke-[2.5]" />
-                    </button>
-
-                    {/* 3. Cancel Button (Third) */}
-                    {!(row.status === 'Completed' || row.status === 'Confirmed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
+                      {/* 2. View Appointment Eye Icon Button (Second) */}
                       <button
                         type="button"
-                        title={t('tokenQueuePage.actions.cancel')}
-                        disabled={actionLoading}
-                        onClick={() => {
-                          setCancellingToken(row);
-                          setCancelReasonInput('');
-                        }}
-                        className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white shadow-xs border border-rose-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
+                        title={t('tokenQueuePage.actions.viewDetails')}
+                        onClick={() => handleViewAppointment(row)}
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 border border-sky-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs"
                       >
-                        <XCircle size={13} className="stroke-[2.5]" />
+                        <Eye size={13} className="stroke-[2.5]" />
                       </button>
-                    )}
+
+                      {/* 3. Cancel Button (Third) */}
+                      {!(row.status === 'Completed' || row.status === 'Confirmed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
+                        <span title={isRowCheckedOut ? t('tokenQueuePage.actions.cannotCancelCheckedOut', 'Cannot cancel appointment once checked out') : t('tokenQueuePage.actions.cancel', 'Cancel')}>
+                          <button
+                            type="button"
+                            disabled={actionLoading || isRowCheckedOut}
+                            onClick={() => {
+                              if (actionLoading || isRowCheckedOut) return;
+                              setCancellingToken(row);
+                              setCancelReasonInput('');
+                            }}
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 text-white shadow-xs border border-rose-400/20 transition-all duration-150 shrink-0 ${
+                              isRowCheckedOut
+                                ? 'opacity-40 cursor-not-allowed'
+                                : 'hover:from-rose-400 hover:to-rose-500 active:scale-95 cursor-pointer'
+                            }`}
+                          >
+                            <XCircle size={13} className="stroke-[2.5]" />
+                          </button>
+                        </span>
+                      )}
 
                     {(row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled') && (
                       <button
@@ -1560,8 +1596,9 @@ export function TokenQueuePage() {
                     >
                       <Trash2 size={13} className="stroke-[2.5]" />
                     </button>
-                  </div>
-                ),
+                    </div>
+                  );
+                },
               },
             ]}
           />
@@ -1935,8 +1972,9 @@ export function TokenQueuePage() {
                   options={patientSelectOptions}
                   value={selectedCallOption}
                   onChange={handleCallOptionChange}
-                  placeholder="Select a patient to call..."
-                  searchPlaceholder="Search patient by name, ID or phone..."
+                  placeholder={t('tokenQueuePage.modals.selectPatientPlaceholder', 'Select a patient to call...')}
+                  searchPlaceholder={t('tokenQueuePage.modals.searchPatientPlaceholder', 'Search patient by name, ID or phone...')}
+                  emptyText={t('tokenQueuePage.modals.noMatchingPatients', 'No matching patients found')}
                   className="w-full"
                 />
               </div>

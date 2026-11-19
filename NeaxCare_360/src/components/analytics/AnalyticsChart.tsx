@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AppointmentDailyTrendChart } from './AppointmentDailyTrendChart';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
@@ -13,6 +14,7 @@ interface AnalyticsChartProps {
 const APPOINTMENT_CHART_PATTERN = /appointment/i;
 
 export function AnalyticsChart({ chart }: AnalyticsChartProps) {
+  const { t } = useTranslation();
   const isAppointmentChart = APPOINTMENT_CHART_PATTERN.test(chart.name);
 
   const mappedData = useMemo(
@@ -36,11 +38,11 @@ export function AnalyticsChart({ chart }: AnalyticsChartProps) {
   return (
     <ChartCardShell
       title={chart.name}
-      subtitle="Trend insights from hospital operations data"
+      subtitle={t('analyticsReportsPage.charts.trendSubtitle')}
       variant="light"
       height="large"
       isEmpty={mappedData.length === 0}
-      emptyMessage="No analytics available. Data will appear as hospital activity increases."
+      emptyMessage={t('analyticsReportsPage.charts.trendEmpty')}
     >
       <AreaAnalyticsChart
         data={mappedData}

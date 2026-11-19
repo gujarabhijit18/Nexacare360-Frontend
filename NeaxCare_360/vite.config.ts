@@ -10,7 +10,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 dns.setDefaultResultOrder('ipv4first')
 
-const DEFAULT_API_PROXY_TARGET = 'https://api-testing.nexacare360.com'
+const DEFAULT_API_PROXY_TARGET = 'https://api-testing.nexacare360.com/'
 
 interface ResolvedProxyTarget {
   target: string

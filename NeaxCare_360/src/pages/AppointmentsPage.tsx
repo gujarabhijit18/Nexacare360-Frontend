@@ -100,6 +100,13 @@ import {
   EmptyDataState
 } from '@/shared/performance';
 import { isAppointmentBeforeScheduledTime } from '@/modules/reception/services/checkInService';
+import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
+import {
+  getOfflineMetadata,
+  readOfflineAppointments,
+  saveOfflineAppointments,
+} from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
 
 const APPOINTMENT_STATUS_I18N_KEY: Record<string, string> = {
@@ -263,6 +270,7 @@ export const AppointmentsPage: React.FC = () => {
     (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
+  const [offlineCacheNotice, setOfflineCacheNotice] = useState<{ lastSyncedAt: number | null } | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
   const [metricCardFilter, setMetricCardFilter] = useState<MetricCardFilter | null>(null);
@@ -736,8 +744,15 @@ export const AppointmentsPage: React.FC = () => {
         const admissionRaw = String(appt.admissionStatus || '').toLowerCase().replace(/_/g, ' ').trim();
         return admissionRaw === 'admitted';
       }
-      case 'waiting':
-        return appt.status === 'Waiting';
+      case 'waiting': {
+        const queueRaw = String((appt as any).queueStatus || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
+        return (
+          appt.status === 'Waiting' ||
+          queueRaw === 'waiting' ||
+          queueRaw === 'queued' ||
+          queueRaw === 'in queue'
+        );
+      }
       default:
         return true;
     }
@@ -1033,6 +1048,31 @@ export const AppointmentsPage: React.FC = () => {
   // Fetch appointments data based on current page / view Type / dates
   const fetchAppointmentsData = async () => {
     setError(null);
+
+    const presentFromCache = async (): Promise<boolean> => {
+      const cached = await readOfflineAppointments();
+      const meta = await getOfflineMetadata('appointments');
+      if (!cached.length) {
+        setOfflineCacheNotice(null);
+        setAppointmentsList([]);
+        setTotalItems(0);
+        setTotalPages(1);
+        setError('No cached appointment records are available offline. Connect to the network to load appointments.');
+        return false;
+      }
+      setOfflineCacheNotice({ lastSyncedAt: meta?.lastSyncedAt ?? null });
+      setAppointmentsList(cached);
+      setTotalItems(cached.length);
+      setTotalPages(Math.max(1, Math.ceil(cached.length / pageSize)));
+      return true;
+    };
+
+    if (isBrowserOffline()) {
+      await presentFromCache();
+      setLoading(false);
+      return;
+    }
+
     try {
       let fetched: Appointment[] = [];
       const preserveDashboardCounts = metricCardFilter !== null;
@@ -1237,7 +1277,7 @@ export const AppointmentsPage: React.FC = () => {
           completed: ['completed'],
           'checked-out': ['checked-out', 'checked_out', 'checkout'],
           admitted: ['admitted'],
-          waiting: ['waiting'],
+          waiting: ['waiting', 'queued', 'in_queue', 'in-queue'],
           cancelled: ['cancelled'],
           'checked-in': ['checked-in', 'checked_in', 'checkin'],
           'in-progress': ['in_progress', 'in-progress'],
@@ -1254,76 +1294,76 @@ export const AppointmentsPage: React.FC = () => {
           'in-progress': 'In-Progress',
         };
 
-        if (metricCardFilter === 'today') {
-          const { items, meta, success } = await fetchAllAppointmentItems(payload);
-          if (success && (meta || items.length > 0)) {
-            syncDashboardCounts(meta);
-            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-            const filteredItems = items.filter((item) => matchesRawMetricStatus(item, metricCardFilter));
-            fetched = filteredItems.map((item: any) =>
-              mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true })
-            );
-            const resolvedTotal = fetched.length;
-            setTotalItems(resolvedTotal);
-            setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
-          } else {
-            setError('Failed to fetch appointments.');
+        clearApiCache('/appointments');
+
+        const queries = metricStatusQueries[metricCardFilter] || [];
+        const seenRowKeys = new Set<string>();
+        const mergedItems: any[] = [];
+        const trustedApiRowKeys = new Set<string>();
+        let meta: any = null;
+        let success = false;
+
+        const addItems = (items: any[], trusted = false) => {
+          for (const item of items) {
+            const rowKey = getAppointmentRowKey(item);
+            if (seenRowKeys.has(rowKey)) {
+              if (trusted) trustedApiRowKeys.add(rowKey);
+              continue;
+            }
+            seenRowKeys.add(rowKey);
+            if (trusted) trustedApiRowKeys.add(rowKey);
+            mergedItems.push(item);
           }
+        };
+
+        if (metricCardFilter === 'today' || queries.length === 0) {
+          const result = await fetchAllAppointmentItems(payload);
+          success = result.success;
+          meta = result.meta;
+          addItems(result.items);
         } else {
-          const queries = metricStatusQueries[metricCardFilter] || [];
-          const seenRowKeys = new Set<string>();
-          const mergedItems: any[] = [];
-          let meta: any = null;
-          let success = false;
-
-          const addItems = (items: any[]) => {
-            for (const item of items) {
-              const rowKey = getAppointmentRowKey(item);
-              if (seenRowKeys.has(rowKey)) continue;
-              seenRowKeys.add(rowKey);
-              mergedItems.push(item);
-            }
-          };
-
-          if (queries.length > 0) {
-            for (const status of queries) {
-              const result = await fetchAllAppointmentItems({ ...payload, status });
-              if (result.success) success = true;
-              if (result.meta) meta = result.meta;
-              addItems(result.items);
-            }
-          } else {
-            const result = await fetchAllAppointmentItems(payload);
-            success = result.success;
-            meta = result.meta;
-            addItems(result.items);
+          for (const status of queries) {
+            const result = await fetchAllAppointmentItems({ ...payload, status });
+            if (result.success) success = true;
+            if (result.meta) meta = result.meta;
+            addItems(result.items, metricCardFilter === 'waiting');
           }
-
-          if (success && (meta || mergedItems.length > 0)) {
-            syncDashboardCounts(meta);
-            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-            const matchedItems = mergedItems.filter((item) => matchesRawMetricStatus(item, metricCardFilter));
-            const listItems = matchedItems;
-            const forcedStatus = metricForcedStatus[metricCardFilter];
-            fetched = listItems.map((item: any) => {
-              const mapped = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
-              if (!forcedStatus || mapped.status === forcedStatus) return mapped;
-              return {
-                ...mapped,
-                status: forcedStatus,
-                ...(metricCardFilter === 'admitted'
-                  ? { admissionStatus: mapped.admissionStatus || 'Admitted' }
-                  : {}),
-              };
-            });
-            const resolvedTotal = fetched.length;
-            setTotalItems(resolvedTotal);
-            setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
-          } else {
-            fetched = [];
-            setTotalItems(0);
-            setTotalPages(1);
+          // Waiting/checked-out can live on queue_status while appointment_status stays pending.
+          if (metricCardFilter === 'waiting' || metricCardFilter === 'checked-out') {
+            const live = await fetchAllAppointmentItems(payload);
+            if (live.success) success = true;
+            if (live.meta && !meta) meta = live.meta;
+            addItems(live.items.filter((item) => matchesRawMetricStatus(item, metricCardFilter)));
           }
+        }
+
+        if (success && (meta || mergedItems.length > 0)) {
+          syncDashboardCounts(meta);
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          const matchedItems = mergedItems.filter((item) => {
+            const rowKey = getAppointmentRowKey(item);
+            if (trustedApiRowKeys.has(rowKey)) return true;
+            return matchesRawMetricStatus(item, metricCardFilter);
+          });
+          const forcedStatus = metricForcedStatus[metricCardFilter];
+          fetched = matchedItems.map((item: any) => {
+            const mapped = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
+            if (!forcedStatus || mapped.status === forcedStatus) return mapped;
+            return {
+              ...mapped,
+              status: forcedStatus,
+              ...(metricCardFilter === 'admitted'
+                ? { admissionStatus: mapped.admissionStatus || 'Admitted' }
+                : {}),
+            };
+          });
+          const resolvedTotal = fetched.length;
+          setTotalItems(resolvedTotal);
+          setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
+        } else {
+          fetched = [];
+          setTotalItems(0);
+          setTotalPages(1);
         }
       } else if (statusFilter === 'Scheduled') {
         const payload: any = {};
@@ -1450,66 +1490,90 @@ export const AppointmentsPage: React.FC = () => {
         } catch { }
       }
 
+      setOfflineCacheNotice(null);
       setAppointmentsList(fetched);
+      if (fetched.length > 0) {
+        void saveOfflineAppointments(fetched);
+      }
     } catch (err: any) {
-      setError(err?.message || 'An error occurred while fetching appointments.');
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        const ok = await presentFromCache();
+        if (!ok) {
+          setError('No cached appointment records are available offline. Connect to the network to load appointments.');
+        }
+      } else {
+        setOfflineCacheNotice(null);
+        setError(err?.message || 'An error occurred while fetching appointments.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const tallyAppointmentMetrics = useCallback((targetItems: any[]) => {
+    const todayStr = formatDateString(new Date());
+    let s = 0, c = 0, cn = 0, td = 0, p = 0, cf = 0, ip = 0, ci = 0, co = 0, a = 0, w = 0;
+
+    for (const item of targetItems) {
+      const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
+      if (apptDate === todayStr) td++;
+
+      if (isCancelledApiAppointment(item)) {
+        cn++;
+      } else if (isCheckedOutApiAppointment(item)) {
+        co++;
+      } else if (isCompletedApiAppointment(item)) {
+        c++;
+      } else if (isAdmittedApiAppointment(item)) {
+        a++;
+      } else if (isInProgressApiAppointment(item)) {
+        ip++;
+      } else if (isCheckedInApiAppointment(item)) {
+        ci++;
+      } else if (isWaitingApiAppointment(item)) {
+        w++;
+      } else if (isConfirmedApiAppointment(item)) {
+        cf++;
+        p++;
+        s++;
+      } else if (isPendingApiAppointment(item) || isScheduledApiAppointment(item)) {
+        p++;
+        s++;
+      } else {
+        s++;
+      }
+    }
+
+    return { s, c, cn, td, p, cf, ip, ci, co, a, w };
+  }, []);
+
+  const mergeMetricCount = (apiVal: unknown, computedVal: number) =>
+    typeof apiVal === 'number' ? Math.max(apiVal, computedVal) : computedVal;
+
+  const mergeCheckedOutCount = (apiVal: unknown, computedVal: number) =>
+    typeof apiVal === 'number' && apiVal > 0 ? apiVal : computedVal;
+
   // Helper to sync dashboard card counts from get appointment API response summary fields (all 10 metrics)
   const applyApiCounts = useCallback((data: any) => {
     if (!data) return;
-    const items = Array.isArray(data.items) ? data.items : Array.isArray(data) ? data : null;
-    if (items && items.length > 0) {
-      const todayStr = formatDateString(new Date());
-      let s = 0, c = 0, cn = 0, td = 0, p = 0, cf = 0, ip = 0, ci = 0, co = 0, a = 0, w = 0;
-      for (const item of items) {
-        const statusRaw = String(item.appointment_status || item.status || '').toLowerCase().trim();
-        const queueStatus = String(item.queue_status || item.queueStatus || '').toLowerCase().trim();
-        const hasCheckOut = Boolean(item.check_out_time);
-        const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
-        if (apptDate === todayStr) td++;
+    const items = Array.isArray(data.items) ? data.items : Array.isArray(data) ? data : [];
+    const res = items.length > 0
+      ? tallyAppointmentMetrics(items)
+      : { s: 0, c: 0, cn: 0, td: 0, p: 0, cf: 0, ip: 0, ci: 0, co: 0, a: 0, w: 0 };
 
-        if (statusRaw === 'admitted' || String(item.admission_status || item.admissionStatus || '').toLowerCase() === 'admitted') {
-          a++;
-        } else if (statusRaw === 'waiting' || statusRaw === 'queued' || statusRaw === 'in queue') {
-          w++;
-        } else if (statusRaw === 'completed' || statusRaw === 'complete' || queueStatus === 'completed') {
-          c++;
-        } else if (statusRaw === 'checked-out' || statusRaw === 'checkout' || statusRaw === 'checked out' || hasCheckOut) {
-          co++;
-          c++;
-        } else if (statusRaw === 'cancelled' || statusRaw === 'canceled' || statusRaw === 'cancel' || statusRaw === 'no show' || statusRaw === 'noshow') {
-          cn++;
-        } else if (statusRaw === 'checked-in' || statusRaw === 'checkin' || statusRaw === 'checked in') {
-          ci++;
-        } else if (statusRaw === 'in_progress' || statusRaw === 'in progress' || statusRaw === 'inprogress' || statusRaw === 'in consultation') {
-          ip++;
-        } else if (statusRaw === 'confirmed' || statusRaw === 'confirm') {
-          cf++;
-          p++;
-          s++;
-        } else if (statusRaw === 'pending' || statusRaw === 'scheduled' || !statusRaw) {
-          p++;
-          s++;
-        } else {
-          s++;
-        }
-      }
-      setTotalAppointmentsCount(data.total_appointments || items.length);
-      setTodayCount(td);
-      setScheduledCount(s);
-      setCompletedCount(c);
-      setCancelledCount(cn);
-      setPendingCount(p);
-      setConfirmedCount(cf);
-      setInProgressCount(ip);
-      setCheckedInCount(ci);
-      setCheckedOutCount(co);
-      setAdmittedCount(a);
-      setWaitingCount(w);
+    if (items.length > 0) {
+      setTotalAppointmentsCount(mergeMetricCount(data.total_appointments ?? data.total, items.length));
+      setTodayCount(mergeMetricCount(data.today_appointments, res.td));
+      setScheduledCount(mergeMetricCount(data.total_scheduled, res.s));
+      setCompletedCount(mergeMetricCount(data.completed, res.c));
+      setCancelledCount(mergeMetricCount(data.cancelled, res.cn));
+      setPendingCount(mergeMetricCount(data.pending, res.p));
+      setConfirmedCount(mergeMetricCount(data.confirmed, res.cf));
+      setInProgressCount(mergeMetricCount(data.in_progress, res.ip));
+      setCheckedInCount(mergeMetricCount(data.checked_in, res.ci));
+      setCheckedOutCount(mergeCheckedOutCount(data.checked_out, res.co));
+      setAdmittedCount(mergeMetricCount(data.admitted, res.a));
+      setWaitingCount(mergeMetricCount(data.waiting, res.w));
       return;
     }
 
@@ -1529,17 +1593,39 @@ export const AppointmentsPage: React.FC = () => {
     if (typeof data.checked_out === 'number') setCheckedOutCount(data.checked_out);
     if (typeof data.admitted === 'number') setAdmittedCount(data.admitted);
     if (typeof data.waiting === 'number') setWaitingCount(data.waiting);
-  }, []);
+  }, [tallyAppointmentMetrics]);
 
   // Fetch stats dashboard counts
   const fetchCounts = useCallback(async () => {
     try {
+      if (isBrowserOffline()) {
+        const cached = await readOfflineAppointments();
+        if (cached.length === 0) return;
+        const isDoctor = (currentUser?.role || '').toLowerCase() === 'doctor';
+        const scoped = isDoctor ? cached.filter((item: any) => isDocItemMatch(item)) : cached;
+        const res = tallyAppointmentMetrics(scoped);
+        setTotalAppointmentsCount(scoped.length);
+        setTodayCount(res.td);
+        setScheduledCount(res.s);
+        setCompletedCount(res.c);
+        setCancelledCount(res.cn);
+        setPendingCount(res.p);
+        setConfirmedCount(res.cf);
+        setInProgressCount(res.ip);
+        setCheckedInCount(res.ci);
+        setCheckedOutCount(res.co);
+        setAdmittedCount(res.a);
+        setWaitingCount(res.w);
+        return;
+      }
+
       const isDoctor = (currentUser?.role || '').toLowerCase() === 'doctor';
       const countPayload: any = { page: 1, size: 500 };
       if (isDoctor && loggedInDoctorId) {
         countPayload.doctor_id = loggedInDoctorId;
       }
 
+      clearApiCache('/appointments');
       // Fetch appointments API response which includes top-level summary metrics
       const allRes = await listAppointmentsApi(countPayload);
       let items: any[] = [];
@@ -1551,6 +1637,10 @@ export const AppointmentsPage: React.FC = () => {
           items = [...d.items];
         } else if (Array.isArray(d)) {
           items = [...d];
+        }
+        if (items.length > 0 && !isBrowserOffline()) {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          void saveOfflineAppointments(items.map((item: any) => mapApiAppointmentToFrontend(item, lookups)));
         }
       }
 
@@ -1568,65 +1658,10 @@ export const AppointmentsPage: React.FC = () => {
         }
       }
 
-      const todayStr = formatDateString(new Date());
-
-      const computeCounts = (targetItems: any[]) => {
-        let s = 0;   // scheduled
-        let c = 0;   // completed
-        let cn = 0;  // cancelled
-        let td = 0;  // today
-        let p = 0;   // pending
-        let cf = 0;  // confirmed
-        let ip = 0;  // in_progress
-        let ci = 0;  // checked_in
-        let co = 0;  // checked_out
-        let a = 0;   // admitted
-        let w = 0;   // waiting
-
-        for (const item of targetItems) {
-          const statusRaw = String(item.appointment_status || item.status || '').toLowerCase().trim();
-          const queueStatus = String(item.queue_status || item.queueStatus || '').toLowerCase().trim();
-          const hasCheckOut = Boolean(item.check_out_time);
-          const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
-
-          if (apptDate === todayStr) {
-            td++;
-          }
-
-          if (statusRaw === 'admitted' || String(item.admission_status || item.admissionStatus || '').toLowerCase() === 'admitted') {
-            a++;
-          } else if (statusRaw === 'waiting' || statusRaw === 'queued' || statusRaw === 'in queue') {
-            w++;
-          } else if (statusRaw === 'completed' || statusRaw === 'complete' || queueStatus === 'completed') {
-            c++;
-          } else if (statusRaw === 'checked-out' || statusRaw === 'checkout' || statusRaw === 'checked out' || hasCheckOut) {
-            co++;
-            c++;
-          } else if (statusRaw === 'cancelled' || statusRaw === 'canceled' || statusRaw === 'cancel' || statusRaw === 'no show' || statusRaw === 'noshow') {
-            cn++;
-          } else if (statusRaw === 'checked-in' || statusRaw === 'checkin' || statusRaw === 'checked in') {
-            ci++;
-          } else if (statusRaw === 'in_progress' || statusRaw === 'in progress' || statusRaw === 'inprogress' || statusRaw === 'in consultation') {
-            ip++;
-          } else if (statusRaw === 'confirmed' || statusRaw === 'confirm') {
-            cf++;
-            p++;
-            s++;
-          } else if (statusRaw === 'pending' || statusRaw === 'scheduled' || !statusRaw) {
-            p++;
-            s++;
-          } else {
-            s++;
-          }
-        }
-
-        return { s, c, cn, td, p, cf, ip, ci, co, a, w };
-      };
-
       if (isDoctor) {
         // For Doctor role: calculate counts exclusively for this doctor
         const docItems = items.filter((item: any) => isDocItemMatch(item));
-        const res = computeCounts(docItems);
+        const res = tallyAppointmentMetrics(docItems);
         setTotalAppointmentsCount(docItems.length);
         setTodayCount(res.td);
         setScheduledCount(res.s);
@@ -1640,20 +1675,19 @@ export const AppointmentsPage: React.FC = () => {
         setAdmittedCount(res.a);
         setWaitingCount(res.w);
       } else {
-        // Calculate counts directly from appointment items using their appointment_status field
-        const res = computeCounts(items);
-        setTotalAppointmentsCount(d?.total || items.length);
-        setTodayCount(res.td);
-        setScheduledCount(res.s);
-        setCompletedCount(res.c);
-        setCancelledCount(res.cn);
-        setPendingCount(res.p);
-        setConfirmedCount(res.cf);
-        setInProgressCount(res.ip);
-        setCheckedInCount(res.ci);
-        setCheckedOutCount(res.co);
-        setAdmittedCount(res.a);
-        setWaitingCount(res.w);
+        const res = tallyAppointmentMetrics(items);
+        setTotalAppointmentsCount(mergeMetricCount(d?.total_appointments ?? d?.total, items.length));
+        setTodayCount(mergeMetricCount(d?.today_appointments, res.td));
+        setScheduledCount(mergeMetricCount(d?.total_scheduled, res.s));
+        setCompletedCount(mergeMetricCount(d?.completed, res.c));
+        setCancelledCount(mergeMetricCount(d?.cancelled, res.cn));
+        setPendingCount(mergeMetricCount(d?.pending, res.p));
+        setConfirmedCount(mergeMetricCount(d?.confirmed, res.cf));
+        setInProgressCount(mergeMetricCount(d?.in_progress, res.ip));
+        setCheckedInCount(mergeMetricCount(d?.checked_in, res.ci));
+        setCheckedOutCount(mergeCheckedOutCount(d?.checked_out, res.co));
+        setAdmittedCount(mergeMetricCount(d?.admitted, res.a));
+        setWaitingCount(mergeMetricCount(d?.waiting, res.w));
       }
 
       const upPayload: any = { limit: isDoctor ? 100 : 20 };
@@ -1668,7 +1702,7 @@ export const AppointmentsPage: React.FC = () => {
     } catch (err) {
       console.error('Failed to fetch counts:', err);
     }
-  }, [applyApiCounts, currentUser?.role, loggedInDoctorId, isDocItemMatch]);
+  }, [applyApiCounts, currentUser?.role, loggedInDoctorId, isDocItemMatch, tallyAppointmentMetrics]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -1795,7 +1829,8 @@ export const AppointmentsPage: React.FC = () => {
     viewType === 'list' &&
     statusFilter === 'All' &&
     !metricCardFilter &&
-    !isAdvancedFilterActive;
+    !isAdvancedFilterActive &&
+    !offlineCacheNotice;
 
   useEffect(() => {
     fetchAppointmentsData();
@@ -2661,7 +2696,9 @@ export const AppointmentsPage: React.FC = () => {
         statusFilter === 'All' ||
         statusFilter === 'Scheduled' ||
         a.status === statusFilter;
-      const matchesMetric = matchesMetricCardFilter(a, metricCardFilter);
+      const matchesMetric = metricCardFilter
+        ? true
+        : matchesMetricCardFilter(a, metricCardFilter);
 
       return matchesSearch && matchesFilter && matchesMetric;
     });
@@ -2796,7 +2833,7 @@ export const AppointmentsPage: React.FC = () => {
         const fileName = match[1].trim();
         let fileUrl = match[2].trim();
         if (fileUrl.startsWith('/')) {
-          fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
+          fileUrl = `https://api-testing.nexacare360.com/${fileUrl}`;
         }
         const cleanNotes = selectedApptDetails.notes.replace(match[0], '').trim();
         return { fileName, fileUrl, cleanNotes };
@@ -2806,7 +2843,7 @@ export const AppointmentsPage: React.FC = () => {
     if (selectedApptDetails.document && selectedApptDetails.document.file_url) {
       let fileUrl = selectedApptDetails.document.file_url;
       if (fileUrl.startsWith('/')) {
-        fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
+        fileUrl = `https://api-testing.nexacare360.com/${fileUrl}`;
       }
       return {
         fileName: selectedApptDetails.document.file_name || t('appointmentManagement.detail.clinicalReport'),
@@ -3193,10 +3230,24 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       )}
 
+      {offlineCacheNotice && (
+        <OfflineCachedDataNotice
+          entityLabel="appointments"
+          lastSyncedAt={offlineCacheNotice.lastSyncedAt}
+        />
+      )}
+
       {error && (
         <div className="p-4 bg-rose-50 dark:bg-rose-500/10 border border-rose-250 text-rose-800 dark:text-rose-400 rounded-2xl text-xs font-bold">
           ⚠️ {error}
         </div>
+      )}
+
+      {!loading && error?.toLowerCase().includes('no cached appointment') && appointmentsList.length === 0 && (
+        <EmptyDataState
+          title="No cached appointments"
+          description="Appointment records have not been saved on this device yet. Connect to the network while signed in to store them for offline use. Demo data is not shown."
+        />
       )}
 
       {/* Daily Calendar View - Single Day Hourly Schedule */}
