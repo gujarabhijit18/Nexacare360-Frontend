@@ -1,6 +1,4 @@
-import { QUICK_PIN_LENGTH } from '@/types/auth';
-
-export { QUICK_PIN_LENGTH };
+export const QUICK_PIN_LENGTH = 4;
 
 const PIN_DIGIT_PATTERN = /^\d*$/;
 const COMPLETE_PIN_PATTERN = new RegExp(`^\\d{${QUICK_PIN_LENGTH}}$`);
