@@ -489,6 +489,8 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     ? String(med.sku).trim()
     : `MED-${nameVal.slice(0, 4).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
 
+  const isActiveVal = typeof med.isActive === 'boolean' ? med.isActive : (med.is_active !== false);
+
   const payload: any = {
     name: nameVal,
     sku: skuVal,
@@ -513,11 +515,11 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     manufacturer: manufacturerVal,
     supplier: manufacturerVal,
     description: descriptionVal,
-    is_active: med.isActive !== false && med.is_active !== false,
+    is_active: isActiveVal,
   };
 
   if (isUpdate) {
-    payload.is_active = med.isActive !== false && med.is_active !== false;
+    payload.is_active = isActiveVal;
   }
 
   return payload;

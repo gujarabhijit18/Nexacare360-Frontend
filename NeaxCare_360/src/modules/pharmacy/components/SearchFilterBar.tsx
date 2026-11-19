@@ -279,8 +279,8 @@ export function SearchFilterBar({
 
   return (
     <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between flex-wrap">
-      <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-start flex-wrap flex-1 min-w-0">
-        <div className="relative w-full md:w-80">
+      <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-start flex-wrap flex-[1_1_400px] min-w-0 sm:min-w-[400px]">
+        <div className="relative w-full sm:w-60 xl:w-72 max-w-full">
           <Search size={14} className="absolute left-3 top-3 text-neutral-400" />
           <input
             value={searchValue}

@@ -482,6 +482,44 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const recalculateEditPaymentStatus = (
+    nextFee: string,
+    nextTax: string,
+    nextDiscount: string,
+    nextPaidAmount: string,
+    nextRefundAmount: string,
+    nextDueDate: string
+  ) => {
+    if (!editingBill) return;
+    const feeVal = Number(nextFee) || 0;
+    const discVal = Number(nextDiscount) || 0;
+    const taxVal = Number(nextTax) || 0;
+    const totVal = Math.max(0, feeVal - discVal) + ((feeVal * taxVal) / 100);
+    const prevPaidVal = Number(
+      (editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
+        ? editingBill.paidAmount
+        : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || totVal) : 0)
+    );
+    const amt = Number(nextPaidAmount) || 0;
+    const refundVal = Number(nextRefundAmount) || 0;
+    const totalPaid = prevPaidVal + amt;
+    const netPaidVal = Math.max(0, totalPaid - refundVal);
+
+    if (refundVal > 0 && totalPaid > 0 && netPaidVal === 0) {
+      setEditPaymentStatus('Refunded');
+    } else if (netPaidVal >= totVal && totVal > 0) {
+      setEditPaymentStatus('Paid');
+    } else if (netPaidVal > 0) {
+      setEditPaymentStatus('Partial');
+    } else if (editingBill.paymentStatus === 'Cancelled' && amt === 0 && refundVal === 0) {
+      setEditPaymentStatus('Cancelled');
+    } else if (nextDueDate && nextDueDate < getTodayDateStr()) {
+      setEditPaymentStatus('Overdue');
+    } else {
+      setEditPaymentStatus('Pending');
+    }
+  };
+
   const handleEditFeeChange = (val: string) => {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
@@ -500,11 +538,9 @@ export function ReceptionBillingPage() {
     const parts = clean.split('.');
     if (parts.length > 2) return;
     const taxNum = Number(clean);
-    if (!isNaN(taxNum) && taxNum > 100) {
-      setEditTax('100');
-    } else {
-      setEditTax(clean);
-    }
+    const nextTax = !isNaN(taxNum) && taxNum > 100 ? '100' : clean;
+    setEditTax(nextTax);
+    recalculateEditPaymentStatus(editFee, nextTax, editDiscount, editPaidAmount, editRefundAmount, editDueDate);
   };
 
   const handleEditDiscountPercentChange = (val: string) => {
@@ -519,10 +555,13 @@ export function ReceptionBillingPage() {
       setEditDiscountPercent(clean);
     }
     const fee = Number(editFee) || 0;
+    let nextDiscount = editDiscount;
     if (fee > 0 && percent >= 0) {
       const calculatedAmount = (fee * percent) / 100;
-      setEditDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
+      nextDiscount = calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0';
+      setEditDiscount(nextDiscount);
     }
+    recalculateEditPaymentStatus(editFee, editTax, nextDiscount, editPaidAmount, editRefundAmount, editDueDate);
   };
 
   const handleEditDiscountChange = (val: string) => {
@@ -533,8 +572,10 @@ export function ReceptionBillingPage() {
     const fee = Number(editFee) || 0;
     if (fee > 0 && amount > fee) {
       amount = fee;
-      setEditDiscount(String(fee));
+      const clampedDiscount = String(fee);
+      setEditDiscount(clampedDiscount);
       setEditDiscountPercent('100');
+      recalculateEditPaymentStatus(editFee, editTax, clampedDiscount, editPaidAmount, editRefundAmount, editDueDate);
       return;
     }
     setEditDiscount(clean);
@@ -542,6 +583,7 @@ export function ReceptionBillingPage() {
       const calculatedPercent = Math.min(100, (amount / fee) * 100);
       setEditDiscountPercent(calculatedPercent > 0 ? String(Math.round(calculatedPercent * 100) / 100) : '0');
     }
+    recalculateEditPaymentStatus(editFee, editTax, clean, editPaidAmount, editRefundAmount, editDueDate);
   };
 
   const handleSaveEdit = async () => {
@@ -3748,11 +3790,9 @@ export function ReceptionBillingPage() {
                   value={editDueDate}
                   onChange={(e) => {
                     const val = e.target.value;
-                    if (minEditDueDate && val && val < minEditDueDate) {
-                      setEditDueDate(minEditDueDate);
-                    } else {
-                      setEditDueDate(val);
-                    }
+                    const nextDate = minEditDueDate && val && val < minEditDueDate ? minEditDueDate : val;
+                    setEditDueDate(nextDate);
+                    recalculateEditPaymentStatus(editFee, editTax, editDiscount, editPaidAmount, editRefundAmount, nextDate);
                   }}
                   className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900 shadow-2xs cursor-pointer"
                 />
@@ -3774,25 +3814,7 @@ export function ReceptionBillingPage() {
                       onChange={(e) => {
                         const val = e.target.value.replace(/[^0-9.]/g, '');
                         setEditPaidAmount(val);
-                        if (editingBill) {
-                          const amt = Number(val) || 0;
-                          const feeVal = Number(editFee) || 0;
-                          const discVal = Number(editDiscount) || 0;
-                          const taxVal = Number(editTax) || 0;
-                          const totVal = Math.max(0, feeVal - discVal) + ((feeVal * taxVal) / 100);
-                          const prevPaidVal = Number((editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
-                            ? editingBill.paidAmount
-                            : (editingBill.paymentStatus === 'Paid' ? (editingBill.totalAmount || totVal) : 0));
-                          const refundVal = Number(editRefundAmount) || 0;
-                          const netPaidVal = Math.max(0, prevPaidVal + amt - refundVal);
-                          if (netPaidVal >= totVal && totVal > 0) {
-                            setEditPaymentStatus('Paid');
-                          } else if (netPaidVal > 0) {
-                            setEditPaymentStatus('Partial');
-                          } else {
-                            setEditPaymentStatus('Pending');
-                          }
-                        }
+                        recalculateEditPaymentStatus(editFee, editTax, editDiscount, val, editRefundAmount, editDueDate);
                       }}
                       className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold focus:outline-none focus:border-indigo-600"
                     />
@@ -3871,7 +3893,11 @@ export function ReceptionBillingPage() {
                         placeholder="0"
                         value={editRefundAmount}
                         onKeyDown={blockInvalidNumberKeys}
-                        onChange={(e) => setEditRefundAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^0-9.]/g, '');
+                          setEditRefundAmount(val);
+                          recalculateEditPaymentStatus(editFee, editTax, editDiscount, editPaidAmount, val, editDueDate);
+                        }}
                         className="w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 dark:text-rose-400 font-bold focus:outline-none focus:border-rose-500"
                       />
                     </div>
@@ -3902,19 +3928,25 @@ export function ReceptionBillingPage() {
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t('receptionBilling.modals.paymentStatus', 'Payment Status')}</label>
-                <select
-                  value={editPaymentStatus}
-                  onChange={(e) => setEditPaymentStatus(e.target.value as ReceptionPaymentStatus)}
-                  className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900"
-                >
-                  <option value="Pending">{t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'))}</option>
-                  <option value="Paid">{t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'))}</option>
-                  <option value="Partial">{t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'))}</option>
-                  <option value="Cancelled">{t('receptionBilling.statuses.cancelled', t('billingPage.statuses.cancelled', 'Cancelled'))}</option>
-                  <option value="Overdue">{t('receptionBilling.statuses.overdue', t('billingPage.statuses.overdue', 'Overdue'))}</option>
-                  <option value="Refunded">{t('receptionBilling.statuses.refunded', t('billingPage.statuses.refunded', 'Refunded'))}</option>
-                </select>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mb-1">
+                  <span>{t('receptionBilling.modals.paymentStatus', 'Payment Status')}</span>
+                  <Lock size={11} className="text-neutral-400" />
+                </label>
+                <div className="cursor-not-allowed">
+                  <select
+                    disabled
+                    tabIndex={-1}
+                    value={editPaymentStatus}
+                    className="w-full bg-neutral-100/80 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 shadow-2xs cursor-not-allowed select-none pointer-events-none opacity-85"
+                  >
+                    <option value="Pending">{t('receptionBilling.statuses.pending', t('billingPage.statuses.pending', 'Pending'))}</option>
+                    <option value="Paid">{t('receptionBilling.statuses.paid', t('billingPage.statuses.paid', 'Paid'))}</option>
+                    <option value="Partial">{t('receptionBilling.statuses.partial', t('billingPage.statuses.partiallyPaid', 'Partial'))}</option>
+                    <option value="Cancelled">{t('receptionBilling.statuses.cancelled', t('billingPage.statuses.cancelled', 'Cancelled'))}</option>
+                    <option value="Overdue">{t('receptionBilling.statuses.overdue', t('billingPage.statuses.overdue', 'Overdue'))}</option>
+                    <option value="Refunded">{t('receptionBilling.statuses.refunded', t('billingPage.statuses.refunded', 'Refunded'))}</option>
+                  </select>
+                </div>
               </div>
 
               <div>
