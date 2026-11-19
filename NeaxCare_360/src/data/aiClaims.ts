@@ -5,7 +5,7 @@ import type { ActivityItem } from '@/components/ai/AIActivityFeed';
 export const claimsKpis = [
   { title: 'Claims Processed', value: 156, trend: 'This month', icon: ShieldCheck, color: 'indigo' as const },
   { title: 'Approved', value: '89%', trend: '+3% vs last month', icon: CheckCircle, color: 'emerald' as const },
-  { title: 'Under Review', value: 12, trend: 'AI verifying', icon: Clock, color: 'amber' as const },
+  { title: 'Under Review', value: 121, trend: 'AI verifying', icon: Clock, color: 'amber' as const },
   { title: 'Fraud Flags', value: 2, trend: 'Low risk', icon: AlertTriangle, color: 'rose' as const },
   { title: 'Total Value', value: '$284K', trend: 'Claims filed', icon: DollarSign, color: 'cyan' as const },
 ];
