@@ -11,8 +11,11 @@ export {
   replaceOfflineAppointments,
   readOfflineAppointments,
   deleteOfflineAppointment,
+  saveOfflineDoctors,
+  readOfflineDoctors,
   clearOfflineStore,
   clearAllOfflineData,
+  countPendingSyncItems,
 } from './offlineDb';
 
 export {
@@ -22,16 +25,27 @@ export {
 } from './offlineScope';
 
 export type { OfflineDataScope } from './offlineScope';
-export type { OfflineMetadataRecord, OfflineEntityRecord, OfflineStoreName } from './offlineDb';
+export type {
+  OfflineMetadataRecord,
+  OfflineEntityRecord,
+  OfflineStoreName,
+  OfflineSyncQueueItem,
+} from './offlineDb';
 
 export {
   MAX_OFFLINE_SESSION_MS,
   AUTH_SOURCE_STORAGE_KEY,
   saveVerifiedOfflineSession,
   unlockVerifiedOfflineSession,
+  unlockVerifiedOfflineSessionByIdentifier,
   applyUnlockedTokens,
   getVerifiedOfflineProfileForRestore,
   getVerifiedOfflineSessionRecord,
+  findVerifiedOfflineSession,
+  listSavedOfflineLoginHints,
+  rememberOfflineLoginIdentity,
+  getRememberedOfflineEmail,
+  getRememberedOfflinePhone,
   hasUnexpiredVerifiedSession,
   isVerifiedSessionExpired,
   clearVerifiedOfflineSessions,
@@ -39,6 +53,7 @@ export {
   isOfflineVerifiedMode,
   setStoredAuthSource,
   getStoredAuthSource,
+  normalizePhone,
 } from './offlineAuth';
 
 export type {
@@ -47,3 +62,18 @@ export type {
   VerifiedOfflineSessionRecord,
   UnlockedOfflineSession,
 } from './offlineAuthTypes';
+
+export {
+  enqueueOfflineMutation,
+  drainOfflineSyncQueue,
+  initOfflineSync,
+  subscribePendingSyncCount,
+} from './offlineSync';
+
+export {
+  isTempPatientId,
+  isTempAppointmentId,
+  createTempPatientId,
+  createTempAppointmentId,
+  serializeFormData,
+} from './offlineIds';

@@ -7,12 +7,14 @@ import {
   Users,
   Loader2,
   AlertCircle,
-  Eye,
   RotateCcw,
   X,
-  Calendar,
   Percent,
   MailOpen,
+  FileCode,
+  FileText,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
@@ -75,6 +77,14 @@ const EMAIL_TEMPLATES: Record<
       preview:
         'Dear {name}, for your lab test on {date} at {time}, please fast for 8 hours prior. Contact us if you have questions.',
     },
+    {
+      id: 'EMLT-4',
+      name: 'Broadcast / Health Camp',
+      type: 'Broadcast',
+      subject: 'Health camp invitation from {clinic}',
+      preview:
+        'Dear {name}, you are invited to our upcoming health camp. Reply to this email to confirm your attendance.',
+    },
   ],
   hi: [
     {
@@ -100,6 +110,14 @@ const EMAIL_TEMPLATES: Record<
       subject: '{date} की लैब टेस्ट तैयारी',
       preview:
         'प्रिय {name}, {date} को {time} बजे की लैब टेस्ट से 8 घंटे पहले उपवास रखें। प्रश्न हों तो संपर्क करें।',
+    },
+    {
+      id: 'EMLT-4',
+      name: 'ब्रॉडकास्ट / हेल्थ कैंप',
+      type: 'Broadcast',
+      subject: '{clinic} से हेल्थ कैंप आमंत्रण',
+      preview:
+        'प्रिय {name}, आप हमारे आगामी हेल्थ कैंप में आमंत्रित हैं। उपस्थिति की पुष्टि के लिए इस ईमेल का उत्तर दें।',
     },
   ],
   mr: [
@@ -127,8 +145,20 @@ const EMAIL_TEMPLATES: Record<
       preview:
         'प्रिय {name}, {date} रोजी {time} वाजताच्या लॅब टेस्टपूर्वी ८ तास उपवास करा. प्रश्न असल्यास संपर्क करा.',
     },
+    {
+      id: 'EMLT-4',
+      name: 'ब्रॉडकास्ट / हेल्थ कॅम्प',
+      type: 'Broadcast',
+      subject: '{clinic} कडून हेल्थ कॅम्प आमंत्रण',
+      preview:
+        'प्रिय {name}, तुम्हाला आमच्या आगामी हेल्थ कॅम्पसाठी आमंत्रित आहोत. उपस्थिती निश्चित करण्यासाठी या ईमेलला उत्तर द्या.',
+    },
   ],
 };
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
 
 function patientName(patient?: any) {
   if (!patient) return 'Patient';
@@ -148,7 +178,7 @@ function appointmentTime(appt?: any) {
 }
 
 function fillPlaceholders(text: string, values: Record<string, string>) {
-  return text.replace(/\{(name|doctor|date|time)\}/g, (_, key) => values[key] || `{${key}}`);
+  return text.replace(/\{(name|doctor|date|time|clinic)\}/g, (_, key) => values[key] || `{${key}}`);
 }
 
 function statusClass(status: EmailStatus) {
@@ -174,16 +204,11 @@ function loadStoredEmails(): EmailReminder[] {
 export function AIEmailReminderPage() {
   const { toast } = useToast();
 
-  const [emailEnabled, setEmailEnabled] = useState(true);
-  const [fromName, setFromName] = useState('Ruby Hospital');
-  const [replyTo, setReplyTo] = useState('noreply@rubyhospital.com');
-  const [hoursBefore, setHoursBefore] = useState(24);
+  const [fromName] = useState('Ruby Hospital');
   const [templateLang, setTemplateLang] = useState<TemplateLang>('en');
 
   const [patients, setPatients] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
-  const [appointments, setAppointments] = useState<any[]>([]);
-  const [loadingAppointments, setLoadingAppointments] = useState(false);
   const [emails, setEmails] = useState<EmailReminder[]>(() => loadStoredEmails());
   const [loadingEmails, setLoadingEmails] = useState(false);
 
@@ -195,31 +220,53 @@ export function AIEmailReminderPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
-  const [selectedAppointmentId, setSelectedAppointmentId] = useState<string>('');
-  const [emailAddress, setEmailAddress] = useState<string>('');
-  const [ccAddress, setCcAddress] = useState<string>('');
-  const [emailType, setEmailType] = useState<string>('Appointment');
-  const [subject, setSubject] = useState<string>('');
-  const [messageContent, setMessageContent] = useState<string>('');
-  const [sendMode, setSendMode] = useState<'now' | 'later'>('now');
-  const [scheduledAt, setScheduledAt] = useState<string>('');
-  const [showPreview, setShowPreview] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [validationError, setValidationError] = useState<string | null>(null);
   const [selectedEmail, setSelectedEmail] = useState<EmailReminder | null>(null);
 
-  useOverlayScrollLockAny(selectedEmail !== null);
+  // Form State: 1. Send Template
+  const [tplPatientId, setTplPatientId] = useState('');
+  const [tplEmail, setTplEmail] = useState('');
+  const [tplName, setTplName] = useState('EMLT-1');
+  const [tplLanguage, setTplLanguage] = useState<TemplateLang>('en');
+  const [tplVariables, setTplVariables] = useState<Array<{ key: string; value: string }>>([
+    { key: 'name', value: '' },
+    { key: 'date', value: '' },
+    { key: 'time', value: '' },
+  ]);
+  const [submittingTpl, setSubmittingTpl] = useState(false);
+
+  // Form State: 2. Send Media
+  const [mediaPatientId, setMediaPatientId] = useState('');
+  const [mediaEmail, setMediaEmail] = useState('');
+  const [mediaType, setMediaType] = useState('PDF');
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaCaption, setMediaCaption] = useState('');
+  const [submittingMedia, setSubmittingMedia] = useState(false);
+
+  // Form State: 3. Send Reminder
+  const [remPatientId, setRemPatientId] = useState('');
+  const [remApptId, setRemApptId] = useState('');
+  const [remEmail, setRemEmail] = useState('');
+  const [submittingRem, setSubmittingRem] = useState(false);
+  const [patientAppointments, setPatientAppointments] = useState<any[]>([]);
+  const [loadingPatientAppts, setLoadingPatientAppts] = useState(false);
+
+  // Form State: 4. Broadcast Campaign
+  const [campName, setCampName] = useState('');
+  const [campContent, setCampContent] = useState('');
+  const [campTemplate, setCampTemplate] = useState('');
+  const [campEmails, setCampEmails] = useState<string[]>([]);
+  const [newCampEmail, setNewCampEmail] = useState('');
+  const [campSchedule, setCampSchedule] = useState('');
+  const [submittingCamp, setSubmittingCamp] = useState(false);
+  const [showCampConfirm, setShowCampConfirm] = useState(false);
+
+  useOverlayScrollLockAny(selectedEmail !== null, showCampConfirm);
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (typeof saved.emailEnabled === 'boolean') setEmailEnabled(saved.emailEnabled);
-      if (saved.fromName) setFromName(saved.fromName);
-      if (saved.replyTo) setReplyTo(saved.replyTo);
-      if (saved.hoursBefore) setHoursBefore(Number(saved.hoursBefore) || 24);
       if (saved.templateLang) setTemplateLang(saved.templateLang);
     } catch {
       /* ignore */
@@ -231,34 +278,11 @@ export function AIEmailReminderPage() {
   }, [emails]);
 
   useEffect(() => {
-    localStorage.setItem(
-      SETTINGS_KEY,
-      JSON.stringify({ emailEnabled, fromName, replyTo, hoursBefore, templateLang })
-    );
-  }, [emailEnabled, fromName, replyTo, hoursBefore, templateLang]);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ templateLang }));
+  }, [templateLang]);
 
-  const selectedPatient = useMemo(
-    () => patients.find((p) => String(p.id) === selectedPatientId),
-    [patients, selectedPatientId]
-  );
-  const selectedAppointment = useMemo(
-    () => appointments.find((a) => String(a.id) === selectedAppointmentId),
-    [appointments, selectedAppointmentId]
-  );
-
-  const placeholderValues = useMemo(
-    () => ({
-      name: patientName(selectedPatient),
-      doctor: appointmentDoctor(selectedAppointment),
-      date: appointmentDate(selectedAppointment),
-      time: appointmentTime(selectedAppointment),
-    }),
-    [selectedPatient, selectedAppointment]
-  );
-
-  const previewSubject = fillPlaceholders(subject, placeholderValues);
-  const previewContent = fillPlaceholders(messageContent, placeholderValues);
   const templates = EMAIL_TEMPLATES[templateLang];
+  const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
 
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
@@ -269,23 +293,6 @@ export function AIEmailReminderPage() {
       console.error('Failed to fetch patients', err);
     } finally {
       setLoadingPatients(false);
-    }
-  }, []);
-
-  const fetchAppointments = useCallback(async (patientId: string) => {
-    if (!patientId) {
-      setAppointments([]);
-      return;
-    }
-    setLoadingAppointments(true);
-    try {
-      const res = await listAppointmentsApi({ patient_id: patientId, page: 1, size: 50 });
-      setAppointments(res?.data?.items || []);
-    } catch (err) {
-      console.error('Failed to fetch appointments', err);
-      setAppointments([]);
-    } finally {
-      setLoadingAppointments(false);
     }
   }, []);
 
@@ -303,106 +310,254 @@ export function AIEmailReminderPage() {
     fetchPatients();
   }, [fetchPatients]);
 
-  const handlePatientChange = (patientIdStr: string) => {
-    setSelectedPatientId(patientIdStr);
-    setSelectedAppointmentId('');
-    if (!patientIdStr) {
-      setEmailAddress('');
-      setAppointments([]);
-      return;
-    }
-    const patientObj = patients.find((p) => String(p.id) === patientIdStr);
-    setEmailAddress(patientObj?.email || '');
-    fetchAppointments(patientIdStr);
+  const pushQueuedEmail = (item: Omit<EmailReminder, 'id' | 'created_at' | 'delivery_status'> & {
+    delivery_status?: EmailStatus;
+    created_at?: string;
+  }) => {
+    const newEmail: EmailReminder = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      created_at: new Date().toISOString(),
+      delivery_status: item.delivery_status || 'Sent',
+      ...item,
+    };
+    setEmails((prev) => [newEmail, ...prev]);
+    return newEmail;
   };
 
   const applyTemplate = (template: (typeof templates)[number]) => {
-    setEmailType(template.type);
-    setSubject(template.subject);
-    setMessageContent(template.preview);
-    toast.success(`${template.name} applied`);
+    setTplLanguage(templateLang);
+    setTplName(template.id);
+    setTplVariables([
+      { key: 'name', value: '' },
+      { key: 'doctor', value: '' },
+      { key: 'date', value: '' },
+      { key: 'time', value: '' },
+    ]);
+    toast.success(`${template.name} applied to Send Template`);
   };
 
-  const resetForm = () => {
-    setSelectedPatientId('');
-    setSelectedAppointmentId('');
-    setAppointments([]);
-    setEmailAddress('');
-    setCcAddress('');
-    setEmailType('Appointment');
-    setSubject('');
-    setMessageContent('');
-    setSendMode('now');
-    setScheduledAt('');
+  const handleTplPatientChange = (pidStr: string) => {
+    setTplPatientId(pidStr);
+    if (!pidStr) {
+      setTplEmail('');
+      return;
+    }
+    const patientObj = patients.find((p) => String(p.id) === pidStr);
+    setTplEmail(patientObj?.email || '');
+    setTplVariables((prev) =>
+      prev.map((v) => (v.key === 'name' ? { ...v, value: patientName(patientObj) } : v))
+    );
   };
 
-  const handleSubmitEmail = async (e: React.FormEvent) => {
+  const addVariableRow = () => setTplVariables([...tplVariables, { key: '', value: '' }]);
+  const removeVariableRow = (idx: number) => setTplVariables(tplVariables.filter((_, i) => i !== idx));
+  const updateVariable = (idx: number, field: 'key' | 'value', val: string) => {
+    const updated = [...tplVariables];
+    updated[idx][field] = val;
+    setTplVariables(updated);
+  };
+
+  const handleSendTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setValidationError(null);
-
-    if (!emailEnabled) {
-      setValidationError('Email reminders are disabled in settings.');
+    if (!tplEmail.trim() || !tplName.trim()) {
+      toast.error('Email address and template name are required.');
       return;
     }
-    if (!emailAddress.trim()) {
-      setValidationError('Email address is required.');
+    if (!isValidEmail(tplEmail)) {
+      toast.error('Enter a valid email address.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) {
-      setValidationError('Enter a valid email address.');
-      return;
-    }
-    if (ccAddress.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ccAddress.trim())) {
-      setValidationError('Enter a valid CC email address.');
-      return;
-    }
-    if (!subject.trim()) {
-      setValidationError('Subject is required.');
-      return;
-    }
-    if (!messageContent.trim()) {
-      setValidationError('Email content is required.');
-      return;
-    }
-    if (sendMode === 'later') {
-      if (!scheduledAt) {
-        setValidationError('Choose a schedule date and time.');
-        return;
-      }
-      if (new Date(scheduledAt).getTime() <= Date.now()) {
-        setValidationError('Scheduled time must be in the future.');
-        return;
-      }
-    }
-
-    setSubmitting(true);
+    setSubmittingTpl(true);
     try {
-      const isLater = sendMode === 'later';
-      const appointmentLabel = selectedAppointment
-        ? `${appointmentDate(selectedAppointment)} at ${appointmentTime(selectedAppointment)}`
-        : undefined;
-      const newEmail: EmailReminder = {
-        id: Date.now(),
-        email: emailAddress.trim(),
-        cc: ccAddress.trim() || undefined,
-        subject: previewSubject.trim(),
-        content: previewContent.trim(),
-        email_type: emailType,
-        delivery_status: isLater ? 'Pending' : 'Sent',
-        created_at: new Date().toISOString(),
-        scheduled_at: isLater ? new Date(scheduledAt).toISOString() : undefined,
-        patient_name: patientName(selectedPatient),
-        appointment_label: appointmentLabel,
-      };
-      setEmails((prev) => [newEmail, ...prev]);
-      toast.success(isLater ? 'Email reminder scheduled.' : 'Email reminder sent successfully!');
-      resetForm();
-    } catch (err: any) {
-      const errMsg = err?.message || 'Failed to send email reminder.';
-      toast.error(errMsg);
-      setValidationError(errMsg);
+      const varsObj: Record<string, string> = { clinic: fromName };
+      tplVariables.forEach((item) => {
+        if (item.key.trim()) varsObj[item.key.trim()] = item.value;
+      });
+      const selectedTpl =
+        tplLangTemplates.find((t) => t.id === tplName || t.name === tplName) ||
+        tplLangTemplates[0];
+      const patientObj = patients.find((p) => String(p.id) === tplPatientId);
+      pushQueuedEmail({
+        email: tplEmail.trim(),
+        subject: fillPlaceholders(selectedTpl?.subject || `Template: ${tplName}`, varsObj),
+        content: fillPlaceholders(selectedTpl?.preview || `Sent template ${tplName}`, varsObj),
+        email_type: selectedTpl?.type || 'Appointment',
+        patient_name: patientName(patientObj),
+      });
+      toast.success('Template email sent successfully!');
+      setTplPatientId('');
+      setTplEmail('');
+      setTplVariables([
+        { key: 'name', value: '' },
+        { key: 'date', value: '' },
+        { key: 'time', value: '' },
+      ]);
     } finally {
-      setSubmitting(false);
+      setSubmittingTpl(false);
+    }
+  };
+
+  const handleMediaPatientChange = (pidStr: string) => {
+    setMediaPatientId(pidStr);
+    if (!pidStr) {
+      setMediaEmail('');
+      return;
+    }
+    const patientObj = patients.find((p) => String(p.id) === pidStr);
+    setMediaEmail(patientObj?.email || '');
+  };
+
+  const handleSendMedia = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mediaEmail.trim() || !mediaUrl.trim()) {
+      toast.error('Email and media URL are required.');
+      return;
+    }
+    if (!isValidEmail(mediaEmail)) {
+      toast.error('Enter a valid email address.');
+      return;
+    }
+    setSubmittingMedia(true);
+    try {
+      const patientObj = patients.find((p) => String(p.id) === mediaPatientId);
+      const caption = mediaCaption.trim() || `Please find the attached ${mediaType.toLowerCase()}.`;
+      pushQueuedEmail({
+        email: mediaEmail.trim(),
+        subject: `${mediaType} from ${fromName}`,
+        content: `${caption}\n\nAttachment (${mediaType}): ${mediaUrl.trim()}`,
+        email_type: 'Media',
+        patient_name: patientName(patientObj),
+      });
+      toast.success('Media email sent successfully!');
+      setMediaPatientId('');
+      setMediaEmail('');
+      setMediaUrl('');
+      setMediaCaption('');
+    } finally {
+      setSubmittingMedia(false);
+    }
+  };
+
+  const handleRemPatientChange = async (pidStr: string) => {
+    setRemPatientId(pidStr);
+    setRemApptId('');
+    if (!pidStr) {
+      setRemEmail('');
+      setPatientAppointments([]);
+      return;
+    }
+    const patientObj = patients.find((p) => String(p.id) === pidStr);
+    setRemEmail(patientObj?.email || '');
+    setLoadingPatientAppts(true);
+    try {
+      const res = await listAppointmentsApi({ patient_id: pidStr, page: 1, size: 50 });
+      const items = res?.data?.items || [];
+      setPatientAppointments(items);
+    } catch (err) {
+      console.error('Failed to load patient appointments', err);
+      setPatientAppointments([]);
+    } finally {
+      setLoadingPatientAppts(false);
+    }
+  };
+
+  const handleSendReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!remPatientId || !remApptId || !remEmail.trim()) {
+      toast.error('Patient, appointment, and email are required.');
+      return;
+    }
+    if (!isValidEmail(remEmail)) {
+      toast.error('Enter a valid email address.');
+      return;
+    }
+    setSubmittingRem(true);
+    try {
+      const patientObj = patients.find((p) => String(p.id) === remPatientId);
+      const appt = patientAppointments.find((a) => String(a.id) === remApptId);
+      const reminderTpl = EMAIL_TEMPLATES.en.find((t) => t.id === 'EMLT-1');
+      const values = {
+        name: patientName(patientObj),
+        doctor: appointmentDoctor(appt),
+        date: appointmentDate(appt),
+        time: appointmentTime(appt),
+        clinic: fromName,
+      };
+      pushQueuedEmail({
+        email: remEmail.trim(),
+        subject: fillPlaceholders(reminderTpl?.subject || 'Appointment reminder', values),
+        content: fillPlaceholders(reminderTpl?.preview || 'Your appointment reminder.', values),
+        email_type: 'Appointment',
+        patient_name: patientName(patientObj),
+        appointment_label: `${appointmentDate(appt)} at ${appointmentTime(appt)}`,
+      });
+      toast.success('Appointment reminder emailed successfully!');
+      setRemPatientId('');
+      setRemApptId('');
+      setRemEmail('');
+      setPatientAppointments([]);
+    } finally {
+      setSubmittingRem(false);
+    }
+  };
+
+  const addCampaignEmail = () => {
+    const value = newCampEmail.trim();
+    if (!value) return;
+    if (!isValidEmail(value)) {
+      toast.error('Enter a valid email address.');
+      return;
+    }
+    if (campEmails.includes(value)) {
+      toast.error('Email already added.');
+      return;
+    }
+    setCampEmails([...campEmails, value]);
+    setNewCampEmail('');
+  };
+  const removeCampaignEmail = (emailStr: string) => {
+    setCampEmails(campEmails.filter((e) => e !== emailStr));
+  };
+
+  const handleSendCampaign = async () => {
+    if (!campName.trim() || campEmails.length === 0) {
+      toast.error('Campaign name and at least one email are required.');
+      return;
+    }
+    if (campSchedule && new Date(campSchedule).getTime() <= Date.now()) {
+      toast.error('Scheduled time must be in the future.');
+      return;
+    }
+    setSubmittingCamp(true);
+    setShowCampConfirm(false);
+    try {
+      const isLater = Boolean(campSchedule);
+      const broadcastTpl = EMAIL_TEMPLATES.en.find((t) => t.id === 'EMLT-4');
+      const body = campContent.trim() || broadcastTpl?.preview || campName;
+      const subjectLine = campTemplate.trim()
+        ? `${campName} — ${campTemplate}`
+        : broadcastTpl?.subject.replace('{clinic}', fromName) || campName;
+      campEmails.forEach((emailAddr, idx) => {
+        const newEmail: EmailReminder = {
+          id: Date.now() + idx,
+          email: emailAddr,
+          subject: fillPlaceholders(subjectLine, { name: 'Patient', doctor: '', date: '', time: '', clinic: fromName }),
+          content: fillPlaceholders(body, { name: 'Patient', doctor: '', date: '', time: '', clinic: fromName }),
+          email_type: 'Broadcast',
+          delivery_status: isLater ? 'Pending' : 'Sent',
+          created_at: new Date().toISOString(),
+          scheduled_at: isLater ? new Date(campSchedule).toISOString() : undefined,
+        };
+        setEmails((prev) => [newEmail, ...prev]);
+      });
+      toast.success(isLater ? 'Broadcast campaign scheduled.' : 'Broadcast campaign sent successfully!');
+      setCampName('');
+      setCampContent('');
+      setCampTemplate('');
+      setCampEmails([]);
+      setCampSchedule('');
+    } finally {
+      setSubmittingCamp(false);
     }
   };
 
@@ -499,218 +654,398 @@ export function AIEmailReminderPage() {
         kpis={kpis}
         main={
           <div className="space-y-6">
-            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4">
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 flex items-center gap-2">
-                  <Send className="text-indigo-500" size={16} />
-                  Send Email Reminder
-                </h3>
-                <span className="text-xs text-neutral-400 font-medium">
-                  From: {fromName} · {replyTo}
+            <div className="flex justify-center">
+              <div className="inline-flex items-center gap-2.5 rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 shadow-sm">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white">
+                  <Send size={15} />
                 </span>
+                <h3 className="text-sm sm:text-base font-extrabold uppercase tracking-wider text-indigo-800">
+                  Send Messages, Media & Broadcast
+                </h3>
               </div>
+            </div>
 
-              {validationError && (
-                <div className="p-3 mb-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center gap-2">
-                  <AlertCircle size={14} className="shrink-0" />
-                  <span>{validationError}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSubmitEmail} className="space-y-4 text-xs">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+              <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col h-full min-h-0">
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 border-b border-neutral-100 pb-3 mb-4 flex items-center gap-1.5 shrink-0">
+                  <FileCode className="text-indigo-600" size={16} />
+                  Send Template Message
+                </h3>
+                <form onSubmit={handleSendTemplate} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">
-                      Patient <span className="text-neutral-400">(Optional)</span>
-                    </label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patient</label>
                     <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      value={selectedPatientId}
-                      onChange={(e) => handlePatientChange(e.target.value)}
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      value={tplPatientId}
+                      onChange={(e) => handleTplPatientChange(e.target.value)}
                       disabled={loadingPatients}
                     >
                       <option value="">-- Direct Input / Select Patient --</option>
-                      {patients.map((patient) => (
-                        <option key={patient.id} value={patient.id}>
-                          {patient.first_name} {patient.last_name} ({patient.email || 'No email'})
+                      {patients.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.first_name} {p.last_name} ({p.email || 'No email'})
                         </option>
                       ))}
                     </select>
                   </div>
-
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">
-                      Appointment {loadingAppointments && <Loader2 className="inline ml-1 animate-spin" size={10} />}
-                    </label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none disabled:opacity-50"
-                      value={selectedAppointmentId}
-                      onChange={(e) => setSelectedAppointmentId(e.target.value)}
-                      disabled={!selectedPatientId || loadingAppointments}
-                    >
-                      <option value="">
-                        {!selectedPatientId
-                          ? '-- Select a patient first --'
-                          : appointments.length === 0
-                            ? '-- No appointments found --'
-                            : '-- Choose appointment --'}
-                      </option>
-                      {appointments.map((appt) => (
-                        <option key={appt.id} value={appt.id}>
-                          #{appt.id} · {appointmentDate(appt)} at {appointmentTime(appt)} ({appt.status || 'scheduled'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">
-                      Email Address <span className="text-rose-600">*</span>
-                    </label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
                     <input
                       type="email"
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       placeholder="e.g. patient@example.com"
-                      value={emailAddress}
-                      onChange={(e) => setEmailAddress(e.target.value)}
+                      value={tplEmail}
+                      onChange={(e) => setTplEmail(e.target.value)}
                       required
                     />
                   </div>
-
-                  <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">CC Email</label>
-                    <input
-                      type="email"
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="Optional family / caretaker email"
-                      value={ccAddress}
-                      onChange={(e) => setCcAddress(e.target.value)}
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="font-semibold text-neutral-600 block mb-1">Template *</label>
+                      <select
+                        className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                        value={tplName}
+                        onChange={(e) => setTplName(e.target.value)}
+                      >
+                        {tplLangTemplates.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="font-semibold text-neutral-600 block mb-1">Language</label>
+                      <select
+                        className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                        value={tplLanguage}
+                        onChange={(e) => setTplLanguage(e.target.value as TemplateLang)}
+                      >
+                        <option value="en">English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="mr">Marathi</option>
+                      </select>
+                    </div>
                   </div>
-
-                  <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">
-                      Email Type <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      value={emailType}
-                      onChange={(e) => setEmailType(e.target.value)}
+                  <div className="space-y-2 pt-2">
+                    <div className="flex justify-between items-center">
+                      <label className="font-bold text-neutral-700">Template Variables</label>
+                      <button
+                        type="button"
+                        onClick={addVariableRow}
+                        className="flex items-center gap-1 text-[10px] text-indigo-600 hover:text-indigo-700 font-bold cursor-pointer"
+                      >
+                        <Plus size={12} /> Add Variable
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {tplVariables.map((v, idx) => (
+                        <div key={idx} className="flex gap-2 items-center min-w-0">
+                          <input
+                            type="text"
+                            className="w-1/3 min-w-0 rounded-lg bg-neutral-50 border border-neutral-200 px-2 py-1.5 focus:ring-1 focus:ring-indigo-500"
+                            placeholder="Key (e.g. name)"
+                            value={v.key}
+                            onChange={(e) => updateVariable(idx, 'key', e.target.value)}
+                          />
+                          <input
+                            type="text"
+                            className="flex-1 min-w-0 rounded-lg bg-neutral-50 border border-neutral-200 px-2 py-1.5 focus:ring-1 focus:ring-indigo-500"
+                            placeholder="Value"
+                            value={v.value}
+                            onChange={(e) => updateVariable(idx, 'value', e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeVariableRow(idx)}
+                            className="text-neutral-400 hover:text-rose-500 p-1 cursor-pointer"
+                            title="Delete Variable"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
+                    <button
+                      type="submit"
+                      disabled={submittingTpl}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition duration-200 disabled:opacity-50 cursor-pointer"
                     >
-                      <option value="Appointment">Appointment Reminder</option>
-                      <option value="Follow-up">Follow-up</option>
-                      <option value="Lab">Lab Preparation</option>
+                      {submittingTpl ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} /> Sending Template...
+                        </>
+                      ) : (
+                        'Send Template'
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col h-full min-h-0">
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 border-b border-neutral-100 pb-3 mb-4 flex items-center gap-1.5 shrink-0">
+                  <FileText className="text-indigo-600" size={16} />
+                  Send Media Message
+                </h3>
+                <form onSubmit={handleSendMedia} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patient</label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      value={mediaPatientId}
+                      onChange={(e) => handleMediaPatientChange(e.target.value)}
+                      disabled={loadingPatients}
+                    >
+                      <option value="">-- Direct Input / Select Patient --</option>
+                      {patients.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.first_name} {p.last_name} ({p.email || 'No email'})
+                        </option>
+                      ))}
                     </select>
                   </div>
-
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Send Mode</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSendMode('now')}
-                        className={`rounded-xl border px-3 py-2 font-semibold ${
-                          sendMode === 'now'
-                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-neutral-200 bg-neutral-50 text-neutral-600'
-                        }`}
-                      >
-                        Send now
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSendMode('later')}
-                        className={`rounded-xl border px-3 py-2 font-semibold ${
-                          sendMode === 'later'
-                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-neutral-200 bg-neutral-50 text-neutral-600'
-                        }`}
-                      >
-                        Schedule later
-                      </button>
-                    </div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <input
+                      type="email"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      placeholder="e.g. patient@example.com"
+                      value={mediaEmail}
+                      onChange={(e) => setMediaEmail(e.target.value)}
+                      required
+                    />
                   </div>
-
-                  {sendMode === 'later' && (
-                    <div className="md:col-span-2">
-                      <label className="font-semibold text-neutral-600 block mb-1">
-                        Schedule At <span className="text-rose-600">*</span>
-                      </label>
-                      <input
-                        type="datetime-local"
-                        className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                        value={scheduledAt}
-                        onChange={(e) => setScheduledAt(e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  <div className="md:col-span-2">
-                    <label className="font-semibold text-neutral-600 block mb-1">
-                      Subject <span className="text-rose-600">*</span>
-                    </label>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media Type *</label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      value={mediaType}
+                      onChange={(e) => setMediaType(e.target.value)}
+                      required
+                    >
+                      <option value="PDF">PDF Document</option>
+                      <option value="Image">Image File</option>
+                      <option value="Document">Word/Excel Document</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media URL *</label>
+                    <input
+                      type="url"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      placeholder="https://example.com/reports/prescription.pdf"
+                      value={mediaUrl}
+                      onChange={(e) => setMediaUrl(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Caption</label>
                     <input
                       type="text"
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="Appointment reminder"
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      placeholder="Optional caption for media file..."
+                      value={mediaCaption}
+                      onChange={(e) => setMediaCaption(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
+                    <button
+                      type="submit"
+                      disabled={submittingMedia}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition duration-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      {submittingMedia ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} /> Uploading/Sending...
+                        </>
+                      ) : (
+                        'Send Media'
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+              <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col h-full min-h-0">
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 border-b border-neutral-100 pb-3 mb-4 flex items-center gap-1.5 shrink-0">
+                  <Clock className="text-indigo-600" size={16} />
+                  Send Appointment Reminder
+                </h3>
+                <form onSubmit={handleSendReminder} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patient *</label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      value={remPatientId}
+                      onChange={(e) => handleRemPatientChange(e.target.value)}
+                      required
+                      disabled={loadingPatients}
+                    >
+                      <option value="">-- Select Target Patient --</option>
+                      {patients.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.first_name} {p.last_name} ({p.email || 'No email'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">
+                      Patient Appointment * {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 disabled:opacity-50 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      value={remApptId}
+                      onChange={(e) => setRemApptId(e.target.value)}
+                      required
+                      disabled={!remPatientId || patientAppointments.length === 0}
+                    >
+                      <option value="">-- Choose Active Slot --</option>
+                      {patientAppointments.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          ID: #{a.id} - Date: {a.appointment_date || a.date} at {a.appointment_time || a.time} ({a.status})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <input
+                      type="email"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      placeholder="Autofilled email..."
+                      value={remEmail}
+                      onChange={(e) => setRemEmail(e.target.value)}
                       required
                     />
                   </div>
-                </div>
+                  <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
+                    <button
+                      type="submit"
+                      disabled={submittingRem || !remApptId}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition duration-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      {submittingRem ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} /> Sending Reminder...
+                        </>
+                      ) : (
+                        'Send Reminder'
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </div>
 
-                <div>
-                  <label className="font-semibold text-neutral-600 block mb-1">
-                    Email Content <span className="text-rose-600">*</span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-xs"
-                    placeholder="Type patient email content... Use {name}, {doctor}, {date}, {time}"
-                    value={messageContent}
-                    onChange={(e) => setMessageContent(e.target.value)}
-                    required
-                  />
+              <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col h-full min-h-0">
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 border-b border-neutral-100 pb-3 mb-4 flex items-center gap-1.5 shrink-0">
+                  <Users className="text-indigo-600" size={16} />
+                  Broadcast Campaign
+                </h3>
+                <div className="flex flex-col flex-1 gap-3 text-xs min-w-0">
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name *</label>
+                    <input
+                      type="text"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      placeholder="e.g. Free Eye Checkup Camp"
+                      value={campName}
+                      onChange={(e) => setCampName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Message Content</label>
+                    <textarea
+                      rows={2}
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 p-2.5 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-xs"
+                      placeholder="Broadcast message body details..."
+                      value={campContent}
+                      onChange={(e) => setCampContent(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Template Name (Optional)</label>
+                    <input
+                      type="text"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      placeholder="e.g. promo_campaign_event"
+                      value={campTemplate}
+                      onChange={(e) => setCampTemplate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-neutral-600 block mb-1">Schedule Date & Time</label>
+                    <input
+                      type="datetime-local"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      value={campSchedule}
+                      onChange={(e) => setCampSchedule(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="font-bold text-neutral-600 block">Recipient Emails *</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        className="flex-1 rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-1.5 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                        placeholder="e.g. patient@example.com"
+                        value={newCampEmail}
+                        onChange={(e) => setNewCampEmail(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addCampaignEmail();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={addCampaignEmail}
+                        className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-900 text-white rounded-xl font-bold cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1 min-h-[64px] max-h-24 overflow-y-auto border border-neutral-100 p-2 rounded-xl bg-neutral-50 mt-1">
+                      {campEmails.map((emailAddr) => (
+                        <span key={emailAddr} className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded text-[10px] font-semibold break-all">
+                          {emailAddr}
+                          <button
+                            type="button"
+                            onClick={() => removeCampaignEmail(emailAddr)}
+                            className="text-indigo-800 hover:text-rose-500 cursor-pointer"
+                          >
+                            <X size={10} />
+                          </button>
+                        </span>
+                      ))}
+                      {campEmails.length === 0 && (
+                        <span className="text-neutral-400 italic text-[10px]">No email addresses added yet.</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowCampConfirm(true)}
+                      disabled={submittingCamp || !campName.trim() || campEmails.length === 0}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition duration-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      {submittingCamp ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} /> Broadcasting...
+                        </>
+                      ) : (
+                        'Launch Broadcast'
+                      )}
+                    </button>
+                  </div>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPreview((v) => !v)}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 text-neutral-700 font-bold hover:bg-neutral-50"
-                  >
-                    <Eye size={14} />
-                    {showPreview ? 'Hide preview' : 'Show preview'}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition duration-200 disabled:opacity-50"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="animate-spin" size={14} />
-                        {sendMode === 'later' ? 'Scheduling...' : 'Sending...'}
-                      </>
-                    ) : (
-                      <>
-                        {sendMode === 'later' ? <Calendar size={14} /> : <Send size={14} />}
-                        {sendMode === 'later' ? 'Schedule Email' : 'Send Email'}
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-
-              {showPreview && (subject || messageContent) && (
-                <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-500 mb-2">Email preview</p>
-                  <p className="text-xs font-bold text-neutral-900">{previewSubject || 'No subject'}</p>
-                  <p className="text-[11px] text-neutral-500 mt-1">To: {emailAddress || 'patient@email'}{ccAddress ? ` · CC: ${ccAddress}` : ''}</p>
-                  <p className="text-xs text-neutral-700 mt-3 whitespace-pre-wrap">{previewContent || 'No content'}</p>
-                </div>
-              )}
+              </div>
             </div>
 
             <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
@@ -743,6 +1078,8 @@ export function AIEmailReminderPage() {
                     <option value="Appointment">Appointment</option>
                     <option value="Follow-up">Follow-up</option>
                     <option value="Lab">Lab</option>
+                    <option value="Media">Media</option>
+                    <option value="Broadcast">Broadcast</option>
                   </select>
                   <select
                     className="rounded-lg border border-neutral-200 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -928,55 +1265,38 @@ export function AIEmailReminderPage() {
             </ChartCardShell>
           </div>
         }
-        sidebar={
-          <>
-            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-4">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">Email Settings</h3>
-              <label className="flex items-center justify-between gap-4 cursor-pointer">
-                <span className="text-sm font-medium text-neutral-700">Enable Email Reminders</span>
-                <input
-                  type="checkbox"
-                  checked={emailEnabled}
-                  onChange={(e) => setEmailEnabled(e.target.checked)}
-                  className="rounded text-indigo-600 focus:ring-indigo-500"
-                />
-              </label>
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">From name</label>
-                <input
-                  type="text"
-                  className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs"
-                  value={fromName}
-                  onChange={(e) => setFromName(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">Reply-to</label>
-                <input
-                  type="email"
-                  className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs"
-                  value={replyTo}
-                  onChange={(e) => setReplyTo(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">Auto-send hours before appointment</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={72}
-                  className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs"
-                  value={hoursBefore}
-                  onChange={(e) => setHoursBefore(Number(e.target.value) || 24)}
-                />
-              </div>
-              <p className="text-xs text-neutral-500">
-                Automated emails will go out {hoursBefore} hours before booked appointments when reminders are enabled.
-              </p>
-            </div>
-          </>
-        }
       />
+
+      {showCampConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full max-h-[85vh] overflow-y-auto border border-neutral-200 shadow-2xl space-y-4">
+            <h4 className="font-extrabold text-sm text-neutral-900 uppercase tracking-wider flex items-center gap-1.5">
+              <AlertCircle className="text-amber-500" size={16} /> Confirm Broadcast Launch
+            </h4>
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              You are about to launch a broadcast campaign named <strong className="text-neutral-900">&quot;{campName}&quot;</strong> to{' '}
+              <strong className="text-neutral-900">{campEmails.length} recipients</strong>.
+            </p>
+            <div className="flex gap-3 justify-end text-xs pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCampConfirm(false)}
+                className="px-3 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSendCampaign}
+                disabled={submittingCamp}
+                className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+              >
+                {submittingCamp ? 'Launching...' : 'Confirm Launch'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedEmail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setSelectedEmail(null)}>
