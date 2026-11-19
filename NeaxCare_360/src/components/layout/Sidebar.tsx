@@ -159,7 +159,7 @@ const LABELS: Record<PageId, string> = {
   'reception-check-in': 'Check-In / Check-Out',
   'prescription-management': 'Prescription Management',
   'medical-records': 'Medical Records',
-  'lab-reports': 'Lab Reports',
+  'lab-reports': 'Lab Test Orders',
   'lab-patient-test-management': 'New Lab Test',
   'lab-test-orders': 'Test Orders',
   'lab-samples': 'Sample Collection',

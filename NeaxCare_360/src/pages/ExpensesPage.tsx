@@ -48,6 +48,7 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
@@ -245,6 +246,8 @@ export const ExpensesPage: React.FC = () => {
     const [showVendorModal, setShowVendorModal] = useState(false);
     const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
     const [expenseToDelete, setExpenseToDelete] = useState<string | null>(null);
+    const [categoryToDelete, setCategoryToDelete] = useState<{ id: string; name: string } | null>(null);
+    const [isDeletingCategory, setIsDeletingCategory] = useState(false);
 
     useOverlayScrollLock(!!expenseToDelete);
 
@@ -1164,6 +1167,17 @@ export const ExpensesPage: React.FC = () => {
         } catch (err) {
             console.error('Failed to delete category:', err);
             showApiError(err);
+        }
+    };
+
+    const handleConfirmDeleteCategory = async () => {
+        if (!categoryToDelete) return;
+        setIsDeletingCategory(true);
+        try {
+            await handleDeleteCategory(categoryToDelete.id);
+        } finally {
+            setIsDeletingCategory(false);
+            setCategoryToDelete(null);
         }
     };
 
@@ -2290,7 +2304,7 @@ export const ExpensesPage: React.FC = () => {
                                                         <Edit size={15} />
                                                     </button>
                                                     <button
-                                                        onClick={() => handleDeleteCategory(cat.id)}
+                                                        onClick={() => setCategoryToDelete({ id: cat.id, name: cat.name })}
                                                         className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                                                         title="Delete Category"
                                                     >
@@ -2346,7 +2360,7 @@ export const ExpensesPage: React.FC = () => {
                                                                             <Edit size={13} />
                                                                         </button>
                                                                         <button
-                                                                            onClick={() => handleDeleteCategory(cat.id)}
+                                                                            onClick={() => setCategoryToDelete({ id: cat.id, name: cat.name })}
                                                                             className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
                                                                             title="Delete Category"
                                                                         >
@@ -3454,6 +3468,18 @@ export const ExpensesPage: React.FC = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            <ConfirmDeleteDialog
+                open={categoryToDelete !== null}
+                title="Delete Expense Category"
+                description="Are you sure you want to delete this expense category? This action cannot be undone."
+                itemLabel={categoryToDelete?.name}
+                confirmLabel="Yes"
+                cancelLabel="No"
+                isDeleting={isDeletingCategory}
+                onConfirm={handleConfirmDeleteCategory}
+                onCancel={() => setCategoryToDelete(null)}
+            />
 
         </ResponsiveLayout>
     );

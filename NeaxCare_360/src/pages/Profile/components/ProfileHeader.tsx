@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { UserProfile } from '../../../types/profile';
 import { User, Shield, Award } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -20,6 +21,7 @@ interface ProfileHeaderProps {
 }
 
 export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewImage }) => {
+  const { t } = useTranslation();
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
   const getInitials = (name: string) => {
@@ -82,7 +84,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewIm
                 : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
               }`}>
               <Award size={12} />
-              {profile.is_verified ? 'Verified' : 'Pending Verification'}
+              {profile.is_verified ? t('profilePage.verifiedProfessional', 'Verified') : t('profilePage.verificationPending', 'Pending Verification')}
             </span>
           </div>
         </div>

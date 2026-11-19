@@ -149,7 +149,7 @@ const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?
 
 const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
   const { theme: appTheme, toggleTheme } = useApp();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const activeLang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
 
   // Refs to avoid re-fetching from server whenever theme/language changes
@@ -366,43 +366,43 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
       applyCompactMode(isCompact);
       localStorage.setItem(COMPACT_MODE_STORAGE_KEY, isCompact ? 'true' : 'false');
 
-      toast.success('User preferences updated successfully.');
+      toast.success(t('settingsPage.updatedSuccess', 'User preferences updated successfully.'));
     } catch (err) {
-      showApiError(err, 'Failed to update user preferences.');
+      showApiError(err, t('settingsPage.updateFailed', 'Failed to update user preferences.'));
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (isLoading) return <div className="p-8 text-center text-neutral-400 flex items-center justify-center gap-2"><RefreshCw className="animate-spin" size={16} /> Loading preferences...</div>;
+  if (isLoading) return <div className="p-8 text-center text-neutral-400 flex items-center justify-center gap-2"><RefreshCw className="animate-spin" size={16} /> {t('settingsPage.loadingPreferences', 'Loading preferences...')}</div>;
 
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white">User Preferences</h3>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Customize your personal NexaCare experience and notification preferences.</p>
+        <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settingsPage.userPreferences', 'User Preferences')}</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('settingsPage.userPreferencesSubtitle', 'Customize your personal NexaCare experience and notification preferences.')}</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
           <div className="flex items-center gap-2">
             <Palette size={16} className="text-indigo-500 dark:text-indigo-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Appearance</h4>
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">{t('settingsPage.appearance', 'Appearance')}</h4>
           </div>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Theme</label>
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">{t('settingsPage.theme', 'Theme')}</label>
               <select
                 value={settings.theme || appTheme}
                 onChange={(e) => handleThemeChange(e.target.value)}
                 className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
+                <option value="light">{t('settingsPage.light', 'Light')}</option>
+                <option value="dark">{t('settingsPage.dark', 'Dark')}</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Language</label>
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">{t('settingsPage.language', 'Language')}</label>
               <select
                 value={settings.language || activeLang}
                 onChange={(e) => handleLanguageChange(e.target.value)}
@@ -415,8 +415,8 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
               <div>
-                <span className="text-sm font-bold text-gray-900 dark:text-white block">Compact Mode</span>
-                <span className="text-xs text-gray-500 dark:text-neutral-400">Reduce spacing in tables and lists</span>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">{t('settingsPage.compactMode', 'Compact Mode')}</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">{t('settingsPage.compactModeSubtitle', 'Reduce spacing in tables and lists')}</span>
               </div>
               <ToggleSwitch enabled={Boolean(settings.compact_mode)} onChange={() => handleCompactModeToggle(!settings.compact_mode)} />
             </div>
@@ -426,34 +426,34 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
         <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
           <div className="flex items-center gap-2">
             <Bell size={16} className="text-indigo-500 dark:text-indigo-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Notifications</h4>
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">{t('settingsPage.notifications', 'Notifications')}</h4>
           </div>
           <div className="space-y-4">
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
               <div>
-                <span className="text-sm font-bold text-gray-900 dark:text-white block">Email Notifications</span>
-                <span className="text-xs text-gray-500 dark:text-neutral-400">Receive appointment and system updates through email.</span>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">{t('settingsPage.emailNotifications', 'Email Notifications')}</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">{t('settingsPage.emailNotificationsSubtitle', 'Receive appointment and system updates through email.')}</span>
               </div>
               <ToggleSwitch enabled={Boolean(settings.email_notifications)} onChange={() => handleChange('email_notifications', !settings.email_notifications)} />
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
               <div>
-                <span className="text-sm font-bold text-gray-900 dark:text-white block">SMS Notifications</span>
-                <span className="text-xs text-gray-500 dark:text-neutral-400">Receive alerts via SMS messages.</span>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">{t('settingsPage.smsNotifications', 'SMS Notifications')}</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">{t('settingsPage.smsNotificationsSubtitle', 'Receive alerts via SMS messages.')}</span>
               </div>
               <ToggleSwitch enabled={Boolean(settings.sms_notifications)} onChange={() => handleChange('sms_notifications', !settings.sms_notifications)} />
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
               <div>
-                <span className="text-sm font-bold text-gray-900 dark:text-white block">Push Notifications</span>
-                <span className="text-xs text-gray-500 dark:text-neutral-400">Browser push notifications for real-time events.</span>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">{t('settingsPage.pushNotifications', 'Push Notifications')}</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">{t('settingsPage.pushNotificationsSubtitle', 'Browser push notifications for real-time events.')}</span>
               </div>
               <ToggleSwitch enabled={Boolean(settings.push_notifications)} onChange={() => handleChange('push_notifications', !settings.push_notifications)} />
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20">
               <div>
-                <span className="text-sm font-bold text-red-600 dark:text-red-400 block">Critical Emergency Alerts</span>
-                <span className="text-xs text-red-500/80 dark:text-red-400/80">Always-on override for critical hospital emergencies.</span>
+                <span className="text-sm font-bold text-red-600 dark:text-red-400 block">{t('settingsPage.criticalEmergencyAlerts', 'Critical Emergency Alerts')}</span>
+                <span className="text-xs text-red-500/80 dark:text-red-400/80">{t('settingsPage.criticalEmergencyAlertsSubtitle', 'Always-on override for critical hospital emergencies.')}</span>
               </div>
               <ToggleSwitch enabled={Boolean(settings.critical_emergency_alerts)} onChange={() => handleChange('critical_emergency_alerts', !settings.critical_emergency_alerts)} />
             </div>
@@ -468,7 +468,7 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
           onClick={handleReset}
           className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
         >
-          Reset
+          {t('settingsPage.reset', 'Reset')}
         </button>
         <button
           type="button"
@@ -477,7 +477,7 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
           className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
         >
           {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
-          {isSaving ? 'Saving...' : 'Save Changes'}
+          {isSaving ? t('settingsPage.saving', 'Saving...') : t('settingsPage.saveChanges', 'Save Changes')}
         </button>
       </div>
     </div>
@@ -1007,6 +1007,7 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
 };
 
 export const SettingsPage: React.FC = () => {
+  const { t } = useTranslation();
   const { currentUser, activeRole } = useApp();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -1033,12 +1034,12 @@ export const SettingsPage: React.FC = () => {
 
   const navItems = isAdmin
     ? ([
-      { id: 'user', label: 'User Preferences', icon: SettingsIcon },
-      { id: 'appointment', label: 'Appointment Settings', icon: CalendarDays },
-      { id: 'billing', label: 'Billing Settings', icon: CreditCard },
+      { id: 'user', label: t('settingsPage.userPreferences', 'User Preferences'), icon: SettingsIcon },
+      { id: 'appointment', label: t('settingsPage.appointmentSettings', 'Appointment Settings'), icon: CalendarDays },
+      { id: 'billing', label: t('settingsPage.billingSettings', 'Billing Settings'), icon: CreditCard },
     ] as const)
     : ([
-      { id: 'user', label: 'User Preferences', icon: SettingsIcon },
+      { id: 'user', label: t('settingsPage.userPreferences', 'User Preferences'), icon: SettingsIcon },
     ] as const);
 
   return (
@@ -1048,8 +1049,8 @@ export const SettingsPage: React.FC = () => {
         {/* Sidebar Navigation */}
         <div className="w-full md:w-64 border-b md:border-b-0 md:border-r border-gray-200 dark:border-white/10 bg-white dark:bg-[#060913] p-4 flex-shrink-0">
           <div className="mb-6 px-2 hidden md:block">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Settings</h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Manage system configurations</p>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">{t('settingsPage.title', 'Settings')}</h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('settingsPage.subtitle', 'Manage system configurations')}</p>
           </div>
 
           <div className="flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-visible pb-2 md:pb-0">

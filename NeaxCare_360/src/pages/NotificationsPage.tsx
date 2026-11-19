@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, BellOff, Search, RefreshCw, CheckCheck,
@@ -247,6 +248,7 @@ function ActionButton({ action, size = 'md' }: { action: NotificationAction; siz
 
 // ─── Detail Panel ──────────────────────────────────────────────────
 function DetailPanel({ notification: n, onClose }: { notification: NurseNotification; onClose: () => void }) {
+  const { t } = useTranslation();
   const cat = CATEGORY_CONFIG[n.category] || CATEGORY_CONFIG.system;
   const pri = PRIORITY_CONFIG[n.priority] || PRIORITY_CONFIG.low;
   const statusCfg = STATUS_CONFIG[n.status] || STATUS_CONFIG.unread;
@@ -261,7 +263,7 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
     >
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-white/5">
-        <h3 className="text-sm font-bold text-white">Notification Details</h3>
+        <h3 className="text-sm font-bold text-white">{t('notificationsPage.details.title', 'Notification Details')}</h3>
         <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/5 text-neutral-400 cursor-pointer">
           <X size={16} />
         </button>
@@ -286,7 +288,7 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
         {/* Patient Info */}
         {n.patient && (
           <div className="rounded-xl bg-white/[0.03] border border-white/5 p-4 space-y-3">
-            <h4 className="text-xs font-bold text-neutral-300 uppercase tracking-wider">Patient Information</h4>
+            <h4 className="text-xs font-bold text-neutral-300 uppercase tracking-wider">{t('notificationsPage.details.patientInfo', 'Patient Information')}</h4>
             <div className="flex items-center gap-3">
               <img src={n.patient.photo} alt="" className="h-12 w-12 rounded-xl bg-neutral-700" />
               <div>
@@ -300,16 +302,16 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
         {/* Medication Details */}
         {n.medication && (
           <div className="rounded-xl bg-blue-500/5 border border-blue-500/20 p-4 space-y-2">
-            <h4 className="text-xs font-bold text-blue-300 uppercase tracking-wider">Medication Details</h4>
+            <h4 className="text-xs font-bold text-blue-300 uppercase tracking-wider">{t('notificationsPage.details.medicationDetails', 'Medication Details')}</h4>
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div><span className="text-neutral-500">Medicine:</span> <span className="text-blue-200 font-semibold">{n.medication.name}</span></div>
-              <div><span className="text-neutral-500">Dosage:</span> <span className="text-blue-200 font-semibold">{n.medication.dosage}</span></div>
-              <div><span className="text-neutral-500">Route:</span> <span className="text-blue-200 font-semibold">{n.medication.route}</span></div>
-              <div><span className="text-neutral-500">Scheduled:</span> <span className="text-blue-200 font-semibold">{n.medication.scheduledTime}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.medicine', 'Medicine')}:</span> <span className="text-blue-200 font-semibold">{n.medication.name}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.dosage', 'Dosage')}:</span> <span className="text-blue-200 font-semibold">{n.medication.dosage}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.route', 'Route')}:</span> <span className="text-blue-200 font-semibold">{n.medication.route}</span></div>
+              <div><span className="text-neutral-500">{t('notificationsPage.details.scheduled', 'Scheduled')}:</span> <span className="text-blue-200 font-semibold">{n.medication.scheduledTime}</span></div>
             </div>
             {n.medication.remainingMinutes <= 0 && (
               <div className="flex items-center gap-1 text-[10px] font-bold text-rose-400 mt-1">
-                <AlertTriangle size={12} /> Overdue by {Math.abs(n.medication.remainingMinutes)} minutes
+                <AlertTriangle size={12} /> {t('notificationsPage.details.overdueBy', 'Overdue by {{minutes}} minutes', { minutes: Math.abs(n.medication.remainingMinutes) })}
               </div>
             )}
           </div>
@@ -347,17 +349,18 @@ function CategorySidebar({
 }: {
   active: FilterTab; onChange: (f: FilterTab) => void; counts: Record<string, number>;
 }) {
+  const { t } = useTranslation();
   const items: { id: FilterTab; label: string; icon: React.ElementType; color: string }[] = [
-    { id: 'all', label: 'All', icon: Inbox, color: 'text-neutral-400' },
-    { id: 'critical', label: 'Critical', icon: Siren, color: 'text-rose-400' },
-    { id: 'medication', label: 'Medication', icon: Pill, color: 'text-blue-400' },
-    { id: 'doctor', label: 'Doctors', icon: Stethoscope, color: 'text-purple-400' },
-    { id: 'vitals', label: 'Vitals', icon: HeartPulse, color: 'text-amber-400' },
-    { id: 'patient', label: 'Updates', icon: User, color: 'text-emerald-400' },
-    { id: 'tasks', label: 'Tasks', icon: ClipboardList, color: 'text-cyan-400' },
-    { id: 'system', label: 'System', icon: Server, color: 'text-neutral-400' },
-    { id: 'unread', label: 'Unread', icon: CircleDot, color: 'text-blue-400' },
-    { id: 'completed', label: 'Completed', icon: Check, color: 'text-emerald-400' },
+    { id: 'all', label: t('notificationsPage.sidebarCategories.all', 'All'), icon: Inbox, color: 'text-neutral-400' },
+    { id: 'critical', label: t('notificationsPage.sidebarCategories.critical', 'Critical'), icon: Siren, color: 'text-rose-400' },
+    { id: 'medication', label: t('notificationsPage.sidebarCategories.medication', 'Medication'), icon: Pill, color: 'text-blue-400' },
+    { id: 'doctor', label: t('notificationsPage.sidebarCategories.doctor', 'Doctors'), icon: Stethoscope, color: 'text-purple-400' },
+    { id: 'vitals', label: t('notificationsPage.sidebarCategories.vitals', 'Vitals'), icon: HeartPulse, color: 'text-amber-400' },
+    { id: 'patient', label: t('notificationsPage.sidebarCategories.patient', 'Updates'), icon: User, color: 'text-emerald-400' },
+    { id: 'tasks', label: t('notificationsPage.sidebarCategories.tasks', 'Tasks'), icon: ClipboardList, color: 'text-cyan-400' },
+    { id: 'system', label: t('notificationsPage.sidebarCategories.system', 'System'), icon: Server, color: 'text-neutral-400' },
+    { id: 'unread', label: t('notificationsPage.sidebarCategories.unread', 'Unread'), icon: CircleDot, color: 'text-blue-400' },
+    { id: 'completed', label: t('notificationsPage.sidebarCategories.completed', 'Completed'), icon: Check, color: 'text-emerald-400' },
   ];
 
   return (
@@ -404,6 +407,7 @@ function SkeletonCard() {
 
 // ─── Browser Push Status Banner ───────────────────────────────────
 function BrowserPushStatusBanner({
+
   pushEnabled,
   onOpenSubscribe,
   onOpenUnsubscribe,
@@ -414,6 +418,7 @@ function BrowserPushStatusBanner({
   onOpenUnsubscribe: () => void;
   onOpenInfo: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="rounded-2xl border border-white/10 bg-gradient-to-r from-indigo-950/40 via-blue-950/20 to-purple-950/20 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
       <div className="flex items-start sm:items-center gap-3.5">
@@ -443,14 +448,11 @@ function BrowserPushStatusBanner({
               />
               {pushEnabled ? 'Active Device' : 'Not Subscribed'}
             </span>
-            <span className="text-[10px] font-mono text-neutral-400 border border-white/10 bg-black/40 px-2 py-0.5 rounded-md">
-              /api/v1/notifications/push/*
-            </span>
           </div>
           <p className="text-xs text-neutral-400 max-w-2xl leading-relaxed">
             {pushEnabled
-              ? 'This device is registered to receive instant browser push alerts for emergency alarms, medication schedules, and vitals updates.'
-              : 'Subscribe this device to receive real-time push alerts even when the browser tab or NexaCare 360 is in the background.'}
+              ? t('notificationsPage.pushBanner.activeDesc', 'This device is registered to receive instant browser push alerts for emergency alarms, medication schedules, and vitals updates.')
+              : t('notificationsPage.pushBanner.inactiveDesc', 'Subscribe this device to receive real-time push alerts even when the browser tab or NexaCare 360 is in the background.')}
           </p>
         </div>
       </div>
@@ -462,7 +464,7 @@ function BrowserPushStatusBanner({
           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-900/30 cursor-pointer transition-all active:scale-95"
         >
           <Plus size={14} />
-          {pushEnabled ? 'New / Custom Subscription' : 'Subscribe This Device'}
+          {pushEnabled ? t('notificationsPage.pushBanner.newCustom', 'New / Custom Subscription') : t('notificationsPage.pushBanner.subscribeDevice', 'Subscribe This Device')}
         </button>
 
         {pushEnabled && (
@@ -473,7 +475,7 @@ function BrowserPushStatusBanner({
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 border border-white/10 font-bold text-xs cursor-pointer transition-colors"
             >
               <Smartphone size={13} />
-              Keys & Info
+              {t('notificationsPage.pushBanner.keysInfo', 'Keys & Info')}
             </button>
             <button
               type="button"
@@ -481,7 +483,7 @@ function BrowserPushStatusBanner({
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-xs cursor-pointer transition-colors"
             >
               <Trash2 size={13} />
-              Unsubscribe
+              {t('notificationsPage.pushBanner.unsubscribe', 'Unsubscribe')}
             </button>
           </>
         )}
@@ -492,19 +494,21 @@ function BrowserPushStatusBanner({
 
 // ─── Empty State ───────────────────────────────────────────────────
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
       <div className="h-20 w-20 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-4">
         <BellOff size={32} className="text-neutral-600" />
       </div>
-      <h3 className="text-lg font-bold text-neutral-300 mb-1">No Notifications</h3>
-      <p className="text-sm text-neutral-500 max-w-xs">You're all caught up. New patient alerts, medication reminders, and updates will appear here.</p>
+      <h3 className="text-lg font-bold text-neutral-300 mb-1">{t('notificationsPage.noNotifications', 'No Notifications')}</h3>
+      <p className="text-sm text-neutral-500 max-w-xs">{t('notificationsPage.allCaughtUp', "You're all caught up. New patient alerts, medication reminders, and updates will appear here.")}</p>
     </div>
   );
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────
 export const NotificationsPage: React.FC = () => {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const [notifications, setNotifications] = useState<NurseNotification[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
@@ -812,12 +816,12 @@ export const NotificationsPage: React.FC = () => {
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div className="flex items-start gap-3">
           <PageTitleBlock
-            title="Notifications"
-            subtitle="Monitor patient alerts, medication reminders, and doctor instructions."
+            title={t('notificationsPage.title', 'Notifications')}
+            subtitle={t('notificationsPage.subtitle', 'Monitor patient alerts, medication reminders, and doctor instructions.')}
           />
           {unreadCount > 0 && (
             <span className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-bold animate-pulse mt-1">
-              {unreadCount} unread
+              {t('notificationsPage.unreadCount', '{{count}} unread', { count: unreadCount })}
             </span>
           )}
         </div>
@@ -835,7 +839,7 @@ export const NotificationsPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white font-bold text-xs cursor-pointer transition-all shadow-md shadow-indigo-900/30 active:scale-95"
           >
             <Plus size={14} />
-            Add Push Subscription
+            {t('notificationsPage.addPushSubscription', 'Add Push Subscription')}
           </button>
 
           {canUnsubscribePush && (
@@ -849,7 +853,7 @@ export const NotificationsPage: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs cursor-pointer transition-colors"
             >
               <Trash2 size={13} />
-              Unsubscribe push
+              {t('notificationsPage.unsubscribePush', 'Unsubscribe push')}
             </button>
           )}
 
@@ -859,7 +863,7 @@ export const NotificationsPage: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 font-bold text-xs cursor-pointer transition-colors"
             >
               <CheckCheck size={13} />
-              Mark All Read
+              {t('notificationsPage.markAllRead', 'Mark All Read')}
             </button>
           )}
         </div>
@@ -893,7 +897,7 @@ export const NotificationsPage: React.FC = () => {
               : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
               }`}
           >
-            {tab.label}
+            {t('notificationsPage.categories.' + tab.id, tab.label)}
             {(counts[tab.id] || 0) > 0 && (
               <span className="ml-1.5 text-[9px] opacity-70">({counts[tab.id]})</span>
             )}
@@ -906,7 +910,7 @@ export const NotificationsPage: React.FC = () => {
         {/* Left: Category sidebar (desktop) */}
         <div className="hidden lg:block w-48 shrink-0">
           <div className="sticky top-4 rounded-xl bg-white/[0.02] border border-white/5 p-3">
-            <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-3 px-2">Categories</h3>
+            <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-3 px-2">{t('notificationsPage.categoriesTitle', 'Categories')}</h3>
             <CategorySidebar active={activeTab} onChange={setActiveTab} counts={counts} />
           </div>
         </div>
@@ -938,15 +942,15 @@ export const NotificationsPage: React.FC = () => {
                   disabled={currentPage <= 1 || isLoading}
                   className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  <ChevronLeft size={14} /> Previous
+                  <ChevronLeft size={14} /> {t('notificationsPage.previous', 'Previous')}
                 </button>
-                <p className="text-[10px] text-neutral-600">Showing page {currentPage} of {Math.max(totalPages, 1)} (Total: {totalItems})</p>
+                <p className="text-[10px] text-neutral-600">{t('notificationsPage.showingPage', 'Showing page {{current}} of {{total}} (Total: {{count}})', { current: currentPage, total: Math.max(totalPages, 1), count: totalItems })}</p>
                 <button
                   onClick={() => loadData(currentPage + 1)}
                   disabled={currentPage >= totalPages || isLoading}
                   className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  Next <ChevronRight size={14} />
+                  {t('notificationsPage.next', 'Next')} <ChevronRight size={14} />
                 </button>
               </div>
             </div>
@@ -968,7 +972,7 @@ export const NotificationsPage: React.FC = () => {
                   <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
                     <Bell size={24} className="text-neutral-600" />
                   </div>
-                  <p className="text-xs text-neutral-500">Select a notification to view details</p>
+                  <p className="text-xs text-neutral-500">{t('notificationsPage.details.selectPrompt', 'Select a notification to view details')}</p>
                 </div>
               )}
             </AnimatePresence>

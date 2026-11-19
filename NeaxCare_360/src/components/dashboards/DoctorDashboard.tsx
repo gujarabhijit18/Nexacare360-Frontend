@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Calendar, Users, Activity, Loader2, FileText, X, FlaskConical, AlertTriangle, TestTube, Pill, Clock, Check } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
@@ -19,6 +20,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 
 export function DoctorDashboard() {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const [dashboardData, setDashboardData] = useState<DoctorDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,6 +37,18 @@ export function DoctorDashboard() {
   const fetchingLabTestIdsRef = useRef<Set<string>>(new Set());
 
   useOverlayScrollLockAny(!!selectedAppointment, !!selectedPendingReport);
+
+  const translateStatus = (status?: string) => {
+    if (!status) return status || '';
+    const norm = status.toLowerCase().replace(/[\s-]+/g, '_');
+    return t(`doctorDashboard.statuses.${norm}`, status);
+  };
+
+  const translatePriority = (priority?: string) => {
+    if (!priority) return t('doctorDashboard.statuses.normal', 'Normal');
+    const norm = priority.toLowerCase().replace(/[\s-]+/g, '_');
+    return t(`doctorDashboard.statuses.${norm}`, priority);
+  };
 
   const fetchDashboardData = useCallback(async (isManual = false) => {
     if (isManual) {
@@ -81,12 +95,12 @@ export function DoctorDashboard() {
       }
 
       if (isManual) {
-        toast.success('Dashboard data refreshed successfully');
+        toast.success(t('doctorDashboard.toasts.refreshSuccess', 'Dashboard data refreshed successfully'));
       }
     } catch (err) {
       console.error('Failed to fetch dashboard and list data:', err);
       if (isManual) {
-        toast.error('Failed to refresh dashboard data');
+        toast.error(t('doctorDashboard.toasts.refreshError', 'Failed to refresh dashboard data'));
       }
     } finally {
       if (isManual) {
@@ -95,7 +109,7 @@ export function DoctorDashboard() {
         setLoading(false);
       }
     }
-  }, [toast]);
+  }, [toast, t]);
 
   useEffect(() => {
     fetchDashboardData(false);
@@ -336,7 +350,9 @@ export function DoctorDashboard() {
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl md:text-3xl font-bold text-neutral-900 dark:text-white">Doctor Workspace</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-neutral-900 dark:text-white">
+            {t('doctorDashboard.workspaceTitle', 'Doctor Workspace')}
+          </h1>
           {loading && <Loader2 className="animate-spin text-neutral-400 h-5 w-5" />}
         </div>
         <div className="flex items-center gap-2">
@@ -349,37 +365,37 @@ export function DoctorDashboard() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-5">
         <StatCard
-          title="Today's Patients"
+          title={t('doctorDashboard.kpis.todaysPatients', "Today's Patients")}
           value={renderKpiValue(todayPatients) as any}
-          hint="Active patient count"
+          hint={t('doctorDashboard.kpis.activePatientCount', 'Active patient count')}
           icon={Calendar}
           color="blue"
         />
         <StatCard
-          title="Upcoming"
+          title={t('doctorDashboard.kpis.upcoming', 'Upcoming')}
           value={renderKpiValue(upcomingCount) as any}
-          hint="Scheduled appointments"
+          hint={t('doctorDashboard.kpis.scheduledAppointments', 'Scheduled appointments')}
           icon={Users}
           color="cyan"
         />
         <StatCard
-          title="Completed Consultations"
+          title={t('doctorDashboard.kpis.completedConsultations', 'Completed Consultations')}
           value={renderKpiValue(completedCount) as any}
-          hint="Finished consultations"
+          hint={t('doctorDashboard.kpis.finishedConsultations', 'Finished consultations')}
           icon={Activity}
           color="rose"
         />
         <StatCard
-          title="Pending Lab Reports"
+          title={t('doctorDashboard.kpis.pendingLabReports', 'Pending Lab Reports')}
           value={renderKpiValue(pendingLabCount) as any}
-          hint="Awaiting lab completion"
+          hint={t('doctorDashboard.kpis.awaitingLabCompletion', 'Awaiting lab completion')}
           icon={FlaskConical}
           color="amber"
         />
         <StatCard
-          title="Total Prescriptions"
+          title={t('doctorDashboard.kpis.totalPrescriptions', 'Total Prescriptions')}
           value={renderKpiValue(dashboardData?.prescription_summary?.total_prescriptions ?? 0) as any}
-          hint="Generated prescriptions"
+          hint={t('doctorDashboard.kpis.generatedPrescriptions', 'Generated prescriptions')}
           icon={FileText}
           color="purple"
         />
@@ -388,7 +404,9 @@ export function DoctorDashboard() {
       <div className="space-y-6">
         <GlassCard>
           <div className="mb-4">
-            <h4 className="font-bold text-sm text-white">Upcoming Appointments & Workspace Details</h4>
+            <h4 className="font-bold text-sm text-white">
+              {t('doctorDashboard.upcomingAppointments.title', 'Upcoming Appointments & Workspace Details')}
+            </h4>
           </div>
 
           {loading ? (
@@ -398,18 +416,20 @@ export function DoctorDashboard() {
               ))}
             </div>
           ) : appointmentsList.length === 0 ? (
-            <p className="text-sm text-neutral-400 py-8 text-center">No appointments scheduled for today.</p>
+            <p className="text-sm text-neutral-400 py-8 text-center">
+              {t('doctorDashboard.upcomingAppointments.empty', 'No appointments scheduled for today.')}
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
                 <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                   <tr>
-                    <th className="px-4 py-3">Token</th>
-                    <th className="px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Date & Time</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.upcomingAppointments.token', 'Token')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.upcomingAppointments.patient', 'Patient')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.upcomingAppointments.dateTime', 'Date & Time')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.upcomingAppointments.type', 'Type')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.upcomingAppointments.status', 'Status')}</th>
+                    <th className="px-4 py-3 text-right">{t('doctorDashboard.upcomingAppointments.actions', 'Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -438,13 +458,13 @@ export function DoctorDashboard() {
                               : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                             }`}
                         >
-                          {a.appointment_status}
+                          {translateStatus(a.appointment_status)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <ViewActionButton
                           onClick={() => setSelectedAppointment(a)}
-                          title="View Appointment"
+                          title={t('doctorDashboard.upcomingAppointments.viewAppointment', 'View Appointment')}
                           variant="dark"
                         />
                       </td>
@@ -461,34 +481,34 @@ export function DoctorDashboard() {
             <div>
               <h4 className="font-bold text-sm text-white flex items-center gap-2">
                 <FlaskConical className="h-4 w-4 text-amber-400" />
-                Pending Lab Reports Details & List
+                {t('doctorDashboard.pendingLabReports.title', 'Pending Lab Reports Details & List')}
               </h4>
               <p className="text-xs text-neutral-400 mt-1">
-                Recent pending lab test reports awaiting lab processing and results
+                {t('doctorDashboard.pendingLabReports.subtitle', 'Recent pending lab test reports awaiting lab processing and results')}
               </p>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                Total Pending: {dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
+                {t('doctorDashboard.pendingLabReports.totalPending', 'Total Pending')}: {dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <StatCard
-              title="Pending Reports"
+              title={t('doctorDashboard.pendingLabReports.pendingReports', 'Pending Reports')}
               value={dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
               icon={FlaskConical}
               color="amber"
             />
             <StatCard
-              title="Urgent / High Priority"
+              title={t('doctorDashboard.pendingLabReports.urgentHighPriority', 'Urgent / High Priority')}
               value={pendingLabReportsList.filter((r) => ['urgent', 'high', 'stat', 'critical'].includes(r.priority?.toLowerCase())).length}
               icon={AlertTriangle}
               color="rose"
             />
             <StatCard
-              title="Sample Collected"
+              title={t('doctorDashboard.pendingLabReports.sampleCollected', 'Sample Collected')}
               value={pendingLabReportsList.filter((r) => r.status?.toLowerCase() === 'sample_collected').length}
               icon={TestTube}
               color="cyan"
@@ -502,18 +522,20 @@ export function DoctorDashboard() {
               ))}
             </div>
           ) : pendingLabReportsList.length === 0 ? (
-            <p className="text-sm text-neutral-400 py-8 text-center">No pending lab reports at this time.</p>
+            <p className="text-sm text-neutral-400 py-8 text-center">
+              {t('doctorDashboard.pendingLabReports.empty', 'No pending lab reports at this time.')}
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
                 <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                   <tr>
-                    <th className="px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Lab Test</th>
-                    <th className="px-4 py-3">Priority</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Created Date</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.pendingLabReports.patient', 'Patient')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.pendingLabReports.labTest', 'Lab Test')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.pendingLabReports.priority', 'Priority')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.pendingLabReports.status', 'Status')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.pendingLabReports.createdDate', 'Created Date')}</th>
+                    <th className="px-4 py-3 text-right">{t('doctorDashboard.pendingLabReports.actions', 'Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -532,7 +554,7 @@ export function DoctorDashboard() {
                             : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                             }`}
                         >
-                          {item.priority || 'Normal'}
+                          {translatePriority(item.priority)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -546,7 +568,7 @@ export function DoctorDashboard() {
                                 : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                             }`}
                         >
-                          {item.status ? item.status.replace(/_/g, ' ') : 'Pending'}
+                          {translateStatus(item.status ? item.status.replace(/_/g, ' ') : 'Pending')}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-neutral-400">
@@ -555,7 +577,7 @@ export function DoctorDashboard() {
                       <td className="px-4 py-3 text-right">
                         <ViewActionButton
                           onClick={() => setSelectedPendingReport(item)}
-                          title="View Lab Report Details"
+                          title={t('doctorDashboard.pendingLabReports.viewDetails', 'View Lab Report Details')}
                           variant="dark"
                         />
                       </td>
@@ -569,25 +591,29 @@ export function DoctorDashboard() {
 
         <GlassCard>
           <div className="mb-4">
-            <h4 className="font-bold text-sm text-white">Today's Prescriptions Summary & List</h4>
-            <p className="text-xs text-neutral-400 mt-1">Recent prescriptions generated on {new Date().toLocaleDateString()}</p>
+            <h4 className="font-bold text-sm text-white">
+              {t('doctorDashboard.prescriptionsSummary.title', "Today's Prescriptions Summary & List")}
+            </h4>
+            <p className="text-xs text-neutral-400 mt-1">
+              {t('doctorDashboard.prescriptionsSummary.subtitle', 'Recent prescriptions generated on')} {new Date().toLocaleDateString()}
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <StatCard
-              title="Total Prescriptions"
+              title={t('doctorDashboard.prescriptionsSummary.totalPrescriptions', 'Total Prescriptions')}
               value={dashboardData?.prescription_summary?.total_prescriptions ?? 0}
               icon={Pill}
               color="purple"
             />
             <StatCard
-              title="Pending"
+              title={t('doctorDashboard.prescriptionsSummary.pending', 'Pending')}
               value={dashboardData?.prescription_summary?.pending_prescriptions ?? 0}
               icon={Clock}
               color="amber"
             />
             <StatCard
-              title="Dispensed"
+              title={t('doctorDashboard.prescriptionsSummary.dispensed', 'Dispensed')}
               value={dashboardData?.prescription_summary?.dispensed_prescriptions ?? 0}
               icon={Check}
               color="emerald"
@@ -601,17 +627,19 @@ export function DoctorDashboard() {
               ))}
             </div>
           ) : !dashboardData?.prescription_summary?.recent_prescriptions || dashboardData.prescription_summary.recent_prescriptions.length === 0 ? (
-            <p className="text-sm text-neutral-400 py-8 text-center">No prescriptions generated for today.</p>
+            <p className="text-sm text-neutral-400 py-8 text-center">
+              {t('doctorDashboard.prescriptionsSummary.empty', 'No prescriptions generated for today.')}
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
                 <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                   <tr>
-                    <th className="px-4 py-3">RX Number</th>
-                    <th className="px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Instructions</th>
-                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.prescriptionsSummary.rxNumber', 'RX Number')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.prescriptionsSummary.patient', 'Patient')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.prescriptionsSummary.date', 'Date')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.prescriptionsSummary.instructions', 'Instructions')}</th>
+                    <th className="px-4 py-3">{t('doctorDashboard.prescriptionsSummary.status', 'Status')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -642,7 +670,7 @@ export function DoctorDashboard() {
                                 : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                             }`}
                         >
-                          {p.status || 'Active'}
+                          {translateStatus(p.status || 'Active')}
                         </span>
                       </td>
                     </tr>
@@ -663,7 +691,7 @@ export function DoctorDashboard() {
               <div>
                 <p className="text-xs text-neutral-400 font-mono">No: {selectedAppointment.appointment_number}</p>
                 <h3 className="text-lg font-bold text-white mt-1">
-                  Appointment Details
+                  {t('doctorDashboard.appointmentModal.title', 'Appointment Details')}
                 </h3>
               </div>
               <button
@@ -679,7 +707,7 @@ export function DoctorDashboard() {
               {/* Primary Info Row */}
               <div className="flex flex-wrap justify-between items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/5">
                 <div>
-                  <p className="text-xs text-neutral-400">Patient Name</p>
+                  <p className="text-xs text-neutral-400">{t('doctorDashboard.appointmentModal.patientName', 'Patient Name')}</p>
                   <p className="text-xl font-bold text-white mt-1">
                     {getPatientName(selectedAppointment.patient_id, selectedAppointment.patient_name)}
                   </p>
@@ -693,11 +721,11 @@ export function DoctorDashboard() {
                         : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                       }`}
                   >
-                    Status: {selectedAppointment.appointment_status}
+                    {t('doctorDashboard.appointmentModal.statusLabel', 'Status')}: {translateStatus(selectedAppointment.appointment_status)}
                   </span>
                   {((selectedAppointment as any).queue_token || selectedAppointment.token_number !== undefined) && (
                     <span className="text-xs font-mono font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20">
-                      Token: {(selectedAppointment as any).queue_token || (String(selectedAppointment.token_number).startsWith('T-') ? selectedAppointment.token_number : `T-${selectedAppointment.token_number}`)}
+                      {t('doctorDashboard.appointmentModal.tokenLabel', 'Token')}: {(selectedAppointment as any).queue_token || (String(selectedAppointment.token_number).startsWith('T-') ? selectedAppointment.token_number : `T-${selectedAppointment.token_number}`)}
                     </span>
                   )}
                   <span
@@ -706,7 +734,7 @@ export function DoctorDashboard() {
                       : 'bg-neutral-500/10 text-neutral-400 border-neutral-500/20'
                       }`}
                   >
-                    Reminder: {selectedAppointment.reminder_sent ? 'Sent' : 'Not Sent'}
+                    {t('doctorDashboard.appointmentModal.reminderLabel', 'Reminder')}: {selectedAppointment.reminder_sent ? t('doctorDashboard.appointmentModal.sent', 'Sent') : t('doctorDashboard.appointmentModal.notSent', 'Not Sent')}
                   </span>
                 </div>
               </div>
@@ -714,27 +742,27 @@ export function DoctorDashboard() {
               {/* Grid info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                 <div className="space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Doctor / Dept</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.appointmentModal.doctorDept', 'Doctor / Dept')}</p>
                   <p className="text-neutral-200">{getDoctorName(selectedAppointment.doctor_id)}</p>
                   <p className="text-neutral-400 text-xs">{getDepartmentName(selectedAppointment.department_id)}</p>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Date & Time</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.appointmentModal.dateTime', 'Date & Time')}</p>
                   <p className="text-neutral-200">{selectedAppointment.appointment_date}</p>
                   <p className="text-neutral-400 text-xs font-mono">{selectedAppointment.appointment_time}</p>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Type / Consultation</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.appointmentModal.typeConsultation', 'Type / Consultation')}</p>
                   <p className="text-neutral-200">{selectedAppointment.appointment_type}</p>
                   <p className="text-neutral-400 text-xs">{selectedAppointment.consultation_type}</p>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Timestamps</p>
-                  <p className="text-neutral-300 text-xs font-mono">Created: {selectedAppointment.created_at}</p>
-                  <p className="text-neutral-400 text-xs font-mono">Updated: {selectedAppointment.updated_at}</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.appointmentModal.timestamps', 'Timestamps')}</p>
+                  <p className="text-neutral-300 text-xs font-mono">{t('doctorDashboard.appointmentModal.created', 'Created')}: {selectedAppointment.created_at}</p>
+                  <p className="text-neutral-400 text-xs font-mono">{t('doctorDashboard.appointmentModal.updated', 'Updated')}: {selectedAppointment.updated_at}</p>
                 </div>
               </div>
 
@@ -743,13 +771,13 @@ export function DoctorDashboard() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-white/5 text-sm">
                   {selectedAppointment.symptoms && (
                     <div className="bg-white/[0.01] p-4 rounded-xl border border-white/5">
-                      <p className="text-xs text-neutral-400 font-medium mb-1.5">Symptoms</p>
+                      <p className="text-xs text-neutral-400 font-medium mb-1.5">{t('doctorDashboard.appointmentModal.symptoms', 'Symptoms')}</p>
                       <p className="text-neutral-300 italic">"{selectedAppointment.symptoms}"</p>
                     </div>
                   )}
                   {selectedAppointment.notes && (
                     <div className="bg-white/[0.01] p-4 rounded-xl border border-white/5">
-                      <p className="text-xs text-neutral-400 font-medium mb-1.5">Notes / AI Insights</p>
+                      <p className="text-xs text-neutral-400 font-medium mb-1.5">{t('doctorDashboard.appointmentModal.notesAiInsights', 'Notes / AI Insights')}</p>
                       <p className="text-neutral-300 whitespace-pre-line">{selectedAppointment.notes}</p>
                     </div>
                   )}
@@ -763,7 +791,7 @@ export function DoctorDashboard() {
                 onClick={() => setSelectedAppointment(null)}
                 className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-medium transition-all"
               >
-                Close
+                {t('common.close', 'Close')}
               </button>
             </div>
           </div>
@@ -777,10 +805,10 @@ export function DoctorDashboard() {
             {/* Header */}
             <div className="flex justify-between items-start pb-4 border-b border-white/5">
               <div>
-                <p className="text-xs text-amber-400 font-mono font-bold">Report ID: #{selectedPendingReport.id}</p>
+                <p className="text-xs text-amber-400 font-mono font-bold">{t('doctorDashboard.labReportModal.reportId', 'Report ID')}: #{selectedPendingReport.id}</p>
                 <h3 className="text-lg font-bold text-white mt-1 flex items-center gap-2">
                   <FlaskConical className="h-5 w-5 text-amber-400" />
-                  Pending Lab Report Details
+                  {t('doctorDashboard.labReportModal.title', 'Pending Lab Report Details')}
                 </h3>
               </div>
               <button
@@ -796,11 +824,11 @@ export function DoctorDashboard() {
               {/* Primary Info Row */}
               <div className="flex flex-wrap justify-between items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/5">
                 <div>
-                  <p className="text-xs text-neutral-400">Patient</p>
+                  <p className="text-xs text-neutral-400">{t('doctorDashboard.labReportModal.patient', 'Patient')}</p>
                   <p className="text-lg font-bold text-white mt-1">
                     {getPatientName(selectedPendingReport.patient_id, selectedPendingReport)}
                   </p>
-                  <p className="text-xs text-neutral-500 font-mono">Patient ID: {selectedPendingReport.patient_id}</p>
+                  <p className="text-xs text-neutral-500 font-mono">{t('doctorDashboard.labReportModal.patientId', 'Patient ID')}: {selectedPendingReport.patient_id}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -809,7 +837,7 @@ export function DoctorDashboard() {
                       : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                       }`}
                   >
-                    Priority: {selectedPendingReport.priority || 'Normal'}
+                    {t('doctorDashboard.labReportModal.priorityLabel', 'Priority')}: {translatePriority(selectedPendingReport.priority)}
                   </span>
                   <span
                     className={`text-xs px-2.5 py-1 rounded-full font-medium border ${selectedPendingReport.status?.toLowerCase() === 'completed'
@@ -819,7 +847,7 @@ export function DoctorDashboard() {
                         : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                       }`}
                   >
-                    Status: {selectedPendingReport.status ? selectedPendingReport.status.replace(/_/g, ' ') : 'Pending'}
+                    {t('doctorDashboard.labReportModal.statusLabel', 'Status')}: {translateStatus(selectedPendingReport.status ? selectedPendingReport.status.replace(/_/g, ' ') : 'Pending')}
                   </span>
                 </div>
               </div>
@@ -827,23 +855,23 @@ export function DoctorDashboard() {
               {/* Detailed Fields Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Lab Test</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.labReportModal.labTest', 'Lab Test')}</p>
                   <p className="text-neutral-100 font-semibold">
                     {getLabTestName(selectedPendingReport.lab_test_id, selectedPendingReport)}
                   </p>
-                  <p className="text-xs text-neutral-500 font-mono">Lab Test ID: {selectedPendingReport.lab_test_id}</p>
+                  <p className="text-xs text-neutral-500 font-mono">{t('doctorDashboard.labReportModal.labTestId', 'Lab Test ID')}: {selectedPendingReport.lab_test_id}</p>
                 </div>
 
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Appointment Reference</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.labReportModal.appointmentReference', 'Appointment Reference')}</p>
                   <p className="text-neutral-100 font-mono font-semibold">
                     {selectedPendingReport.appointment_id ? `Appointment #${selectedPendingReport.appointment_id}` : 'None'}
                   </p>
-                  <p className="text-xs text-neutral-500 font-mono">Appointment ID: {selectedPendingReport.appointment_id ?? 'N/A'}</p>
+                  <p className="text-xs text-neutral-500 font-mono">{t('doctorDashboard.labReportModal.appointmentId', 'Appointment ID')}: {selectedPendingReport.appointment_id ?? 'N/A'}</p>
                 </div>
 
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                  <p className="text-xs text-neutral-400 font-medium">Created Timestamp</p>
+                  <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.labReportModal.createdTimestamp', 'Created Timestamp')}</p>
                   <p className="text-neutral-300 text-xs font-mono">
                     {selectedPendingReport.created_at ? selectedPendingReport.created_at.replace('T', ' ') : '—'}
                   </p>
@@ -851,7 +879,7 @@ export function DoctorDashboard() {
 
                 {selectedPendingReport.updated_at && (
                   <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                    <p className="text-xs text-neutral-400 font-medium">Updated Timestamp</p>
+                    <p className="text-xs text-neutral-400 font-medium">{t('doctorDashboard.labReportModal.updatedTimestamp', 'Updated Timestamp')}</p>
                     <p className="text-neutral-300 text-xs font-mono">
                       {selectedPendingReport.updated_at.replace('T', ' ')}
                     </p>
@@ -866,7 +894,7 @@ export function DoctorDashboard() {
                 onClick={() => setSelectedPendingReport(null)}
                 className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-medium transition-all"
               >
-                Close
+                {t('common.close', 'Close')}
               </button>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getCurrentUser, updateProfile, deleteProfileImage } from '../../api/profileApi';
 import { UserProfile } from '../../types/profile';
 import { ProfileHeader } from './components/ProfileHeader';
@@ -24,6 +25,7 @@ import {
 
 
 export const ProfilePage: React.FC = () => {
+  const { t } = useTranslation();
   const { toast } = useToast();
   const { currentUser, updateCurrentUserProfile } = useApp();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -139,7 +141,7 @@ export const ProfilePage: React.FC = () => {
           onClick={fetchProfile}
           className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-2"
         >
-          <RefreshCw size={16} /> Retry
+          <RefreshCw size={16} /> {t('common.retry', 'Retry')}
         </button>
       </ResponsiveLayout>
     );
@@ -150,7 +152,7 @@ export const ProfilePage: React.FC = () => {
   return (
     <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
       <div className="pt-2">
-        <PageHeader title="User Profile" subtitle="Manage your personal information and preferences" />
+        <PageHeader title={t('profilePage.title', 'User Profile')} subtitle={t('profilePage.subtitle', 'Manage your personal information and preferences')} />
       </div>
       <div className="relative">
         <ProfileHeader profile={profile} previewImage={previewImage} />
@@ -161,7 +163,7 @@ export const ProfilePage: React.FC = () => {
               onClick={() => setIsEditing(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-lg shadow-indigo-500/20"
             >
-              <Edit3 size={14} /> Edit Profile
+              <Edit3 size={14} /> {t('profilePage.editProfile', 'Edit Profile')}
             </button>
           </div>
         )}
