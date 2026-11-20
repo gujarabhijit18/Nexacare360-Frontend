@@ -105,14 +105,6 @@ import {
   getOfflineMetadata,
   readOfflineAppointments,
   saveOfflineAppointments,
-  deleteOfflineAppointment,
-  saveOfflineDoctors,
-  readOfflineDoctors,
-  readOfflinePatients,
-  saveOfflinePatients,
-  enqueueOfflineMutation,
-  createTempAppointmentId,
-  isTempAppointmentId,
 } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
@@ -902,22 +894,6 @@ export const AppointmentsPage: React.FC = () => {
 
   const loadDropdownData = useCallback(async () => {
     try {
-      if (isBrowserOffline()) {
-        const [cachedPatients, cachedDoctors] = await Promise.all([
-          readOfflinePatients(),
-          readOfflineDoctors(),
-        ]);
-        if (cachedPatients.length > 0) {
-          setDbPatients(cachedPatients);
-          setSelectedPatientId(String(cachedPatients[0].id));
-        }
-        if (cachedDoctors.length > 0) {
-          setDbDoctors(cachedDoctors);
-          setSelectedDoctorId(String(cachedDoctors[0].id));
-        }
-        return;
-      }
-
       const [patientsRes, allDoctors, departmentsRes] = await Promise.all([
         listPatientsApi({ page: 1, size: 1000 }),
         fetchAllDoctorsFromListApi(),
@@ -928,14 +904,12 @@ export const AppointmentsPage: React.FC = () => {
         setDbPatients(patientsRes.data.items);
         if (patientsRes.data.items.length > 0) {
           setSelectedPatientId(String(patientsRes.data.items[0].id));
-          void saveOfflinePatients(patientsRes.data.items as any);
         }
       }
 
       if (allDoctors.length > 0) {
         setDbDoctors(allDoctors);
         setSelectedDoctorId(String(allDoctors[0].id));
-        void saveOfflineDoctors(allDoctors as Array<Record<string, unknown>>);
       }
 
       if (departmentsRes?.success && (departmentsRes?.data?.items || (departmentsRes as any)?.items)) {
@@ -945,32 +919,18 @@ export const AppointmentsPage: React.FC = () => {
     } catch (err) {
       console.error('Failed to load patients/doctors/departments for dropdowns:', err);
       lookupDataLoadedRef.current = false;
-      const [cachedPatients, cachedDoctors] = await Promise.all([
-        readOfflinePatients(),
-        readOfflineDoctors(),
-      ]);
-      if (cachedPatients.length > 0) setDbPatients(cachedPatients);
-      if (cachedDoctors.length > 0) setDbDoctors(cachedDoctors);
     }
   }, []);
 
   const refreshDoctorsForBooking = useCallback(async () => {
     try {
-      if (isBrowserOffline()) {
-        const cachedDoctors = await readOfflineDoctors();
-        if (cachedDoctors.length > 0) setDbDoctors(cachedDoctors);
-        return;
-      }
       clearApiCache('/doctors');
       const allDoctors = await fetchAllDoctorsFromListApi();
       if (allDoctors.length > 0) {
         setDbDoctors(allDoctors);
-        void saveOfflineDoctors(allDoctors as Array<Record<string, unknown>>);
       }
     } catch (err) {
       console.error('Failed to refresh doctors for book appointment:', err);
-      const cachedDoctors = await readOfflineDoctors();
-      if (cachedDoctors.length > 0) setDbDoctors(cachedDoctors);
     }
   }, []);
 
@@ -1104,12 +1064,6 @@ export const AppointmentsPage: React.FC = () => {
       setAppointmentsList(cached);
       setTotalItems(cached.length);
       setTotalPages(Math.max(1, Math.ceil(cached.length / pageSize)));
-      const [cachedPatients, cachedDoctors] = await Promise.all([
-        readOfflinePatients(),
-        readOfflineDoctors(),
-      ]);
-      if (cachedPatients.length > 0) setDbPatients(cachedPatients);
-      if (cachedDoctors.length > 0) setDbDoctors(cachedDoctors);
       return true;
     };
 
@@ -1970,49 +1924,6 @@ export const AppointmentsPage: React.FC = () => {
         appointment_time: formattedTime,
       };
 
-      const saveBookedOffline = async () => {
-        const patient = dbPatients.find((p) => String(p.id) === String(selectedPatientId));
-        const doctor = dbDoctors.find((d) => String(d.id) === String(selectedDoctorId));
-        const patientName = patient
-          ? `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || patient.name || `Patient #${selectedPatientId}`
-          : `Patient #${selectedPatientId}`;
-        const doctorName = doctor
-          ? `Dr. ${doctor.first_name || ''} ${doctor.last_name || ''}`.trim()
-          : `Doctor #${selectedDoctorId}`;
-        const local: Appointment = {
-          id: createTempAppointmentId(),
-          patientId: String(selectedPatientId),
-          doctorId: String(selectedDoctorId),
-          patientName,
-          doctorName,
-          specialty: String(doctor?.specialization || 'General Medicine'),
-          date: formatDateString(selectedDate),
-          time,
-          status: 'Scheduled',
-          type: 'Consultation',
-          room: '',
-          notes: notes || '',
-        };
-        await saveOfflineAppointments([local], { pending: true, pendingAction: 'create' });
-        await enqueueOfflineMutation({
-          entity: 'appointments',
-          action: 'create',
-          apiKind: 'create',
-          localId: local.id,
-          payload,
-        });
-        setAppointmentsList((prev) => [local, ...prev]);
-        showStatus('Saved. Will sync when online.', 'success');
-        setShowAddModal(false);
-        setTime('11:00 AM');
-        setNotes('');
-      };
-
-      if (isBrowserOffline()) {
-        await saveBookedOffline();
-        return;
-      }
-
       const res = await createAppointmentApi(payload);
       if (res?.success) {
         showStatus(res.message || t('appointmentManagement.toasts.booked'), 'success');
@@ -2026,98 +1937,11 @@ export const AppointmentsPage: React.FC = () => {
         showStatus(res?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
       }
     } catch (err: any) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        try {
-          const formattedTime = time.trim();
-          const payload = {
-            patient_id: parseInt(selectedPatientId, 10),
-            doctor_id: parseInt(selectedDoctorId, 10),
-            appointment_date: formatDateString(selectedDate),
-            appointment_time: formattedTime,
-          };
-          const patient = dbPatients.find((p) => String(p.id) === String(selectedPatientId));
-          const doctor = dbDoctors.find((d) => String(d.id) === String(selectedDoctorId));
-          const local: Appointment = {
-            id: createTempAppointmentId(),
-            patientId: String(selectedPatientId),
-            doctorId: String(selectedDoctorId),
-            patientName: patient
-              ? `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || `Patient #${selectedPatientId}`
-              : `Patient #${selectedPatientId}`,
-            doctorName: doctor
-              ? `Dr. ${doctor.first_name || ''} ${doctor.last_name || ''}`.trim()
-              : `Doctor #${selectedDoctorId}`,
-            specialty: String(doctor?.specialization || 'General Medicine'),
-            date: formatDateString(selectedDate),
-            time,
-            status: 'Scheduled',
-            type: 'Consultation',
-            room: '',
-            notes: notes || '',
-          };
-          await saveOfflineAppointments([local], { pending: true, pendingAction: 'create' });
-          await enqueueOfflineMutation({
-            entity: 'appointments',
-            action: 'create',
-            apiKind: 'create',
-            localId: local.id,
-            payload,
-          });
-          setAppointmentsList((prev) => [local, ...prev]);
-          showStatus('Saved. Will sync when online.', 'success');
-          setShowAddModal(false);
-          setTime('11:00 AM');
-          setNotes('');
-          return;
-        } catch {
-          /* fall through */
-        }
-      }
       showStatus(err?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
     } finally {
       setLoading(false);
     }
   };
-
-  const applyLocalAppointmentPatch = async (
-    apptId: string,
-    patch: Partial<Appointment>,
-    apiKind: string,
-    payload: Record<string, unknown>,
-    action: 'update' | 'delete' = 'update'
-  ) => {
-    if (action === 'delete') {
-      await deleteOfflineAppointment(apptId);
-      await enqueueOfflineMutation({
-        entity: 'appointments',
-        action: 'delete',
-        apiKind: 'delete',
-        localId: apptId,
-        payload,
-      });
-      setAppointmentsList((prev) => prev.filter((a) => String(a.id) !== String(apptId)));
-      setSelectedApptDetails((current) => (current && String(current.id) === String(apptId) ? null : current));
-      showStatus('Removed. Will sync when online.', 'success');
-      return;
-    }
-    const current =
-      appointmentsList.find((a) => String(a.id) === String(apptId)) ||
-      (selectedApptDetails && String(selectedApptDetails.id) === String(apptId) ? selectedApptDetails : null);
-    if (!current) return;
-    const next = { ...current, ...patch };
-    await saveOfflineAppointments([next], { pending: true, pendingAction: 'update' });
-    await enqueueOfflineMutation({
-      entity: 'appointments',
-      action: 'update',
-      apiKind,
-      localId: apptId,
-      payload,
-    });
-    setAppointmentsList((prev) => prev.map((a) => (String(a.id) === String(apptId) ? next : a)));
-    setSelectedApptDetails((sel) => (sel && String(sel.id) === String(apptId) ? next : sel));
-    showStatus('Saved. Will sync when online.', 'success');
-  };
-
   const getAppointmentStepIndex = (statusStr: string): number => {
     const status = (statusStr || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
     if (status === 'completed' || status === 'complete' || status === 'done' || status === 'finished') return 4;
@@ -2239,15 +2063,6 @@ export const AppointmentsPage: React.FC = () => {
     if (workflowAction) return;
     setWorkflowAction('confirm');
     try {
-      if (isBrowserOffline() || isTempAppointmentId(apptId)) {
-        await applyLocalAppointmentPatch(
-          apptId,
-          { status: 'Confirmed' },
-          'confirm',
-          { appointment_id: apptId }
-        );
-        return;
-      }
       const apptIdNum = parseInt(String(apptId).replace(/^[^\d]+/, ''), 10);
       const res = await confirmAppointmentApi({ appointment_id: apptIdNum });
       if (!res?.success) throw new Error(res?.message || 'Unable to confirm appointment.');
@@ -2262,10 +2077,6 @@ export const AppointmentsPage: React.FC = () => {
       );
       await refreshWorkflowAppointment(apptId, res, 'Confirmed');
     } catch (err: any) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        await applyLocalAppointmentPatch(apptId, { status: 'Confirmed' }, 'confirm', { appointment_id: apptId });
-        return;
-      }
       showStatus(getMutationError(err, t('appointmentManagement.toasts.confirmFailed')), 'error');
     } finally {
       setWorkflowAction(null);
@@ -2276,15 +2087,6 @@ export const AppointmentsPage: React.FC = () => {
     if (workflowAction) return;
     try {
       setWorkflowAction('check-in');
-      if (isBrowserOffline() || isTempAppointmentId(apptId)) {
-        await applyLocalAppointmentPatch(
-          apptId,
-          { status: 'Checked-In', checkInTime: new Date().toISOString() },
-          'checkIn',
-          {}
-        );
-        return;
-      }
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
@@ -2301,15 +2103,6 @@ export const AppointmentsPage: React.FC = () => {
       showStatus(t('appointmentManagement.toasts.checkedIn'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        await applyLocalAppointmentPatch(
-          apptId,
-          { status: 'Checked-In', checkInTime: new Date().toISOString() },
-          'checkIn',
-          {}
-        );
-        return;
-      }
       showStatus(getMutationError(err, t('appointmentManagement.toasts.checkInFailed')), 'error');
     } finally {
       setWorkflowAction(null);
@@ -2330,15 +2123,6 @@ export const AppointmentsPage: React.FC = () => {
     }
     setWorkflowAction('check-out');
     try {
-      if (isBrowserOffline() || isTempAppointmentId(apptId)) {
-        await applyLocalAppointmentPatch(
-          apptId,
-          { status: 'Checked-Out', checkOutTime: new Date().toISOString() },
-          'checkOut',
-          {}
-        );
-        return;
-      }
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
@@ -2347,15 +2131,6 @@ export const AppointmentsPage: React.FC = () => {
       showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        await applyLocalAppointmentPatch(
-          apptId,
-          { status: 'Checked-Out', checkOutTime: new Date().toISOString() },
-          'checkOut',
-          {}
-        );
-        return;
-      }
       showStatus(getMutationError(err, t('appointmentManagement.toasts.checkOutFailed')), 'error');
     } finally {
       setWorkflowAction(null);
@@ -2521,34 +2296,13 @@ export const AppointmentsPage: React.FC = () => {
       }
 
       const reschedulePayload: any = {
-        appointment_id: isTempAppointmentId(apptId) ? apptId : parseInt(apptId, 10),
+        appointment_id: parseInt(apptId, 10),
         appointment_date: rescheduleDate,
         appointment_time: formattedTime,
         notes: rescheduleNotes,
       };
       if (rescheduleDoctorId) {
         reschedulePayload.doctor_id = parseInt(rescheduleDoctorId, 10);
-      }
-
-      if (isBrowserOffline() || isTempAppointmentId(apptId)) {
-        await applyLocalAppointmentPatch(
-          String(apptId),
-          {
-            date: rescheduleDate,
-            time: rescheduleTime,
-            notes: rescheduleNotes,
-            doctorId: rescheduleDoctorId || selectedApptDetails.doctorId,
-            doctorName,
-          },
-          'reschedule',
-          reschedulePayload
-        );
-        setShowRescheduleModal(false);
-        setRescheduleDate('');
-        setRescheduleTime('');
-        setRescheduleNotes('');
-        setRescheduleDoctorId('');
-        return;
       }
 
       const res = await rescheduleAppointmentApi(reschedulePayload);
@@ -2584,10 +2338,6 @@ export const AppointmentsPage: React.FC = () => {
         showStatus(res?.message || t('appointmentManagement.toasts.rescheduleFailed'), 'error');
       }
     } catch (err: any) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        showStatus('Saved. Will sync when online.', 'success');
-        return;
-      }
       showStatus(err?.message || t('appointmentManagement.toasts.rescheduleFailed'), 'error');
     } finally {
       setLoading(false);
@@ -2626,12 +2376,6 @@ export const AppointmentsPage: React.FC = () => {
 
     try {
       setLoading(true);
-      if (isBrowserOffline() || isTempAppointmentId(apptId)) {
-        await applyLocalAppointmentPatch(String(apptId), { notes: trimmedNotes }, 'update', { notes: trimmedNotes });
-        setShowUpdateModal(false);
-        setUpdateNotes('');
-        return;
-      }
       const res = await updateAppointmentApi(parseInt(apptId, 10), { notes: trimmedNotes });
       if (res?.success) {
         showStatus(t('appointmentManagement.toasts.updated'), 'success');
@@ -2645,12 +2389,6 @@ export const AppointmentsPage: React.FC = () => {
         showStatus(resolveAppointmentNotesUpdateErrorMessage({ message: apiMessage }, t), 'error');
       }
     } catch (err: unknown) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        await applyLocalAppointmentPatch(String(selectedApptDetails.id), { notes: trimmedNotes }, 'update', { notes: trimmedNotes });
-        setShowUpdateModal(false);
-        setUpdateNotes('');
-        return;
-      }
       showStatus(resolveAppointmentNotesUpdateErrorMessage(err, t), 'error');
     } finally {
       setLoading(false);
@@ -2660,10 +2398,6 @@ export const AppointmentsPage: React.FC = () => {
   const handleDelete = async (apptId: string) => {
     try {
       setLoading(true);
-      if (isBrowserOffline() || isTempAppointmentId(apptId)) {
-        await applyLocalAppointmentPatch(apptId, {}, 'delete', {}, 'delete');
-        return;
-      }
       const res = await deleteAppointmentApi(parseInt(apptId, 10));
       if (res?.success) {
         showStatus(t('appointmentManagement.toasts.deleted'), 'success');
@@ -2675,10 +2409,6 @@ export const AppointmentsPage: React.FC = () => {
         showStatus(res?.message || t('appointmentManagement.toasts.deleteFailed'), 'error');
       }
     } catch (err: any) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        await applyLocalAppointmentPatch(apptId, {}, 'delete', {}, 'delete');
-        return;
-      }
       showStatus(err?.message || t('appointmentManagement.toasts.deleteFailed'), 'error');
     } finally {
       setLoading(false);

@@ -28,6 +28,7 @@ import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../dat
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
 import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 import { writeProfileOverrideCache } from '../utils/userProfileSync';
+import { clearAllOfflineData } from '../offline';
 import { DEMO_AUTH_ENABLED } from '../config/demoAuth';
 import {
   getStoredAuthSource,
@@ -679,10 +680,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Reset React state
     setCurrentUser(null);
     setCurrentPage('dashboard');
-    markOfflineVerifiedMode(false);
-    setStoredAuthSource(null);
-    // Keep sealed auth sessions + cached records so the same user can unlock offline later.
-    window.location.replace('/login');
+    void clearAllOfflineData().finally(() => {
+      window.location.replace('/login');
+    });
   };
 
   const setSimulatedRole = (role: User['role']) => {
