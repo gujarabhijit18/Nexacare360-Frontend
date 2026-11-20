@@ -5,10 +5,8 @@ import './index.css'
 import App from './App.tsx'
 import { queryClient } from './lib/queryClient'
 import { initNetworkConnectivity } from './utils/networkConnectivity'
-import { initOfflineSync } from './offline/offlineSync'
 
 initNetworkConnectivity()
-initOfflineSync()
 
 const savedTheme = localStorage.getItem('nexacare_theme')
 if (savedTheme === 'dark') {
