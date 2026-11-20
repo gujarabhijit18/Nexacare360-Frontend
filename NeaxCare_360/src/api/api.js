@@ -364,6 +364,10 @@ export function getApiErrorMessage(error) {
   const data = error?.response?.data ?? error;
   const status = error?.response?.status ?? error?.status;
 
+  if (typeof data === "string" && data.trim()) {
+    return data.replace(/^['"]+|['"]+$/g, "").trim();
+  }
+
   if (!error?.response && isBrowserOffline()) {
     return "You are currently offline. Your session is still saved; retry when the connection returns.";
   }
@@ -413,7 +417,20 @@ const handleApiRequest = async (requestFn) => {
     return response;
   } catch (error) {
     const data = error.response?.data;
-    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+    if (typeof data === "string" && data.trim()) {
+      throw {
+        message: data.replace(/^['"]+|['"]+$/g, "").trim(),
+        status: error.response?.status,
+      };
+    }
+    if (data && typeof data === "object") {
+      throw {
+        ...data,
+        message: (typeof data.message === "string" && data.message) || getApiErrorMessage(error),
+        status: error.response?.status,
+      };
+    }
+    throw { message: getApiErrorMessage(error), status: error.response?.status || error.status };
   }
 };
 
@@ -4048,20 +4065,70 @@ export const createStockTransactionApi = async (payload) =>
 
     console.log('[API] Triggering POST /api/v1/inventory/transactions:', primaryPayload);
 
+    const unwrapStockTxFailure = (raw) => {
+      if (raw == null) return null;
+      if (typeof raw === "string") {
+        const text = raw.replace(/^['"]+|['"]+$/g, "").trim();
+        if (!text) return null;
+        const lower = text.toLowerCase();
+        if (
+          lower.includes("insufficient") ||
+          lower.includes("no record") ||
+          lower.includes("not found") ||
+          lower.includes("not enough") ||
+          lower.includes("out of stock") ||
+          lower.includes("error") ||
+          lower.includes("fail") ||
+          lower.includes("invalid") ||
+          lower.includes("denied") ||
+          lower.includes("cannot") ||
+          lower.includes("can't")
+        ) {
+          return text;
+        }
+        return null;
+      }
+      if (typeof raw !== "object") return null;
+      const msg =
+        (typeof raw.detail === "string" && raw.detail) ||
+        (typeof raw.message === "string" && raw.message) ||
+        (typeof raw.error === "string" && raw.error) ||
+        "";
+      if (raw.success === false || raw.error) {
+        return msg || "Server rejected transaction creation";
+      }
+      if (/insufficient|no record found|not enough stock|out of stock/i.test(msg)) {
+        return msg;
+      }
+      return null;
+    };
+
     let backendResult = null;
     try {
       const res = await api.post("/inventory/transactions", primaryPayload);
+      const failure = unwrapStockTxFailure(res?.data);
+      if (failure) {
+        throw { message: failure, status: res?.status };
+      }
       if (res && res.data) {
         backendResult = res.data;
       }
     } catch (err) {
-      console.warn('[API] POST /inventory/transactions response:', err?.response?.status, err?.response?.data);
+      const failure =
+        unwrapStockTxFailure(err?.response?.data) ||
+        unwrapStockTxFailure(err) ||
+        (typeof err?.message === "string" ? err.message : null) ||
+        getApiErrorMessage(err);
+      throw { message: failure, status: err?.response?.status || err?.status };
     }
 
+    const created = backendResult?.data && typeof backendResult.data === "object"
+      ? backendResult.data
+      : (backendResult && typeof backendResult === "object" ? backendResult : {});
     const mockTxNumber = `STK-${new Date().toISOString().replace(/\D/g, '').slice(0, 8)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
     const newTx = {
-      id: backendResult?.data?.id || backendResult?.id || Date.now(),
-      transaction_number: backendResult?.data?.transaction_number || backendResult?.transaction_number || mockTxNumber,
+      id: created.id || Date.now(),
+      transaction_number: created.transaction_number || mockTxNumber,
       item_id: itemId,
       item_name: itemName,
       warehouse_id: validWhId,
@@ -4073,8 +4140,8 @@ export const createStockTransactionApi = async (payload) =>
       reference_id: validRefId,
       notes: primaryPayload.notes,
       ...(payload.target_warehouse_id ? { target_warehouse_id: Number(payload.target_warehouse_id) } : {}),
-      transaction_date: new Date().toISOString(),
-      created_at: new Date().toISOString()
+      transaction_date: created.transaction_date || new Date().toISOString(),
+      created_at: created.created_at || new Date().toISOString()
     };
 
     const currentTxs = getLocalTransactions();
@@ -4082,7 +4149,7 @@ export const createStockTransactionApi = async (payload) =>
 
     return {
       success: true,
-      message: "Stock transaction recorded successfully",
+      message: (typeof backendResult?.message === "string" && backendResult.message) || "Stock transaction recorded successfully",
       data: newTx
     };
   });
