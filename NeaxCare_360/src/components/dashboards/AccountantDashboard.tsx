@@ -25,6 +25,8 @@ import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
 import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getAccountantDashboardApi, listTransactionHistoriesApi } from '@/api/api';
+import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
+import { isBrowserOffline } from '@/utils/networkConnectivity';
 import type { AccountantDashboardData } from '@/api/api';
 import { cn } from '@/lib/utils';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -148,13 +150,31 @@ export function AccountantDashboard() {
   /* ── Data fetching (kept intact) ── */
   useEffect(() => {
     async function fetchDashboard() {
+      if (isBrowserOffline()) {
+        const snapshot = readOfflinePageSnapshot<{ dashboardData: AccountantDashboardData | null; transactionHistories: any[] }>(
+          OFFLINE_PAGE_IDS.accountantDashboard
+        );
+        if (snapshot?.data?.dashboardData) setDashboardData(snapshot.data.dashboardData);
+        if (snapshot?.data?.transactionHistories) setTransactionHistories(snapshot.data.transactionHistories);
+        setLoading(false);
+        return;
+      }
       try {
         const res = await getAccountantDashboardApi();
         if (res?.success && res?.data) {
           setDashboardData(res.data);
+          const existing = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.accountantDashboard);
+          saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.accountantDashboard, {
+            dashboardData: res.data,
+            transactionHistories: existing?.data?.transactionHistories || [],
+          });
         }
       } catch (err) {
         console.error('Failed to fetch accountant dashboard data:', err);
+        const snapshot = readOfflinePageSnapshot<{ dashboardData: AccountantDashboardData | null }>(
+          OFFLINE_PAGE_IDS.accountantDashboard
+        );
+        if (snapshot?.data?.dashboardData) setDashboardData(snapshot.data.dashboardData);
       } finally {
         setLoading(false);
       }

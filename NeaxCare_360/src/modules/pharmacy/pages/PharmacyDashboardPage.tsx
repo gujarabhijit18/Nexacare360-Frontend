@@ -37,8 +37,10 @@ import {
   TableLoadingSkeleton,
   InlineRefreshing,
   QueryErrorState,
-  EmptyDataState
+  EmptyDataState 
 } from '@/shared/performance';
+import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
+import { isBrowserOffline } from '@/utils/networkConnectivity';
 
 
 export function PharmacyDashboardPage() {
@@ -72,6 +74,18 @@ export function PharmacyDashboardPage() {
 
   const loadDashboardSummary = useCallback(async (filter = timeFilter, sDate = startDate, eDate = endDate) => {
     setLoadingSummary(true);
+    if (isBrowserOffline()) {
+      const snapshot = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.pharmacyDashboard);
+      if (snapshot?.data) {
+        if (snapshot.data.dashboardSummary) setDashboardSummary(snapshot.data.dashboardSummary);
+        if (snapshot.data.expiryApiList) setExpiryApiList(snapshot.data.expiryApiList);
+        if (snapshot.data.inventoryItems) setInventoryItems(snapshot.data.inventoryItems);
+        if (snapshot.data.lowStockApiList) setLowStockApiList(snapshot.data.lowStockApiList);
+        if (snapshot.data.directApiInvoices) setDirectApiInvoices(snapshot.data.directApiInvoices);
+      }
+      setLoadingSummary(false);
+      return;
+    }
     try {
       clearApiCache('/pharmacy');
       clearApiCache('/inventory');
@@ -247,8 +261,14 @@ export function PharmacyDashboardPage() {
           setDirectApiInvoices(invList);
         }
       }
+
+      saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.pharmacyDashboard, {
+        dashboardSummary: mergedSummary,
+      });
     } catch (err) {
       console.warn('Failed to load pharmacy dashboard API:', err);
+      const snapshot = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.pharmacyDashboard);
+      if (snapshot?.data?.dashboardSummary) setDashboardSummary(snapshot.data.dashboardSummary);
     } finally {
       setLoadingSummary(false);
     }
@@ -1584,4 +1604,4 @@ export function PharmacyDashboardPage() {
   );
 }
 
-export { AppTheme, AppThemeProvider };
+export { AppTheme, AppThemeProvider };

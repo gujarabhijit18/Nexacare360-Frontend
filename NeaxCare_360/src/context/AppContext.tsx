@@ -28,7 +28,6 @@ import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../dat
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
 import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 import { writeProfileOverrideCache } from '../utils/userProfileSync';
-import { clearAllOfflineData } from '../offline';
 import { DEMO_AUTH_ENABLED } from '../config/demoAuth';
 import {
   getStoredAuthSource,
@@ -38,6 +37,7 @@ import {
   setStoredAuthSource,
 } from '../offline/offlineAuth';
 import { isBrowserOffline } from '../utils/networkConnectivity';
+import { replaceOfflinePatients, saveOfflineAppointments } from '../offline';
 
 export type PageId =
   | 'dashboard'
@@ -308,6 +308,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (rVal?.success && rVal?.data?.items) {
           const mapped = rVal.data.items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
           setAppointments(mapped);
+          if (!isBrowserOffline()) {
+            void saveOfflineAppointments(mapped);
+          }
         }
       }
     } catch (error) {
@@ -405,6 +408,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         });
         setPatients(mapped);
+        if (!isBrowserOffline()) {
+          void replaceOfflinePatients(uniqueItems);
+        }
       }
     } catch (error) {
       console.error('Failed to refresh patients in context:', error);
@@ -505,6 +511,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    const onSessionCleared = () => {
+      localStorage.removeItem('nexacare_current_nurse_id');
+      setCurrentNurseId(null);
+      setCurrentUser(null);
+      setCurrentPage('dashboard');
+      markOfflineVerifiedMode(false);
+    };
+    window.addEventListener('nexacare-session-cleared', onSessionCleared);
+    return () => window.removeEventListener('nexacare-session-cleared', onSessionCleared);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -677,12 +695,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('nexacare_current_nurse_id');
     setCurrentNurseId(null);
-    // Reset React state
     setCurrentUser(null);
     setCurrentPage('dashboard');
-    void clearAllOfflineData().finally(() => {
-      window.location.replace('/login');
-    });
+    // Keep IndexedDB sealed sessions + cached records so the same person can
+    // sign in again while offline. Do not full-reload — F12 Offline blocks /login.
+    resetSessionExpiredFlag();
   };
 
   const setSimulatedRole = (role: User['role']) => {

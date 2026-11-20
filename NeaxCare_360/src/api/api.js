@@ -5,7 +5,7 @@ import {
   isBrowserOffline,
   isNetworkFailureError,
 } from "../utils/networkConnectivity";
-import { clearAllOfflineData, getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
+import { getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
 
 initNetworkConnectivity();
 
@@ -194,7 +194,6 @@ export const handleGlobalSessionExpiration = () => {
   localStorage.removeItem("nexacare_session");
   setStoredAuthSource(null);
   markOfflineVerifiedMode(false);
-  void clearAllOfflineData();
 
   if (isPublicBrowsePath(path)) {
     resetSessionExpiredFlag();
@@ -208,9 +207,17 @@ export const handleGlobalSessionExpiration = () => {
 
   const loginPath = isPatientPortalPath(path) ? "/patient/login" : "/login";
 
-  if (!path.includes("/login")) {
-    window.location.replace(loginPath);
+  if (path.includes("/login")) {
+    return;
   }
+
+  // Offline: SPA clear only. A full reload cannot fetch /login with no network.
+  if (isBrowserOffline()) {
+    window.dispatchEvent(new CustomEvent("nexacare-session-cleared"));
+    return;
+  }
+
+  window.location.replace(loginPath);
 };
 
 const processQueue = (error, token = null) => {

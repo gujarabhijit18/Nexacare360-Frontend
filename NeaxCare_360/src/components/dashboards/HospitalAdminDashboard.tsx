@@ -10,10 +10,19 @@ import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/useToast';
+import {
+  OFFLINE_PAGE_IDS,
+  readOfflineAppointments,
+  readOfflinePageSnapshot,
+  readOfflinePatients,
+  saveOfflinePageSnapshot,
+} from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
 import { StatCard } from '@/components/cards/StatCard';
 
@@ -60,6 +69,7 @@ export function HospitalAdminDashboard() {
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cacheNoticeAt, setCacheNoticeAt] = useState<number | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const { toast } = useToast();
 
@@ -73,46 +83,88 @@ export function HospitalAdminDashboard() {
     navigate(`/${role}/appointments?${params.toString()}`);
   };
 
+  const applyCachedDashboard = useCallback(async (): Promise<boolean> => {
+    const snapshot = readOfflinePageSnapshot<AdminDashboardData>(OFFLINE_PAGE_IDS.adminDashboard);
+    if (snapshot?.data) {
+      setDashboard(snapshot.data);
+      setCacheNoticeAt(snapshot.savedAt);
+      setLastUpdated(new Date(snapshot.savedAt));
+      setError(null);
+      return true;
+    }
+
+    const [cachedPatients, cachedAppointments] = await Promise.all([
+      readOfflinePatients(),
+      readOfflineAppointments(),
+    ]);
+    if (!cachedPatients.length && !cachedAppointments.length) return false;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const derived: AdminDashboardData = {
+      total_patients: cachedPatients.length,
+      total_appointments: cachedAppointments.length,
+      today_appointments: cachedAppointments.filter((row) => String(row.date || '').startsWith(today)).length,
+      total_doctors: 0,
+      revenue_summary: 0,
+      department_statistics: [],
+    };
+    setDashboard(derived);
+    setCacheNoticeAt(Date.now());
+    setError(null);
+    return true;
+  }, []);
+
   const fetchDashboard = useCallback(async (isManualRefresh = false) => {
     setLoading(true);
     setError(null);
+    if (isBrowserOffline()) {
+      const ok = await applyCachedDashboard();
+      if (!ok) {
+        setError(t('hospitalAdminDashboard.toasts.loadFailed'));
+      }
+      setLoading(false);
+      return;
+    }
     try {
-      console.log('Fetching admin dashboard...');
       const response = await getAdminDashboardApi();
-      console.log('Admin dashboard response:', response);
 
       if (response?.success && response?.data) {
         setDashboard(response.data);
+        setCacheNoticeAt(null);
         setLastUpdated(new Date());
+        saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.adminDashboard, response.data);
         if (isManualRefresh) {
           toast.success(t('hospitalAdminDashboard.toasts.refreshSuccess'));
         }
       } else if (response?.data) {
-        // Handle case where response.data exists but success flag is not set
         setDashboard(response.data);
+        setCacheNoticeAt(null);
         setLastUpdated(new Date());
+        saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.adminDashboard, response.data);
         if (isManualRefresh) {
           toast.success(t('hospitalAdminDashboard.toasts.refreshSuccess'));
         }
       } else {
-        const errMsg = response?.message || t('hospitalAdminDashboard.toasts.loadFailed');
-        setError(errMsg);
-        console.error('Dashboard error:', errMsg);
-        if (isManualRefresh) {
-          toast.error(errMsg);
+        const restored = await applyCachedDashboard();
+        if (!restored) {
+          const errMsg = response?.message || t('hospitalAdminDashboard.toasts.loadFailed');
+          setError(errMsg);
+          if (isManualRefresh) toast.error(errMsg);
         }
       }
     } catch (err) {
-      const errMsg = getApiErrorMessage(err);
-      setError(errMsg);
-      console.error('Dashboard fetch error:', err);
-      if (isManualRefresh) {
-        toast.error(errMsg);
+      const restored = isNetworkFailureError(err) || isBrowserOffline()
+        ? await applyCachedDashboard()
+        : false;
+      if (!restored) {
+        const errMsg = getApiErrorMessage(err);
+        setError(errMsg);
+        if (isManualRefresh) toast.error(errMsg);
       }
     } finally {
       setLoading(false);
     }
-  }, [t, toast]);
+  }, [applyCachedDashboard, t, toast]);
 
   useEffect(() => {
     fetchDashboard(false);
@@ -230,15 +282,17 @@ export function HospitalAdminDashboard() {
         </BentoGrid>
       )}
 
-      {/* Error State */}
-      {!loading && error && (
+      {!loading && error && !dashboard && (
         <GlassCard hover={false} className="w-full py-3 sm:py-4 px-3 sm:px-4 border border-rose-500/30">
           <p className="text-xs sm:text-sm text-rose-600 break-words">{error}</p>
         </GlassCard>
       )}
 
-      {/* Main Content */}
-      {!loading && !error && dashboard && (
+      {!loading && cacheNoticeAt && dashboard && (
+        <OfflineCachedDataNotice lastSyncedAt={cacheNoticeAt} entityLabel="dashboard" />
+      )}
+
+      {!loading && dashboard && (
         <div className="w-full space-y-3 sm:space-y-4">
           <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {metrics.map((metric) => (

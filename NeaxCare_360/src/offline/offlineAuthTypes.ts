@@ -13,6 +13,7 @@ export interface VerifiedAuthProfile {
 
 export interface VerifiedOfflineSessionRecord {
   email: string;
+  phone?: string;
   userId: string;
   hospitalId: string;
   profile: VerifiedAuthProfile;
@@ -21,7 +22,12 @@ export interface VerifiedOfflineSessionRecord {
     iv: string;
     ciphertext: string;
   };
-  passwordVerifier: {
+  deviceTokenCipher?: {
+    salt: string;
+    iv: string;
+    ciphertext: string;
+  };
+  passwordVerifier?: {
     salt: string;
     hash: string;
     iterations: number;
