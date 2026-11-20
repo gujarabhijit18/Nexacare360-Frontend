@@ -14,6 +14,30 @@ export const OFFLINE_DB_NAME = 'nexacare_offline_db';
 export const OFFLINE_DB_VERSION = 4;
 
 export type OfflineStoreName = 'patients' | 'appointments' | 'doctors';
+export type OfflineSyncEntity = 'patients' | 'appointments';
+export type OfflineSyncAction = 'create' | 'update' | 'delete';
+export type OfflineSyncStatus = 'pending' | 'syncing' | 'failed';
+
+export interface OfflineSyncQueueItem {
+  id: string;
+  scopeKey: string;
+  entity: OfflineSyncEntity;
+  action: OfflineSyncAction;
+  apiKind: string;
+  localId: string;
+  serverId: string | null;
+  payload: Record<string, unknown>;
+  createdAt: number;
+  status: OfflineSyncStatus;
+  error?: string;
+}
+
+export interface OfflineIdMapRecord {
+  key: string;
+  entity: OfflineSyncEntity;
+  localId: string;
+  serverId: string;
+}
 
 export interface OfflineMetadataRecord {
   key: string;
@@ -58,12 +82,12 @@ interface NexaCareOfflineDB extends DBSchema {
   };
   sync_queue: {
     key: string;
-    value: { id: string; scopeKey: string; status: string };
+    value: OfflineSyncQueueItem;
     indexes: { 'by-scope': string; 'by-status': string };
   };
   id_map: {
     key: string;
-    value: { key: string };
+    value: OfflineIdMapRecord;
   };
 }
 
@@ -328,6 +352,85 @@ export async function deleteOfflineAppointment(recordId: string | number): Promi
   }
 }
 
+function idMapKey(entity: OfflineSyncEntity, localId: string, scopeKey: string): string {
+  return `${scopeKey}::${entity}::${localId}`;
+}
+
+export async function rememberOfflineIdMap(
+  entity: OfflineSyncEntity,
+  localId: string,
+  serverId: string
+): Promise<void> {
+  const scope = getOfflineDataScope();
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.put('id_map', {
+      key: idMapKey(entity, String(localId), scope.key),
+      entity,
+      localId: String(localId),
+      serverId: String(serverId),
+    });
+  } catch (err) {
+    console.warn('Failed to save offline id map:', err);
+  }
+}
+
+export async function resolveOfflineServerId(
+  entity: OfflineSyncEntity,
+  localId: string | number
+): Promise<string> {
+  const id = String(localId);
+  const scope = getOfflineDataScope();
+  try {
+    const db = await getOfflineDb();
+    if (!db) return id;
+    const mapped = await db.get('id_map', idMapKey(entity, id, scope.key));
+    return mapped?.serverId || id;
+  } catch {
+    return id;
+  }
+}
+
+export async function putSyncQueueItem(item: OfflineSyncQueueItem): Promise<void> {
+  const db = await getOfflineDb();
+  if (!db) return;
+  await db.put('sync_queue', item);
+}
+
+export async function getSyncQueueItem(id: string): Promise<OfflineSyncQueueItem | null> {
+  const db = await getOfflineDb();
+  if (!db) return null;
+  return (await db.get('sync_queue', id)) ?? null;
+}
+
+export async function deleteSyncQueueItem(id: string): Promise<void> {
+  const db = await getOfflineDb();
+  if (!db) return;
+  await db.delete('sync_queue', id);
+}
+
+export async function readScopeSyncQueue(
+  scope: OfflineDataScope = getOfflineDataScope()
+): Promise<OfflineSyncQueueItem[]> {
+  try {
+    const db = await getOfflineDb();
+    if (!db) return [];
+    const rows = await db.getAllFromIndex('sync_queue', 'by-scope', scope.key);
+    return rows.sort((a, b) => a.createdAt - b.createdAt);
+  } catch (err) {
+    console.warn('Failed to read sync queue:', err);
+    return [];
+  }
+}
+
+export async function countPendingSyncItems(
+  scope: OfflineDataScope = getOfflineDataScope()
+): Promise<number> {
+  const rows = await readScopeSyncQueue(scope);
+  return rows.filter((row) => row.status === 'pending' || row.status === 'failed').length;
+}
+
 export async function clearOfflineStore(store: OfflineStoreName): Promise<void> {
   try {
     const db = await getOfflineDb();
@@ -348,6 +451,8 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('appointments'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
+      db.clear('sync_queue'),
+      db.clear('id_map'),
     ]);
   } catch (err) {
     console.warn('Failed to clear offline IndexedDB:', err);
