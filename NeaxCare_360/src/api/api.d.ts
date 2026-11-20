@@ -2329,6 +2329,10 @@ export declare const listNursesApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const getNurseByIdApi: (
+  nurseId: number | string
+) => Promise<ApiResponse<any>>;
+
 export declare const assignPatientToNurseApi: (
   nurseId: number | string,
   payload: { patient_id: number; patient_status?: string; notes?: string }
@@ -2620,13 +2624,35 @@ export interface PatientUpdatePayload {
   severity?: string;
 }
 
+export interface PatientUpdateEditPayload {
+  patient_id?: number;
+  update_type?: string;
+  message?: string;
+  severity?: string;
+}
+
 export declare const createPatientUpdateApi: (
   payload: PatientUpdatePayload
 ) => Promise<ApiResponse<any>>;
 
+export declare const listPatientUpdatesApi: (params?: {
+  patient_id?: number | string;
+  severity?: string;
+}) => Promise<ApiResponse<any>>;
+
 export declare const getPatientUpdatesApi: (
   patientId: number | string
 ) => Promise<ApiResponse<any>>;
+
+export declare const getPatientUpdateByIdApi: (
+  updateId: number | string,
+  patientId?: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const updatePatientUpdateApi: (
+  updateId: number | string,
+  payload: PatientUpdateEditPayload
+) => Promise<ApiResponse<any> & { localFallback?: boolean }>;
 
 export interface EmergencyAlertPayload {
   patient_id?: number;
@@ -2637,10 +2663,17 @@ export interface EmergencyAlertPayload {
   doctor_name?: string;
 }
 
+export interface EmergencyAlertUpdatePayload {
+  appointment_id?: number | null;
+  emergency_type?: string | null;
+  message?: string | null;
+}
+
 export interface EmergencyAlertResponseItem {
   id: number;
   patient_id: number;
   nurse_id: number;
+  appointment_id?: number | null;
   emergency_type: string;
   message: string;
   created_at: string;
@@ -2655,6 +2688,15 @@ export declare const listNurseEmergencyAlertsApi: (params?: Record<string, any>)
 export declare const getNurseEmergencyAlertByIdApi: (
   alertId: number | string
 ) => Promise<ApiResponse<EmergencyAlertResponseItem>>;
+
+export declare const updateNurseEmergencyAlertApi: (
+  alertId: number | string,
+  payload: EmergencyAlertUpdatePayload
+) => Promise<ApiResponse<EmergencyAlertResponseItem>>;
+
+export declare const deleteNurseEmergencyAlertApi: (
+  alertId: number | string
+) => Promise<ApiResponse<{ message?: string }>>;
 
 export declare const listNursePrescriptionsApi: (
   params?: { patient_id?: number | string; page?: number; size?: number }

@@ -5422,6 +5422,15 @@ export const deletePatientVitalApi = async (vitalId, patientId = null) =>
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
 
+// GET /api/v1/nurses/{nurse_id} (Swagger: Get Nurse Detail)
+export const getNurseByIdApi = async (nurseId) =>
+  handleApiRequest(async () => {
+    const nId = typeof nurseId === 'number'
+      ? nurseId
+      : parseInt(String(nurseId || '').replace(/\D/g, ''), 10) || parseNurseId(nurseId);
+    return await api.get(`/nurses/${nId}`);
+  });
+
 export const assignPatientToNurseApi = async (nurseId, payload = {}) =>
   handleApiRequest(async () => {
     const nId = parseNurseId(nurseId);
@@ -5926,6 +5935,33 @@ export const createPatientUpdateApi = async (payload) =>
     }
   });
 
+// GET /api/v1/nurse/patient-updates (Swagger: List Patient Updates)
+export const listPatientUpdatesApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    clearApiCache('/nurse/patient-updates');
+    clearApiCache('/nurses/patient-updates');
+    try {
+      return await api.get('/nurse/patient-updates', { params: { _t: Date.now(), ...params } });
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 404 || status === 405) {
+        try {
+          return await api.get('/nurses/patient-updates', { params: { _t: Date.now(), ...params } });
+        } catch (_) { }
+        if (params?.patient_id) {
+          const pId = typeof params.patient_id === 'number'
+            ? params.patient_id
+            : parseInt(String(params.patient_id).replace(/\D/g, ''), 10) || 1;
+          try {
+            return await api.get(`/nurse/patient-updates/${pId}`);
+          } catch (_) { }
+        }
+        return { data: [] };
+      }
+      throw err;
+    }
+  });
+
 // GET /api/v1/nurse/patient-updates/{patient_id} (Swagger: Get Patient Clinical Updates)
 export const getPatientUpdatesApi = async (patientId) =>
   handleApiRequest(async () => {
@@ -5950,6 +5986,135 @@ export const getPatientUpdatesApi = async (patientId) =>
     }
   });
 
+// Fetch single Patient Update via API for View modal (queries by patient_id and matches update_id)
+export const getPatientUpdateByIdApi = async (updateId, patientId) =>
+  handleApiRequest(async () => {
+    const uId = typeof updateId === 'number'
+      ? updateId
+      : parseInt(String(updateId || '').replace(/\D/g, ''), 10);
+    const pId = patientId !== undefined && patientId !== null && patientId !== ''
+      ? (typeof patientId === 'number'
+        ? patientId
+        : parseInt(String(patientId).replace(/\D/g, ''), 10))
+      : NaN;
+
+    clearApiCache('/nurse/patient-updates');
+    if (Number.isFinite(pId) && pId > 0) {
+      clearApiCache(`/nurse/patient-updates/${pId}`);
+    }
+
+    let res = null;
+    if (Number.isFinite(pId) && pId > 0) {
+      try {
+        res = await api.get('/nurse/patient-updates', { params: { patient_id: pId, _t: Date.now() } });
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status === 404 || status === 405 || status === 500) {
+          try {
+            res = await api.get(`/nurse/patient-updates/${pId}`, { params: { _t: Date.now() } });
+          } catch (_) { }
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      try {
+        res = await api.get('/nurse/patient-updates', { params: { _t: Date.now() } });
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status !== 404 && status !== 405) throw err;
+      }
+    }
+
+    const body = res?.data ?? res ?? {};
+    const items = Array.isArray(body?.data)
+      ? body.data
+      : Array.isArray(body?.data?.items)
+      ? body.data.items
+      : Array.isArray(body?.items)
+      ? body.items
+      : Array.isArray(body)
+      ? body
+      : [];
+
+    const matched = Number.isFinite(uId)
+      ? items.find((it) => Number(it?.update_id ?? it?.id) === uId) || null
+      : null;
+
+    return {
+      success: true,
+      message: body?.message || 'Success',
+      data: matched,
+    };
+  });
+
+// Update Patient Update (PUT/PATCH /nurse/patient-updates/{update_id}, with localFallback if backend lacks PUT/PATCH)
+export const updatePatientUpdateApi = async (updateId, payload) =>
+  handleApiRequest(async () => {
+    const uId = typeof updateId === 'number'
+      ? updateId
+      : parseInt(String(updateId || '').replace(/\D/g, ''), 10) || 1;
+
+    const rawSeverity = String(payload?.severity || payload?.severity_level || payload?.priority || 'NORMAL').toUpperCase();
+    let normalizedSeverity = 'NORMAL';
+    if (rawSeverity.includes('CRIT')) normalizedSeverity = 'CRITICAL';
+    else if (rawSeverity.includes('WARN') || rawSeverity.includes('HIGH') || rawSeverity.includes('MED') || rawSeverity.includes('URG')) normalizedSeverity = 'WARNING';
+
+    const cleanPayload = {
+      update_type: String(payload?.update_type || payload?.type || 'Status Update').trim() || 'Status Update',
+      message: String(payload?.message || '').trim(),
+      severity: normalizedSeverity,
+    };
+
+    if (payload?.patient_id !== undefined && payload?.patient_id !== null && payload?.patient_id !== '') {
+      const pId = typeof payload.patient_id === 'number'
+        ? payload.patient_id
+        : parseInt(String(payload.patient_id).replace(/\D/g, ''), 10);
+      if (Number.isFinite(pId) && pId > 0) {
+        cleanPayload.patient_id = pId;
+      }
+    }
+
+    clearApiCache('/nurse/patient-updates');
+    clearApiCache('/nurses/patient-updates');
+    if (cleanPayload.patient_id) {
+      clearApiCache(`/nurse/patient-updates/${cleanPayload.patient_id}`);
+    }
+
+    try {
+      return await api.put(`/nurse/patient-updates/${uId}`, cleanPayload);
+    } catch (err) {
+      const s1 = err?.response?.status;
+      if (s1 === 404 || s1 === 405) {
+        try {
+          return await api.patch(`/nurse/patient-updates/${uId}`, cleanPayload);
+        } catch (err2) {
+          const s2 = err2?.response?.status;
+          if (s2 === 404 || s2 === 405) {
+            try {
+              return await api.put(`/nurses/patient-updates/${uId}`, cleanPayload);
+            } catch (err3) {
+              const s3 = err3?.response?.status;
+              if (s3 === 404 || s3 === 405) {
+                return {
+                  success: true,
+                  localFallback: true,
+                  data: {
+                    update_id: uId,
+                    ...cleanPayload,
+                  },
+                };
+              }
+              throw err3;
+            }
+          }
+          throw err2;
+        }
+      }
+      throw err;
+    }
+  });
+
 // POST /api/v1/nurse/emergency-alert (Swagger: Create Emergency Alert)
 export const createEmergencyAlertApi = async (payload) =>
   handleApiRequest(async () => {
@@ -5957,8 +6122,20 @@ export const createEmergencyAlertApi = async (payload) =>
       ? payload.patient_id
       : parseInt(String(payload?.patient_id || '').replace(/\D/g, ''), 10) || 1;
 
+    const rawApptId = payload?.appointment_id;
+    let parsedApptId = null;
+    if (rawApptId !== undefined && rawApptId !== null && rawApptId !== '') {
+      const aId = typeof rawApptId === 'number'
+        ? rawApptId
+        : parseInt(String(rawApptId).replace(/\D/g, ''), 10);
+      if (Number.isFinite(aId) && aId > 0) {
+        parsedApptId = aId;
+      }
+    }
+
     const cleanPayload = {
       patient_id: pId,
+      appointment_id: parsedApptId,
       emergency_type: String(payload?.emergency_type || 'Abnormal Activity Alert').trim() || 'Abnormal Activity Alert',
       message: String(payload?.message || '').trim(),
     };
@@ -5985,18 +6162,20 @@ export const listNurseEmergencyAlertsApi = async (params = {}) =>
     clearApiCache('/nurses/emergency-alerts');
     clearApiCache('/nurse/emergency-alert');
     clearApiCache('/emergency-alerts');
+    const hasParams = params && Object.keys(params).length > 0;
+    const config = hasParams ? { params } : undefined;
     try {
-      return await api.get('/nurse/emergency-alerts', { params: { _t: Date.now(), ...params } });
+      return await api.get('/nurse/emergency-alerts', config);
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          return await api.get('/nurses/emergency-alerts', { params: { _t: Date.now(), ...params } });
+          return await api.get('/nurses/emergency-alerts', config);
         } catch (_) { }
         try {
-          return await api.get('/nurse/emergency-alert', { params: { _t: Date.now(), ...params } });
+          return await api.get('/nurse/emergency-alert', config);
         } catch (_) { }
         try {
-          return await api.get('/emergency-alerts', { params: { _t: Date.now(), ...params } });
+          return await api.get('/emergency-alerts', config);
         } catch (_) { }
         return { data: [] };
       }
@@ -6016,6 +6195,70 @@ export const getNurseEmergencyAlertByIdApi = async (alertId) =>
     } catch (err) {
       if (err?.response?.status === 404) {
         return await api.get(`/nurses/emergency-alerts/${aId}`);
+      }
+      throw err;
+    }
+  });
+
+// PUT /api/v1/nurse/emergency-alerts/{alert_id} (Swagger: Update Nurse Emergency Alert)
+export const updateNurseEmergencyAlertApi = async (alertId, payload = {}) =>
+  handleApiRequest(async () => {
+    const aId = typeof alertId === 'number'
+      ? alertId
+      : parseInt(String(alertId || '').replace(/\D/g, ''), 10) || 1;
+
+    const cleanPayload = {};
+    if (payload?.emergency_type !== undefined) {
+      cleanPayload.emergency_type = payload.emergency_type === null
+        ? null
+        : String(payload.emergency_type).trim() || null;
+    }
+    if (payload?.message !== undefined) {
+      cleanPayload.message = payload.message === null
+        ? null
+        : String(payload.message).trim();
+    }
+    if (payload?.appointment_id !== undefined) {
+      if (payload.appointment_id === null || payload.appointment_id === '') {
+        cleanPayload.appointment_id = null;
+      } else {
+        const apptId = typeof payload.appointment_id === 'number'
+          ? payload.appointment_id
+          : parseInt(String(payload.appointment_id).replace(/\D/g, ''), 10);
+        cleanPayload.appointment_id = Number.isFinite(apptId) && apptId > 0 ? apptId : null;
+      }
+    }
+
+    clearApiCache('/nurse/emergency-alerts');
+    clearApiCache('/nurses/emergency-alerts');
+    clearApiCache(`/nurse/emergency-alerts/${aId}`);
+
+    try {
+      return await api.put(`/nurse/emergency-alerts/${aId}`, cleanPayload);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        return await api.put(`/nurses/emergency-alerts/${aId}`, cleanPayload);
+      }
+      throw err;
+    }
+  });
+
+// DELETE /api/v1/nurse/emergency-alerts/{alert_id} (Swagger: Delete Nurse Emergency Alert)
+export const deleteNurseEmergencyAlertApi = async (alertId) =>
+  handleApiRequest(async () => {
+    const aId = typeof alertId === 'number'
+      ? alertId
+      : parseInt(String(alertId || '').replace(/\D/g, ''), 10) || 1;
+
+    clearApiCache('/nurse/emergency-alerts');
+    clearApiCache('/nurses/emergency-alerts');
+    clearApiCache(`/nurse/emergency-alerts/${aId}`);
+
+    try {
+      return await api.delete(`/nurse/emergency-alerts/${aId}`);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        return await api.delete(`/nurses/emergency-alerts/${aId}`);
       }
       throw err;
     }

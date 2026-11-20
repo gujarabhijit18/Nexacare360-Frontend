@@ -15,7 +15,8 @@ import {
   Loader2,
   Pencil,
   CheckCircle2,
-  RotateCcw,
+  Eye,
+  Download,
 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useApp } from '@/context/AppContext';
@@ -35,6 +36,8 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
   listPrescriptionsApi,
+  getPrescriptionByIdApi,
+  downloadPrescriptionApi,
   listNursePrescriptionsApi,
   deleteNursePrescriptionApi,
   logNurseMedicationApi,
@@ -244,18 +247,19 @@ export function NurseMedicationsPage() {
   const [apiSchedules, setApiSchedules] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'schedule' | 'ehr' | 'inactive'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'ehr'>('schedule');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
-  const [inactiveFilter, setInactiveFilter] = useState('All');
+  const [prescriptionStatusFilter, setPrescriptionStatusFilter] = useState<'All' | 'Active' | 'Completed'>('All');
   const [schedulePage, setSchedulePage] = useState(1);
   const [prescriptionPage, setPrescriptionPage] = useState(1);
-  const [inactivePage, setInactivePage] = useState(1);
   const pageSize = 20;
 
   // Modals
   const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
   const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
+  const [loadingPrescriptionDetail, setLoadingPrescriptionDetail] = useState(false);
+  const [downloadingPrescription, setDownloadingPrescription] = useState(false);
 
   // Table-driven Medication Log Modal State
   const [logModalData, setLogModalData] = useState<{
@@ -903,10 +907,21 @@ export function NurseMedicationsPage() {
           }
           const docName = docNameRaw || matchedDoc?.name || (docId ? `Dr. #${docId}` : 'Physician');
 
-          const rawPrescStatus = String(p.status || p.state || '').trim();
-          const isPrescInactive =
-            p.is_active === false ||
-            ['completed', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(rawPrescStatus.toLowerCase());
+          const rawPrescStatus = String(p.prescription_status || p.status || p.state || '').trim();
+          const hasExplicitPrescStatus =
+            p.prescription_status !== undefined &&
+            p.prescription_status !== null &&
+            String(p.prescription_status).trim() !== '';
+          const prescStatusLower = String(p.prescription_status || '').trim().toLowerCase();
+          const isExplicitPrescCompleted = hasExplicitPrescStatus
+            ? (['completed', 'complete', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(prescStatusLower) ||
+               prescStatusLower.includes('complet') ||
+               prescStatusLower.includes('stop') ||
+               prescStatusLower.includes('discontinu'))
+            : (p.is_active === false ||
+               ['completed', 'complete', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(
+                 String(p.status || p.state || '').trim().toLowerCase()
+               ));
 
           const prescItems: any[] = Array.isArray(p.items) && p.items.length > 0 ? p.items : [p];
 
@@ -937,24 +952,33 @@ export function NurseMedicationsPage() {
 
             const medName = resolvedMedName || (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
 
-            const rawItemStatus = String(item.status || rawPrescStatus || '').trim();
-            let status = 'Active';
-            let inactive_reason = p.inactive_reason || p.stopped_reason || item.instructions || p.instructions || '';
-            let dosage_status = 'Active';
+            const medCode = prescItems.length > 1
+              ? `${prescNumber}-${itemIdx + 1}`
+              : prescNumber;
 
-            if (rawItemStatus.toLowerCase().includes('stop') || rawItemStatus.toLowerCase().includes('discontinu')) {
-              status = 'Stopped';
-              inactive_reason = inactive_reason || 'Stopped by Doctor';
-              dosage_status = 'Stopped by Doctor';
-            } else if (rawItemStatus.toLowerCase().includes('complet')) {
-              status = 'Completed';
-              inactive_reason = inactive_reason || 'Completed Dosage';
-              dosage_status = 'Completed Dosage';
-            } else if (isPrescInactive) {
-              status = 'Stopped';
-              inactive_reason = inactive_reason || 'Stopped by Doctor';
-              dosage_status = 'Stopped by Doctor';
-            }
+            const rawItemPrescStatus = String(item.prescription_status || item.status || rawPrescStatus || '').trim();
+            const rawItemPrescLower = rawItemPrescStatus.toLowerCase();
+            const itemMarkedInactive =
+              isExplicitPrescCompleted ||
+              rawItemPrescLower.includes('stop') ||
+              rawItemPrescLower.includes('discontinu') ||
+              rawItemPrescLower.includes('complet') ||
+              rawItemPrescLower === 'inactive' ||
+              rawItemPrescLower === 'cancelled';
+
+            const normalizedPrescStatus: 'Active' | 'Completed' =
+              itemMarkedInactive ? 'Completed' : 'Active';
+
+            const inactive_reason =
+              p.inactive_reason ||
+              p.stopped_reason ||
+              (normalizedPrescStatus === 'Completed'
+                ? (rawItemPrescLower.includes('stop') || rawItemPrescLower.includes('discontinu') ? 'Stopped by Doctor' : 'Completed Dosage')
+                : '');
+            const dosage_status =
+              normalizedPrescStatus === 'Completed'
+                ? (rawItemPrescLower.includes('stop') || rawItemPrescLower.includes('discontinu') ? 'Stopped by Doctor' : 'Completed Dosage')
+                : 'Active';
 
             const startDate = p.created_at
               ? new Date(p.created_at).toISOString().split('T')[0]
@@ -970,10 +994,6 @@ export function NurseMedicationsPage() {
             const timeOfDayArr = Array.isArray(rawTimeOfDay) && rawTimeOfDay.length > 0
               ? rawTimeOfDay
               : (rawTimeOfDay ? [rawTimeOfDay] : []);
-
-            const medCode = prescItems.length > 1
-              ? `${prescNumber}-${itemIdx + 1}`
-              : prescNumber;
 
             parsedPrescriptions.push({
               id: pId,
@@ -1008,11 +1028,17 @@ export function NurseMedicationsPage() {
                 });
                 return Array.from(mergedLogsMap.values());
               })(),
-              status,
-              is_active: status === 'Active',
+              prescription_status: normalizedPrescStatus,
+              status: normalizedPrescStatus,
+              is_active: normalizedPrescStatus === 'Active',
               is_assigned: Boolean(isAssigned),
               dosage_status,
               inactive_reason,
+              appointment_id: p.appointment_id ?? p.appointmentId ?? null,
+              pharmacy_status: p.status || '',
+              created_at: p.created_at || '',
+              dispensed_at: p.dispensed_at || null,
+              prescription_items: Array.isArray(p.items) ? p.items : [],
             });
           });
         });
@@ -1118,32 +1144,41 @@ export function NurseMedicationsPage() {
 
             const medName = resolvedMedName || (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
 
-            const rawStatus = String(p.status || p.dosage_status || '').trim();
-            const isExplicitInactive =
-              p.is_active === false ||
-              ['completed', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(rawStatus.toLowerCase());
+            const medCode = p.medication_id || `MED-${String(id).padStart(3, '0')}`;
+            const rawPrescField = String(p.prescription_status || '').trim();
+            const hasExplicitPresc = rawPrescField !== '';
+            const rawStatus = String(hasExplicitPresc ? rawPrescField : (p.status || p.dosage_status || '')).trim();
+            const rawStatusLower = rawStatus.toLowerCase();
+            const isExplicitInactive = hasExplicitPresc
+              ? (['completed', 'complete', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(rawStatusLower) ||
+                 rawStatusLower.includes('complet') ||
+                 rawStatusLower.includes('stop') ||
+                 rawStatusLower.includes('discontinu'))
+              : (p.is_active === false ||
+                 ['completed', 'complete', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(rawStatusLower) ||
+                 rawStatusLower.includes('stop') ||
+                 rawStatusLower.includes('discontinu') ||
+                 rawStatusLower.includes('complet'));
 
-            let status = 'Active';
-            let inactive_reason = p.inactive_reason || p.stopped_reason || p.notes || '';
-            let dosage_status = p.dosage_status || 'Active';
+            const normalizedPrescStatus: 'Active' | 'Completed' =
+              isExplicitInactive ? 'Completed' : 'Active';
 
-            if (rawStatus.toLowerCase().includes('stop') || rawStatus.toLowerCase().includes('discontinu')) {
-              status = 'Stopped';
-              inactive_reason = inactive_reason || 'Stopped by Doctor';
-              dosage_status = 'Stopped by Doctor';
-            } else if (rawStatus.toLowerCase().includes('complet')) {
-              status = 'Completed';
-              inactive_reason = inactive_reason || 'Completed Dosage';
-              dosage_status = 'Completed Dosage';
-            } else if (isExplicitInactive) {
-              status = 'Stopped';
-              inactive_reason = inactive_reason || 'Stopped by Doctor';
-              dosage_status = 'Stopped by Doctor';
-            }
+            const inactive_reason =
+              p.inactive_reason ||
+              p.stopped_reason ||
+              (normalizedPrescStatus === 'Completed'
+                ? (rawStatusLower.includes('stop') || rawStatusLower.includes('discontinu') ? 'Stopped by Doctor' : 'Completed Dosage')
+                : '');
+            const dosage_status =
+              p.dosage_status ||
+              (normalizedPrescStatus === 'Completed'
+                ? (rawStatusLower.includes('stop') || rawStatusLower.includes('discontinu') ? 'Stopped by Doctor' : 'Completed Dosage')
+                : 'Active');
 
             parsedPrescriptions.push({
               id,
-              medication_id: p.medication_id || `MED-${String(id).padStart(3, '0')}`,
+              medication_id: medCode,
+              prescription_number: p.prescription_number || medCode,
               patient_id: patId,
               patient_name: patName,
               room: roomName,
@@ -1173,11 +1208,17 @@ export function NurseMedicationsPage() {
                 });
                 return Array.from(mergedLogsMap.values());
               })(),
-              status,
-              is_active: status === 'Active',
+              prescription_status: normalizedPrescStatus,
+              status: normalizedPrescStatus,
+              is_active: normalizedPrescStatus === 'Active',
               is_assigned: Boolean(isAssigned),
               dosage_status,
               inactive_reason,
+              appointment_id: p.appointment_id ?? p.appointmentId ?? null,
+              pharmacy_status: p.status || '',
+              created_at: p.created_at || '',
+              dispensed_at: p.dispensed_at || null,
+              prescription_items: Array.isArray(p.items) ? p.items : [],
             });
           }
         });
@@ -1276,6 +1317,18 @@ export function NurseMedicationsPage() {
   }, [fetchPrescriptionsAndSchedules]);
 
   const isPrescriptionInactive = useCallback((m: any) => {
+    const explicitPrescSt = String(m.prescription_status || '').toLowerCase().trim();
+    if (explicitPrescSt === 'active' && m.is_active !== false) return false;
+    if (
+      explicitPrescSt === 'completed' ||
+      explicitPrescSt === 'complete' ||
+      explicitPrescSt === 'stopped' ||
+      explicitPrescSt === 'discontinued' ||
+      explicitPrescSt === 'inactive' ||
+      explicitPrescSt === 'cancelled'
+    ) {
+      return true;
+    }
     const st = String(m.status || '').toLowerCase().trim();
     const reason = String(m.inactive_reason || '').toLowerCase().trim();
     const dosageSt = String(m.dosage_status || '').toLowerCase().trim();
@@ -1293,16 +1346,16 @@ export function NurseMedicationsPage() {
     );
   }, []);
 
+  const getPrescriptionDisplayStatus = useCallback((m: any): 'Active' | 'Completed' => {
+    return isPrescriptionInactive(m) ? 'Completed' : 'Active';
+  }, [isPrescriptionInactive]);
+
   const scopedMedications = useMemo(() => {
     return medications.filter(m => m.is_assigned);
   }, [medications]);
 
   const activePrescriptions = useMemo(() => {
     return scopedMedications.filter(m => !isPrescriptionInactive(m));
-  }, [scopedMedications, isPrescriptionInactive]);
-
-  const inactivePrescriptions = useMemo(() => {
-    return scopedMedications.filter(m => isPrescriptionInactive(m));
   }, [scopedMedications, isPrescriptionInactive]);
 
   // Generate enriched scheduled records strictly from active prescriptions
@@ -1346,45 +1399,31 @@ export function NurseMedicationsPage() {
     return matchSearch && matchFilter;
   });
 
-  // Filter active EHR prescriptions strictly for nurse's active patients
+  // Filter all prescriptions (Active + Completed) strictly for nurse's assigned patients
   const filteredPrescriptions = useMemo(() => {
-    return activePrescriptions.filter(m => {
+    const q = search.trim().toLowerCase();
+    return scopedMedications.filter(m => {
       const medName = getCleanMedicineName(m);
+      const displayStatus = getPrescriptionDisplayStatus(m);
       const matchSearch =
-        m.patient_name.toLowerCase().includes(search.toLowerCase()) ||
-        medName.toLowerCase().includes(search.toLowerCase()) ||
-        m.medication_id.toLowerCase().includes(search.toLowerCase()) ||
-        String(m.patient_id).toLowerCase().includes(search.toLowerCase());
-      return matchSearch;
+        !q ||
+        m.patient_name.toLowerCase().includes(q) ||
+        medName.toLowerCase().includes(q) ||
+        m.medication_id.toLowerCase().includes(q) ||
+        String(m.prescription_number || '').toLowerCase().includes(q) ||
+        String(m.patient_id).toLowerCase().includes(q) ||
+        String(m.doctor_name || '').toLowerCase().includes(q) ||
+        displayStatus.toLowerCase().includes(q);
+
+      const matchStatus =
+        prescriptionStatusFilter === 'All' || displayStatus === prescriptionStatusFilter;
+
+      return matchSearch && matchStatus;
     });
-  }, [activePrescriptions, search, getCleanMedicineName]);
-
-  // Filter inactive prescriptions (completed dosage or stopped by doctor)
-  const filteredInactivePrescriptions = useMemo(() => {
-    return inactivePrescriptions.filter(m => {
-      const medName = getCleanMedicineName(m);
-      const matchSearch =
-        m.patient_name.toLowerCase().includes(search.toLowerCase()) ||
-        medName.toLowerCase().includes(search.toLowerCase()) ||
-        m.medication_id.toLowerCase().includes(search.toLowerCase()) ||
-        String(m.patient_id).toLowerCase().includes(search.toLowerCase()) ||
-        String(m.doctor_name || '').toLowerCase().includes(search.toLowerCase()) ||
-        String(m.status || '').toLowerCase().includes(search.toLowerCase()) ||
-        String(m.dosage_status || '').toLowerCase().includes(search.toLowerCase()) ||
-        String(m.inactive_reason || '').toLowerCase().includes(search.toLowerCase());
-
-      const matchFilter =
-        inactiveFilter === 'All' ||
-        (inactiveFilter === 'Completed' && (m.status === 'Completed' || String(m.dosage_status).includes('Completed') || String(m.inactive_reason).toLowerCase().includes('complet'))) ||
-        (inactiveFilter === 'Stopped' && (m.status === 'Stopped' || String(m.dosage_status).includes('Stopped') || String(m.inactive_reason).toLowerCase().includes('stop')));
-
-      return matchSearch && matchFilter;
-    });
-  }, [inactivePrescriptions, search, inactiveFilter, getCleanMedicineName]);
+  }, [scopedMedications, search, prescriptionStatusFilter, getCleanMedicineName, getPrescriptionDisplayStatus]);
 
   const scheduleTotalPages = Math.max(1, Math.ceil(filteredSchedules.length / pageSize));
   const prescriptionTotalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / pageSize));
-  const inactiveTotalPages = Math.max(1, Math.ceil(filteredInactivePrescriptions.length / pageSize));
 
   const paginatedSchedules = filteredSchedules.slice(
     (schedulePage - 1) * pageSize,
@@ -1394,16 +1433,11 @@ export function NurseMedicationsPage() {
     (prescriptionPage - 1) * pageSize,
     prescriptionPage * pageSize
   );
-  const paginatedInactivePrescriptions = filteredInactivePrescriptions.slice(
-    (inactivePage - 1) * pageSize,
-    inactivePage * pageSize
-  );
 
   useEffect(() => {
     setSchedulePage(1);
     setPrescriptionPage(1);
-    setInactivePage(1);
-  }, [search, filter, inactiveFilter, activeTab]);
+  }, [search, filter, prescriptionStatusFilter, activeTab]);
 
   useEffect(() => {
     if (schedulePage > scheduleTotalPages) {
@@ -1417,61 +1451,85 @@ export function NurseMedicationsPage() {
     }
   }, [prescriptionPage, prescriptionTotalPages]);
 
-  useEffect(() => {
-    if (inactivePage > inactiveTotalPages) {
-      setInactivePage(inactiveTotalPages);
+  const handleViewPrescription = async (row: any) => {
+    setSelectedMedDetail(row);
+    const numericId = Number(row?.id);
+    if (!row?.id || isNaN(numericId) || numericId <= 0) return;
+
+    setLoadingPrescriptionDetail(true);
+    try {
+      const res = await getPrescriptionByIdApi(numericId);
+      const fresh = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      if (fresh && typeof fresh === 'object' && (fresh.id || fresh.prescription_number || Array.isArray(fresh.items))) {
+        const rawFreshPrescSt = String(fresh.prescription_status || fresh.status || '').trim().toLowerCase();
+        const freshIsCompleted =
+          ['completed', 'complete', 'stopped', 'discontinued', 'inactive', 'cancelled'].includes(rawFreshPrescSt) ||
+          rawFreshPrescSt.includes('complet') ||
+          rawFreshPrescSt.includes('stop') ||
+          rawFreshPrescSt.includes('discontinu');
+        const resolvedPrescStatus: 'Active' | 'Completed' =
+          fresh.prescription_status ? (freshIsCompleted ? 'Completed' : 'Active') : getPrescriptionDisplayStatus(row);
+
+        setSelectedMedDetail((prev: any) => {
+          if (!prev || (String(prev.id) !== String(row.id) && String(prev.medication_id) !== String(row.medication_id))) {
+            return prev;
+          }
+          return {
+            ...prev,
+            prescription_number: fresh.prescription_number || prev.prescription_number,
+            prescription_status: resolvedPrescStatus,
+            status: resolvedPrescStatus,
+            is_active: resolvedPrescStatus === 'Active',
+            pharmacy_status: fresh.status || prev.pharmacy_status,
+            appointment_id: fresh.appointment_id ?? prev.appointment_id,
+            start_date: fresh.start_date || prev.start_date,
+            created_at: fresh.created_at || prev.created_at,
+            dispensed_at: fresh.dispensed_at ?? prev.dispensed_at,
+            special_instructions: fresh.instructions || prev.special_instructions,
+            prescription_items:
+              Array.isArray(fresh.items) && fresh.items.length > 0 ? fresh.items : prev.prescription_items,
+          };
+        });
+      }
+    } catch {
+      // Keep cached row details gracefully if prescription is nurse-local or detail endpoint returns 404
+    } finally {
+      setLoadingPrescriptionDetail(false);
     }
-  }, [inactivePage, inactiveTotalPages]);
-
-  const handleStopPrescription = (row: any) => {
-    setMedications(prev =>
-      prev.map(m =>
-        String(m.id) === String(row.id) || String(m.medication_id) === String(row.medication_id)
-          ? {
-              ...m,
-              status: 'Stopped',
-              dosage_status: 'Stopped by Doctor',
-              inactive_reason: 'Dosage stopped by attending physician',
-              is_active: false,
-            }
-          : m
-      )
-    );
-    toast.info(`Prescription ${row.medication_id} moved to Inactive Prescriptions (Stopped by Doctor).`);
   };
 
-  const handleCompletePrescription = (row: any) => {
-    setMedications(prev =>
-      prev.map(m =>
-        String(m.id) === String(row.id) || String(m.medication_id) === String(row.medication_id)
-          ? {
-              ...m,
-              status: 'Completed',
-              dosage_status: 'Completed Dosage',
-              inactive_reason: 'Full dosage course completed',
-              is_active: false,
-            }
-          : m
-      )
-    );
-    toast.success(`Prescription ${row.medication_id} moved to Inactive Prescriptions (Completed Dosage).`);
-  };
+  const handleDownloadPrescription = async (row: any) => {
+    const numericId = Number(row?.id);
+    if (!row?.id || isNaN(numericId) || numericId <= 0) return;
 
-  const handleReactivatePrescription = (row: any) => {
-    setMedications(prev =>
-      prev.map(m =>
-        String(m.id) === String(row.id) || String(m.medication_id) === String(row.medication_id)
-          ? {
-              ...m,
-              status: 'Active',
-              dosage_status: 'Active',
-              inactive_reason: '',
-              is_active: true,
-            }
-          : m
-      )
-    );
-    toast.success(`Prescription ${row.medication_id} reactivated to Active Prescriptions!`);
+    setDownloadingPrescription(true);
+    try {
+      const { blob, filename } = await downloadPrescriptionApi(numericId);
+      if (blob.type?.includes('application/json')) {
+        const text = await blob.text();
+        try {
+          const parsed = JSON.parse(text);
+          showApiError(parsed, 'Failed to download prescription.');
+          return;
+        } catch {
+          // Proceed if not JSON
+        }
+      }
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `prescription_${row.prescription_number || row.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      toast.success('Prescription downloaded successfully.');
+    } catch (err) {
+      console.error('Failed to download prescription:', err);
+      showApiError(err, 'Failed to download prescription.');
+    } finally {
+      setDownloadingPrescription(false);
+    }
   };
 
   // Administration Logging Handlers
@@ -1794,7 +1852,7 @@ export function NurseMedicationsPage() {
           <BentoCell>
             <StatCard
               title={nt.medications.totalPrescriptions}
-              value={activePrescriptions.length}
+              value={scopedMedications.length}
               hint={nt.medications.totalPrescriptionsHint}
               icon={FileSpreadsheet}
               color="blue"
@@ -1868,16 +1926,7 @@ export function NurseMedicationsPage() {
               : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
               }`}
           >
-            {nt.medications.tabPrescriptions} ({activePrescriptions.length})
-          </button>
-          <button
-            onClick={() => { setActiveTab('inactive'); setSearch(''); }}
-            className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'inactive'
-              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
-              : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
-              }`}
-          >
-            {nt.medications.tabInactivePrescriptions} ({inactivePrescriptions.length})
+            {nt.medications.tabPrescriptions} ({scopedMedications.length})
           </button>
         </div>
 
@@ -1891,9 +1940,7 @@ export function NurseMedicationsPage() {
                 placeholder={
                   activeTab === 'schedule'
                     ? nt.medications.searchPlaceholder
-                    : activeTab === 'ehr'
-                      ? 'Search active prescriptions by patient, medicine, ID...'
-                      : 'Search inactive prescriptions by patient, medicine, reason...'
+                    : 'Search prescriptions by patient, medicine, ID, status...'
                 }
                 className="pl-9 pr-4 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                 value={search}
@@ -1904,7 +1951,7 @@ export function NurseMedicationsPage() {
             {/* Assigned Patients Badge */}
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-100 dark:bg-slate-800/80 rounded-xl border border-neutral-200 dark:border-slate-700 text-xs font-bold text-cyan-700 dark:text-cyan-300">
               <UserCheck size={14} className="text-cyan-600 dark:text-cyan-400" />
-              <span>Assigned Patients ({medications.filter(m => m.is_assigned && !isPrescriptionInactive(m)).length})</span>
+              <span>Assigned Patients ({scopedMedications.length})</span>
             </div>
           </div>
 
@@ -1931,24 +1978,24 @@ export function NurseMedicationsPage() {
             </div>
           )}
 
-          {activeTab === 'inactive' && (
-            <div className="flex gap-1.5 w-full sm:w-auto overflow-x-auto">
-              {[
-                { key: 'All', label: 'All Inactive' },
-                { key: 'Completed', label: 'Dosage Completed' },
-                { key: 'Stopped', label: 'Stopped by Doctor' },
-              ].map(opt => (
-                <button
-                  key={opt.key}
-                  onClick={() => setInactiveFilter(opt.key)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${inactiveFilter === opt.key
-                    ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
-                    : 'bg-neutral-50 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 border-neutral-200 dark:border-slate-700 hover:bg-neutral-100 dark:hover:bg-slate-700'
-                    }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          {activeTab === 'ehr' && (
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <label
+                htmlFor="prescription-status-filter"
+                className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
+              >
+                Prescription Status
+              </label>
+              <select
+                id="prescription-status-filter"
+                value={prescriptionStatusFilter}
+                onChange={e => setPrescriptionStatusFilter(e.target.value as 'All' | 'Active' | 'Completed')}
+                className="w-full sm:w-44 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">All</option>
+                <option value="Active">Active</option>
+                <option value="Completed">Completed</option>
+              </select>
             </div>
           )}
         </div>
@@ -2124,19 +2171,10 @@ export function NurseMedicationsPage() {
               className="border-neutral-200 dark:border-slate-800"
             />
           </>
-        ) : activeTab === 'ehr' ? (
+        ) : (
           <>
             <div key="ehr-table" className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[960px] table-fixed text-left text-xs">
-                <colgroup>
-                  <col className="w-[8%]" />
-                  <col className="w-[17%]" />
-                  <col className="w-[21%]" />
-                  <col className="w-[16%]" />
-                  <col className="w-[13%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[13%]" />
-                </colgroup>
+              <table className="w-full min-w-[1040px] table-auto text-left text-xs">
                 <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="py-3.5 px-4 text-center w-16">Sr. No.</th>
@@ -2145,20 +2183,23 @@ export function NurseMedicationsPage() {
                     <th className="py-3.5 px-4">{t('nurse.medications.schedule', 'Schedule')}</th>
                     <th className="py-3.5 px-4">{t('nurse.medications.duration', 'Duration')}</th>
                     <th className="py-3.5 px-4">{t('nurse.medications.prescribedBy', 'Prescribed By')}</th>
-                    <th className="py-3.5 px-4 text-center">{nt.medications.thActions}</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">
+                      {t('nurse.medications.thPrescriptionStatus', 'Prescription Status')}
+                    </th>
+                    <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                   {filteredPrescriptions.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center">
+                      <td colSpan={8} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            No active prescriptions for assigned patients
+                            No prescriptions found for assigned patients
                           </p>
                           <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            Currently no active doctor prescriptions for your assigned patients.
+                            Currently no doctor or nurse prescriptions for your assigned patients.
                           </p>
                         </div>
                       </td>
@@ -2171,6 +2212,7 @@ export function NurseMedicationsPage() {
                           : row.patient_name;
                       const freq = formatFrequencyDetails(row.frequency);
                       const slots: string[] = Array.isArray(row.time_of_day) ? row.time_of_day : [];
+                      const prescDisplayStatus = getPrescriptionDisplayStatus(row);
 
                       const startTs = new Date(row.start_date).getTime();
                       const endTs = new Date(row.end_date).getTime();
@@ -2273,9 +2315,33 @@ export function NurseMedicationsPage() {
                             </div>
                           </td>
 
+                          {/* Prescription Status */}
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            {prescDisplayStatus === 'Active' ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                Active
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 text-sky-700 dark:text-sky-300 whitespace-nowrap">
+                                <CheckCircle2 size={11} />
+                                Completed
+                              </span>
+                            )}
+                          </td>
+
                           {/* Actions */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleViewPrescription(row)}
+                                title="View Prescription"
+                                aria-label="View Prescription"
+                                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
+                              >
+                                <Eye size={14} />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => openLogForPrescription(row)}
@@ -2285,44 +2351,15 @@ export function NurseMedicationsPage() {
                                 <ClipboardCheck size={13} />
                                 Log
                               </button>
-                              <div className="flex items-center rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-x divide-neutral-200 dark:divide-slate-700 overflow-hidden">
-                                <button
-                                  type="button"
-                                  onClick={() => handleCompletePrescription(row)}
-                                  title="Mark Dosage as Completed"
-                                  aria-label="Mark Dosage as Completed"
-                                  className="h-8 w-8 flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
-                                >
-                                  <CheckCircle2 size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStopPrescription(row)}
-                                  title="Stop Prescription (Doctor Order)"
-                                  aria-label="Stop Prescription"
-                                  className="h-8 w-8 flex items-center justify-center text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors cursor-pointer"
-                                >
-                                  <AlertCircle size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedMedDetail(row)}
-                                  title="View Details"
-                                  aria-label="View Details"
-                                  className="h-8 w-8 flex items-center justify-center text-neutral-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                >
-                                  <FileText size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeletePrescription(row)}
-                                  title="Delete Prescription"
-                                  aria-label="Delete Prescription"
-                                  className="h-8 w-8 flex items-center justify-center text-neutral-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePrescription(row)}
+                                title="Delete Prescription"
+                                aria-label="Delete Prescription"
+                                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-neutral-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -2338,140 +2375,6 @@ export function NurseMedicationsPage() {
               totalItems={filteredPrescriptions.length}
               pageSize={pageSize}
               onPageChange={setPrescriptionPage}
-              className="border-neutral-200 dark:border-slate-800"
-            />
-          </>
-        ) : (
-          <>
-            <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[760px] table-auto text-left text-xs">
-                <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
-                  <tr>
-                    <th className="py-3.5 px-4 text-center w-16">Sr. No.</th>
-                    <th className="py-3.5 px-4">{nt.medications.thMedicationId}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.frequency', 'Frequency')}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.startDate', 'Start Date')}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.endDate', 'End Date')}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.prescribedBy', 'Prescribed By')}</th>
-                    <th className="py-3.5 px-4">Inactive Status / Reason</th>
-                    <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
-                  {filteredInactivePrescriptions.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-12 text-center">
-                        <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
-                          <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
-                          <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            No inactive prescriptions for assigned patients
-                          </p>
-                          <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            Currently no inactive prescriptions for your assigned patients.
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedInactivePrescriptions.map((row, idx) => {
-                      const isStopped =
-                        row.status === 'Stopped' ||
-                        String(row.dosage_status).includes('Stopped') ||
-                        String(row.inactive_reason).toLowerCase().includes('stop');
-                      return (
-                        <tr key={row.medication_id} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
-                          <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
-                            {(inactivePage - 1) * pageSize + idx + 1}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-neutral-900 dark:text-slate-100">{row.medication_id}</td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-neutral-900 dark:text-slate-100">
-                              {(patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
-                                ? patientMap[String(row.patient_id)].name
-                                : row.patient_name}
-                            </div>
-                            {row.patient_id && !isNaN(Number(row.patient_id)) ? (
-                              <div className="text-[10px] text-neutral-400 dark:text-slate-500">ID: {row.patient_id}</div>
-                            ) : null}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5">
-                              <Pill size={12} className={isStopped ? "text-amber-500" : "text-emerald-500"} /> {getCleanMedicineName(row)}
-                            </div>
-                            <div className="text-[10px] text-neutral-400 dark:text-slate-500">Dosage: {row.dosage}</div>
-                          </td>
-                          <td className="py-3.5 px-4 font-medium text-neutral-700 dark:text-slate-300">{row.frequency}</td>
-                          <td className="py-3.5 px-4 font-mono text-neutral-500 dark:text-slate-400">{row.start_date}</td>
-                          <td className="py-3.5 px-4 font-mono text-neutral-500 dark:text-slate-400">{row.end_date}</td>
-                          <td className="py-3.5 px-4 font-medium text-neutral-800 dark:text-slate-200">
-                            {row.doctor_name}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            {isStopped ? (
-                              <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                  <AlertCircle size={11} /> Stopped by Doctor
-                                </span>
-                                {row.inactive_reason && (
-                                  <div className="text-[10px] text-neutral-500 dark:text-slate-400 max-w-[220px] truncate" title={row.inactive_reason}>
-                                    {row.inactive_reason}
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                  <CheckCircle2 size={11} /> Dosage Completed
-                                </span>
-                                {row.inactive_reason && (
-                                  <div className="text-[10px] text-neutral-500 dark:text-slate-400 max-w-[220px] truncate" title={row.inactive_reason}>
-                                    {row.inactive_reason}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex gap-1.5 justify-end items-center">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleReactivatePrescription(row)}
-                                className="text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 border-cyan-200 dark:border-cyan-800 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 flex items-center gap-1 text-[11px] font-semibold py-1 px-2.5 rounded-lg cursor-pointer h-7"
-                                title="Reactivate Prescription to Active Prescriptions"
-                              >
-                                <RotateCcw size={12} className="text-cyan-600 dark:text-cyan-400" />
-                                <span>Reactivate</span>
-                              </Button>
-                              <ViewActionButton
-                                onClick={() => setSelectedMedDetail(row)}
-                                title="View Inactive Prescription Details"
-                                size={15}
-                              />
-                              <button
-                                onClick={() => handleDeletePrescription(row)}
-                                title="Delete Inactive Prescription"
-                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={inactivePage}
-              totalPages={inactiveTotalPages}
-              totalItems={filteredInactivePrescriptions.length}
-              pageSize={pageSize}
-              onPageChange={setInactivePage}
               className="border-neutral-200 dark:border-slate-800"
             />
           </>
@@ -2636,18 +2539,44 @@ export function NurseMedicationsPage() {
             <SheetHeader>
               <SheetTitle className="flex items-center gap-1.5 text-sm">
                 <FileText className="text-cyan-500" size={16} /> Prescription Record Details
+                {loadingPrescriptionDetail && <Loader2 size={13} className="animate-spin text-cyan-500 ml-1" />}
               </SheetTitle>
               <SheetCloseButton />
             </SheetHeader>
             <SheetBody>
               {selectedMedDetail && (
                 <DetailViewBody onClose={() => setSelectedMedDetail(null)}>
+                  {selectedMedDetail.id && !isNaN(Number(selectedMedDetail.id)) && (
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={downloadingPrescription}
+                        onClick={() => handleDownloadPrescription(selectedMedDetail)}
+                        className="h-8 text-xs font-semibold border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 bg-cyan-50/70 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 cursor-pointer"
+                      >
+                        {downloadingPrescription ? (
+                          <Loader2 size={13} className="mr-1.5 animate-spin" />
+                        ) : (
+                          <Download size={13} className="mr-1.5" />
+                        )}
+                        Download PDF
+                      </Button>
+                    </div>
+                  )}
+
                   <DetailViewGrid>
-                    <DetailViewField label="Medication ID" value={selectedMedDetail.medication_id} variant="highlight" />
                     <DetailViewField
-                      label="Patient ID"
-                      value={selectedMedDetail.patient_id && !isNaN(Number(selectedMedDetail.patient_id)) ? String(selectedMedDetail.patient_id) : '—'}
-                      variant="mono"
+                      label="Prescription Number"
+                      value={selectedMedDetail.prescription_number || selectedMedDetail.medication_id}
+                      variant="highlight"
+                    />
+                    <DetailViewField
+                      label="Prescription Status"
+                      value={getPrescriptionDisplayStatus(selectedMedDetail)}
+                      variant="badge"
+                      badgeActive={getPrescriptionDisplayStatus(selectedMedDetail) === 'Active'}
                     />
                     <DetailViewField
                       label="Patient Name"
@@ -2656,7 +2585,16 @@ export function NurseMedicationsPage() {
                           ? patientMap[String(selectedMedDetail.patient_id)].name
                           : selectedMedDetail.patient_name
                       }
-                      fullWidth
+                    />
+                    <DetailViewField
+                      label="Patient ID"
+                      value={selectedMedDetail.patient_id && !isNaN(Number(selectedMedDetail.patient_id)) ? String(selectedMedDetail.patient_id) : '—'}
+                      variant="mono"
+                    />
+                    <DetailViewField
+                      label="Appointment ID"
+                      value={selectedMedDetail.appointment_id ? `#${selectedMedDetail.appointment_id}` : '—'}
+                      variant="mono"
                     />
                     <DetailViewField label="Prescribed By" value={selectedMedDetail.doctor_name} />
                     <DetailViewField
@@ -2678,6 +2616,48 @@ export function NurseMedicationsPage() {
                     />
                     <DetailViewField label="Duration" value={`${selectedMedDetail.duration_value || '7'} ${selectedMedDetail.duration_unit || 'Days'}`} />
                   </DetailViewGrid>
+
+                  {Array.isArray(selectedMedDetail.prescription_items) && selectedMedDetail.prescription_items.length > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-slate-400">
+                        Prescribed Medicines
+                      </span>
+                      <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-800">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead>
+                            <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-700 text-neutral-500 dark:text-slate-400 font-bold uppercase text-[9px]">
+                              <th className="p-2.5">Medicine</th>
+                              <th className="p-2.5">Dosage</th>
+                              <th className="p-2.5">Frequency</th>
+                              <th className="p-2.5">Duration</th>
+                              <th className="p-2.5 text-right">Qty</th>
+                              <th className="p-2.5">Instructions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
+                            {selectedMedDetail.prescription_items.map((item: any, idx: number) => (
+                              <tr key={item.id ?? idx} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/40">
+                                <td className="p-2.5 font-semibold text-neutral-900 dark:text-slate-100">
+                                  {(item.medicine_id && medicinesMap[String(item.medicine_id)]) ||
+                                    item.medicine_name ||
+                                    (item.medicine_id ? `Medicine #${item.medicine_id}` : '—')}
+                                </td>
+                                <td className="p-2.5 text-neutral-700 dark:text-slate-300">{item.dosage || '—'}</td>
+                                <td className="p-2.5 text-neutral-700 dark:text-slate-300">{item.frequency || '—'}</td>
+                                <td className="p-2.5 text-neutral-700 dark:text-slate-300">
+                                  {item.duration_days ? `${item.duration_days} Days` : '—'}
+                                </td>
+                                <td className="p-2.5 text-right font-semibold text-neutral-900 dark:text-slate-100">
+                                  {item.quantity ?? '—'}
+                                </td>
+                                <td className="p-2.5 text-neutral-600 dark:text-slate-300">{item.instructions || '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
                   {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
                     <div className="space-y-1">
