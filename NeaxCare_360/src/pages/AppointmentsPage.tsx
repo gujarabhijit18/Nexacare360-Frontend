@@ -296,17 +296,19 @@ export const AppointmentsPage: React.FC = () => {
   const translateStatus = useCallback((status: string) => translateAppointmentStatus(status, t), [t]);
   const formatVisitCategoryLabel = useCallback(
     (appt: Appointment) => {
-      if (
+      const typeToken = `${appt.appointmentType || ''} ${appt.type || ''} ${appt.admissionStatus || ''}`.toUpperCase();
+      const isIpd =
         appt.admissionRecommended ||
-        String(appt.type).toUpperCase() === 'IPD' ||
-        String(appt.type).toUpperCase() === 'EMERGENCY'
-      ) {
-        return t('appointmentManagement.detail.ipd');
-      }
-      if (appt.status === 'Completed' || appt.status === 'Checked-Out') {
-        return t('appointmentManagement.detail.completedVisit');
-      }
-      return t('appointmentManagement.detail.opd');
+        appt.status === 'Admitted' ||
+        hasActiveBedAllocation(appt.bedAllocation) ||
+        typeToken.includes('IPD') ||
+        typeToken.includes('INPATIENT') ||
+        typeToken.includes('EMERGENCY') ||
+        typeToken.includes('SURGERY') ||
+        typeToken.includes('ADMIT');
+      return isIpd
+        ? t('appointmentManagement.detail.ipd')
+        : t('appointmentManagement.detail.opd');
     },
     [t]
   );
@@ -475,7 +477,22 @@ export const AppointmentsPage: React.FC = () => {
         if (res?.data || res?.appointment || res?.id) {
           const item = res?.data ?? res?.appointment ?? res;
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          detailed = mapApiAppointmentToFrontend(item, lookups);
+          detailed = mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true });
+          // Keep the list's Waiting status when API still reports pending and
+          // the date heuristic would otherwise mark the visit completed.
+          if (
+            initial.status === 'Waiting' &&
+            detailed.status !== 'Cancelled' &&
+            detailed.status !== 'Checked-Out' &&
+            detailed.status !== 'Admitted' &&
+            !isCompletedApiAppointment(item)
+          ) {
+            detailed = {
+              ...detailed,
+              status: 'Waiting',
+              queueStatus: detailed.queueStatus || initial.queueStatus || 'WAITING',
+            };
+          }
           if (
             (!detailed.doctorName || detailed.doctorName.startsWith('Doctor #') || detailed.doctorName === 'Doctor Not Assigned') &&
             initial.doctorName &&

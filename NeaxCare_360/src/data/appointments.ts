@@ -771,23 +771,29 @@ export function mapApiAppointmentToFrontend(
     if (isPendingStatusToken(token) || isScheduledStatusToken(token)) return 'Scheduled';
     return null;
   };
-  status =
-    statusFromToken(primaryAppointmentStatus(item)) ||
-    (isAdmittedApiAppointment(item)
-      ? 'Admitted'
-      : isCheckedOutApiAppointment(item)
-        ? 'Checked-Out'
-        : isCompletedApiAppointment(item)
-          ? 'Completed'
-          : isCheckedInApiAppointment(item)
-            ? 'Checked-In'
-            : isInProgressApiAppointment(item)
-              ? 'In-Progress'
-              : isWaitingApiAppointment(item)
-                ? 'Waiting'
-                : isConfirmedApiAppointment(item)
-                  ? 'Confirmed'
-                  : 'Scheduled');
+  const primaryMapped = statusFromToken(primaryAppointmentStatus(item));
+  // Queue can be waiting while appointment_status stays pending/scheduled.
+  if ((!primaryMapped || primaryMapped === 'Scheduled') && isWaitingApiAppointment(item)) {
+    status = 'Waiting';
+  } else {
+    status =
+      primaryMapped ||
+      (isAdmittedApiAppointment(item)
+        ? 'Admitted'
+        : isCheckedOutApiAppointment(item)
+          ? 'Checked-Out'
+          : isCompletedApiAppointment(item)
+            ? 'Completed'
+            : isCheckedInApiAppointment(item)
+              ? 'Checked-In'
+              : isInProgressApiAppointment(item)
+                ? 'In-Progress'
+                : isWaitingApiAppointment(item)
+                  ? 'Waiting'
+                  : isConfirmedApiAppointment(item)
+                    ? 'Confirmed'
+                    : 'Scheduled');
+  }
 
 
   // Check date: if an appointment's date is in the past (before today), mark as Completed
