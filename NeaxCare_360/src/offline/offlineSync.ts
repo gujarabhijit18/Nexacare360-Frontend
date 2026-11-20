@@ -137,7 +137,26 @@ async function remapPayloadIds(payload: Record<string, unknown>): Promise<Record
     const mapped = await resolveOfflineServerId('appointments', String(next.appointment_id));
     next.appointment_id = Number(mapped) || mapped;
   }
+  if (next.doctor_id != null) {
+    next.doctor_id = Number(next.doctor_id);
+  }
   return next;
+}
+
+function requireString(payload: Record<string, unknown>, key: string): string {
+  const value = payload[key];
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`Missing required offline appointment field: ${key}`);
+  }
+  return value;
+}
+
+function requireNumber(payload: Record<string, unknown>, key: string): number {
+  const value = Number(payload[key]);
+  if (!Number.isFinite(value)) {
+    throw new Error(`Missing required offline appointment field: ${key}`);
+  }
+  return value;
 }
 
 async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
@@ -184,13 +203,20 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
     }
     if (item.apiKind === 'reschedule') {
       await api.rescheduleAppointmentApi({
-        ...payload,
-        appointment_id: Number(targetId),
+        appointment_id: Number(targetId) || targetId,
+        appointment_date: requireString(payload, 'appointment_date'),
+        appointment_time: requireString(payload, 'appointment_time'),
+        ...(typeof payload.notes === 'string' ? { notes: payload.notes } : {}),
       });
       return;
     }
     if (item.action === 'create') {
-      const res: any = await api.createAppointmentApi(payload);
+      const res: any = await api.createAppointmentApi({
+        patient_id: requireNumber(payload, 'patient_id'),
+        doctor_id: requireNumber(payload, 'doctor_id'),
+        appointment_date: requireString(payload, 'appointment_date'),
+        appointment_time: requireString(payload, 'appointment_time'),
+      });
       const serverId = extractRecordId(res);
       if (serverId && serverId !== item.localId) {
         await rememberOfflineIdMap('appointments', item.localId, serverId);
