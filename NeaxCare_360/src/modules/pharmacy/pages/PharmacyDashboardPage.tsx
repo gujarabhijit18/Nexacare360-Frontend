@@ -844,7 +844,7 @@ export function PharmacyDashboardPage() {
       dashboardSummary?.in_stock ??
       dashboardSummary?.inStock;
 
-    const resolvedInStock = apiInStock != null && !isNaN(Number(apiInStock)) && Number(apiInStock) > 0
+    const resolvedInStock = apiInStock != null && !isNaN(Number(apiInStock)) && Number(apiInStock) >= 0
       ? Number(apiInStock)
       : (liveInStock > 0
         ? liveInStock
@@ -871,11 +871,11 @@ export function PharmacyDashboardPage() {
       dashboardSummary?.out_of_stock ??
       dashboardSummary?.outOfStock;
 
-    const resolvedOutOfStock = apiOutOfStock != null && !isNaN(Number(apiOutOfStock))
+    const resolvedOutOfStock = apiOutOfStock != null && !isNaN(Number(apiOutOfStock)) && Number(apiOutOfStock) >= 0
       ? Number(apiOutOfStock)
       : (liveOutOfStock > 0 ? liveOutOfStock : (alertsOutOfStock > 0 ? alertsOutOfStock : invItemsOutOfStock));
 
-    // Expiring Soon / Expired calculation (authoritative from live expiry alerts)
+    // Expiring Soon / Expired calculation
     const liveExpiring = medicines.filter((m) => {
       if (m.status === 'Expiring Soon' || m.status === 'Expired') return true;
       if (m.expiryDate && m.expiryDate !== '-' && m.expiryDate !== '—') {
@@ -888,12 +888,18 @@ export function PharmacyDashboardPage() {
       return false;
     }).length;
 
-    const resolvedExpiring = (typeof expiredCount === 'number' && expiredCount > 0)
-      ? expiredCount
-      : (expiredList.length > 0
-        ? expiredList.length
-        : (apiMix?.expiring_soon != null && Number(apiMix.expiring_soon) > 0
-          ? Number(apiMix.expiring_soon)
+    const apiExpiringSoon = apiMix?.expiring_soon ??
+      dashboardSummary?.expiring_soon_medicines ??
+      dashboardSummary?.expiring_soon_count ??
+      dashboardSummary?.expiring_soon ??
+      dashboardSummary?.expiringSoon;
+
+    const resolvedExpiring = apiExpiringSoon != null && !isNaN(Number(apiExpiringSoon)) && Number(apiExpiringSoon) >= 0
+      ? Number(apiExpiringSoon)
+      : ((typeof expiredCount === 'number' && expiredCount > 0)
+        ? expiredCount
+        : (expiredList.length > 0
+          ? expiredList.length
           : (liveExpiring > 0 ? liveExpiring : 0)));
 
     // Low Stock calculation
@@ -903,10 +909,10 @@ export function PharmacyDashboardPage() {
       dashboardSummary?.low_stock ??
       dashboardSummary?.lowStock;
 
-    const resolvedLowStock = (typeof lowStockCount === 'number' && lowStockCount > 0)
-      ? lowStockCount
-      : (apiLowStock != null && !isNaN(Number(apiLowStock)) && Number(apiLowStock) > 0
-        ? Number(apiLowStock)
+    const resolvedLowStock = apiLowStock != null && !isNaN(Number(apiLowStock)) && Number(apiLowStock) >= 0
+      ? Number(apiLowStock)
+      : ((typeof lowStockCount === 'number' && lowStockCount > 0)
+        ? lowStockCount
         : activeLowStockAlerts.length);
 
     return {
@@ -918,6 +924,40 @@ export function PharmacyDashboardPage() {
   }, [dashboardSummary, medicines, inventoryItems, lowStockCount, expiredCount, expiredList, activeLowStockAlerts, totalMedicinesCount]);
 
   const healthProgress = useMemo(() => {
+    const apiProgress = dashboardSummary?.inventory_health_progress;
+    if (apiProgress && typeof apiProgress === 'object') {
+      const hasNumericField =
+        (apiProgress.in_stock != null && !isNaN(Number(apiProgress.in_stock))) ||
+        (apiProgress.low_stock != null && !isNaN(Number(apiProgress.low_stock))) ||
+        (apiProgress.expiring_soon != null && !isNaN(Number(apiProgress.expiring_soon))) ||
+        (apiProgress.out_of_stock != null && !isNaN(Number(apiProgress.out_of_stock)));
+
+      if (hasNumericField) {
+        const parsePercent = (val: unknown) => {
+          const num = Number(val ?? 0);
+          return isNaN(num) ? 0 : Math.max(0, Number(num.toFixed(2)));
+        };
+        const apiIn = parsePercent(apiProgress.in_stock);
+        const apiLow = parsePercent(apiProgress.low_stock);
+        const apiExp = parsePercent(apiProgress.expiring_soon);
+        const apiOut = parsePercent(apiProgress.out_of_stock);
+        const fallbackTotal =
+          Math.max(0, Number(statusMix.in_stock || 0)) +
+          Math.max(0, Number(statusMix.low_stock || 0)) +
+          Math.max(0, Number(statusMix.expiring_soon || 0)) +
+          Math.max(0, Number(statusMix.out_of_stock || 0));
+
+        if (apiIn + apiLow + apiExp + apiOut > 0 || fallbackTotal <= 0) {
+          return {
+            in_stock: apiIn,
+            low_stock: apiLow,
+            expiring_soon: apiExp,
+            out_of_stock: apiOut,
+          };
+        }
+      }
+    }
+
     const inS = Math.max(0, Number(statusMix.in_stock || 0));
     const lowS = Math.max(0, Number(statusMix.low_stock || 0));
     const expS = Math.max(0, Number(statusMix.expiring_soon || 0));
@@ -945,9 +985,19 @@ export function PharmacyDashboardPage() {
       expiring_soon: expPercent,
       out_of_stock: outPercent >= 0 ? outPercent : Number(((outS / total) * 100).toFixed(2)),
     };
-  }, [statusMix]);
+  }, [statusMix, dashboardSummary]);
 
   const statusMixPercentages = healthProgress;
+
+  const healthProgressItems = useMemo(
+    () => [
+      { label: 'In Stock', value: healthProgress.in_stock, barClass: 'bg-emerald-500', textClass: 'text-emerald-700 dark:text-emerald-400' },
+      { label: 'Low Stock', value: healthProgress.low_stock, barClass: 'bg-amber-400', textClass: 'text-amber-700 dark:text-amber-400' },
+      { label: 'Expiring Soon', value: healthProgress.expiring_soon, barClass: 'bg-orange-400', textClass: 'text-orange-700 dark:text-orange-400' },
+      { label: 'Out of Stock', value: healthProgress.out_of_stock, barClass: 'bg-rose-500', textClass: 'text-rose-700 dark:text-rose-400' },
+    ],
+    [healthProgress]
+  );
 
   const lowStock = lowStockCount;
 
@@ -1248,8 +1298,8 @@ export function PharmacyDashboardPage() {
               <Activity size={20} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-neutral-900 dark:text-white">Inventory Status Mix</h3>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">Live distribution breakdown from backend summary API</p>
+              <h3 className="text-base font-bold text-neutral-900 dark:text-white">Inventory Status Mix &amp; Health Progress</h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Live distribution breakdown &amp; health progress from backend summary API</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -1328,6 +1378,48 @@ export function PharmacyDashboardPage() {
               </span>
             </div>
             <p className="text-[11px] text-rose-700 dark:text-rose-400 font-medium">Requires immediate restock</p>
+          </div>
+        </div>
+
+        {/* Compact Inventory Health Progress */}
+        <div className="pt-3 border-t border-neutral-100 dark:border-white/5 space-y-2.5">
+          <div className="flex items-center justify-between text-xs font-bold text-neutral-700 dark:text-neutral-200">
+            <span>Inventory Health Progress</span>
+            <span className="text-[11px] font-mono font-semibold text-neutral-500 dark:text-neutral-400">100% Catalog Health Mix</span>
+          </div>
+
+          <div className="h-2.5 w-full bg-neutral-100 dark:bg-white/10 rounded-full overflow-hidden flex shadow-inner border border-neutral-200/60 dark:border-white/10">
+            {healthProgressItems.map((seg) => (
+              <div
+                key={seg.label}
+                className={`${seg.barClass} h-full transition-all duration-500`}
+                style={{ width: `${Math.min(Math.max(seg.value, 0), 100)}%` }}
+                title={`${seg.label}: ${seg.value}%`}
+              />
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {healthProgressItems.map((item) => (
+              <div
+                key={item.label}
+                className="px-3 py-2 rounded-xl bg-neutral-50/80 dark:bg-white/5 border border-neutral-200/70 dark:border-white/10 space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-neutral-700 dark:text-neutral-300 flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${item.barClass}`} />
+                    {item.label}
+                  </span>
+                  <span className={`font-bold font-mono ${item.textClass}`}>{item.value}%</span>
+                </div>
+                <div className="h-1.5 w-full bg-neutral-200/80 dark:bg-white/10 rounded-full overflow-hidden">
+                  <div
+                    className={`${item.barClass} h-full rounded-full transition-all duration-500`}
+                    style={{ width: `${Math.min(Math.max(item.value, 0), 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

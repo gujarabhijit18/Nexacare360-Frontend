@@ -1449,7 +1449,7 @@ return (
               );
             },
           },
-          { key: 'supplier', header: t('pharmacyPurchases.createOrder.supplier', 'Supplier'), render: (row) => <span className="text-neutral-700 dark:text-neutral-300">{row.supplier}</span> },
+          { key: 'supplier', header: t('pharmacyMedicines.modal.manufacturer', 'Manufacturer'), render: (row) => <span className="text-neutral-700 dark:text-neutral-300">{row.supplier}</span> },
 
           {
             key: 'actions',
@@ -1576,6 +1576,12 @@ return (
                 <DetailViewField
                   label={t('pharmacyMedicines.modal.reservedQuantity', 'Reserved Quantity')}
                   value={`${viewing.reserved_quantity ?? viewing.reservedQuantity ?? 0} ${viewing.unit || 'Unit'}s`}
+                />
+                <DetailViewField
+                  label={t('pharmacyMedicines.modal.status', 'Status')}
+                  value={viewing.isActive !== false && (viewing as any).is_active !== false ? t('common.active', 'Active') : t('common.inactive', 'Inactive')}
+                  variant="badge"
+                  badgeActive={viewing.isActive !== false && (viewing as any).is_active !== false}
                 />
               </DetailViewGrid>
             </DetailViewBody>

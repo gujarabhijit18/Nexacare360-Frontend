@@ -3194,6 +3194,8 @@ export const exportSuppliersApi = async (params = {}) => {
 // PHARMACY - PURCHASES
 export const createPurchaseApi = async (payload) =>
   handlePharmacyRequest(async () => {
+    clearApiCache("/pharmacy/purchases");
+    clearApiCache("/inventory/purchases");
     try {
       return await api.post("/pharmacy/purchases", payload);
     } catch (err) {
@@ -3218,13 +3220,15 @@ export const createPurchaseApi = async (payload) =>
   });
 
 export const listPurchasesApi = async (params = {}) => {
-  const cached = cacheGet("/pharmacy/purchases", params);
-  if (cached) return cached;
+  const safeParams = {
+    page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
+    size: Math.min(100, Math.max(1, Math.floor(Number(params.size ?? params.limit ?? 100)))),
+    ...(params.status ? { status: String(params.status).trim() } : {}),
+    ...(params.supplier_id != null && !isNaN(Number(params.supplier_id)) ? { supplier_id: Number(params.supplier_id) } : {}),
+  };
 
-  const safeParams = { ...params };
-  if (!safeParams.size) {
-    safeParams.size = 1000;
-  }
+  const cached = cacheGet("/pharmacy/purchases", safeParams);
+  if (cached) return cached;
 
   let res;
   try {
@@ -3232,7 +3236,15 @@ export const listPurchasesApi = async (params = {}) => {
     res = rawRes.data;
   } catch (err) {
     const status = err.response?.status;
-    if (status === 404 || status === 405 || status === 422) {
+    if (status === 422 && safeParams.size > 20) {
+      try {
+        const retryRes = await api.get("/pharmacy/purchases", { params: { ...safeParams, size: 20 } });
+        res = retryRes.data;
+      } catch (retryErr) {
+        console.warn("Server endpoint GET /pharmacy/purchases retry failed:", retryErr?.response?.status || retryErr.message);
+      }
+    }
+    if (!res && (status === 404 || status === 405 || status === 422)) {
       try {
         const altRes = await api.get("/inventory/purchases", { params: safeParams });
         res = altRes.data;
@@ -3241,20 +3253,20 @@ export const listPurchasesApi = async (params = {}) => {
         res = {
           success: true,
           message: "Purchases fallback",
-          data: { items: [], total: 0, page: 1, size: 1000, pages: 1 }
+          data: { items: [], total: 0, page: 1, size: safeParams.size, pages: 1 }
         };
       }
-    } else {
+    } else if (!res) {
       console.warn("Server endpoint GET /pharmacy/purchases returned status", status || err.message, "- applying graceful fallback.");
       res = {
         success: true,
         message: "Purchases fallback",
-        data: { items: [], total: 0, page: 1, size: 1000, pages: 1 }
+        data: { items: [], total: 0, page: 1, size: safeParams.size, pages: 1 }
       };
     }
   }
 
-  cacheSet("/pharmacy/purchases", params, res);
+  cacheSet("/pharmacy/purchases", safeParams, res);
   return res;
 };
 
@@ -3262,14 +3274,18 @@ const sanitizePurchaseId = (id) => {
   if (!id) return "1";
   const str = String(id).trim();
   if (/^\d+$/.test(str)) return str;
-  const digits = str.replace(/\D/g, "");
-  return digits || str || "1";
+  if (/^(PUR|PO)-\d{1,9}$/i.test(str)) {
+    return str.replace(/\D/g, "");
+  }
+  return str;
 };
 
 export const receivePurchaseOrderApi = async (id) =>
   handlePharmacyRequest(async () => {
+    clearApiCache("/pharmacy/purchases");
+    clearApiCache("/inventory/purchases");
     const primaryId = sanitizePurchaseId(id);
-    if (Number(primaryId) > 1000000000000) {
+    if (/^\d+$/.test(primaryId) && Number(primaryId) > 1000000000000) {
       return { success: true, message: "Purchase order received locally" };
     }
 
@@ -3299,7 +3315,7 @@ export const receivePurchaseOrderApi = async (id) =>
 export const getPurchaseByIdApi = async (id) =>
   handlePharmacyRequest(async () => {
     const primaryId = sanitizePurchaseId(id);
-    if (Number(primaryId) > 1000000000000) {
+    if (/^\d+$/.test(primaryId) && Number(primaryId) > 1000000000000) {
       return { success: false, message: "Local purchase order" };
     }
     try {
@@ -3315,8 +3331,10 @@ export const getPurchaseByIdApi = async (id) =>
 
 export const updatePurchaseApi = async (id, payload) =>
   handlePharmacyRequest(async () => {
+    clearApiCache("/pharmacy/purchases");
+    clearApiCache("/inventory/purchases");
     const primaryId = sanitizePurchaseId(id);
-    if (Number(primaryId) > 1000000000000) {
+    if (/^\d+$/.test(primaryId) && Number(primaryId) > 1000000000000) {
       return {
         success: true,
         message: "Purchase order updated successfully",
@@ -3347,8 +3365,10 @@ export const updatePurchaseApi = async (id, payload) =>
 
 export const deletePurchaseApi = async (id) =>
   handlePharmacyRequest(async () => {
+    clearApiCache("/pharmacy/purchases");
+    clearApiCache("/inventory/purchases");
     const primaryId = sanitizePurchaseId(id);
-    if (Number(primaryId) > 1000000000000) {
+    if (/^\d+$/.test(primaryId) && Number(primaryId) > 1000000000000) {
       return { success: true, message: "Purchase order deleted" };
     }
     try {
@@ -4523,7 +4543,10 @@ export const createWarehouseApi = async (payload) => {
       name: String(payload.name || "").trim(),
       code: String(payload.code || "").trim().toUpperCase(),
       location: String(payload.location || "").trim(),
-      capacity: Number(payload.capacity || 0),
+      capacity:
+        payload.capacity !== undefined && payload.capacity !== null && String(payload.capacity).trim() !== ""
+          ? Number(payload.capacity)
+          : null,
       is_active: payload.is_active !== undefined ? Boolean(payload.is_active) : true,
     };
     try {
@@ -4548,7 +4571,10 @@ export const updateWarehouseApi = async (id, payload) => {
       name: String(payload.name || "").trim(),
       code: String(payload.code || "").trim().toUpperCase(),
       location: String(payload.location || "").trim(),
-      capacity: Number(payload.capacity || 0),
+      capacity:
+        payload.capacity !== undefined && payload.capacity !== null && String(payload.capacity).trim() !== ""
+          ? Number(payload.capacity)
+          : null,
       ...(payload.is_active !== undefined ? { is_active: Boolean(payload.is_active) } : {}),
     };
     try {
@@ -6500,8 +6526,76 @@ export const listNurseMedicationSchedulesApi = async () =>
   handleApiRequest(() => api.get("/nurses/medication-schedules"));
 
 // PHARMACY REPORTS APIs
+const sanitizePharmacyPeriodParams = (params = {}) => {
+  const queryParams = {};
+  const period = String(params.period || '').toLowerCase().trim();
+  const startDate = params.start_date || params.startDate;
+  const endDate = params.end_date || params.endDate;
+
+  if (startDate && typeof startDate === 'string' && startDate.trim()) {
+    queryParams.start_date = startDate.trim();
+  }
+  if (endDate && typeof endDate === 'string' && endDate.trim()) {
+    queryParams.end_date = endDate.trim();
+  }
+
+  // Swagger accepts: daily | monthly | yearly | all
+  if (['daily', 'monthly', 'yearly', 'all'].includes(period)) {
+    queryParams.period = period;
+  } else if (period === 'weekly') {
+    // Weekly is not a native Swagger period enum; translate to a 7-day date range if dates are omitted
+    if (!queryParams.start_date && !queryParams.end_date) {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const toYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const past = new Date(now);
+      past.setDate(now.getDate() - 6);
+      queryParams.start_date = toYMD(past);
+      queryParams.end_date = toYMD(now);
+    }
+  }
+
+  if (params.limit !== undefined && params.limit !== null && params.limit !== '') {
+    queryParams.limit = Number(params.limit);
+  }
+  if (params.offset !== undefined && params.offset !== null && params.offset !== '') {
+    queryParams.offset = Number(params.offset);
+  }
+  if (params.format) {
+    const fmt = String(params.format).toLowerCase().trim();
+    if (['json', 'pdf', 'csv'].includes(fmt)) {
+      queryParams.format = fmt;
+    } else if (fmt === 'excel' || fmt === 'xlsx') {
+      queryParams.format = 'csv';
+    }
+  }
+  if (params.download !== undefined) {
+    queryParams.download = Boolean(params.download);
+  }
+
+  return queryParams;
+};
+
 export const getPharmacyInventoryReportApi = async (params = {}) =>
   handleApiRequest(async () => {
+    const queryParams = {};
+    if (params.category && typeof params.category === 'string' && params.category.trim()) {
+      queryParams.category = params.category.trim();
+    }
+    if (params.limit !== undefined && params.limit !== null && params.limit !== '') {
+      queryParams.limit = Number(params.limit);
+    }
+    if (params.offset !== undefined && params.offset !== null && params.offset !== '') {
+      queryParams.offset = Number(params.offset);
+    }
+    if (params.format) {
+      const fmt = String(params.format).toLowerCase().trim();
+      queryParams.format = fmt === 'excel' || fmt === 'xlsx' ? 'csv' : fmt;
+    }
+    if (params.download !== undefined) {
+      queryParams.download = Boolean(params.download);
+    }
+
     const endpoints = [
       "/reports/pharmacy/inventory",
       "/pharmacy/reports/inventory",
@@ -6511,7 +6605,7 @@ export const getPharmacyInventoryReportApi = async (params = {}) =>
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params });
+        const res = await api.get(url, { params: queryParams });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
@@ -6522,65 +6616,38 @@ export const getPharmacyInventoryReportApi = async (params = {}) =>
     return { data: {} };
   });
 
-const sanitizePharmacySalesReportParams = (params = {}) => {
-  const queryParams = {};
-  const period = String(params.period || '').toLowerCase().trim();
-  if (['daily', 'weekly', 'monthly', 'yearly', 'all'].includes(period)) {
-    queryParams.period = period;
+export const downloadPharmacyInventoryReportApi = async (params = {}) => {
+  const queryParams = { download: true };
+  if (params.category && typeof params.category === 'string' && params.category.trim()) {
+    queryParams.category = params.category.trim();
+  }
+  if (params.format) {
+    const fmt = String(params.format).toLowerCase().trim();
+    queryParams.format = fmt === 'excel' || fmt === 'xlsx' ? 'csv' : fmt;
   }
 
-  const startDate = params.start_date || params.startDate;
-  const endDate = params.end_date || params.endDate;
-
-  if (startDate && typeof startDate === 'string' && startDate.trim()) {
-    queryParams.start_date = startDate.trim();
+  try {
+    const response = await api.get("/reports/pharmacy/inventory", {
+      params: queryParams,
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (err) {
+    console.warn("Backend Inventory report download API error:", err?.response?.status || err.message);
+    return null;
   }
-  if (endDate && typeof endDate === 'string' && endDate.trim()) {
-    queryParams.end_date = endDate.trim();
-  }
-  if (params.format && ['pdf', 'excel', 'csv'].includes(String(params.format).toLowerCase())) {
-    queryParams.format = String(params.format).toLowerCase();
-  }
-  if (params.download !== undefined) {
-    queryParams.download = params.download;
-  }
-
-  // Auto-calculate start_date and end_date if period is set but dates are omitted
-  if (period && period !== 'all' && !queryParams.start_date && !queryParams.end_date) {
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const toYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    queryParams.end_date = toYMD(now);
-    if (period === 'daily') {
-      queryParams.start_date = toYMD(now);
-    } else if (period === 'weekly') {
-      const past = new Date(now);
-      past.setDate(now.getDate() - 6);
-      queryParams.start_date = toYMD(past);
-    } else if (period === 'monthly') {
-      queryParams.start_date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
-    } else if (period === 'yearly') {
-      queryParams.start_date = `${now.getFullYear()}-01-01`;
-    }
-  }
-
-  return queryParams;
 };
+
+const sanitizePharmacySalesReportParams = (params = {}) => sanitizePharmacyPeriodParams(params);
 
 export const getPharmacySalesReportApi = async (params = {}) => {
   const cleanParams = sanitizePharmacySalesReportParams(params);
   const endpoints = [
+    "/reports/pharmacy/sales",
+    "/pharmacy/reports/sales",
     "/pharmacy/sales-reports",
     "/pharmacy/sales-report",
-    "/pharmacy/reports/sales",
-    "/reports/pharmacy/sales",
     "/reports/pharmacy/sales-reports",
-    "/pharmacy/sales",
-    "/pharmacy/reports/top-medicines",
-    "/pharmacy/top-medicines",
-    "/pharmacy/top-selling",
-    "/pharmacy/top-selling-medicines",
-    "/pharmacy/dashboard/top-medicines",
   ];
   for (const url of endpoints) {
     try {
@@ -6592,18 +6659,6 @@ export const getPharmacySalesReportApi = async (params = {}) => {
       if (err.response?.status !== 404 && err.response?.status !== 422) {
         console.warn(`[API] ${url} error:`, err.response?.status || err.message);
       }
-    }
-  }
-
-  // Fallback retry with raw period (without auto-calculated dates that may filter out data)
-  if (params.period && (cleanParams.start_date || cleanParams.end_date)) {
-    for (const url of endpoints) {
-      try {
-        const response = await api.get(url, { params: { period: params.period } });
-        if (response && response.data) {
-          return response.data;
-        }
-      } catch { }
     }
   }
 
@@ -6626,8 +6681,17 @@ export const downloadPharmacySalesReportApi = async (params = {}) => {
 };
 
 export const getPharmacyExpiryReportApi = async (params = {}) => {
-  const queryParams = { ...params };
-  if (queryParams.format === 'excel') queryParams.format = 'csv';
+  const queryParams = {};
+  if (params.category && typeof params.category === 'string' && params.category.trim()) {
+    queryParams.category = params.category.trim();
+  }
+  if (params.format) {
+    const fmt = String(params.format).toLowerCase().trim();
+    queryParams.format = fmt === 'excel' || fmt === 'xlsx' ? 'csv' : fmt;
+  }
+  if (params.download !== undefined) {
+    queryParams.download = Boolean(params.download);
+  }
   return handleApiRequest(async () => {
     const endpoints = [
       "/reports/pharmacy/expiry",
@@ -6646,27 +6710,19 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
         }
       }
     }
-    return { data: { items: [], total: 0 } };
+    return { data: { items: [], total_medicines: 0, expired_medicines: 0, expiring_30_days: 0, expiring_60_days: 0, expiring_90_days: 0 } };
   });
 };
 
 export const downloadPharmacyExpiryReportApi = async (params = {}) => {
   const queryParams = { download: true };
 
-  if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
-    queryParams.start_date = params.start_date.trim();
-  }
-  if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
-    queryParams.end_date = params.end_date.trim();
-  }
-  if (params.period && typeof params.period === 'string' && params.period.trim()) {
-    queryParams.period = params.period.trim();
-  }
-  if (params.days !== undefined && params.days !== null && params.days !== '') {
-    queryParams.days = Number(params.days);
+  if (params.category && typeof params.category === 'string' && params.category.trim()) {
+    queryParams.category = params.category.trim();
   }
   if (params.format) {
-    queryParams.format = params.format === 'excel' ? 'csv' : params.format;
+    const fmt = String(params.format).toLowerCase().trim();
+    queryParams.format = fmt === 'excel' || fmt === 'xlsx' ? 'csv' : fmt;
   }
 
   try {
@@ -6681,8 +6737,11 @@ export const downloadPharmacyExpiryReportApi = async (params = {}) => {
   }
 };
 
-export const getPharmacyProfitLossReportApi = async (params = {}) =>
-  handleApiRequest(async () => {
+export const getPharmacyProfitLossReportApi = async (params = {}) => {
+  const queryParams = sanitizePharmacyPeriodParams(params);
+  delete queryParams.limit;
+  delete queryParams.offset;
+  return handleApiRequest(async () => {
     const endpoints = [
       "/reports/pharmacy/profit-loss",
       "/pharmacy/reports/profit-loss",
@@ -6694,7 +6753,7 @@ export const getPharmacyProfitLossReportApi = async (params = {}) =>
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params });
+        const res = await api.get(url, { params: queryParams });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
@@ -6704,19 +6763,12 @@ export const getPharmacyProfitLossReportApi = async (params = {}) =>
     }
     return { data: {} };
   });
+};
 
 export const downloadPharmacyProfitLossReportApi = async (params = {}) => {
-  const queryParams = { download: true };
-
-  if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
-    queryParams.start_date = params.start_date.trim();
-  }
-  if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
-    queryParams.end_date = params.end_date.trim();
-  }
-  if (params.format) {
-    queryParams.format = params.format === 'excel' ? 'csv' : params.format;
-  }
+  const queryParams = { ...sanitizePharmacyPeriodParams(params), download: true };
+  delete queryParams.limit;
+  delete queryParams.offset;
 
   try {
     const response = await api.get("/reports/pharmacy/profit-loss", {

@@ -489,6 +489,8 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     ? String(med.sku).trim()
     : `MED-${nameVal.slice(0, 4).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
 
+  const isActiveVal = typeof med.isActive === 'boolean' ? med.isActive : (med.is_active !== false);
+
   const payload: any = {
     name: nameVal,
     sku: skuVal,
@@ -513,11 +515,11 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     manufacturer: manufacturerVal,
     supplier: manufacturerVal,
     description: descriptionVal,
-    is_active: med.isActive !== false && med.is_active !== false,
+    is_active: isActiveVal,
   };
 
   if (isUpdate) {
-    payload.is_active = med.isActive !== false && med.is_active !== false;
+    payload.is_active = isActiveVal;
   }
 
   return payload;
@@ -550,10 +552,32 @@ function mapFrontendSupplierToPayload(supplier: Partial<Supplier>): any {
 }
 
 function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList: Medicine[] = []): PurchaseOrder {
+  const supplierIdVal =
+    item.supplier_id ??
+    item.supplierId ??
+    (typeof item.supplier === 'object' && item.supplier !== null ? item.supplier.id : undefined);
+
+  const rawSupplierName =
+    typeof item.supplier === 'object' && item.supplier !== null
+      ? (item.supplier.name || item.supplier.supplier_name || item.supplier.company_name)
+      : (typeof item.supplier === 'string' ? item.supplier : undefined);
+
   const supplierObj = suppliersList.find(
-    s => s && (String(s.id) === String(item.supplier_id) || String(s.id).replace(/\D/g, '') === String(item.supplier_id))
+    (s) =>
+      s &&
+      ((supplierIdVal != null &&
+        (String(s.id) === String(supplierIdVal) ||
+          String(s.id).replace(/\D/g, '') === String(supplierIdVal).replace(/\D/g, ''))) ||
+        (rawSupplierName && s.name.toLowerCase().trim() === String(rawSupplierName).toLowerCase().trim()))
   );
-  const supplierName = supplierObj?.name ?? item.supplier_name ?? item.supplierName ?? item.supplier ?? `Supplier #${item.supplier_id || 1}`;
+
+  const supplierName =
+    supplierObj?.name ??
+    item.supplier_name ??
+    item.supplierName ??
+    rawSupplierName ??
+    (supplierIdVal != null ? `Supplier #${supplierIdVal}` : 'Unknown Supplier');
+
   const statusMap: Record<string, PurchaseOrder['deliveryStatus']> = {
     received: 'Delivered',
     delivered: 'Delivered',
@@ -561,6 +585,7 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
     pending: 'Pending',
     transit: 'In Transit',
     'in transit': 'In Transit',
+    in_transit: 'In Transit',
     ordered: 'Ordered',
     canceled: 'Canceled',
     cancelled: 'Cancelled',
@@ -578,44 +603,81 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
     ? 'Delivered'
     : (statusMap[rawStatus] ?? 'Pending');
 
-  const medListStr = Array.isArray(item.items) && item.items.length > 0
-    ? item.items.map((it: any) => {
-      if (!it) return '';
-      const med = medicinesList.find(m => String(m.id) === String(it.medicine_id) || String((m as any).dbId) === String(it.medicine_id));
-      return `${med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`} (${it.quantity ?? 1})`;
-    })
-      .filter(Boolean)
-      .join(', ')
+  const rawItemsArr: any[] = Array.isArray(item.items)
+    ? item.items
+    : (Array.isArray(item.purchase_items)
+      ? item.purchase_items
+      : (Array.isArray(item.order_items) ? item.order_items : []));
+
+  const mappedItems = rawItemsArr
+    .filter(Boolean)
+    .map((it: any) => {
+      const rawMedId = it.medicine_id ?? it.medicineId ?? it.item_id;
+      const med = medicinesList.find(
+        (m) =>
+          (rawMedId != null &&
+            (String(m.id) === String(rawMedId) ||
+              (m.dbId != null && String(m.dbId) === String(rawMedId)))) ||
+          (it.medicine_name && m.name.toLowerCase().trim() === String(it.medicine_name).toLowerCase().trim()) ||
+          (it.medicineName && m.name.toLowerCase().trim() === String(it.medicineName).toLowerCase().trim())
+      );
+      const qty = Number(it.quantity ?? it.qty ?? 1) || 1;
+      const unitPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? med?.price ?? 0);
+      const lineTotal = Number(it.line_total ?? it.lineTotal ?? it.total ?? qty * unitPrice);
+      const rawExp = it.expiry_date ?? it.expiryDate ?? med?.expiryDate ?? '';
+      const expStr = rawExp ? String(rawExp).split('T')[0] : '';
+
+      return {
+        id: it.id,
+        medicineId: String(med?.id ?? rawMedId ?? ''),
+        medicineName:
+          it.medicine_name ??
+          it.medicineName ??
+          it.name ??
+          med?.name ??
+          (rawMedId != null ? `Medicine #${rawMedId}` : 'Medicine'),
+        quantity: qty,
+        price: unitPrice,
+        lineTotal,
+        expiryDate: expStr,
+      };
+    });
+
+  const medListStr = mappedItems.length > 0
+    ? mappedItems.map((it) => `${it.medicineName} (${it.quantity})`).join(', ')
     : (item.medicines || item.medicine_name || item.medicine || 'No items');
 
-  const expiryDatesStr = Array.isArray(item.items)
-    ? item.items.map((it: any) => {
-      const d = it.expiry_date ?? it.expiryDate;
-      return d ? String(d).split('T')[0] : '';
-    }).filter(Boolean).join(', ')
-    : (item.expiry_date || item.expiryDate || '');
+  const expiryDatesStr = mappedItems.length > 0
+    ? mappedItems.map((it) => it.expiryDate).filter(Boolean).join(', ')
+    : String(item.expiry_date || item.expiryDate || '').split('T')[0];
 
-  const itemsTotal = Array.isArray(item.items) && item.items.length > 0
-    ? item.items.reduce((sum: number, it: any) => sum + Number(it.line_total ?? it.total ?? (Number(it.quantity || 0) * Number(it.unit_price || it.price || 0))), 0)
-    : 0;
-
+  const itemsTotal = mappedItems.reduce((sum, it) => sum + Number(it.lineTotal ?? it.quantity * it.price), 0);
   const totalAmountVal = Number(item.total_amount ?? item.totalAmount ?? item.total ?? item.amount ?? (itemsTotal > 0 ? itemsTotal : 0));
 
-  const idVal = item.purchase_number ?? item.purchaseNumber ?? (item.id ? (String(item.id).startsWith('PUR-') || String(item.id).startsWith('PO-') ? item.id : `PUR-${item.id}`) : `PO-${Date.now()}`);
+  const numericDbId =
+    item.id != null && !isNaN(Number(item.id)) && Number(item.id) > 0 && Number(item.id) < 100000000
+      ? Number(item.id)
+      : undefined;
+
+  const purchaseNumVal = item.purchase_number ?? item.purchaseNumber ?? (numericDbId ? `PUR-${numericDbId}` : undefined);
+  const idVal = purchaseNumVal ?? (item.id != null ? String(item.id) : `PO-${Date.now()}`);
 
   return {
     id: String(idVal),
-    dbId: item.id ? Number(item.id) : undefined,
-    purchaseNumber: String(idVal),
-    supplier: supplierName,
-    medicineCount: Array.isArray(item.items) ? item.items.length : 1,
+    dbId: numericDbId,
+    supplierId: supplierObj?.id ?? supplierIdVal,
+    purchaseNumber: String(purchaseNumVal || idVal),
+    supplier: String(supplierName),
+    medicineCount: mappedItems.length > 0 ? mappedItems.length : Number(item.medicine_count ?? item.items_count ?? 0),
     totalAmount: totalAmountVal,
-    orderDate: String(item.ordered_at ?? item.created_at ?? item.orderDate ?? new Date().toISOString()).split('T')[0],
+    orderDate: String(item.ordered_at ?? item.order_date ?? item.created_at ?? item.orderDate ?? new Date().toISOString()).split('T')[0],
+    receivedAt: item.received_at ?? item.receivedAt ?? undefined,
     deliveryStatus: deliveryStatusVal,
     medicines: String(medListStr),
-    expiryDate: String(expiryDatesStr || '2027-12-31'),
-    status: rawStatus || (isReceived ? 'received' : 'pending'),
+    expiryDate: expiryDatesStr,
+    status: rawStatus || (isReceived ? 'received' : 'ordered'),
     notes: item.notes ?? '',
+    items: mappedItems,
     data: item,
   };
 }
@@ -1133,17 +1195,7 @@ const applySupplierOverrides = (list: Supplier[]): Supplier[] => {
 
 const applyPurchaseOverrides = (list: PurchaseOrder[]): PurchaseOrder[] => {
   if (hasApiAccessToken()) {
-    const updated = getStorageOverrides<PurchaseOrder>('pharmacy_updated_purchases');
-    if (Object.keys(updated).length === 0) {
-      return list;
-    }
-    return list.map((p) => {
-      const override =
-        updated[p.id] ||
-        (p.dbId ? updated[String(p.dbId)] || updated[`PUR-${p.dbId}`] || updated[`PO-${p.dbId}`] : undefined) ||
-        (p.purchaseNumber ? updated[p.purchaseNumber] : undefined);
-      return override ? { ...p, ...override } : p;
-    });
+    return list;
   }
 
   const deleted = getDeletedIds('pharmacy_deleted_purchases');
@@ -1794,13 +1846,18 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (mappedSuppliers.length === 0) {
             const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
             mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+            if (mappedSuppliers.length > 0) {
+              setSuppliers(mappedSuppliers);
+            }
           }
           clearApiCache("/pharmacy/purchases");
           clearApiCache("/inventory/purchases");
 
+          let firstItems: any[] = [];
           try {
-            const firstRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 50 }), 15000);
+            const firstRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 100 }), 15000);
             const firstData = (firstRes as any)?.data ?? firstRes;
+            firstItems = unwrapItems(firstRes);
             const summaryObj = firstData?.summary ?? (firstRes as any)?.summary;
             if (summaryObj && typeof summaryObj === 'object') {
               setPurchasesSummary(summaryObj);
@@ -1809,8 +1866,36 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             console.warn('PharmacyContext: Failed to parse purchases summary:', sumErr);
           }
 
-          const rawItems = await fetchAllPaginatedItems(listPurchasesApi);
-          let mappedPurchases = rawItems.map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
+          let rawItems = await fetchAllPaginatedItems(listPurchasesApi, { size: 100 });
+          if (rawItems.length === 0 && firstItems.length > 0) {
+            rawItems = firstItems;
+          }
+
+          // Enrich purchase orders missing line items using GET /api/v1/pharmacy/purchases/{id}
+          const enrichedRawItems = await Promise.all(
+            rawItems.map(async (p: any) => {
+              const hasItems =
+                (Array.isArray(p?.items) && p.items.length > 0) ||
+                (Array.isArray(p?.purchase_items) && p.purchase_items.length > 0) ||
+                (Array.isArray(p?.order_items) && p.order_items.length > 0);
+              const numericId = Number(p?.id);
+              if (!hasItems && p?.id != null && !isNaN(numericId) && numericId > 0 && numericId < 100000000) {
+                try {
+                  const detailRes = await apiCallWithTimeout(getPurchaseByIdApi(numericId), 8000);
+                  const detailData = (detailRes as any)?.data?.data ?? (detailRes as any)?.data ?? detailRes;
+                  if (detailData && typeof detailData === 'object' && (detailData.id || detailData.items)) {
+                    return { ...p, ...detailData };
+                  }
+                } catch {
+                  // keep list record if detail fetch fails
+                }
+              }
+              return p;
+            })
+          );
+
+          const medsToUse = mappedMeds.length > 0 ? mappedMeds : medicines;
+          let mappedPurchases = enrichedRawItems.map((p) => mapBackendPurchase(p, mappedSuppliers, medsToUse));
           mappedPurchases = applyPurchaseOverrides(mappedPurchases);
           setPurchases(mappedPurchases);
         } catch (err) {
@@ -1920,12 +2005,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       if (isInventoryPage) {
-        // Inventory management page: medicines, suppliers, purchases, inventory overview, alerts
+        // Inventory management page: load medicines & suppliers first so purchase mapping has lookups
         await Promise.all([
           fetchMedicines(),
           fetchSuppliers(),
-          fetchPurchases(),
         ]);
+        await fetchPurchases();
         await Promise.allSettled([
           fetchExpiryAlerts(30, mappedMeds),
           fetchLowStockAlerts(mappedMeds),
@@ -1935,12 +2020,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       if (isPurchasesPage) {
-        // Purchases page: suppliers, medicines, purchases
+        // Purchases page: fetch suppliers and medicines first so purchase orders resolve all IDs/names accurately
         await Promise.all([
           fetchSuppliers(),
           fetchMedicines(),
-          fetchPurchases(),
         ]);
+        await fetchPurchases();
         return;
       }
 
@@ -3067,8 +3152,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notes: (notes && notes.trim()) ? notes.trim() : 'Monthly medicine stock refill for pharmacy',
         status: (orderStatus || 'Pending').toLowerCase(),
         items: items.map(it => {
-          let med = medicines.find(m => m.id === it.medicineId);
-          let medicineId = Number(it.medicineId);
+          let med = medicines.find(m => String(m.id) === String(it.medicineId) || String(m.dbId) === String(it.medicineId));
+          let medicineId = med?.dbId ?? Number(it.medicineId);
 
           if (isNaN(medicineId) || medicineId <= 0 || !med) {
             const searchName = med?.name ?? '';
@@ -3077,9 +3162,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             );
             if (dbMed) {
               med = dbMed;
-              medicineId = Number(dbMed.id);
+              medicineId = dbMed.dbId ?? Number(dbMed.id);
             } else if (liveMeds.length > 0) {
-              medicineId = Number(liveMeds[0].id);
+              medicineId = liveMeds[0].dbId ?? Number(liveMeds[0].id);
             } else {
               const extracted = Number(String(it.medicineId).replace(/\D/g, ''));
               medicineId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
@@ -3101,8 +3186,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       const res = await apiCallWithTimeout(createPurchaseApi(payload), 5000);
+      clearApiCache('/pharmacy/purchases');
+      clearApiCache('/inventory/purchases');
       if (res) {
-        const newPurchaseData = res.data ?? res;
+        const newPurchaseData = (res as any)?.data?.data ?? res.data ?? res;
         const mappedNewPurchase = mapBackendPurchase(newPurchaseData, suppliers, medicines);
         addAddedItem('pharmacy_added_purchases', mappedNewPurchase);
         setPurchases((prev) => [mappedNewPurchase, ...prev.filter(p => p.id !== mappedNewPurchase.id)]);
@@ -3120,7 +3207,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
         .join(', ');
 
-      const expiryDatesStr = items.map((it) => it.expiryDate || '2027-12-31').join(', ');
+      const expiryDatesStr = items.map((it) => it.expiryDate || '').filter(Boolean).join(', ');
       const newOrder: PurchaseOrder = {
         id: orderId,
         supplier: supplierName,
@@ -3146,14 +3233,29 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const resolvePurchaseNumericId = (id: string, existing?: PurchaseOrder): string | null => {
+    const dbIdVal = existing?.dbId ?? existing?.data?.id;
+    if (dbIdVal != null && !isNaN(Number(dbIdVal)) && Number(dbIdVal) > 0 && Number(dbIdVal) < 100000000) {
+      return String(dbIdVal);
+    }
+    const str = String(id || '').trim();
+    if (/^\d+$/.test(str) && Number(str) > 0 && Number(str) < 100000000) {
+      return str;
+    }
+    const shortMatch = str.match(/^(?:PUR|PO)-(\d{1,8})$/i);
+    if (shortMatch) {
+      return shortMatch[1];
+    }
+    return null;
+  };
+
   const receivePurchaseOrder = async (id: string) => {
-    const rawNumId = String(id).replace(/\D/g, '');
+    const rawStr = String(id).trim();
     const order = purchases.find(
       (p) =>
-        p.id === id ||
-        String(p.dbId) === id ||
-        p.purchaseNumber === id ||
-        (rawNumId && (String(p.id).replace(/\D/g, '') === rawNumId || (p.dbId && String(p.dbId) === rawNumId)))
+        p.id === rawStr ||
+        String(p.dbId) === rawStr ||
+        p.purchaseNumber === rawStr
     );
     if (!order) return;
 
@@ -3163,52 +3265,38 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       status: 'received',
     };
 
-    setStorageOverride('pharmacy_updated_purchases', updatedOrder);
-    if (order.id) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: order.id });
-    if (order.dbId) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: String(order.dbId) });
-    if (order.purchaseNumber) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: order.purchaseNumber });
-    if (rawNumId) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: rawNumId });
-
     setPurchases((prev) =>
       prev.map((p) =>
         p.id === order.id ||
-          p.id === id ||
-          (p.dbId && order.dbId && p.dbId === order.dbId) ||
-          (rawNumId && String(p.id).replace(/\D/g, '') === rawNumId)
+          p.id === rawStr ||
+          (p.dbId && order.dbId && p.dbId === order.dbId)
           ? updatedOrder
           : p
       )
     );
 
-    const savedDetails = localStorage.getItem(`purchase_details_${id}`) || localStorage.getItem(`purchase_details_${order.id}`);
-    if (savedDetails) {
-      try {
-        const items = JSON.parse(savedDetails) as { medicineId: string; quantity: number }[];
-        items.forEach((item) => {
-          addStockMovement(item.medicineId, 'Stock In', item.quantity, `Receipt - ${order.purchaseNumber || id}`);
-        });
-      } catch (e) {
-        console.error('Failed to parse purchase order details', e);
+    if (!hasApiAccessToken() || isApiOffline) {
+      setStorageOverride('pharmacy_updated_purchases', updatedOrder);
+      const savedDetails = localStorage.getItem(`purchase_details_${rawStr}`) || localStorage.getItem(`purchase_details_${order.id}`);
+      if (savedDetails) {
+        try {
+          const parsedItems = JSON.parse(savedDetails) as { medicineId: string; quantity: number }[];
+          parsedItems.forEach((item) => {
+            addStockMovement(item.medicineId, 'Stock In', item.quantity, `Receipt - ${order.purchaseNumber || rawStr}`);
+          });
+        } catch (e) {
+          console.error('Failed to parse purchase order details', e);
+        }
       }
-    } else {
-      const med = medicines.find((m) => m.supplier === order.supplier);
-      if (med) {
-        addStockMovement(med.id, 'Stock In', 50, `Receipt - ${order.purchaseNumber || id} (Est.)`);
-      }
+      return;
     }
 
-    const isTimestampId = (idStr: string) => {
-      const num = Number(idStr);
-      return !isNaN(num) && num > 1000000000000;
-    };
-    const targetId = order.dbId
-      ? String(order.dbId)
-      : (rawNumId && !isTimestampId(rawNumId) ? rawNumId : null);
-
-    if (hasApiAccessToken() && !isApiOffline && targetId) {
+    const targetId = resolvePurchaseNumericId(rawStr, order);
+    if (targetId) {
       try {
         await receivePurchaseOrderApi(targetId);
         clearApiCache('/pharmacy/purchases');
+        clearApiCache('/inventory/purchases');
         clearApiCache('/pharmacy/medicines');
         clearApiCache('/pharmacy/inventory');
       } catch (err) {
@@ -3218,57 +3306,52 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const getPurchaseOrder = async (id: string) => {
-    const existing = purchases.find(p => p.id === id || p.purchaseNumber === id || String(p.dbId) === id);
-    const rawNumId = String(id).replace(/\D/g, '');
-    const isTimestampId = (idStr: string) => {
-      const num = Number(idStr);
-      return !isNaN(num) && num > 1000000000000;
-    };
-    const targetId = existing?.dbId
-      ? String(existing.dbId)
-      : (rawNumId && !isTimestampId(rawNumId) ? rawNumId : null);
+    const rawStr = String(id).trim();
+    const existing = purchases.find(
+      (p) => p.id === rawStr || p.purchaseNumber === rawStr || String(p.dbId) === rawStr
+    );
+    const targetId = resolvePurchaseNumericId(rawStr, existing);
 
     if (hasApiAccessToken() && !isApiOffline && targetId) {
       try {
         const res = await getPurchaseByIdApi(targetId);
-        const data = (res?.data ?? res) as any;
-        if (data && typeof data === 'object' && (data.id || data.purchase_number || data.items || data.supplier_name)) {
+        const data = ((res as any)?.data?.data ?? (res as any)?.data ?? res) as any;
+        if (data && typeof data === 'object' && (data.id || data.purchase_number || data.items || data.supplier_name || data.supplier_id)) {
           const mapped = mapBackendPurchase(data, suppliers, medicines);
-          const itemsMapped = Array.isArray(data.items) ? data.items.map((it: any) => {
-            const med = medicines.find(m => String(m.id) === String(it.medicine_id || it.medicineId));
-            return {
-              medicineId: String(it.medicine_id || it.medicineId),
-              medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id || it.medicineId}`,
-              quantity: Number(it.quantity ?? 1),
-              price: Number(it.unit_price ?? it.unitPrice ?? it.price ?? 0),
-              expiryDate: String(it.expiry_date ?? it.expiryDate ?? '').split('T')[0]
-            };
-          }) : [];
           return {
             ...mapped,
             status: data.status ? String(data.status).toLowerCase() : mapped.status || mapped.deliveryStatus,
             notes: data.notes ?? '',
-            items: itemsMapped
+            items: mapped.items && mapped.items.length > 0 ? mapped.items : [],
           };
         }
       } catch (err) {
-        console.warn('GET purchase order by ID API call failed, using local object:', err);
+        console.warn('GET purchase order by ID API call failed, using loaded order object:', err);
       }
     }
 
     if (existing) {
+      if (Array.isArray(existing.items) && existing.items.length > 0) {
+        return { ...existing };
+      }
+      if (existing.data) {
+        const remapped = mapBackendPurchase(existing.data, suppliers, medicines);
+        if (Array.isArray(remapped.items) && remapped.items.length > 0) {
+          return { ...remapped };
+        }
+      }
       const savedDetails = localStorage.getItem(`purchase_details_${existing.id}`);
       const localItems = savedDetails ? JSON.parse(savedDetails) : [];
       return {
         ...existing,
         items: localItems.length > 0 ? localItems.map((it: any) => {
-          const med = medicines.find(m => m.id === it.medicineId);
+          const med = medicines.find(m => String(m.id) === String(it.medicineId) || String(m.dbId) === String(it.medicineId));
           return {
             medicineId: it.medicineId,
             medicineName: med?.name ?? 'Unknown Medicine',
             quantity: it.quantity,
             price: it.price,
-            expiryDate: it.expiryDate || med?.expiryDate || '2027-12-31'
+            expiryDate: it.expiryDate || med?.expiryDate || ''
           };
         }) : []
       };
@@ -3286,32 +3369,32 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ) => {
     const rawId = String(id).trim();
     const existingOrder = purchases.find((p) => p.id === rawId || p.purchaseNumber === rawId || String(p.dbId) === rawId);
-
-    let realIntId: number | undefined = existingOrder?.dbId;
-    if (!realIntId) {
-      const extractedNum = Number(rawId.replace(/\D/g, ''));
-      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
-        realIntId = extractedNum;
-      }
-    }
-    const targetApiId = realIntId ?? (rawId.replace(/\D/g, '') || '1');
+    const resolvedIdStr = resolvePurchaseNumericId(rawId, existingOrder);
+    const realIntId = resolvedIdStr ? Number(resolvedIdStr) : undefined;
+    const targetApiId = resolvedIdStr ?? '1';
 
     const mappedDeliveryStatus: PurchaseStatus =
       status === 'received' ? 'Delivered' :
         status === 'canceled' ? 'Canceled' : 'Ordered';
 
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const medNames = items
-      .map((item) => {
-        const med = medicines.find((m) => m.id === item.medicineId);
-        return `${med?.name ?? 'Unknown'} (${item.quantity})`;
-      })
-      .join(', ');
+    const mappedLocalItems = items.map((item) => {
+      const med = medicines.find((m) => String(m.id) === String(item.medicineId) || String(m.dbId) === String(item.medicineId));
+      return {
+        medicineId: item.medicineId,
+        medicineName: med?.name ?? 'Medicine',
+        quantity: item.quantity,
+        price: item.price,
+        lineTotal: item.price * item.quantity,
+        expiryDate: item.expiryDate || '',
+      };
+    });
+    const medNames = mappedLocalItems.map((item) => `${item.medicineName} (${item.quantity})`).join(', ');
 
     const updatedObj: PurchaseOrder = {
-      id: rawId,
+      id: existingOrder?.id || rawId,
       dbId: realIntId,
-      purchaseNumber: existingOrder?.purchaseNumber || rawId,
+      purchaseNumber: existingOrder?.purchaseNumber || existingOrder?.id || rawId,
       supplier: supplierName,
       medicineCount: items.length,
       totalAmount: total,
@@ -3320,19 +3403,19 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       deliveryStatus: mappedDeliveryStatus,
       status: status,
       notes: notes,
+      items: mappedLocalItems,
     };
 
-    setStorageOverride('pharmacy_updated_purchases', updatedObj);
-    if (realIntId) {
-      setStorageOverride('pharmacy_updated_purchases', { ...updatedObj, id: String(realIntId) });
+    if (!hasApiAccessToken() || isApiOffline) {
+      setStorageOverride('pharmacy_updated_purchases', updatedObj);
     }
     setPurchases((prev) =>
-      prev.map((p) => (p.id === rawId || (realIntId && p.dbId === realIntId) ? { ...p, ...updatedObj } : p))
+      prev.map((p) => (p.id === rawId || p.id === updatedObj.id || (realIntId && p.dbId === realIntId) ? { ...p, ...updatedObj } : p))
     );
     const savedOrderDetails = JSON.stringify(items);
-    localStorage.setItem(`purchase_details_${rawId}`, savedOrderDetails);
+    localStorage.setItem(`purchase_details_${updatedObj.id}`, savedOrderDetails);
 
-    if (!hasApiAccessToken() || isApiOffline || (targetApiId && Number(targetApiId) > 1000000000000)) {
+    if (!hasApiAccessToken() || isApiOffline || !resolvedIdStr) {
       return;
     }
 
@@ -3357,8 +3440,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notes: notes || 'Updated purchase order',
         status: status ? String(status).toLowerCase() : 'ordered',
         items: items.map(it => {
-          let med = medicines.find(m => m.id === it.medicineId || String(m.dbId) === it.medicineId);
-          let medicineId = Number(it.medicineId);
+          let med = medicines.find(m => String(m.id) === String(it.medicineId) || String(m.dbId) === String(it.medicineId));
+          let medicineId = med?.dbId ?? Number(it.medicineId);
 
           if (isNaN(medicineId) || medicineId <= 0 || !med) {
             const searchName = med?.name ?? '';
@@ -3367,7 +3450,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             );
             if (dbMed) {
               med = dbMed;
-              medicineId = Number(dbMed.id);
+              medicineId = dbMed.dbId ?? Number(dbMed.id);
             } else if (med) {
               const extracted = Number(String(med.id).replace(/\D/g, ''));
               medicineId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
@@ -3394,20 +3477,22 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.log(`Executing PUT /api/v1/pharmacy/purchases/${targetApiId} payload:`, payload);
       const res = await updatePurchaseApi(targetApiId as any, payload);
       clearApiCache('/pharmacy/purchases');
+      clearApiCache('/inventory/purchases');
       if (res) {
         const updatedData = ((res as any)?.data?.data ?? (res as any)?.data ?? res) as any;
         if (updatedData && (updatedData.id || updatedData.supplier_id)) {
           const mapped = mapBackendPurchase(updatedData, suppliers, medicines);
           const finalMerged: PurchaseOrder = {
             ...mapped,
-            id: rawId,
+            id: updatedObj.id,
             dbId: Number(updatedData.id || realIntId),
             deliveryStatus: mappedDeliveryStatus,
             status: status,
             notes: notes,
           };
-          setStorageOverride('pharmacy_updated_purchases', finalMerged);
-          setPurchases((prev) => prev.map((p) => (p.id === rawId || (p.dbId && p.dbId === Number(updatedData.id || realIntId)) ? finalMerged : p)));
+          setPurchases((prev) =>
+            prev.map((p) => (p.id === rawId || p.id === updatedObj.id || (p.dbId && p.dbId === Number(updatedData.id || realIntId)) ? finalMerged : p))
+          );
         }
       }
     } catch (err) {
@@ -3418,26 +3503,38 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deletePurchaseOrder = async (id: string) => {
-    const existing = purchases.find(p => p.id === id || p.purchaseNumber === id || String(p.dbId) === id);
-    const targetId = existing?.dbId ? String(existing.dbId) : (String(id).startsWith('PUR-') ? String(id).replace(/\D/g, '') : id);
+    const rawStr = String(id).trim();
+    const existing = purchases.find(
+      (p) => p.id === rawStr || p.purchaseNumber === rawStr || String(p.dbId) === rawStr
+    );
+    const targetId = resolvePurchaseNumericId(rawStr, existing);
 
-    removeStorageOverride('pharmacy_updated_purchases', id);
-    removeAddedItem('pharmacy_added_purchases', id);
-    setPurchases((prev) => prev.filter((p) => p.id !== id && p.purchaseNumber !== id));
-    localStorage.removeItem(`purchase_details_${id}`);
+    removeStorageOverride('pharmacy_updated_purchases', rawStr);
+    removeAddedItem('pharmacy_added_purchases', rawStr);
+    if (existing?.id) {
+      removeStorageOverride('pharmacy_updated_purchases', existing.id);
+      removeAddedItem('pharmacy_added_purchases', existing.id);
+      localStorage.removeItem(`purchase_details_${existing.id}`);
+    }
+    setPurchases((prev) =>
+      prev.filter((p) => p.id !== rawStr && p.purchaseNumber !== rawStr && String(p.dbId) !== rawStr)
+    );
+    localStorage.removeItem(`purchase_details_${rawStr}`);
 
-    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId)) && Number(targetId) < 1000000000000) {
+    if (hasApiAccessToken() && !isApiOffline && targetId) {
       setLoading(true);
       try {
         await deletePurchaseApi(targetId);
+        clearApiCache('/pharmacy/purchases');
+        clearApiCache('/inventory/purchases');
       } catch (err) {
         console.warn('API delete purchase order failed, falling back to local state:', err);
-        addDeletedId('pharmacy_deleted_purchases', id);
+        addDeletedId('pharmacy_deleted_purchases', rawStr);
       } finally {
         setLoading(false);
       }
     } else {
-      addDeletedId('pharmacy_deleted_purchases', id);
+      addDeletedId('pharmacy_deleted_purchases', rawStr);
     }
   };
 
