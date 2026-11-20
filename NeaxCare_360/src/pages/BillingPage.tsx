@@ -3191,12 +3191,18 @@ export const BillingPage: React.FC = () => {
 
                             const balanceNum = Number(balance || 0);
 
+                            const openBillView = () => setSelectedBillId(billNum);
+
                             return (
-                              <tr key={billNum} className="hover:bg-indigo-50/30 transition-all duration-200 group border-b border-neutral-100 dark:border-neutral-800/50/50 last:border-0">
+                              <tr
+                                key={billNum}
+                                onClick={openBillView}
+                                className="hover:bg-indigo-50/30 transition-all duration-200 group border-b border-neutral-100 dark:border-neutral-800/50/50 last:border-0 cursor-pointer"
+                              >
                                 <td className="py-4 px-3 font-mono font-semibold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
                                   {srNo}
                                 </td>
-                                <td className="py-4 px-3 font-mono font-bold text-indigo-600">
+                                <td className="py-4 px-3 font-mono font-bold text-indigo-600 group-hover:underline">
                                   {billNum}
                                 </td>
                                 <td className="py-4 px-3">
@@ -3244,10 +3250,10 @@ export const BillingPage: React.FC = () => {
                                 </td>
                                 <td className="py-4 px-3 font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{formatDate(dueDate)}</td>
                                 <td className="py-4 px-3 font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{formatDate(createdAt)}</td>
-                                <td className="py-4 px-3 text-right">
+                                <td className="py-4 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                                   <div className="flex justify-end gap-1.5">
                                     <ViewActionButton
-                                      onClick={() => setSelectedBillId(billNum)}
+                                      onClick={openBillView}
                                       title={t('billingPage.actions.viewDetails')}
                                       size={13}
                                     />
