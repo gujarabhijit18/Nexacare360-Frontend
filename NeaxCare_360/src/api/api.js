@@ -5,7 +5,7 @@ import {
   isBrowserOffline,
   isNetworkFailureError,
 } from "../utils/networkConnectivity";
-import { clearAllOfflineData, getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
+import { getVerifiedOfflineProfileForRestore, markOfflineVerifiedMode, setStoredAuthSource } from "../offline";
 
 initNetworkConnectivity();
 
@@ -194,7 +194,7 @@ export const handleGlobalSessionExpiration = () => {
   localStorage.removeItem("nexacare_session");
   setStoredAuthSource(null);
   markOfflineVerifiedMode(false);
-  void clearAllOfflineData();
+  // Keep sealed IndexedDB sessions so the user can unlock offline on this device.
 
   if (isPublicBrowsePath(path)) {
     resetSessionExpiredFlag();
