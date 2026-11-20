@@ -385,6 +385,24 @@ export const pharmacyEn = {
       pendingPayment: "Pending Payment",
       pendingPaymentHint: "Awaiting settlement",
       awaitingDispense: "Awaiting Dispense"
+    },
+    viewModal: {
+      title: "Invoice Details",
+      subtitle: "Itemized billing breakdown & patient records",
+      fetching: "Fetching invoice details...",
+      invoiceDate: "Invoice Date",
+      prescriptionId: "Prescription ID",
+      invoiceNumber: "Invoice Number",
+      itemizedBreakdown: "Itemized Medicines Breakdown",
+      medicine: "Medicine",
+      unitPrice: "Unit Price",
+      qty: "Qty",
+      totalPrice: "Total Price",
+      subtotal: "Subtotal:",
+      discount: "Discount",
+      gstTax: "GST / Tax",
+      totalAmountPaid: "Total Amount Paid:",
+      close: "Close"
     }
   },
   pharmacyReports: {
@@ -835,6 +853,24 @@ export const pharmacyHi = {
       pendingPayment: "लंबित भुगतान",
       pendingPaymentHint: "निपटान की प्रतीक्षा है",
       awaitingDispense: "वितरण की प्रतीक्षा"
+    },
+    viewModal: {
+      title: "चालान विवरण",
+      subtitle: "मदवार बिलिंग विवरण और मरीज़ रिकॉर्ड",
+      fetching: "चालान विवरण प्राप्त हो रहा है...",
+      invoiceDate: "चालान तारीख",
+      prescriptionId: "प्रिस्क्रिप्शन आईडी",
+      invoiceNumber: "चालान संख्या",
+      itemizedBreakdown: "दवाओं का मदवार विवरण",
+      medicine: "दवा",
+      unitPrice: "इकाई मूल्य",
+      qty: "मात्रा",
+      totalPrice: "कुल मूल्य",
+      subtotal: "उप-योग:",
+      discount: "छूट",
+      gstTax: "GST / कर",
+      totalAmountPaid: "कुल भुगतान राशि:",
+      close: "बंद करें"
     }
   },
   pharmacyReports: {
@@ -1285,6 +1321,24 @@ export const pharmacyMr = {
       pendingPayment: "प्रलंबित पेमेंट",
       pendingPaymentHint: "निकालाची प्रतीक्षा आहे",
       awaitingDispense: "वितरणाची प्रतीक्षा"
+    },
+    viewModal: {
+      title: "बीजक तपशील",
+      subtitle: "तपशीलवार बिलिंग आणि रुग्ण रेकॉर्ड",
+      fetching: "बीजक तपशील मिळवत आहे...",
+      invoiceDate: "बीजक तारीख",
+      prescriptionId: "प्रिस्क्रिप्शन आयडी",
+      invoiceNumber: "बीजक क्रमांक",
+      itemizedBreakdown: "औषधांचा तपशील",
+      medicine: "औषध",
+      unitPrice: "युनिट किंमत",
+      qty: "प्रमाण",
+      totalPrice: "एकूण किंमत",
+      subtotal: "उप-एकूण:",
+      discount: "सवलत",
+      gstTax: "GST / कर",
+      totalAmountPaid: "एकूण भरलेली रक्कम:",
+      close: "बंद करा"
     }
   },
   pharmacyReports: {

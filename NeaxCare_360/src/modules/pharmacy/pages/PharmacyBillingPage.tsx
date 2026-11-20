@@ -12,7 +12,16 @@ import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type In
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetBody,
+  SheetFooter,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function generatePharmacyInvoicePdf(
@@ -235,7 +244,7 @@ function getMedicineExpiryDetails(medicine: any): {
   let daysLeft: number | null = null;
   let formattedExpiryDate = '';
 
-  if (rawExpiry && rawExpiry !== '-' && rawExpiry !== 'ΓÇö' && rawExpiry !== 'N/A') {
+  if (rawExpiry && rawExpiry !== '-' && rawExpiry !== '—' && rawExpiry !== 'N/A') {
     const expDate = new Date(rawExpiry);
     if (!isNaN(expDate.getTime())) {
       const today = new Date();
@@ -1181,7 +1190,7 @@ export function PharmacyBillingPage() {
                     <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
                       <AlertOctagon size={16} className="shrink-0 text-rose-600 mt-0.5" />
                       <div>
-                        <strong className="font-bold text-rose-950 block">ΓÜá∩╕Å MEDICINE EXPIRED ΓÇö CANNOT BE BILLED / DISPENSED</strong>
+                        <strong className="font-bold text-rose-950 block">MEDICINE EXPIRED — CANNOT BE BILLED / DISPENSED</strong>
                         <span>
                           Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> expired on{' '}
                           <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'past expiry date'}</strong>
@@ -1466,274 +1475,284 @@ export function PharmacyBillingPage() {
         ]}
       />
 
-      {/* Edit Invoice Modal */}
-      {editingInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Edit Pharmacy Invoice</h3>
-                <p className="text-[11px] text-slate-500">Update invoice details and medicine itemization</p>
+      {/* Edit Invoice Drawer */}
+      <Sheet
+        open={Boolean(editingInvoice)}
+        onOpenChange={(open) => {
+          if (!open) setEditingInvoice(null);
+        }}
+      >
+        <SheetContent className="sm:max-w-[540px] flex flex-col">
+          <SheetHeader className="border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5 pr-6">
+              <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800/60 shrink-0">
+                <Edit2 size={18} />
               </div>
-              <button
-                type="button"
-                onClick={() => setEditingInvoice(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Invoice ID</label>
-                  <input
-                    type="text"
-                    disabled
-                    value={editingInvoice.id}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-slate-600 font-mono font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Patient Name</label>
-                  <input
-                    type="text"
-                    value={editPatientName}
-                    onChange={(e) => setEditPatientName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Payment Status</label>
-                  <select
-                    value={editPaymentStatus}
-                    onChange={(e) => setEditPaymentStatus(e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  >
-                    <option value="Paid">Paid</option>
-                    <option value="Pending">Pending</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Payment Method</label>
-                  <select
-                    value={editPaymentMethod}
-                    onChange={(e) => setEditPaymentMethod(e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Card">Card</option>
-                    <option value="UPI">UPI</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Medicine Items Editor in Edit Modal */}
-              <div className="space-y-2.5 bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Medicine Items Breakdown</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (medicines.length > 0) {
-                        setEditItems((prev) => [
-                          ...prev,
-                          {
-                            medicineId: medicines[0].id,
-                            medicineName: medicines[0].name,
-                            unitPrice: medicines[0].price,
-                            quantity: 1,
-                          },
-                        ]);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold border border-indigo-200 cursor-pointer"
-                  >
-                    <Plus size={12} /> Add Item
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {editItems.map((item, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-slate-200 text-xs">
-                      <div className="col-span-5">
-                        <select
-                          value={item.medicineId}
-                          onChange={(e) => {
-                            const med = medicines.find((m) => m.id === e.target.value);
-                            if (!med) return;
-                            setEditItems((prev) =>
-                              prev.map((row, rowIndex) =>
-                                rowIndex === idx
-                                  ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
-                                  : row
-                              )
-                            );
-                          }}
-                          className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-800"
-                        >
-                          {medicines.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="col-span-3">
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={item.unitPrice}
-                          onChange={(e) =>
-                            setEditItems((prev) =>
-                              prev.map((row, rowIndex) =>
-                                rowIndex === idx ? { ...row, unitPrice: Number(e.target.value) } : row
-                              )
-                            )
-                          }
-                          placeholder="Price"
-                          className="w-full text-right rounded-md border border-slate-200 px-2 py-1 text-xs font-mono"
-                        />
-                      </div>
-
-                      <div className="col-span-2">
-                        <input
-                          type="number"
-                          min={1}
-                          value={item.quantity}
-                          onChange={(e) =>
-                            setEditItems((prev) =>
-                              prev.map((row, rowIndex) =>
-                                rowIndex === idx ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
-                              )
-                            )
-                          }
-                          className="w-full text-center rounded-md border border-slate-200 px-2 py-1 text-xs font-mono"
-                        />
-                      </div>
-
-                      <div className="col-span-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setEditItems((prev) => prev.filter((_, rowIndex) => rowIndex !== idx))}
-                          className="p-1 rounded text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Discount (Rs., Max Subtotal)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editDiscount}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '') {
-                        setEditDiscount('');
-                      } else {
-                        const num = Math.max(0, Number(val));
-                        const subtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
-                        setEditDiscount(subtotal > 0 ? Math.min(subtotal, num) : Math.min(100, num));
-                      }
-                    }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Tax % (Max 100%)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={editTaxPercent}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '') {
-                        setEditTaxPercent('');
-                      } else {
-                        const num = Number(val);
-                        setEditTaxPercent(Math.min(100, Math.max(0, num)));
-                      }
-                    }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Total Amount (Rs.)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editTotalAmount}
-                    onChange={(e) => setEditTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono font-bold text-emerald-700"
-                  />
-                </div>
+              <div className="min-w-0">
+                <SheetTitle className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider truncate">
+                  {t('pharmacyBilling.editModal.title', 'Edit Pharmacy Invoice')}
+                </SheetTitle>
+                <SheetDescription className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('pharmacyBilling.editModal.subtitle', 'Update invoice details and medicine itemization')}
+                </SheetDescription>
               </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setEditingInvoice(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!editingInvoice) return;
-                  try {
-                    const medicinesStr = editItems.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
-                    const calculatedSubtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
-                    const taxVal = (calculatedSubtotal * Number(editTaxPercent || 0)) / 100;
-                    const discountVal = Number(editDiscount || 0);
-                    const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
+          <SheetBody className="flex-1 overflow-y-auto">
+            {editingInvoice && (
+              <div className="space-y-4 text-xs text-slate-800 dark:text-slate-100">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Invoice ID</label>
+                    <input
+                      type="text"
+                      disabled
+                      value={editingInvoice.id}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-600 dark:text-slate-300 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">{t('pharmacyBilling.patientName', 'Patient Name')}</label>
+                    <input
+                      type="text"
+                      value={editPatientName}
+                      onChange={(e) => setEditPatientName(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-semibold"
+                    />
+                  </div>
+                </div>
 
-                    await updateInvoice(
-                      editingInvoice.id,
-                      {
-                        patientName: editPatientName,
-                        totalAmount: finalTotal,
-                        discount: discountVal,
-                        taxPercent: Number(editTaxPercent || 0),
-                        paymentStatus: editPaymentStatus as any,
-                        paymentMethod: editPaymentMethod as any,
-                        medicines: medicinesStr,
-                        items: editItems,
-                      },
-                      editItems
-                    );
-                    toast.success(`Invoice ${editingInvoice.id} updated successfully`);
-                    setEditingInvoice(null);
-                  } catch (err) {
-                    showApiError(err, 'Failed to update invoice');
-                  }
-                }}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">{t('pharmacyBilling.paymentStatus', 'Payment Status')}</label>
+                    <select
+                      value={editPaymentStatus}
+                      onChange={(e) => setEditPaymentStatus(e.target.value as any)}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-semibold"
+                    >
+                      <option value="Paid">Paid</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">{t('pharmacyBilling.paymentMethod', 'Payment Method')}</label>
+                    <select
+                      value={editPaymentMethod}
+                      onChange={(e) => setEditPaymentMethod(e.target.value as any)}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-semibold"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="Card">Card</option>
+                      <option value="UPI">UPI</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Medicine Items Editor in Edit Drawer */}
+                <div className="space-y-2.5 bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Medicine Items Breakdown</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (medicines.length > 0) {
+                          setEditItems((prev) => [
+                            ...prev,
+                            {
+                              medicineId: medicines[0].id,
+                              medicineName: medicines[0].name,
+                              unitPrice: medicines[0].price,
+                              quantity: 1,
+                            },
+                          ]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold border border-indigo-200 dark:border-indigo-700/60 cursor-pointer"
+                    >
+                      <Plus size={12} /> Add Item
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {editItems.map((item, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
+                        <div className="col-span-5">
+                          <select
+                            value={item.medicineId}
+                            onChange={(e) => {
+                              const med = medicines.find((m) => m.id === e.target.value);
+                              if (!med) return;
+                              setEditItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === idx
+                                    ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
+                                    : row
+                                )
+                              );
+                            }}
+                            className="w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-800 dark:text-slate-100"
+                          >
+                            {medicines.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="col-span-3">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.unitPrice}
+                            onChange={(e) =>
+                              setEditItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === idx ? { ...row, unitPrice: Number(e.target.value) } : row
+                                )
+                              )
+                            }
+                            placeholder="Price"
+                            className="w-full text-right rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+
+                        <div className="col-span-2">
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.quantity}
+                            onChange={(e) =>
+                              setEditItems((prev) =>
+                                prev.map((row, rowIndex) =>
+                                  rowIndex === idx ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
+                                )
+                              )
+                            }
+                            className="w-full text-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+
+                        <div className="col-span-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setEditItems((prev) => prev.filter((_, rowIndex) => rowIndex !== idx))}
+                            className="p-1 rounded text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Discount (Rs.)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editDiscount}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '') {
+                          setEditDiscount('');
+                        } else {
+                          const num = Math.max(0, Number(val));
+                          const subtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+                          setEditDiscount(subtotal > 0 ? Math.min(subtotal, num) : Math.min(100, num));
+                        }
+                      }}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Tax % (Max 100%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={editTaxPercent}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '') {
+                          setEditTaxPercent('');
+                        } else {
+                          const num = Number(val);
+                          setEditTaxPercent(Math.min(100, Math.max(0, num)));
+                        }
+                      }}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Total Amount (Rs.)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editTotalAmount}
+                      onChange={(e) => setEditTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 focus:outline-none focus:border-indigo-500 font-mono font-bold text-emerald-700 dark:text-emerald-400"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </SheetBody>
+
+          <SheetFooter className="border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingInvoice(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!editingInvoice) return;
+                try {
+                  const medicinesStr = editItems.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
+                  const calculatedSubtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+                  const taxVal = (calculatedSubtotal * Number(editTaxPercent || 0)) / 100;
+                  const discountVal = Number(editDiscount || 0);
+                  const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
+
+                  await updateInvoice(
+                    editingInvoice.id,
+                    {
+                      patientName: editPatientName,
+                      totalAmount: finalTotal,
+                      discount: discountVal,
+                      taxPercent: Number(editTaxPercent || 0),
+                      paymentStatus: editPaymentStatus as any,
+                      paymentMethod: editPaymentMethod as any,
+                      medicines: medicinesStr,
+                      items: editItems,
+                    },
+                    editItems
+                  );
+                  toast.success(`Invoice ${editingInvoice.id} updated successfully`);
+                  setEditingInvoice(null);
+                } catch (err) {
+                  showApiError(err, 'Failed to update invoice');
+                }
+              }}
+              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              Save Changes
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <InvoiceModal
         open={showPreview}
@@ -1850,176 +1869,182 @@ export function PharmacyBillingPage() {
         </SheetContent>
       </Sheet>
 
-      {/* View Particular Invoice Details Modal */}
-      {viewingInvoice && (
-        <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
-                  <Eye size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                    Invoice Details ΓÇö {viewingInvoice.invoiceNumber || viewingInvoice.id}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">Itemized billing breakdown & patient records</p>
-                </div>
+      {/* View Particular Invoice Details Drawer */}
+      <Sheet
+        open={Boolean(viewingInvoice)}
+        onOpenChange={(open) => {
+          if (!open) setViewingInvoice(null);
+        }}
+      >
+        <SheetContent className="sm:max-w-[560px] flex flex-col">
+          <SheetHeader className="border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5 pr-6">
+              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800/60 shrink-0">
+                <Eye size={18} />
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingInvoice(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+              <div className="min-w-0">
+                <SheetTitle className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider truncate">
+                  {t('pharmacyBilling.viewModal.title', 'Invoice Details')} — {viewingInvoice?.invoiceNumber || viewingInvoice?.id || ''}
+                </SheetTitle>
+                <SheetDescription className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('pharmacyBilling.viewModal.subtitle', 'Itemized billing breakdown & patient records')}
+                </SheetDescription>
+              </div>
             </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
-            {loadingDetails ? (
-              <div className="py-12 flex flex-col items-center justify-center space-y-2 text-slate-500">
-                <Loader2 size={24} className="animate-spin text-indigo-600" />
-                <span className="text-xs font-semibold">Fetching invoice details...</span>
-              </div>
-            ) : (
-              <div className="space-y-4 text-xs">
-                {/* Information Cards Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Patient Name</span>
-                    <span className="font-bold text-slate-900 text-sm block truncate">
-                      {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : 'Walk-in Patient'}
-                    </span>
-                    {viewingInvoice.patientId && (
-                      <span className="text-[10px] text-slate-500 font-mono">ID: #{viewingInvoice.patientId}</span>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Date</span>
-                    <span className="font-mono font-semibold text-slate-800">{viewingInvoice.date}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Prescription ID</span>
-                    <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
-                      {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Method</span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] bg-white border border-slate-200 text-slate-800">
-                      {viewingInvoice.paymentMethod}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Status</span>
-                    <StatusBadge status={viewingInvoice.paymentStatus} />
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Number</span>
-                    <span className="font-mono font-bold text-slate-700 text-xs truncate block">
-                      {viewingInvoice.invoiceNumber || viewingInvoice.id}
-                    </span>
-                  </div>
+          <SheetBody className="flex-1 overflow-y-auto">
+            {viewingInvoice &&
+              (loadingDetails ? (
+                <div className="py-12 flex flex-col items-center justify-center space-y-2 text-slate-500 dark:text-slate-400">
+                  <Loader2 size={24} className="animate-spin text-indigo-600 dark:text-indigo-400" />
+                  <span className="text-xs font-semibold">{t('pharmacyBilling.viewModal.fetching', 'Fetching invoice details...')}</span>
                 </div>
+              ) : (
+                <div className="space-y-4 text-xs">
+                  {/* Information Cards Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.patientName', 'Patient Name')}</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-sm block truncate">
+                        {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : t('pharmacyBilling.table.walkInPatient', 'Walk-in Patient')}
+                      </span>
+                      {viewingInvoice.patientId && (
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">ID: #{viewingInvoice.patientId}</span>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.viewModal.invoiceDate', 'Invoice Date')}</span>
+                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{viewingInvoice.date}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.viewModal.prescriptionId', 'Prescription ID')}</span>
+                      <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800/60 px-2 py-0.5 rounded-md inline-block">
+                        {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.paymentMethod', 'Payment Method')}</span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+                        {(() => {
+                          const mk = String(viewingInvoice.paymentMethod || 'Cash').toLowerCase();
+                          if (mk === 'cash') return t('pharmacyBilling.cash', 'Cash');
+                          if (mk === 'card') return t('pharmacyBilling.card', 'Card');
+                          if (mk === 'upi') return t('pharmacyBilling.upi', 'UPI');
+                          return viewingInvoice.paymentMethod;
+                        })()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.paymentStatus', 'Payment Status')}</span>
+                      <StatusBadge status={viewingInvoice.paymentStatus} />
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">{t('pharmacyBilling.viewModal.invoiceNumber', 'Invoice Number')}</span>
+                      <span className="font-mono font-bold text-slate-700 dark:text-slate-200 text-xs truncate block">
+                        {viewingInvoice.invoiceNumber || viewingInvoice.id}
+                      </span>
+                    </div>
+                  </div>
 
-                {/* Items Breakdown Table */}
-                <div className="space-y-2">
-                  <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Itemized Medicines Breakdown</span>
-                  <div className="rounded-xl border border-slate-200 overflow-hidden">
-                    <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500">
-                        <tr>
-                          <th className="py-2.5 px-3">Medicine</th>
-                          <th className="py-2.5 px-3 text-right">Unit Price</th>
-                          <th className="py-2.5 px-3 text-center">Qty</th>
-                          <th className="py-2.5 px-3 text-right">Total Price</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
-                        {viewingInvoice.items && viewingInvoice.items.length > 0 ? (
-                          viewingInvoice.items.map((it: any, idx: number) => (
-                            <tr key={idx} className="hover:bg-slate-50/50">
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">{it.medicineName}</td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
-                              <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">{it.quantity}</td>
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                                Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
+                  {/* Items Breakdown Table */}
+                  <div className="space-y-2">
+                    <span className="text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider">{t('pharmacyBilling.viewModal.itemizedBreakdown', 'Itemized Medicines Breakdown')}</span>
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-x-auto">
+                      <table className="w-full table-auto text-left text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">
+                          <tr>
+                            <th className="py-2.5 px-3">{t('pharmacyBilling.viewModal.medicine', 'Medicine')}</th>
+                            <th className="py-2.5 px-3 text-right">{t('pharmacyBilling.viewModal.unitPrice', 'Unit Price')}</th>
+                            <th className="py-2.5 px-3 text-center">{t('pharmacyBilling.viewModal.qty', 'Qty')}</th>
+                            <th className="py-2.5 px-3 text-right">{t('pharmacyBilling.viewModal.totalPrice', 'Total Price')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                          {viewingInvoice.items && viewingInvoice.items.length > 0 ? (
+                            viewingInvoice.items.map((it: any, idx: number) => (
+                              <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                                <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">{it.medicineName}</td>
+                                <td className="py-2.5 px-3 text-right font-mono text-slate-700 dark:text-slate-300">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
+                                <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800 dark:text-slate-200">{it.quantity}</td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                  Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={4} className="py-3 px-3 text-slate-600 dark:text-slate-400 italic text-center">
+                                {viewingInvoice.medicines || '—'}
                               </td>
                             </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={4} className="py-3 px-3 text-slate-600 italic text-center">
-                              {viewingInvoice.medicines || 'Medicine breakdown unavailable.'}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Totals Breakdown */}
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5 border border-slate-200 dark:border-slate-700 space-y-1.5 font-mono">
-                  {/* Subtotal */}
-                  <div className="flex justify-between text-slate-600 text-xs">
-                    <span>Subtotal:</span>
-                    <span className="text-slate-800 font-semibold">
-                      Rs. {Number(
-                        viewingInvoice.subtotal ||
-                        (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
-                      ).toFixed(2)}
-                    </span>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
 
-                  {/* Discount */}
-                  {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
-                    <div className="flex justify-between text-slate-600 text-xs">
-                      <span>
-                        Discount{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
-                      </span>
-                      <span className="text-rose-600 font-semibold">
-                        -Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}
+                  {/* Totals Breakdown */}
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5 border border-slate-200 dark:border-slate-700 space-y-1.5 font-mono">
+                    {/* Subtotal */}
+                    <div className="flex justify-between text-slate-600 dark:text-slate-300 text-xs">
+                      <span>{t('pharmacyBilling.viewModal.subtotal', 'Subtotal:')}</span>
+                      <span className="text-slate-800 dark:text-slate-100 font-semibold">
+                        Rs. {Number(
+                          viewingInvoice.subtotal ||
+                          (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
+                        ).toFixed(2)}
                       </span>
                     </div>
-                  )}
 
-                  {/* Tax / GST */}
-                  {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
-                    <div className="flex justify-between text-slate-600 text-xs">
-                      <span>
-                        GST / Tax{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
-                      </span>
-                      <span className="text-indigo-600 font-semibold">
-                        +Rs. {Number(viewingInvoice.taxAmount || 0).toFixed(2)}
+                    {/* Discount */}
+                    {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
+                      <div className="flex justify-between text-slate-600 dark:text-slate-300 text-xs">
+                        <span>
+                          {t('pharmacyBilling.viewModal.discount', 'Discount')}{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
+                        </span>
+                        <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                          -Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Tax / GST */}
+                    {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
+                      <div className="flex justify-between text-slate-600 dark:text-slate-300 text-xs">
+                        <span>
+                          {t('pharmacyBilling.viewModal.gstTax', 'GST / Tax')}{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
+                        </span>
+                        <span className="text-indigo-600 dark:text-indigo-400 font-semibold">
+                          +Rs. {Number(viewingInvoice.taxAmount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Total Amount Paid */}
+                    <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-white border-t border-slate-200 dark:border-slate-700 pt-2 mt-1">
+                      <span>{t('pharmacyBilling.viewModal.totalAmountPaid', 'Total Amount Paid:')}</span>
+                      <span className="text-emerald-700 dark:text-emerald-400 font-extrabold text-base">
+                        Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
                       </span>
                     </div>
-                  )}
-
-                  {/* Total Amount Paid */}
-                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2 mt-1">
-                    <span>Total Amount Paid:</span>
-                    <span className="text-emerald-700 font-extrabold text-base">
-                      Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
-                    </span>
                   </div>
                 </div>
+              ))}
+          </SheetBody>
 
-                {/* Footer Action Buttons */}
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setViewingInvoice(null)}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm cursor-pointer transition-all"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+          <SheetFooter className="border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setViewingInvoice(null)}
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold shadow-sm cursor-pointer transition-all"
+            >
+              {t('pharmacyBilling.viewModal.close', 'Close')}
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </ResponsiveLayout>
   );
 }

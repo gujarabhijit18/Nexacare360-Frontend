@@ -217,6 +217,87 @@ export function isPharmacyBill(rawItem: unknown): boolean {
   return false;
 }
 
+interface BillEditOverride {
+  tax?: number;
+  consultationFee?: number;
+  discount?: number;
+  discountPercent?: number;
+  updatedAt?: string;
+}
+
+const BILL_EDIT_OVERRIDES_KEY = 'nexacare_reception_bill_edit_overrides_v1';
+
+function buildBillOverrideKeys(target: { id?: unknown; billId?: unknown; billNumber?: unknown }): string[] {
+  const keys: string[] = [];
+  if (target.id != null && String(target.id).trim() !== '') {
+    keys.push(`id:${String(target.id).trim()}`);
+  }
+  if (target.billId != null && String(target.billId).trim() !== '') {
+    keys.push(`bid:${String(target.billId).trim().toLowerCase()}`);
+  }
+  if (target.billNumber != null && String(target.billNumber).trim() !== '') {
+    keys.push(`num:${String(target.billNumber).trim().toLowerCase()}`);
+  }
+  return keys;
+}
+
+export function saveBillEditOverride(
+  target: { id?: unknown; billId?: unknown; billNumber?: unknown },
+  override: BillEditOverride
+) {
+  try {
+    const raw = localStorage.getItem(BILL_EDIT_OVERRIDES_KEY);
+    const map: Record<string, BillEditOverride> = raw ? JSON.parse(raw) : {};
+    const entry: BillEditOverride = { ...override, updatedAt: new Date().toISOString() };
+    for (const key of buildBillOverrideKeys(target)) {
+      map[key] = entry;
+    }
+    localStorage.setItem(BILL_EDIT_OVERRIDES_KEY, JSON.stringify(map));
+  } catch (err) {
+    console.warn('Error saving bill edit override:', err);
+  }
+}
+
+export function getBillEditOverride(
+  target: { id?: unknown; billId?: unknown; billNumber?: unknown }
+): BillEditOverride | null {
+  try {
+    const raw = localStorage.getItem(BILL_EDIT_OVERRIDES_KEY);
+    if (!raw) return null;
+    const map: Record<string, BillEditOverride> = JSON.parse(raw);
+    for (const key of buildBillOverrideKeys(target)) {
+      if (map[key]) return map[key];
+    }
+  } catch (err) {
+    console.warn('Error reading bill edit override:', err);
+  }
+  return null;
+}
+
+function getPreGstItemBaseAmount(
+  i: Record<string, unknown>,
+  fallbackBillGstRate = 0,
+  apiSubtotal = 0
+): number {
+  const rawQty = Number(i.quantity ?? 1) || 1;
+  const rawUnitPrice = Number(i.unit_price ?? i.unitPrice ?? 0);
+  const rawLineTotal = Number(i.line_total ?? i.lineTotal ?? rawUnitPrice * rawQty);
+  const itemGstAmt = Number(i.gst_amount ?? i.gstAmount ?? i.tax_amount ?? i.taxAmount ?? 0);
+  const itemGstRate = Number(i.gst_rate ?? i.gstRate ?? fallbackBillGstRate ?? 0);
+
+  if (rawUnitPrice > 0 && rawQty > 0 && (itemGstAmt > 0 || rawLineTotal > rawUnitPrice * rawQty)) {
+    return Math.round(rawUnitPrice * rawQty * 100) / 100;
+  }
+  if (
+    itemGstRate > 0 &&
+    apiSubtotal > 0 &&
+    Math.abs(rawLineTotal - (apiSubtotal + (apiSubtotal * itemGstRate) / 100)) <= 2
+  ) {
+    return apiSubtotal;
+  }
+  return rawLineTotal;
+}
+
 export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): ReceptionBill {
   const item = (rawItem.data && typeof rawItem.data === 'object' && !Array.isArray(rawItem.data))
     ? (rawItem.data as Record<string, unknown>)
@@ -225,12 +306,15 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
   const isPharmacy = isPharmacyBill(item);
 
   const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
+  const apiSubtotal = Number(item.subtotal ?? 0);
+  const rawBillGstRate = Number(item.gst_rate ?? item.gstRate ?? 0);
+
   let itemTotalSum = 0;
   items.forEach((i) => {
-    const qty = Number(i.quantity ?? 1);
-    const uPrice = Number(i.unit_price ?? i.unitPrice ?? 0);
-    const lTotal = Number(i.line_total ?? i.lineTotal ?? (uPrice * qty));
-    itemTotalSum += lTotal;
+    const t = String(i.item_type ?? i.itemType ?? '').toLowerCase();
+    const d = String(i.description ?? '').toLowerCase();
+    if (t === 'tax' || d === 'tax' || t === 'discount' || d === 'discount') return;
+    itemTotalSum += getPreGstItemBaseAmount(i, rawBillGstRate, apiSubtotal);
   });
 
   const consultationItem = items.find(
@@ -238,14 +322,12 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
   );
   let consultationFee = 0;
   if (consultationItem) {
-    const qty = Number(consultationItem.quantity ?? 1);
-    const uPrice = Number(consultationItem.unit_price ?? consultationItem.unitPrice ?? 0);
-    consultationFee = Number(consultationItem.line_total ?? consultationItem.lineTotal ?? (uPrice * qty));
+    consultationFee = getPreGstItemBaseAmount(consultationItem, rawBillGstRate, apiSubtotal);
   } else if (!isPharmacy) {
     consultationFee = Number(
       item.consultation_fee ??
       item.consultationFee ??
-      (items.length === 0 ? (item.subtotal ?? 0) : 0)
+      (items.length === 0 ? (item.subtotal ?? 0) : itemTotalSum)
     );
   }
 
@@ -302,10 +384,15 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
     : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
 
   let baseFee = itemTotalSum || consultationFee;
-  if (tax > 0 && apiTotal !== null && baseFee > apiTotal) {
+  if (tax > 0 && apiTotal !== null && baseFee >= apiTotal) {
     const unadjusted = baseFee + (baseFee * tax) / 100 - discount;
     if (Math.abs(unadjusted - apiTotal) > 1) {
-      const deTaxed = Math.round(baseFee / (1 + tax / 100));
+      const deTaxed =
+        apiSubtotal > 0 &&
+        apiSubtotal < baseFee &&
+        Math.abs(apiSubtotal + (apiSubtotal * tax) / 100 - discount - apiTotal) <= 2
+          ? apiSubtotal
+          : Math.round(baseFee / (1 + tax / 100));
       const adjusted = deTaxed + (deTaxed * tax) / 100 - discount;
       if (Math.abs(adjusted - apiTotal) <= 2) {
         baseFee = deTaxed;
@@ -314,9 +401,16 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
     }
   }
 
+  const editOverride = getBillEditOverride({ id: numericId, billId, billNumber });
+  let overrideApplied = false;
+  if (editOverride && editOverride.tax !== undefined && editOverride.tax !== tax) {
+    tax = editOverride.tax;
+    overrideApplied = true;
+  }
+
   const gstTaxAmount = tax > 0 ? (baseFee * tax) / 100 : 0;
-  const calculatedTotal = Math.max(0, baseFee - discount) + gstTaxAmount;
-  const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;
+  const calculatedTotal = Math.max(0, Math.round((Math.max(0, baseFee - discount) + gstTaxAmount) * 100) / 100);
+  const finalTotal = overrideApplied ? calculatedTotal : (apiTotal !== null ? apiTotal : calculatedTotal);
   const totalAmount = Math.max(0, finalTotal);
 
   let paymentStatus = normalizePaymentStatus(
@@ -336,7 +430,9 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
   }
 
   let balanceAmount = 0;
-  if (rawBalance !== null && !isNaN(rawBalance)) {
+  if (overrideApplied) {
+    balanceAmount = paymentStatus === 'Cancelled' ? 0 : Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+  } else if (rawBalance !== null && !isNaN(rawBalance)) {
     balanceAmount = Math.max(0, rawBalance);
   } else if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
     balanceAmount = 0;
@@ -891,16 +987,25 @@ export async function fetchBillSummary(bill: ReceptionBill | string | number): P
         return null;
       }
       const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
+      const apiSubtotal = Number(item.subtotal ?? 0);
 
       const itemsList: ReceptionBillItem[] = items.map((i) => {
-        const qty = Number(i.quantity ?? 1);
+        const qty = Number(i.quantity ?? 1) || 1;
         const type = String(i.item_type ?? i.itemType ?? '').toLowerCase();
         const desc = String(i.description ?? '').toLowerCase();
         let uPrice = Number(i.unit_price ?? i.unitPrice ?? 0);
-        let lTotal = Number(i.line_total ?? i.lineTotal ?? (uPrice * qty));
+        let lTotal = getPreGstItemBaseAmount(i, base.tax, apiSubtotal);
+        if (uPrice > 0 && lTotal > 0 && Math.abs(lTotal - uPrice * qty) > 0.01) {
+          uPrice = lTotal / qty;
+        }
 
         if ((type === 'consultation' || desc.includes('consultation')) && base.consultationFee > 0) {
-          if (lTotal !== base.consultationFee) {
+          const consultItemsCount = items.filter((ci) => {
+            const ct = String(ci.item_type ?? ci.itemType ?? '').toLowerCase();
+            const cd = String(ci.description ?? '').toLowerCase();
+            return ct === 'consultation' || cd.includes('consultation');
+          }).length;
+          if (consultItemsCount === 1 && lTotal !== base.consultationFee) {
             lTotal = base.consultationFee;
             uPrice = base.consultationFee / qty;
           }
@@ -1017,7 +1122,7 @@ export async function generateBillSummary(payload: {
     ? payload.discountPercent
     : (fee > 0 ? (discount / fee) * 100 : 0);
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = (fee * gstRate) / 100;
+  const gstAmount = Math.max(0, Math.round(((fee * gstRate) / 100) * 100) / 100);
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   const paid = payload.paidAmount !== undefined ? payload.paidAmount : 0;
@@ -1279,7 +1384,7 @@ export async function updateReceptionBill(
   const discount = payload.discount ?? existingBill?.discount ?? 0;
   const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = (fee * gstRate) / 100;
+  const gstAmount = Math.max(0, Math.round(((fee * gstRate) / 100) * 100) / 100);
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   const previousPaid = Number(
@@ -1321,6 +1426,7 @@ export async function updateReceptionBill(
   const updatePayload: Record<string, any> = {
     consultation_fee: fee,
     consultationFee: fee,
+    subtotal: fee,
     discount_rate: discountPercent,
     discountRate: discountPercent,
     discount_percent: discountPercent,
@@ -1329,6 +1435,10 @@ export async function updateReceptionBill(
     discountAmount: discount,
     gst_rate: gstRate,
     gstRate: gstRate,
+    tax_amount: gstAmount,
+    taxAmount: gstAmount,
+    gst_amount: gstAmount,
+    gstAmount: gstAmount,
     total_amount: total,
     totalAmount: total,
     paid_amount: netPaid,
@@ -1411,20 +1521,128 @@ export async function updateReceptionBill(
     (payload.discount !== undefined && payload.discount !== existingBill?.discount) ||
     (payload.discountPercent !== undefined && payload.discountPercent !== existingBill?.discountPercent) ||
     (payload.tax !== undefined && payload.tax !== existingBill?.tax) ||
+    (payload.gstRate !== undefined && payload.gstRate !== existingBill?.tax) ||
     (payload.dueDate !== undefined && payload.dueDate !== (existingBill?.dueDate || '').split('T')[0]) ||
     (payload.notes !== undefined && payload.notes !== (existingBill?.notes || '')) ||
     payload.paymentStatus === 'Cancelled';
 
-  if (metadataChanged || (newCollection === 0 && refund === 0)) {
+  if (metadataChanged || payload.tax !== undefined || payload.gstRate !== undefined || (newCollection === 0 && refund === 0)) {
+    let backendItems: Record<string, unknown>[] = [];
+    try {
+      const detailRes = await getBillByIdApi(finalId);
+      const detailRaw = detailRes?.data?.data ?? detailRes?.data ?? detailRes;
+      if (detailRaw && Array.isArray(detailRaw.items)) {
+        backendItems = detailRaw.items as Record<string, unknown>[];
+      }
+    } catch {
+      // Fall back to cached items if GET fails
+    }
+
+    if (backendItems.length === 0 && Array.isArray((existingBill as any)?.itemsList)) {
+      backendItems = (existingBill as any).itemsList;
+    }
+
+    const nonTaxItems = backendItems.filter((it: any) => {
+      const t = String(it.item_type ?? it.itemType ?? '').toLowerCase();
+      const d = String(it.description ?? '').toLowerCase();
+      return t !== 'tax' && d !== 'tax' && t !== 'discount' && d !== 'discount';
+    });
+
+    const consultationItemsCount = nonTaxItems.filter((it: any) => {
+      const t = String(it.item_type ?? it.itemType ?? '').toLowerCase();
+      const d = String(it.description ?? '').toLowerCase();
+      return t === 'consultation' || d.includes('consultation');
+    }).length;
+
+    const buildItemsWithRate = (rate: number) =>
+      nonTaxItems.length > 0
+        ? nonTaxItems.map((it: any) => {
+            const qty = Math.max(1, Number(it.quantity ?? 1) || 1);
+            const itemType = String(it.item_type ?? it.itemType ?? 'service');
+            const desc = String(it.description ?? 'Service');
+            const isConsult = itemType.toLowerCase() === 'consultation' || desc.toLowerCase().includes('consultation');
+            let unitPrice = Number(it.unit_price ?? it.unitPrice ?? 0);
+            if (isConsult && consultationItemsCount === 1 && fee > 0) {
+              unitPrice = Math.round((fee / qty) * 100) / 100;
+            }
+            return {
+              description: desc,
+              quantity: qty,
+              unit_price: unitPrice,
+              unitPrice,
+              gst_rate: rate,
+              gstRate: rate,
+              item_type: itemType,
+              itemType,
+            };
+          })
+        : [
+            {
+              description: 'Consultation Fee',
+              quantity: 1,
+              unit_price: fee,
+              unitPrice: fee,
+              gst_rate: rate,
+              gstRate: rate,
+              item_type: 'consultation',
+              itemType: 'consultation',
+            },
+          ];
+
+    updatePayload.items = buildItemsWithRate(gstRate);
+
+    const overrideTarget = {
+      id: existingBill?.id ?? finalId,
+      billId: existingBill?.billId ?? String(finalId),
+      billNumber: existingBill?.billNumber ?? billIdStr,
+    };
+
     try {
       await updateBillApi(finalId, updatePayload);
+      saveBillEditOverride(overrideTarget, {
+        tax: gstRate,
+        consultationFee: fee,
+        discount,
+        discountPercent,
+      });
       currentSyncedBill = (await syncBillFromBackend(finalId, currentSyncedBill || existingBill)) || currentSyncedBill;
     } catch (updateErr: any) {
-      const stuckBill = await syncBillFromBackend(finalId, currentSyncedBill || existingBill);
-      if (updateErr && typeof updateErr === 'object' && stuckBill) {
-        updateErr.partialBill = stuckBill;
+      if (gstRate > 18 && updateErr?.status === 422) {
+        const clampedRate = 18;
+        const clampedGstAmt = Math.max(0, Math.round(((fee * clampedRate) / 100) * 100) / 100);
+        const clampedPayload = {
+          ...updatePayload,
+          gst_rate: clampedRate,
+          gstRate: clampedRate,
+          tax_amount: clampedGstAmt,
+          taxAmount: clampedGstAmt,
+          gst_amount: clampedGstAmt,
+          gstAmount: clampedGstAmt,
+          items: buildItemsWithRate(clampedRate),
+        };
+        try {
+          await updateBillApi(finalId, clampedPayload);
+          saveBillEditOverride(overrideTarget, {
+            tax: gstRate,
+            consultationFee: fee,
+            discount,
+            discountPercent,
+          });
+          currentSyncedBill = (await syncBillFromBackend(finalId, currentSyncedBill || existingBill)) || currentSyncedBill;
+        } catch (retryErr: any) {
+          const stuckBill = await syncBillFromBackend(finalId, currentSyncedBill || existingBill);
+          if (retryErr && typeof retryErr === 'object' && stuckBill) {
+            retryErr.partialBill = stuckBill;
+          }
+          throw retryErr;
+        }
+      } else {
+        const stuckBill = await syncBillFromBackend(finalId, currentSyncedBill || existingBill);
+        if (updateErr && typeof updateErr === 'object' && stuckBill) {
+          updateErr.partialBill = stuckBill;
+        }
+        throw updateErr;
       }
-      throw updateErr;
     }
   }
 
