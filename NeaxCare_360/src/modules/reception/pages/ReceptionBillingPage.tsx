@@ -474,8 +474,12 @@ export function ReceptionBillingPage() {
 
     try {
       const detail = await fetchBillSummary(bill);
-      if (detail?.notes) {
-        setEditNotes(detail.notes);
+      if (detail) {
+        setEditFee(String(detail.consultationFee ?? bill.consultationFee ?? 0));
+        setEditTax(String(detail.tax ?? bill.tax ?? 0));
+        if (detail.notes) {
+          setEditNotes(detail.notes);
+        }
       }
     } catch {
       // Keep defaults
@@ -672,6 +676,14 @@ export function ReceptionBillingPage() {
 
       if (success) {
         showSuccess(`Bill #${editingBill.billNumber || editingBill.billId} updated successfully`);
+        if (
+          summaryBill &&
+          (summaryBill.id === editingBill.id ||
+            summaryBill.billId === editingBill.billId ||
+            summaryBill.billNumber === editingBill.billNumber)
+        ) {
+          setSummaryBill(null);
+        }
         setEditModalOpen(false);
         setEditingBill(null);
         await loadBills(false);
