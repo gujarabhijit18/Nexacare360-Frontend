@@ -849,7 +849,6 @@ export const NotificationsPage: React.FC = () => {
                 setPushModalTab('unsubscribe');
                 setPushModalOpen(true);
               }}
-              title="DELETE /notifications/push/unsubscribe"
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs cursor-pointer transition-colors"
             >
               <Trash2 size={13} />
