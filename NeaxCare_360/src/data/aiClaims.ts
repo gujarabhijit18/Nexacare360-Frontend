@@ -12,7 +12,7 @@ export const claimsKpis = [
 
 export const claimCards = [
   { id: 'CLM-901', patient: 'Eleanor Vance', provider: 'BlueCross', amount: 14500, status: 'Approved', risk: 'low' },
-  { id: 'CLM-902', patient: 'Tony Stark', provider: 'Aetna', amount: 42000, status: 'Under Review', risk: 'medium' },
+  { id: 'CLM-902', patient: 'Tony Starrk', provider: 'Aetna', amount: 42000, status: 'Under Review', risk: 'medium' },
   { id: 'CLM-903', patient: 'Bruce Banner', provider: 'UnitedHealth', amount: 3200, status: 'Pending', risk: 'low' },
   { id: 'CLM-904', patient: 'Unknown Provider', provider: 'QuickCare', amount: 89000, status: 'Rejected', risk: 'high' },
 ];
