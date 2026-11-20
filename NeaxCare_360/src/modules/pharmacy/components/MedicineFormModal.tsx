@@ -45,7 +45,7 @@ const emptyMedicine: Medicine = {
 
 export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
   const { t } = useTranslation();
-  const { suppliers: contextSuppliers } = usePharmacy();
+  const { suppliers: contextSuppliers, medicines } = usePharmacy();
   const [form, setForm] = useState<Medicine>(emptyMedicine);
   const [localError, setLocalError] = useState<string | null>(null);
   const [suppliersList, setSuppliersList] = useState<string[]>([]);
@@ -55,7 +55,14 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   useEffect(() => {
     if (open) {
       const initSupplier = initialValue?.supplier || (initialValue as any)?.manufacturer || '';
-      setForm(initialValue ? { ...initialValue, supplier: initSupplier } : emptyMedicine);
+      const initIsActive = initialValue
+        ? (initialValue.isActive !== false && (initialValue as any).is_active !== false)
+        : true;
+      setForm(
+        initialValue
+          ? { ...initialValue, supplier: initSupplier, isActive: initIsActive, is_active: initIsActive }
+          : emptyMedicine
+      );
       setLocalError(null);
       setIsCustomSupplier(false);
 
@@ -79,7 +86,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             }
           };
 
-          // 1. Context suppliers
+          // 1. Existing medicine manufacturers in catalog & context suppliers
+          (medicines || []).forEach((m) => addName(m.manufacturer || m.supplier));
           (contextSuppliers || []).forEach((s) => addName(s.name));
 
           // 2. listPharmacySuppliersApi
@@ -114,7 +122,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
         isMounted = false;
       };
     }
-  }, [open, initialValue, contextSuppliers]);
+  }, [open, initialValue, contextSuppliers, medicines]);
 
   useEffect(() => {
     if (localError) {
@@ -200,9 +208,11 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       label: t('pharmacyMedicines.modal.expiry', 'Expiry Date'),
       type: 'date',
       required: true,
-      min: todayStr
+      min: initialValue && form.expiryDate === initialValue.expiryDate && initialValue.expiryDate < todayStr
+        ? initialValue.expiryDate
+        : todayStr
     },
-    { key: 'supplier', label: t('pharmacyMedicines.modal.supplier', 'Manufacturer'), type: 'text', required: false, placeholder: 'e.g. Cipla (Optional)' },
+    { key: 'supplier', label: t('pharmacyMedicines.modal.manufacturer', 'Manufacturer'), type: 'text', required: false, placeholder: 'e.g. Cipla (Optional)' },
     { key: 'description', label: t('pharmacyMedicines.modal.description', 'Description'), type: 'text', required: false, placeholder: 'Optional details' },
   ];
 
@@ -231,7 +241,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     }
     if (key === 'expiryDate') {
       const str = String(value ?? '');
-      if (str && str < todayStr) {
+      if (str && str < todayStr && !(initialValue && str === initialValue.expiryDate)) {
         return 'Expiry Date cannot be a back date. Please select a valid future date.';
       }
     }
@@ -378,7 +388,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                 setLocalError('Expiry Date is required.');
                 return;
               }
-              if (expiryDate < todayStr) {
+              if (expiryDate < todayStr && !(initialValue && expiryDate === initialValue.expiryDate)) {
                 setLocalError('Expiry Date cannot be a back date. Please select a valid future date.');
                 return;
               }
@@ -386,6 +396,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               const priceVal = Number(priceStr || 0);
               const qtyVal = Number(qtyStr || 0);
               const reorderVal = Number(reorderStr) > 0 ? Number(reorderStr) : 20;
+              const isActiveVal = initialValue ? form.isActive !== false : true;
 
               try {
                 await onSave({
@@ -400,10 +411,13 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                   price: priceVal,
                   quantity: qtyVal,
                   reorderLevel: reorderVal,
+                  supplier: form.supplier,
+                  manufacturer: form.supplier,
                   warehouse: form.warehouse || form.warehouse_name,
                   warehouse_name: form.warehouse || form.warehouse_name,
                   id: form.id || `MED-${Date.now()}`,
-                  isActive: true,
+                  isActive: isActiveVal,
+                  is_active: isActiveVal,
                 });
               } catch (err) {
                 setLocalError(getApiErrorMessage(err));
@@ -440,7 +454,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                       <input
                         type="text"
                         value={currentSupplier}
-                        placeholder={t('pharmacyMedicines.modal.supplierCustomPlaceholder', 'Enter supplier name')}
+                        placeholder={t('pharmacyMedicines.modal.manufacturerCustomPlaceholder', 'Enter manufacturer name')}
                         onChange={(e) => {
                           setForm((prev) => ({ ...prev, supplier: e.target.value }));
                         }}
@@ -460,9 +474,9 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                           }}
                           className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 pr-8 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all appearance-none cursor-pointer"
                         >
-                          <option value="">{t('pharmacyMedicines.modal.selectSupplierPlaceholder', 'Select Supplier (Optional)')}</option>
+                          <option value="">{t('pharmacyMedicines.modal.selectManufacturerPlaceholder', 'Select Manufacturer (Optional)')}</option>
                           {loadingSuppliers && (
-                            <option value="" disabled>Loading suppliers...</option>
+                            <option value="" disabled>Loading manufacturers...</option>
                           )}
                           {currentSupplier && !suppliersList.includes(currentSupplier) && (
                             <option value={currentSupplier}>{currentSupplier}</option>
@@ -473,7 +487,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                             </option>
                           ))}
                           <option value="__custom__">
-                            + {t('pharmacyMedicines.modal.customSupplierOption', 'Enter Custom Supplier...')}
+                            + {t('pharmacyMedicines.modal.customManufacturerOption', 'Enter Custom Manufacturer...')}
                           </option>
                         </select>
                         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
@@ -535,6 +549,31 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                 </div>
               );
             })}
+            {initialValue && (
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <label className="text-[10px] font-bold uppercase text-neutral-500">
+                  {t('pharmacyMedicines.modal.status', 'Status')} <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={form.isActive !== false ? 'true' : 'false'}
+                    onChange={(e) => {
+                      const active = e.target.value === 'true';
+                      setForm((prev) => ({
+                        ...prev,
+                        isActive: active,
+                        is_active: active,
+                      } as Medicine));
+                    }}
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 pr-8 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs transition-all appearance-none cursor-pointer"
+                  >
+                    <option value="true">{t('common.active', 'Active')}</option>
+                    <option value="false">{t('common.inactive', 'Inactive')}</option>
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
+                </div>
+              </div>
+            )}
             {localError && (
               <div className="sm:col-span-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center justify-between gap-2">
                 <span>{localError}</span>

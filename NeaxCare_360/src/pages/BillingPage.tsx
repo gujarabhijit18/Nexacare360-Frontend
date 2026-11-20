@@ -1938,7 +1938,7 @@ export const BillingPage: React.FC = () => {
           description: item.description,
           quantity: Number(item.quantity),
           unit_price: Number(item.unit_price),
-          gst_rate: Number(item.gst_rate),
+          gst_rate: Number(editGstRate ?? item.gst_rate ?? 0),
           item_type: item.item_type
         })),
       };
@@ -4663,7 +4663,11 @@ export const BillingPage: React.FC = () => {
                       min="0"
                       max="100"
                       value={editGstRate}
-                      onChange={(e) => setEditGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
+                      onChange={(e) => {
+                        const rate = Math.max(0, Math.min(100, Number(e.target.value)));
+                        setEditGstRate(rate);
+                        setEditItems((prev) => prev.map((it) => ({ ...it, gst_rate: rate })));
+                      }}
                       className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
