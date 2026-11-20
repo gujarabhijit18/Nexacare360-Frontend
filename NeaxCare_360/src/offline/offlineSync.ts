@@ -186,11 +186,20 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       await api.rescheduleAppointmentApi({
         ...payload,
         appointment_id: Number(targetId),
+        appointment_date: String(payload.appointment_date ?? ''),
+        appointment_time: String(payload.appointment_time ?? ''),
+        ...(payload.notes !== undefined ? { notes: String(payload.notes) } : {}),
       });
       return;
     }
     if (item.action === 'create') {
-      const res: any = await api.createAppointmentApi(payload);
+      const res: any = await api.createAppointmentApi({
+        ...payload,
+        patient_id: Number(payload.patient_id),
+        doctor_id: Number(payload.doctor_id),
+        appointment_date: String(payload.appointment_date ?? ''),
+        appointment_time: String(payload.appointment_time ?? ''),
+      });
       const serverId = extractRecordId(res);
       if (serverId && serverId !== item.localId) {
         await rememberOfflineIdMap('appointments', item.localId, serverId);
