@@ -3423,7 +3423,7 @@ export function PatientsPage() {
                     render: (r) => {
                       const numericId = (r as { numericId: number }).numericId;
                       return (
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                           <ViewActionButton
                             onClick={() => openPatientDrawer(numericId)}
                             title="View Details"
@@ -3432,21 +3432,23 @@ export function PatientsPage() {
                           {activeRole !== 'nurse' && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => {
                                   const p = patients.find((x) => x.id === numericId);
                                   if (p) openEditModal(p);
                                 }}
-                                className="p-1 text-neutral-500 hover:text-amber-600 hover:bg-neutral-100 rounded-md"
+                                className="shrink-0 p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-500/10 transition-all cursor-pointer"
                                 title="Edit Record"
                               >
-                                <Edit2 size={14} />
+                                <Edit2 size={13} />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => requestDelete(numericId)}
-                                className="p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 rounded-md"
+                                className="shrink-0 p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/10 transition-all cursor-pointer"
                                 title="Delete Record"
                               >
-                                <Trash2 size={14} />
+                                <Trash2 size={13} />
                               </button>
                             </>
                           )}
