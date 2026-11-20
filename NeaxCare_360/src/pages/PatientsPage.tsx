@@ -432,9 +432,11 @@ function isNewTodayPatient(patient: PatientApi, todayStr: string): boolean {
   return false;
 }
 
-async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: number; res: any }> {
+async function fetchAllPatientsList(
+  extraParams: Record<string, unknown> = {}
+): Promise<{ items: PatientApi[]; total: number; res: any }> {
   try {
-    const firstRes = await listPatientsApi({ page: 1, size: 100 });
+    const firstRes = await listPatientsApi({ page: 1, size: 100, ...extraParams });
     const paginated = unwrapPaginated(firstRes);
     let allItems = (paginated.items || []).filter((p) => !p.is_deleted);
     const totalPages = paginated.pages || (paginated.total ? Math.ceil(paginated.total / 100) : 1);
@@ -442,7 +444,7 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
       const promises = [];
       for (let p = 2; p <= totalPages; p++) {
         promises.push(
-          listPatientsApi({ page: p, size: 100 })
+          listPatientsApi({ page: p, size: 100, ...extraParams })
             .then((r) => unwrapPaginated(r).items || [])
             .catch(() => [])
         );
@@ -462,7 +464,7 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
   } catch (err) {
     console.warn('fetchAllPatientsList size 100 failed, trying paginated size 20', err);
     try {
-      const firstRes = await listPatientsApi({ page: 1, size: 20 });
+      const firstRes = await listPatientsApi({ page: 1, size: 20, ...extraParams });
       const paginated = unwrapPaginated(firstRes);
       let allItems = (paginated.items || []).filter((p) => !p.is_deleted);
       const totalPages = paginated.pages || (paginated.total ? Math.ceil(paginated.total / 20) : 1);
@@ -470,7 +472,7 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
         const promises = [];
         for (let p = 2; p <= totalPages; p++) {
           promises.push(
-            listPatientsApi({ page: p, size: 20 })
+            listPatientsApi({ page: p, size: 20, ...extraParams })
               .then((r) => unwrapPaginated(r).items || [])
               .catch(() => [])
           );
@@ -1057,6 +1059,13 @@ function resolveLoggedInDoctorIds(currentUser: any, doctorList: any[]): string[]
   return fromUser;
 }
 
+function resolveNumericLoggedInDoctorId(currentUser: any, doctorList: any[]): number | null {
+  const n = resolveLoggedInDoctorIds(currentUser, doctorList)
+    .map(Number)
+    .find((id) => Number.isFinite(id) && id > 0);
+  return n ?? null;
+}
+
 function collectPatientAllocatedDoctorIds(patient: PatientApi): string[] {
   const p = patient as any;
   const nested = p.doctor || p.assigned_doctor || p.primary_doctor || p.physician || p.doctor_info;
@@ -1237,6 +1246,7 @@ export function PatientsPage() {
   const dbAppointmentsRef = useRef<any[]>([]);
   const allPatientsForCountRef = useRef<PatientApi[]>([]);
   const opdLiveLoadedRef = useRef(false);
+  const doctorApiScopedRef = useRef(false);
   const todayNow = new Date();
   const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const [doctorScopeReady, setDoctorScopeReady] = useState(
@@ -1521,8 +1531,7 @@ export function PatientsPage() {
         if (cancelled) return;
         dbDoctorsRef.current = items;
         setDbDoctors(items);
-        const loggedInIds = resolveLoggedInDoctorIds(currentUser, items);
-        const numericDoctorId = loggedInIds.map(Number).find((n) => Number.isFinite(n) && n > 0);
+        const numericDoctorId = resolveNumericLoggedInDoctorId(currentUser, items);
         const apptItems = await fetchAllAppointmentsList(
           numericDoctorId ? { doctor_id: numericDoctorId } : {}
         );
@@ -1653,8 +1662,7 @@ export function PatientsPage() {
           const docItems = unwrapPaginated(docRes).items || [];
           dbDoctorsRef.current = docItems;
           setDbDoctors(docItems);
-          const loggedInIds = resolveLoggedInDoctorIds(currentUser, docItems);
-          const numericDoctorId = loggedInIds.map(Number).find((n) => Number.isFinite(n) && n > 0);
+          const numericDoctorId = resolveNumericLoggedInDoctorId(currentUser, docItems);
           const apptItems = await fetchAllAppointmentsList(
             numericDoctorId ? { doctor_id: numericDoctorId } : {}
           );
@@ -1662,6 +1670,13 @@ export function PatientsPage() {
           setDbAppointments(apptItems);
         } catch { }
       }
+
+      const doctorListForScope = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+      const numericDoctorId = isDoctor
+        ? resolveNumericLoggedInDoctorId(currentUser, doctorListForScope)
+        : null;
+      const doctorQuery = numericDoctorId ? { doctor_id: numericDoctorId } : {};
+      doctorApiScopedRef.current = Boolean(numericDoctorId);
 
       let fullList = allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount;
 
@@ -1698,15 +1713,13 @@ export function PatientsPage() {
               clearApiCache('/patients');
               clearApiCache('/appointments');
             }
-            const { items: fullItems, res: fullRes } = await fetchAllPatientsList();
+            const { items: fullItems, res: fullRes } = await fetchAllPatientsList(doctorQuery);
             if (fullItems.length > 0) {
               fullList = fullItems;
               allPatientsForCountRef.current = fullItems;
               setAllPatientsForCount(fullItems);
               setAllPatients(fullItems);
-              if (!isDoctor) {
-                applyPatientApiCounts(fullRes, true);
-              }
+              applyPatientApiCounts(fullRes, true);
             }
             if (filters.category === 'opd') {
               opdLiveLoadedRef.current = true;
@@ -1754,7 +1767,7 @@ export function PatientsPage() {
         const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
         const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
         let scoped = fullList;
-        if (isDoctor) {
+        if (isDoctor && !doctorApiScopedRef.current) {
           scoped = scoped.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole));
         }
 
@@ -1848,6 +1861,7 @@ export function PatientsPage() {
               page: pagination.page,
               size: pagination.size,
               ...dateParams,
+              ...doctorQuery,
             });
           } catch (searchErr) {
             console.warn('searchPatientsApi error, falling back to listPatientsApi:', searchErr);
@@ -1857,6 +1871,7 @@ export function PatientsPage() {
               sort_by: sortBy,
               sort_order: sortOrder,
               ...dateParams,
+              ...doctorQuery,
             });
           }
         } else if (activeFiltersExist) {
@@ -1864,6 +1879,7 @@ export function PatientsPage() {
             page: pagination.page,
             size: pagination.size,
             ...dateParams,
+            ...doctorQuery,
           };
           if (filters.gender !== 'All') filterParams.gender = filters.gender;
           if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
@@ -1881,6 +1897,7 @@ export function PatientsPage() {
               sort_by: sortBy,
               sort_order: sortOrder,
               ...dateParams,
+              ...doctorQuery,
             });
           }
         } else {
@@ -1890,15 +1907,14 @@ export function PatientsPage() {
             sort_by: sortBy,
             sort_order: sortOrder,
             ...dateParams,
+            ...doctorQuery,
           });
         }
 
-        if (!isDoctor) {
-          applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
-        }
+        applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
         const paginated = unwrapPaginated(res);
         let fallbackItems = (paginated.items || []).filter((p) => !p.is_deleted);
-        if (isDoctor) {
+        if (isDoctor && !doctorApiScopedRef.current) {
           const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
           const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
           fallbackItems = fallbackItems.filter((p) =>
@@ -1934,21 +1950,13 @@ export function PatientsPage() {
         } else {
           items = fallbackItems;
           setPatients(items);
-          if (isDoctor) {
-            setPagination((p) => ({
-              ...p,
-              total: items.length,
-              pages: Math.ceil(items.length / (p.size || pagination.size)) || 1,
-            }));
-          } else {
-            setPagination((p) => ({
-              ...p,
-              page: paginated.page || p.page,
-              size: paginated.size || p.size,
-              total: typeof paginated.total === 'number' ? paginated.total : items.length,
-              pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
-            }));
-          }
+          setPagination((p) => ({
+            ...p,
+            page: paginated.page || p.page,
+            size: paginated.size || p.size,
+            total: typeof paginated.total === 'number' ? paginated.total : items.length,
+            pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
+          }));
         }
       }
 
@@ -2025,9 +2033,17 @@ export function PatientsPage() {
       if (isNurseRoleUser(currentUser, activeRole)) {
         return;
       }
+      if (isDoctorRoleUser(currentUser, activeRole) && !doctorScopeReady) {
+        return;
+      }
       try {
-        const { items, res } = await fetchAllPatientsList();
-        if (res && !isDoctorRoleUser(currentUser, activeRole)) {
+        const doctorList = dbDoctorsRef.current;
+        const doctorId = isDoctorRoleUser(currentUser, activeRole)
+          ? resolveNumericLoggedInDoctorId(currentUser, doctorList)
+          : null;
+        doctorApiScopedRef.current = Boolean(doctorId);
+        const { items, res } = await fetchAllPatientsList(doctorId ? { doctor_id: doctorId } : {});
+        if (res) {
           applyPatientApiCounts(res, true);
         }
         if (items.length > 0) {
@@ -2040,7 +2056,7 @@ export function PatientsPage() {
       }
     };
     fetchAllForCount();
-  }, [applyPatientApiCounts, currentUser?.id, currentUser?.role, activeRole]);
+  }, [applyPatientApiCounts, currentUser?.id, currentUser?.role, activeRole, doctorScopeReady]);
 
   const handleApplyDateFilter = () => {
     if (fromDate && toDate && fromDate > toDate) {
@@ -2712,7 +2728,6 @@ export function PatientsPage() {
 
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
   const isNurseView = isNurseRoleUser(currentUser, activeRole);
-  const isScopedStaffView = isDoctorView || isNurseView;
 
   const countSourcePatients = useMemo(() => {
     const source = getPatientsCountSource(
@@ -2720,54 +2735,54 @@ export function PatientsPage() {
       allPatients,
       patients
     );
-    if (!isDoctorView) return source;
+    if (!isDoctorView || doctorApiScopedRef.current) return source;
     const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
     const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
     return source.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole));
   }, [allPatientsForCount, allPatients, patients, isDoctorView, currentUser, activeRole, dbDoctors, dbAppointments]);
 
   const totalPatients = useMemo(() => {
-    if (isScopedStaffView) {
+    if (isNurseView) {
       return countSourcePatients.length || 0;
     }
     if (typeof totalPatientsCount === 'number') {
       return totalPatientsCount;
     }
     return (countSourcePatients.length) || 0;
-  }, [isScopedStaffView, totalPatientsCount, countSourcePatients]);
+  }, [isNurseView, totalPatientsCount, countSourcePatients]);
 
   const activeCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiActiveCount === 'number') {
+    if (!isNurseView && typeof apiActiveCount === 'number') {
       return apiActiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active').length;
     }
     return 0;
-  }, [isScopedStaffView, apiActiveCount, countSourcePatients]);
+  }, [isNurseView, apiActiveCount, countSourcePatients]);
 
   const inactiveCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiInactiveCount === 'number') {
+    if (!isNurseView && typeof apiInactiveCount === 'number') {
       return apiInactiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() !== 'active').length;
     }
     return 0;
-  }, [isScopedStaffView, apiInactiveCount, countSourcePatients]);
+  }, [isNurseView, apiInactiveCount, countSourcePatients]);
 
   const thisMonthCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiThisMonthCount === 'number') {
+    if (!isNurseView && typeof apiThisMonthCount === 'number') {
       return apiThisMonthCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(isThisMonthPatient).length;
     }
     return 0;
-  }, [isScopedStaffView, apiThisMonthCount, countSourcePatients]);
+  }, [isNurseView, apiThisMonthCount, countSourcePatients]);
 
   const cityCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiCityCount === 'number') {
+    if (!isNurseView && typeof apiCityCount === 'number') {
       return apiCityCount;
     }
     if (countSourcePatients.length > 0) {
@@ -2780,27 +2795,27 @@ export function PatientsPage() {
       return set.size;
     }
     return 0;
-  }, [isScopedStaffView, apiCityCount, countSourcePatients]);
+  }, [isNurseView, apiCityCount, countSourcePatients]);
 
   const todayDischargeCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiTodayDischargeCount === 'number') {
+    if (!isNurseView && typeof apiTodayDischargeCount === 'number') {
       return apiTodayDischargeCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
     }
     return 0;
-  }, [isScopedStaffView, apiTodayDischargeCount, countSourcePatients, todayStr]);
+  }, [isNurseView, apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiIpdCount === 'number') {
+    if (!isNurseView && typeof apiIpdCount === 'number') {
       return apiIpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(hasActiveBedAllocation).length;
     }
     return 0;
-  }, [isScopedStaffView, apiIpdCount, countSourcePatients]);
+  }, [isNurseView, apiIpdCount, countSourcePatients]);
 
   const opdAppointmentPatientIds = useMemo(
     () => collectOpdPatientIds(dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments),
@@ -2808,24 +2823,24 @@ export function PatientsPage() {
   );
 
   const opdCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiOpdCount === 'number') {
+    if (!isNurseView && typeof apiOpdCount === 'number') {
       return apiOpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => matchesOpdCardPatient(p, opdAppointmentPatientIds)).length;
     }
     return 0;
-  }, [isScopedStaffView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
+  }, [isNurseView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
 
   const newTodayCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiNewTodayCount === 'number') {
+    if (!isNurseView && typeof apiNewTodayCount === 'number') {
       return apiNewTodayCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => isNewTodayPatient(p, todayStr)).length;
     }
     return 0;
-  }, [isScopedStaffView, apiNewTodayCount, countSourcePatients, todayStr]);
+  }, [isNurseView, apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
