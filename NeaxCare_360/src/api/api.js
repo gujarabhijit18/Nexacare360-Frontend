@@ -3968,21 +3968,45 @@ export const listStockTransactionsApi = async (params = {}) =>
 
 export const getStockTransactionByIdApi = async (id) =>
   handleApiRequest(async () => {
+    const numericId = String(id).replace(/\D/g, "") || id;
+
+    // OpenAPI: GET /api/v1/inventory/stock-transactions/{transaction_id}
     try {
-      const res = await api.get(`/inventory/transactions/${id}`);
-      if (res && res.data) {
-        return { success: true, data: res.data?.data ?? res.data };
+      const res = await api.get(`/inventory/stock-transactions/${numericId}`);
+      const payload = res?.data?.data ?? res?.data;
+      if (payload && (payload.id != null || payload.transaction_number)) {
+        return { success: true, data: payload };
       }
     } catch (err) {
-      console.warn(`[API] GET /inventory/transactions/${id} fallback:`, err?.message);
+      console.warn(`[API] GET /inventory/stock-transactions/${numericId}:`, err?.message);
+    }
+
+    try {
+      const listRes = await api.get("/inventory/transactions", { params: { page: 1, size: 100 } });
+      const rawData = listRes?.data ?? listRes;
+      const items = Array.isArray(rawData?.items)
+        ? rawData.items
+        : Array.isArray(rawData?.data?.items)
+          ? rawData.data.items
+          : Array.isArray(rawData?.data)
+            ? rawData.data
+            : Array.isArray(rawData)
+              ? rawData
+              : [];
+      const fromList = items.find(t => String(t.id) === String(id) || String(t.id) === String(numericId));
+      if (fromList) {
+        return { success: true, data: fromList };
+      }
+    } catch (err) {
+      console.warn('[API] GET /inventory/transactions list fallback:', err?.message);
     }
 
     const txs = getLocalTransactions();
-    const found = txs.find(t => String(t.id) === String(id));
+    const found = txs.find(t => String(t.id) === String(id) || String(t.id) === String(numericId));
     if (found) {
       return { success: true, data: found };
     }
-    return { success: true, data: { id, transaction_number: `STK-${id}` } };
+    throw new Error(`Stock transaction ${id} was not found.`);
   });
 
 export const createStockTransactionApi = async (payload) =>
@@ -4069,8 +4093,7 @@ export const updateStockTransactionApi = async (id, payload) =>
 
     const numericId = String(id).replace(/\D/g, "") || id;
     const endpoints = [
-      { method: 'put', url: `/inventory/transactions/${numericId}` },
-      { method: 'patch', url: `/inventory/transactions/${numericId}` },
+      { method: 'put', url: `/inventory/stock-transactions/${numericId}` },
     ];
 
     for (const ep of endpoints) {
@@ -4098,7 +4121,7 @@ export const deleteStockTransactionApi = async (id) =>
 
     const numericId = String(id).replace(/\D/g, "") || id;
     try {
-      await api.delete(`/inventory/transactions/${numericId}`, { data: { transaction_id: Number(numericId) || numericId } });
+      await api.delete(`/inventory/stock-transactions/${numericId}`);
     } catch (err) {
       if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 403) {
         console.warn('deleteStockTransactionApi warning:', err);
