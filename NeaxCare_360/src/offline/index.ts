@@ -25,6 +25,13 @@ export type { OfflineDataScope } from './offlineScope';
 export type { OfflineMetadataRecord, OfflineEntityRecord, OfflineStoreName } from './offlineDb';
 
 export {
+  OFFLINE_PAGE_IDS,
+  saveOfflinePageSnapshot,
+  readOfflinePageSnapshot,
+} from './offlinePageCache';
+export type { OfflinePageSnapshot } from './offlinePageCache';
+
+export {
   MAX_OFFLINE_SESSION_MS,
   AUTH_SOURCE_STORAGE_KEY,
   saveVerifiedOfflineSession,

@@ -10,9 +10,10 @@ import {
 } from './offlineScope';
 
 export const OFFLINE_DB_NAME = 'nexacare_offline_db';
-export const OFFLINE_DB_VERSION = 2;
+/** Must be >= any version already in the browser (v3 added doctors/sync_queue/by-phone). */
+export const OFFLINE_DB_VERSION = 4;
 
-export type OfflineStoreName = 'patients' | 'appointments';
+export type OfflineStoreName = 'patients' | 'appointments' | 'doctors';
 
 export interface OfflineMetadataRecord {
   key: string;
@@ -41,6 +42,11 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineEntityRecord<Appointment>;
     indexes: { 'by-scope': string };
   };
+  doctors: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
   metadata: {
     key: string;
     value: OfflineMetadataRecord;
@@ -48,6 +54,16 @@ interface NexaCareOfflineDB extends DBSchema {
   auth_sessions: {
     key: string;
     value: VerifiedOfflineSessionRecord;
+    indexes: { 'by-phone': string };
+  };
+  sync_queue: {
+    key: string;
+    value: { id: string; scopeKey: string; status: string };
+    indexes: { 'by-scope': string; 'by-status': string };
+  };
+  id_map: {
+    key: string;
+    value: { key: string };
   };
 }
 
@@ -57,25 +73,47 @@ function isIndexedDbAvailable(): boolean {
   return typeof indexedDB !== 'undefined';
 }
 
+function ensureOfflineStores(
+  db: IDBPDatabase<NexaCareOfflineDB>,
+  transaction: { objectStore: (name: 'auth_sessions') => { indexNames: DOMStringList; createIndex: (name: 'by-phone', key: 'phone') => unknown } }
+) {
+  if (!db.objectStoreNames.contains('patients')) {
+    const patients = db.createObjectStore('patients', { keyPath: 'cacheKey' });
+    patients.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('appointments')) {
+    const appointments = db.createObjectStore('appointments', { keyPath: 'cacheKey' });
+    appointments.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('doctors')) {
+    const doctors = db.createObjectStore('doctors', { keyPath: 'cacheKey' });
+    doctors.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('metadata')) {
+    db.createObjectStore('metadata', { keyPath: 'key' });
+  }
+  if (!db.objectStoreNames.contains('auth_sessions')) {
+    const auth = db.createObjectStore('auth_sessions', { keyPath: 'email' });
+    auth.createIndex('by-phone', 'phone');
+  } else if (!transaction.objectStore('auth_sessions').indexNames.contains('by-phone')) {
+    transaction.objectStore('auth_sessions').createIndex('by-phone', 'phone');
+  }
+  if (!db.objectStoreNames.contains('sync_queue')) {
+    const queue = db.createObjectStore('sync_queue', { keyPath: 'id' });
+    queue.createIndex('by-scope', 'scopeKey');
+    queue.createIndex('by-status', 'status');
+  }
+  if (!db.objectStoreNames.contains('id_map')) {
+    db.createObjectStore('id_map', { keyPath: 'key' });
+  }
+}
+
 export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | null> {
   if (!isIndexedDbAvailable()) return null;
   if (!dbPromise) {
     dbPromise = openDB<NexaCareOfflineDB>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
-      upgrade(db) {
-        if (!db.objectStoreNames.contains('patients')) {
-          const patients = db.createObjectStore('patients', { keyPath: 'cacheKey' });
-          patients.createIndex('by-scope', 'scopeKey');
-        }
-        if (!db.objectStoreNames.contains('appointments')) {
-          const appointments = db.createObjectStore('appointments', { keyPath: 'cacheKey' });
-          appointments.createIndex('by-scope', 'scopeKey');
-        }
-        if (!db.objectStoreNames.contains('metadata')) {
-          db.createObjectStore('metadata', { keyPath: 'key' });
-        }
-        if (!db.objectStoreNames.contains('auth_sessions')) {
-          db.createObjectStore('auth_sessions', { keyPath: 'email' });
-        }
+      upgrade(db, _oldVersion, _newVersion, transaction) {
+        ensureOfflineStores(db, transaction);
       },
     }).catch((err) => {
       console.warn('Failed to open offline IndexedDB:', err);
@@ -300,7 +338,7 @@ export async function clearOfflineStore(store: OfflineStoreName): Promise<void> 
   }
 }
 
-/** Removes cached clinical data, metadata, and sealed auth sessions. Used on logout / confirmed 401. */
+/** Wipes all offline stores. Do not call on normal logout — that must keep sealed auth sessions. */
 export async function clearAllOfflineData(): Promise<void> {
   try {
     const db = await getOfflineDb();

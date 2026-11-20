@@ -183,7 +183,9 @@ export function LoginPage() {
   const [rolesList, setRolesList] = useState<string[]>([]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('nexacare_remember_email');
+    const saved =
+      localStorage.getItem('nexacare_remember_email') ||
+      localStorage.getItem('nexacare_last_offline_email');
     if (location.state && (location.state as { email?: string }).email) {
       const regEmail = (location.state as { email: string }).email;
       setEmail(regEmail);
@@ -205,6 +207,10 @@ export function LoginPage() {
 
   useEffect(() => {
     const loadRoles = async () => {
+      if (isBrowserOffline()) {
+        setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab']);
+        return;
+      }
       try {
         const response = await getRolesApi();
         if (response && response.success && Array.isArray(response.data)) {
@@ -720,18 +726,18 @@ export function LoginPage() {
     const sessionOk = loginWithApiUser(appProfile);
     if (sessionOk) {
       markOfflineVerifiedMode(false);
-      if (password && loginMethod === 'email-password') {
-        await saveVerifiedOfflineSession({
-          profile: {
-            ...appProfile,
-            hospital_id: profileData?.hospital_id,
-          },
-          accessToken,
-          refreshToken,
-          password,
-          hospitalId: profileData?.hospital_id,
-        });
-      }
+      await saveVerifiedOfflineSession({
+        profile: {
+          ...appProfile,
+          hospital_id: profileData?.hospital_id,
+        },
+        accessToken,
+        refreshToken,
+        password: loginMethod === 'email-password' ? password : undefined,
+        loginEmail: currentEmail,
+        loginPhone: currentPhone,
+        hospitalId: profileData?.hospital_id,
+      });
       if (rememberMe && currentEmail) {
         localStorage.setItem('nexacare_remember_email', currentEmail);
       } else if (!rememberMe) {
@@ -901,6 +907,10 @@ export function LoginPage() {
           setError('Your offline session has expired. Connect to the network and sign in again.');
         } else if (unlocked.reason === 'invalid_password') {
           setError('Incorrect email or password for your last verified session.');
+        } else {
+          setError(
+            'You are offline. Sign in once while online with this email and password, then you can use offline login on this device.'
+          );
         }
         return false;
       }
@@ -943,7 +953,6 @@ export function LoginPage() {
           setLoading(false);
           return;
         }
-        setError('You are offline and no verified session is available for this account.');
       } catch (err) {
         setError(getApiErrorMessage(err));
       } finally {

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, RefreshCw, WifiOff } from 'lucide-react';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import type { NetworkStatus } from '@/utils/networkConnectivity';
-import { getStoredAuthSource, isOfflineVerifiedMode } from '@/offline/offlineAuth';
+import { useApp } from '@/context/AppContext';
+import { isOfflineVerifiedMode } from '@/offline/offlineAuth';
 
 const ONLINE_BANNER_MS = 3200;
 
@@ -26,6 +27,7 @@ const STATUS_COPY: Record<
 
 export function NetworkStatusBanner() {
   const { status } = useNetworkStatus();
+  const { currentUser } = useApp();
   const previousStatus = useRef<NetworkStatus>(status);
   const [showOnline, setShowOnline] = useState(false);
 
@@ -48,8 +50,7 @@ export function NetworkStatusBanner() {
   const visible = status === 'offline' || status === 'reconnecting' || showOnline;
   if (!visible) return null;
 
-  const usingVerifiedSession =
-    isOfflineVerifiedMode() || getStoredAuthSource() === 'backend';
+  const usingVerifiedSession = Boolean(currentUser) && isOfflineVerifiedMode();
   const copy =
     status === 'offline' && usingVerifiedSession
       ? {
