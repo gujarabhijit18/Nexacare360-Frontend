@@ -830,13 +830,47 @@ const parseFinalBillsList = (data: unknown): FinalBillListItem[] => {
   return [];
 };
 
-const parseActiveDischargesList = (payload: unknown): ActiveDischarge[] => {
-  if (Array.isArray(payload)) return payload as ActiveDischarge[];
-  if (!payload || typeof payload !== 'object') return [];
+const looksLikeDischargeRecord = (item: unknown): boolean => {
+  if (!item || typeof item !== 'object') return false;
+  const rec = item as Record<string, unknown>;
+  return isValidNumericId(rec.id) && ('discharge_number' in rec || 'patient_id' in rec || 'appointment_id' in rec);
+};
+
+const parseActiveDischargesList = (payload: unknown, depth = 0): ActiveDischarge[] => {
+  if (Array.isArray(payload)) {
+    if (payload.length === 0 || looksLikeDischargeRecord(payload[0])) {
+      return payload as ActiveDischarge[];
+    }
+    return [];
+  }
+  if (!payload || typeof payload !== 'object' || depth > 4) return [];
+
   const nested = payload as Record<string, unknown>;
-  const candidates = [nested.data, nested.items, (nested.data as any)?.items, (nested.data as any)?.data];
-  for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate as ActiveDischarge[];
+  const preferredKeys = ['discharges', 'items', 'results', 'records', 'data'];
+  for (const key of preferredKeys) {
+    const candidate = nested[key];
+    if (Array.isArray(candidate)) {
+      if (candidate.length === 0 || looksLikeDischargeRecord(candidate[0])) {
+        return candidate as ActiveDischarge[];
+      }
+      continue;
+    }
+    if (candidate && typeof candidate === 'object') {
+      const inner = parseActiveDischargesList(candidate, depth + 1);
+      if (inner.length > 0) return inner;
+    }
+  }
+
+  for (const value of Object.values(nested)) {
+    if (Array.isArray(value) && (value.length === 0 || looksLikeDischargeRecord(value[0]))) {
+      return value as ActiveDischarge[];
+    }
+  }
+  for (const value of Object.values(nested)) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const inner = parseActiveDischargesList(value, depth + 1);
+      if (inner.length > 0) return inner;
+    }
   }
   return [];
 };
@@ -1765,7 +1799,8 @@ const DischargeClearancesPage: React.FC = () => {
   const fetchActiveDischarges = useCallback(async () => {
     try {
       const response = await getActiveDischargesApi();
-      setActiveDischarges(parseActiveDischargesList(response?.data ?? response));
+      // API may return `{ data: Discharge[] }` or `{ data: { counts }, discharges: Discharge[] }`.
+      setActiveDischarges(parseActiveDischargesList(response));
     } catch (error) {
       showApiError(error, 'Failed to load active discharges');
     }

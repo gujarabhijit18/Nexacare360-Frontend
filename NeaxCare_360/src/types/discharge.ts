@@ -40,6 +40,23 @@ export interface ActiveDischarge {
   updated_at: string;
 }
 
+/** Live GET /discharge/active wraps rows in `discharges` and puts pending counts in `data`. */
+export interface ActiveDischargesListPayload {
+  pharmacy_pending?: number;
+  billing_pending?: number;
+  payment_pending?: number;
+  doctor_approval_pending?: number;
+  discharges?: ActiveDischarge[];
+  items?: ActiveDischarge[];
+  data?: ActiveDischarge[] | ActiveDischargesListPayload;
+}
+
+export type ActiveDischargesApiResponse = ApiResponse<
+  ActiveDischarge[] | ActiveDischargesListPayload
+> & {
+  discharges?: ActiveDischarge[];
+};
+
 export interface ClearanceStatus {
   pharmacy_cleared: boolean;
   pharmacy_cleared_at: string | null;
