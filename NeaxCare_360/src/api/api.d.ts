@@ -3416,6 +3416,13 @@ export declare const deleteNurseMedicationLogApi: (
 
 export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any[]>>;
 
+export declare const listNurseMedicationLogsApi: (params?: {
+  prescription_id?: number | string;
+  patient_id?: number | string;
+  nurse_id?: number | string;
+  status?: string;
+}) => Promise<ApiResponse<any[]>>;
+
 export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
@@ -3571,6 +3578,11 @@ export interface NurseTaskStatusUpdatePayload {
 }
 
 export declare const parseNurseId: (nurseId: any) => number;
+
+export declare const getNurseTaskByIdApi: (
+  nurseId: number | string,
+  taskId: number | string
+) => Promise<ApiResponse<NurseTaskResponse>>;
 
 export declare const updateNurseTaskStatusApi: (
   nurseId: number | string,

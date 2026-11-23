@@ -37,6 +37,7 @@ import {
   getNurseByIdApi,
   listStaffApi,
   listDoctorsApi,
+  getDoctorByIdApi,
   listAppointmentsApi,
   getPatientAppointmentsApi,
   getAppointmentByIdApi,
@@ -51,6 +52,7 @@ import {
   updateNurseEmergencyAlertApi,
   deleteNurseEmergencyAlertApi,
   parseNurseId,
+  clearApiCache,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -66,6 +68,7 @@ export const ABNORMAL_ACTIVITIES = [
   'Cardiac Arrhythmia',
   'Code Blue / Cardiac Arrest',
   'Sudden Unresponsiveness / Fall',
+  'Other',
 ];
 
 interface PatientOption {
@@ -177,7 +180,7 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
  * Schema: EmergencyAlertResponse { id, patient_id, nurse_id, emergency_type, message, created_at }
  */
 const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
-  const rawAppt = item?.appointment_id ?? item?.appointmentId;
+  const rawAppt = item?.appointment_id ?? item?.appointmentId ?? item?.appointment?.id;
   const parsedAppt = rawAppt !== undefined && rawAppt !== null && rawAppt !== '' ? Number(rawAppt) : null;
   return {
     id: Number(item?.id ?? item?.alert_id ?? 0),
@@ -188,6 +191,49 @@ const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
     message: String(item?.message || item?.notes || item?.description || ''),
     created_at: String(item?.created_at || item?.createdAt || item?.timestamp || ''),
   };
+};
+
+const formatDoctorNameClean = (raw?: string | null): string => {
+  const val = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!val || val === '—') return '';
+  const lower = val.toLowerCase();
+  if (lower === 'physician' || lower === 'dr. physician' || lower === 'attending physician') return '';
+  return /^dr\.?\s/i.test(val) ? val : `Dr. ${val}`;
+};
+
+const getDoctorFromAppointment = (
+  appt: any,
+  docMap: Map<string, { id: number; name: string; specialty?: string }>
+): string => {
+  if (!appt || typeof appt !== 'object') return '';
+  const direct = formatDoctorNameClean(appt.doctor_name || appt.doctorName);
+  if (direct) return direct;
+
+  if (appt.doctor && typeof appt.doctor === 'object') {
+    const nested = formatDoctorNameClean(
+      appt.doctor.full_name ||
+        appt.doctor.name ||
+        `${appt.doctor.first_name || ''} ${appt.doctor.last_name || ''}`.trim() ||
+        appt.doctor.user?.full_name ||
+        appt.doctor.user?.name
+    );
+    if (nested) return nested;
+  }
+
+  const idCandidates = [
+    appt.doctor_id,
+    appt.doctorId,
+    appt.doctor?.id,
+    appt.doctor?.doctor_id,
+    appt.doctor?.user_id,
+  ].filter(v => v !== undefined && v !== null && String(v).trim() !== '');
+
+  for (const cand of idCandidates) {
+    const matched = docMap.get(String(cand).trim());
+    if (matched?.name) return matched.name;
+  }
+
+  return '';
 };
 
 const PATIENT_UPDATE_EDITS_KEY = 'nexacare_patient_update_edits_v1';
@@ -356,6 +402,7 @@ export function NurseCommunicationPage() {
   const [editingAlert, setEditingAlert] = useState<EmergencyAlertRecord | null>(null);
   const [loadingEditAlert, setLoadingEditAlert] = useState(false);
   const [editAlertType, setEditAlertType] = useState<string>(ABNORMAL_ACTIVITIES[0]);
+  const [editCustomAlertType, setEditCustomAlertType] = useState<string>('');
   const [editAlertAppointmentId, setEditAlertAppointmentId] = useState<string>('');
   const [editAlertMessage, setEditAlertMessage] = useState<string>('');
   const [isSavingAlertEdit, setIsSavingAlertEdit] = useState(false);
@@ -381,6 +428,7 @@ export function NurseCommunicationPage() {
 
   // Form states: Emergency Alert to Attending Doctor
   const [abnormalActivity, setAbnormalActivity] = useState<string>('Critical Vitals Spike');
+  const [customEmergencyType, setCustomEmergencyType] = useState<string>('');
   const [emergencyNotes, setEmergencyNotes] = useState<string>('');
   const [isSendingAlert, setIsSendingAlert] = useState(false);
 
@@ -411,12 +459,18 @@ export function NurseCommunicationPage() {
 
   // Doctors lookup map
   const [doctorsMap, setDoctorsMap] = useState<Map<string, { id: number; name: string; specialty?: string }>>(new Map());
+  const doctorsMapRef = useRef(doctorsMap);
+  doctorsMapRef.current = doctorsMap;
   // Nurses lookup map (Nurse ID -> Name & code)
   const [nursesMap, setNursesMap] = useState<Map<number, { id: number; name: string; code?: string }>>(new Map());
   const fetchedNurseIdsRef = useRef<Set<number>>(new Set());
   // Appointments lookup caches from backend API
   const [allAppointmentsByPatient, setAllAppointmentsByPatient] = useState<Map<number, any[]>>(new Map());
   const [appointmentsByIdMap, setAppointmentsByIdMap] = useState<Map<number, any>>(new Map());
+  const appointmentsByIdRef = useRef(appointmentsByIdMap);
+  appointmentsByIdRef.current = appointmentsByIdMap;
+  const fetchedAppointmentIdsRef = useRef<Set<number>>(new Set());
+  const fetchedDoctorIdsRef = useRef<Set<string>>(new Set());
   // Appointments for the selected patient
   const [patientAppointments, setPatientAppointments] = useState<any[]>([]);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<string>('');
@@ -525,17 +579,33 @@ export function NurseCommunicationPage() {
 
         if (!isMounted) return;
 
-        // Build doctors map
+        // Build doctors map indexed by id, doctor_id, and user_id
         const docMap = new Map<string, { id: number; name: string; specialty?: string }>();
         if (doctorsRes.status === 'fulfilled') {
-          const raw = (doctorsRes.value as any)?.data ?? doctorsRes.value;
-          const docItems: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+          const docItems = unwrapList(doctorsRes.value);
           docItems.forEach((d: any) => {
-            const docId = d.id ?? d.doctor_id;
-            const docName = (d.name || `${d.first_name || ''} ${d.last_name || ''}`).trim();
-            const formattedName = docName.startsWith('Dr.') ? docName : `Dr. ${docName}`;
-            if (docId != null) {
-              docMap.set(String(docId), { id: Number(docId), name: formattedName, specialty: d.specialty || d.department });
+            const docId = d.id ?? d.doctor_id ?? d.user_id;
+            const rawName =
+              d.full_name ||
+              d.name ||
+              d.doctor_name ||
+              `${d.first_name || ''} ${d.last_name || ''}`.trim() ||
+              d.user?.full_name ||
+              d.user?.name ||
+              '';
+            const formattedName = formatDoctorNameClean(rawName);
+            if (docId != null && formattedName) {
+              const entry = {
+                id: Number(docId),
+                name: formattedName,
+                specialty: d.specialty || d.department_name || d.department,
+              };
+              [d.id, d.doctor_id, d.user_id].forEach((k: any) => {
+                if (k !== undefined && k !== null && String(k).trim() !== '') {
+                  docMap.set(String(k).trim(), entry);
+                  fetchedDoctorIdsRef.current.add(String(k).trim());
+                }
+              });
             }
           });
         }
@@ -624,29 +694,18 @@ export function NurseCommunicationPage() {
           if (firstAppt) {
             apptId = firstAppt.id != null ? String(firstAppt.id) : '';
             apptNumber = firstAppt.appointment_number || (apptId ? `APT-${apptId}` : '');
-            if (firstAppt.doctor_name) {
-              const name = firstAppt.doctor_name.trim();
-              docName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
-            } else if (firstAppt.doctor_id && docMap.has(String(firstAppt.doctor_id))) {
-              docName = docMap.get(String(firstAppt.doctor_id))!.name;
-            }
+            docName = getDoctorFromAppointment(firstAppt, docMap);
           }
 
           if (!docName) {
-            const dId = rawP.doctor_id ?? rawP.doctorId ?? rawP.assigned_doctor_id;
-            if (dId && docMap.has(String(dId))) {
-              docName = docMap.get(String(dId))!.name;
-            } else if (rawP.doctor_name || rawP.attending_physician || rawP.doctor) {
-              const name = String(rawP.doctor_name || rawP.attending_physician || rawP.doctor).trim();
-              if (name && name.toLowerCase() !== 'dr. physician') {
-                docName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
-              }
-            }
-          }
-
-          if (!docName) {
-            const defaultDoc = Array.from(docMap.values())[0];
-            docName = defaultDoc?.name || 'Attending Physician';
+            docName = getDoctorFromAppointment(
+              {
+                doctor_id: rawP.doctor_id ?? rawP.doctorId ?? rawP.assigned_doctor_id,
+                doctor_name: rawP.doctor_name || rawP.attending_physician || (typeof rawP.doctor === 'string' ? rawP.doctor : ''),
+                doctor: typeof rawP.doctor === 'object' ? rawP.doctor : undefined,
+              },
+              docMap
+            );
           }
 
           return { docName, apptId, apptNumber };
@@ -781,10 +840,119 @@ export function NurseCommunicationPage() {
     }
   }, [unwrapList, toast]);
 
+  const hydrateDoctorsForList = useCallback(async (appts: any[]) => {
+    if (!Array.isArray(appts) || appts.length === 0) return;
+    const docIdsToFetch = new Set<string>();
+    appts.forEach((a: any) => {
+      if (!a || typeof a !== 'object') return;
+      const dId = a.doctor_id ?? a.doctorId ?? a.doctor?.id ?? a.doctor?.doctor_id;
+      const key = dId !== undefined && dId !== null ? String(dId).trim() : '';
+      if (
+        key &&
+        /^\d+$/.test(key) &&
+        !doctorsMapRef.current.has(key) &&
+        !fetchedDoctorIdsRef.current.has(key)
+      ) {
+        docIdsToFetch.add(key);
+      }
+    });
+    if (docIdsToFetch.size === 0) return;
+
+    const idsList = [...docIdsToFetch];
+    idsList.forEach(id => fetchedDoctorIdsRef.current.add(id));
+
+    const docResults = await Promise.allSettled(idsList.map(id => getDoctorByIdApi(id)));
+    const resolvedDocs: Array<{ keys: string[]; entry: { id: number; name: string; specialty?: string } }> = [];
+
+    docResults.forEach((res, idx) => {
+      if (res.status !== 'fulfilled' || !res.value) return;
+      const requestedId = idsList[idx];
+      const d: any = (res.value as any)?.data?.doctor ?? (res.value as any)?.data ?? res.value;
+      if (!d || typeof d !== 'object') return;
+      const name = formatDoctorNameClean(
+        d.full_name || d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.user?.full_name
+      );
+      const numericId = Number(d.id ?? d.doctor_id ?? requestedId);
+      if (name && Number.isFinite(numericId) && numericId > 0) {
+        const keys = [requestedId, d.id, d.doctor_id, d.user_id]
+          .filter(v => v !== undefined && v !== null && String(v).trim() !== '')
+          .map(v => String(v).trim());
+        resolvedDocs.push({
+          keys: [...new Set(keys)],
+          entry: {
+            id: numericId,
+            name,
+            specialty: d.specialty || d.department_name || d.department,
+          },
+        });
+      }
+    });
+
+    if (resolvedDocs.length > 0) {
+      setDoctorsMap(prev => {
+        const next = new Map(prev);
+        resolvedDocs.forEach(item => item.keys.forEach(k => next.set(k, item.entry)));
+        return next;
+      });
+    }
+  }, []);
+
+  const hydrateAppointmentsAndDoctors = useCallback(
+    async (apptIds: Array<number | null | undefined>) => {
+      const uniqueIds = Array.from(
+        new Set(
+          apptIds
+            .map(id => Number(id))
+            .filter(id => Number.isFinite(id) && id > 0)
+        )
+      );
+      if (uniqueIds.length === 0) return;
+
+      const missingApptIds = uniqueIds.filter(
+        id => !appointmentsByIdRef.current.has(id) && !fetchedAppointmentIdsRef.current.has(id)
+      );
+
+      const hydratedAppts: any[] = [];
+      uniqueIds.forEach(id => {
+        const existing = appointmentsByIdRef.current.get(id);
+        if (existing) hydratedAppts.push(existing);
+      });
+
+      if (missingApptIds.length > 0) {
+        missingApptIds.forEach(id => fetchedAppointmentIdsRef.current.add(id));
+        const apptResults = await Promise.allSettled(
+          missingApptIds.map(id => getAppointmentByIdApi(id))
+        );
+        const newAppts: any[] = [];
+        apptResults.forEach(res => {
+          if (res.status !== 'fulfilled' || !res.value) return;
+          const appt = (res.value as any)?.data ?? (res.value as any)?.appointment ?? res.value;
+          const aId = Number(appt?.id);
+          if (appt && Number.isFinite(aId) && aId > 0) {
+            newAppts.push(appt);
+            hydratedAppts.push(appt);
+          }
+        });
+        if (newAppts.length > 0) {
+          setAppointmentsByIdMap(prev => {
+            const next = new Map(prev);
+            newAppts.forEach(a => next.set(Number(a.id), a));
+            return next;
+          });
+        }
+      }
+
+      await hydrateDoctorsForList(hydratedAppts);
+    },
+    [hydrateDoctorsForList]
+  );
+
   // 3. Fetch Emergency Alerts via GET /api/v1/nurse/emergency-alerts
   const fetchEmergencyAlerts = useCallback(async (showToastFeedback = false) => {
     setLoadingEmergencyAlerts(true);
     try {
+      clearApiCache('/nurse/emergency-alerts');
+      clearApiCache('/nurses/emergency-alerts');
       const res = await listNurseEmergencyAlertsApi();
       const rawItems = unwrapList(res);
       const normalizedAlerts = rawItems
@@ -797,6 +965,7 @@ export function NurseCommunicationPage() {
         });
       setEmergencyAlerts(normalizedAlerts);
       fetchNurseDetailsByIds(normalizedAlerts.map((a: EmergencyAlertRecord) => a.nurse_id));
+      hydrateAppointmentsAndDoctors(normalizedAlerts.map((a: EmergencyAlertRecord) => a.appointment_id));
 
       if (showToastFeedback) {
         toast.success(`Loaded ${normalizedAlerts.length} emergency alert(s)`);
@@ -810,7 +979,7 @@ export function NurseCommunicationPage() {
     } finally {
       setLoadingEmergencyAlerts(false);
     }
-  }, [unwrapList, toast, fetchNurseDetailsByIds]);
+  }, [unwrapList, toast, fetchNurseDetailsByIds, hydrateAppointmentsAndDoctors]);
 
   // Also resolve any nurse IDs present in emergencyAlerts via GET /api/v1/nurses/{nurse_id}
   useEffect(() => {
@@ -819,23 +988,36 @@ export function NurseCommunicationPage() {
     }
   }, [emergencyAlerts, fetchNurseDetailsByIds]);
 
-  // Helper to fetch & merge appointments for any patient ID
+  // Helper to fetch & merge appointments strictly belonging to the target patient ID
   const fetchAppointmentsForPatient = useCallback(
-    async (patientNumericId: number): Promise<any[]> => {
+    async (patientNumericId: number, forceRefresh = false): Promise<any[]> => {
       if (!patientNumericId || patientNumericId <= 0) return [];
-      const cachedList = allAppointmentsByPatient.get(patientNumericId) || [];
+      const cachedList = forceRefresh
+        ? []
+        : (allAppointmentsByPatient.get(patientNumericId) || []).filter((a: any) => {
+            const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
+            return !pId || pId === Number(patientNumericId);
+          });
+
+      if (forceRefresh) {
+        clearApiCache('/appointments');
+      }
 
       let foundAppts: any[] = [];
       try {
         const res = await getPatientAppointmentsApi(patientNumericId);
         const raw = (res as any)?.data ?? res;
-        foundAppts = Array.isArray(raw?.items)
+        const rawList = Array.isArray(raw?.items)
           ? raw.items
           : Array.isArray(raw?.data?.items)
           ? raw.data.items
           : Array.isArray(raw)
           ? raw
           : [];
+        foundAppts = rawList.filter((a: any) => {
+          const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
+          return !pId || pId === Number(patientNumericId);
+        });
       } catch {
         foundAppts = [];
       }
@@ -844,13 +1026,17 @@ export function NurseCommunicationPage() {
         try {
           const listRes = await listAppointmentsApi({ patient_id: patientNumericId, page: 1, size: 100 });
           const rawList = (listRes as any)?.data ?? listRes;
-          foundAppts = Array.isArray(rawList?.items)
+          const items = Array.isArray(rawList?.items)
             ? rawList.items
             : Array.isArray(rawList?.data?.items)
             ? rawList.data.items
             : Array.isArray(rawList)
             ? rawList
             : [];
+          foundAppts = items.filter((a: any) => {
+            const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
+            return pId === Number(patientNumericId);
+          });
         } catch {
           foundAppts = [];
         }
@@ -872,6 +1058,12 @@ export function NurseCommunicationPage() {
           return (Number(b?.id) || 0) - (Number(a?.id) || 0);
         });
 
+      setAllAppointmentsByPatient(prev => {
+        const next = new Map(prev);
+        next.set(Number(patientNumericId), merged);
+        return next;
+      });
+
       if (merged.length > 0) {
         setAppointmentsByIdMap(prev => {
           const next = new Map(prev);
@@ -881,11 +1073,12 @@ export function NurseCommunicationPage() {
           });
           return next;
         });
+        void hydrateDoctorsForList(merged);
       }
 
       return merged;
     },
-    [allAppointmentsByPatient]
+    [allAppointmentsByPatient, hydrateDoctorsForList]
   );
 
   // Sync Emergency Tab selected patient live appointments
@@ -897,7 +1090,7 @@ export function NurseCommunicationPage() {
 
       try {
         const [mergedAppts] = await Promise.all([
-          fetchAppointmentsForPatient(cleanId),
+          fetchAppointmentsForPatient(cleanId, true),
           getPatientByIdApi(cleanId).catch(() => null),
         ]);
 
@@ -905,7 +1098,7 @@ export function NurseCommunicationPage() {
 
         if (mergedAppts.length > 0) {
           setPatientAppointments(mergedAppts);
-          setSelectedAppointmentId(String(mergedAppts[0].id ?? mergedAppts[0].appointment_number ?? ''));
+          setSelectedAppointmentId('');
         } else {
           setPatientAppointments([]);
           setSelectedAppointmentId('');
@@ -940,30 +1133,33 @@ export function NurseCommunicationPage() {
       if (n > 0) return n;
     }
 
-    if (emergencyTabPatient?.appointmentId && /^\d+$/.test(String(emergencyTabPatient.appointmentId).trim())) {
-      const n = Number(String(emergencyTabPatient.appointmentId).trim());
-      if (n > 0) return n;
-    }
-
     return null;
-  }, [selectedEmergencyAppointment, selectedAppointmentId, emergencyTabPatient?.appointmentId]);
+  }, [selectedEmergencyAppointment, selectedAppointmentId]);
+
+  // Hydrate missing doctor details whenever an appointment is selected
+  useEffect(() => {
+    if (selectedEmergencyAppointment) {
+      void hydrateDoctorsForList([selectedEmergencyAppointment]);
+    } else if (resolvedSelectedAppointmentNumericId) {
+      void hydrateAppointmentsAndDoctors([resolvedSelectedAppointmentNumericId]);
+    }
+  }, [selectedEmergencyAppointment, resolvedSelectedAppointmentNumericId, hydrateDoctorsForList, hydrateAppointmentsAndDoctors]);
 
   const targetDoctorName = useMemo(() => {
     if (selectedEmergencyAppointment) {
-      if (selectedEmergencyAppointment.doctor_name) {
-        const name = selectedEmergencyAppointment.doctor_name.trim();
-        return name.startsWith('Dr.') ? name : `Dr. ${name}`;
-      }
-      if (selectedEmergencyAppointment.doctor_id && doctorsMap.has(String(selectedEmergencyAppointment.doctor_id))) {
-        return doctorsMap.get(String(selectedEmergencyAppointment.doctor_id))!.name;
-      }
+      return getDoctorFromAppointment(selectedEmergencyAppointment, doctorsMap);
     }
-    if (emergencyTabPatient?.doctor && emergencyTabPatient.doctor.toLowerCase() !== 'dr. physician') {
-      return emergencyTabPatient.doctor;
+    if (resolvedSelectedAppointmentNumericId && appointmentsByIdMap.has(resolvedSelectedAppointmentNumericId)) {
+      return getDoctorFromAppointment(appointmentsByIdMap.get(resolvedSelectedAppointmentNumericId), doctorsMap);
     }
-    const firstDoc = Array.from(doctorsMap.values())[0];
-    return firstDoc?.name || 'Attending Physician';
-  }, [selectedEmergencyAppointment, emergencyTabPatient?.doctor, doctorsMap]);
+    return '';
+  }, [selectedEmergencyAppointment, resolvedSelectedAppointmentNumericId, appointmentsByIdMap, doctorsMap]);
+
+  const bannerDoctorName = useMemo(() => {
+    if (targetDoctorName) return targetDoctorName;
+    const patDoc = formatDoctorNameClean(emergencyTabPatient?.doctor);
+    return patDoc || 'Not Assigned';
+  }, [targetDoctorName, emergencyTabPatient?.doctor]);
 
   const targetAppointmentId = useMemo(() => {
     if (resolvedSelectedAppointmentNumericId) {
@@ -1152,20 +1348,16 @@ export function NurseCommunicationPage() {
 
   const resolveAppointmentDoctorLabel = useCallback(
     (apptId?: number | null, fallbackPatDoctor?: string): string => {
-      if (apptId && appointmentsByIdMap.has(Number(apptId))) {
+      if (apptId) {
         const appt = appointmentsByIdMap.get(Number(apptId));
-        if (appt?.doctor_name) {
-          const name = String(appt.doctor_name).trim();
-          if (name) return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+        if (appt) {
+          const fromAppt = getDoctorFromAppointment(appt, doctorsMap);
+          if (fromAppt) return fromAppt;
         }
-        if (appt?.doctor_id && doctorsMap.has(String(appt.doctor_id))) {
-          return doctorsMap.get(String(appt.doctor_id))!.name;
-        }
+        return '—';
       }
-      if (fallbackPatDoctor && fallbackPatDoctor !== '—' && fallbackPatDoctor.toLowerCase() !== 'dr. physician') {
-        return fallbackPatDoctor;
-      }
-      return 'Attending Physician';
+      const cleanPatDoc = formatDoctorNameClean(fallbackPatDoctor);
+      return cleanPatDoc || '—';
     },
     [appointmentsByIdMap, doctorsMap]
   );
@@ -1212,10 +1404,31 @@ export function NurseCommunicationPage() {
     }
   };
 
+  const syncEditAlertTypeFields = (rawType?: string) => {
+    const trimmed = String(rawType || '').trim();
+    if (!trimmed) {
+      setEditAlertType(ABNORMAL_ACTIVITIES[0]);
+      setEditCustomAlertType('');
+      return;
+    }
+    if (trimmed === 'Other') {
+      setEditAlertType('Other');
+      setEditCustomAlertType('');
+      return;
+    }
+    if (ABNORMAL_ACTIVITIES.includes(trimmed)) {
+      setEditAlertType(trimmed);
+      setEditCustomAlertType('');
+      return;
+    }
+    setEditAlertType('Other');
+    setEditCustomAlertType(trimmed);
+  };
+
   // 4e. Open Edit Emergency Alert modal & sync latest server record via GET /api/v1/nurse/emergency-alerts/{alert_id}
   const handleOpenEditEmergencyAlert = async (alertItem: EmergencyAlertRecord) => {
     setEditingAlert(alertItem);
-    setEditAlertType(alertItem.emergency_type || ABNORMAL_ACTIVITIES[0]);
+    syncEditAlertTypeFields(alertItem.emergency_type);
     setEditAlertAppointmentId(alertItem.appointment_id ? String(alertItem.appointment_id) : '');
     setEditAlertMessage(alertItem.message || '');
     setEditAlertAppointments(allAppointmentsByPatient.get(Number(alertItem.patient_id)) || []);
@@ -1240,7 +1453,7 @@ export function NurseCommunicationPage() {
         if (raw && (raw.id || raw.emergency_type || raw.message)) {
           const fresh = normalizeEmergencyAlert(raw);
           setEditingAlert(fresh);
-          setEditAlertType(fresh.emergency_type || ABNORMAL_ACTIVITIES[0]);
+          syncEditAlertTypeFields(fresh.emergency_type);
           setEditAlertAppointmentId(fresh.appointment_id ? String(fresh.appointment_id) : '');
           setEditAlertMessage(fresh.message || '');
           if (fresh.nurse_id) {
@@ -1259,6 +1472,11 @@ export function NurseCommunicationPage() {
   const handleSaveEmergencyAlertEdit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!editingAlert) return;
+    const resolvedEditType = editAlertType === 'Other' ? editCustomAlertType.trim() : editAlertType;
+    if (!resolvedEditType) {
+      toast.error('Please specify details for the Other emergency alert type.');
+      return;
+    }
     if (!editAlertMessage.trim()) {
       toast.error('Emergency alert message cannot be empty.');
       return;
@@ -1271,7 +1489,7 @@ export function NurseCommunicationPage() {
 
     try {
       const res: any = await updateNurseEmergencyAlertApi(editingAlert.id, {
-        emergency_type: editAlertType,
+        emergency_type: resolvedEditType,
         message: editAlertMessage.trim(),
         appointment_id: appointmentIdToSend,
       });
@@ -1282,7 +1500,7 @@ export function NurseCommunicationPage() {
           ? normalizeEmergencyAlert(rawUpdated)
           : {
               ...editingAlert,
-              emergency_type: editAlertType,
+              emergency_type: resolvedEditType,
               message: editAlertMessage.trim(),
               appointment_id: appointmentIdToSend,
             };
@@ -1352,9 +1570,11 @@ export function NurseCommunicationPage() {
   const handleFullRefresh = async () => {
     setRefreshing(true);
     const cleanId = parsePatientNumericId(updateTabPatientId, updateTabPatient?.dbId);
+    const cleanEmergencyPatId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
     await Promise.allSettled([
       fetchPatientUpdates(cleanId, activeTab === 'patient-updates'),
       fetchEmergencyAlerts(activeTab === 'emergency-alerts'),
+      ...(cleanEmergencyPatId ? [fetchAppointmentsForPatient(cleanEmergencyPatId, true).then(setPatientAppointments)] : []),
     ]);
     setRefreshing(false);
   };
@@ -1362,6 +1582,21 @@ export function NurseCommunicationPage() {
   const handleOpenClinicalUpdateModal = () => {
     setModalUpdatePatientId(updateTabPatientId || (patients[0]?.id ?? ''));
     setShowClinicalUpdateModal(true);
+  };
+
+  const handleOpenEmergencyAlertModal = () => {
+    setSelectedAppointmentId('');
+    setAbnormalActivity(ABNORMAL_ACTIVITIES[0]);
+    setCustomEmergencyType('');
+    setEmergencyNotes('');
+    setShowEmergencyAlertModal(true);
+    const targetPatId = emergencyTabPatientId || patients[0]?.id;
+    if (targetPatId) {
+      const cleanId = parsePatientNumericId(targetPatId, emergencyTabPatient?.dbId);
+      void fetchAppointmentsForPatient(cleanId, true).then(appts => {
+        setPatientAppointments(appts);
+      });
+    }
   };
 
   // 5. Submit New Patient Update via POST /api/v1/nurse/patient-updates
@@ -1430,11 +1665,34 @@ export function NurseCommunicationPage() {
   // 7. Transmit Emergency Alert to Relevant Doctor via Swagger POST /api/v1/nurse/emergency-alert
   const handleEmergencyAlert = async (e?: React.FormEvent, overrideType?: string) => {
     if (e) e.preventDefault();
+    if (!overrideType && abnormalActivity === 'Other' && !customEmergencyType.trim()) {
+      toast.error('Please specify details for the Other emergency alert type.');
+      return;
+    }
     const cleanId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
-    const typeToSend = overrideType || abnormalActivity || 'Critical Vitals Spike';
-    const docName = targetDoctorName;
     const numericApptId = resolvedSelectedAppointmentNumericId;
-    const apptSnippet = numericApptId ? ` [Appt: #${numericApptId}]` : '';
+    if (!numericApptId) {
+      toast.error('Please select a valid Appointment ID to broadcast this alert to the relevant doctor.');
+      return;
+    }
+    if (selectedEmergencyAppointment) {
+      const apptPatId = Number(
+        selectedEmergencyAppointment.patient_id ??
+          selectedEmergencyAppointment.patientId ??
+          selectedEmergencyAppointment.patient?.id
+      );
+      if (Number.isFinite(apptPatId) && apptPatId > 0 && apptPatId !== Number(cleanId)) {
+        toast.error('Selected Appointment ID does not belong to the selected patient.');
+        return;
+      }
+    }
+    const typeToSend = overrideType
+      ? overrideType
+      : abnormalActivity === 'Other'
+      ? customEmergencyType.trim()
+      : abnormalActivity || 'Critical Vitals Spike';
+    const docName = targetDoctorName || 'Attending Physician';
+    const apptSnippet = ` [Appt: #${numericApptId}]`;
     const patName = emergencyTabPatient?.name || `Patient #${cleanId}`;
     const roomName = emergencyTabPatient?.room || 'Inpatient Bed';
     const nurseName = resolveNurseInfo(nurseId).name || currentUser?.name || 'Staff Nurse';
@@ -1445,7 +1703,7 @@ export function NurseCommunicationPage() {
     try {
       await createEmergencyAlertApi({
         patient_id: cleanId,
-        appointment_id: numericApptId ?? undefined,
+        appointment_id: numericApptId,
         emergency_type: typeToSend,
         message: fullMessage,
         doctor_name: docName,
@@ -1454,6 +1712,9 @@ export function NurseCommunicationPage() {
       localEmergencyAlert(`🚨 Emergency Alert dispatched to ${docName} (${patName})`);
       toast.success(`Emergency alert transmitted directly to ${docName} for ${patName}!`);
       setEmergencyNotes('');
+      setCustomEmergencyType('');
+      setSelectedAppointmentId('');
+      setAbnormalActivity(ABNORMAL_ACTIVITIES[0]);
       setShowEmergencyAlertModal(false);
 
       // Refetch emergency alerts table from GET /api/v1/nurse/emergency-alerts
@@ -1499,19 +1760,23 @@ export function NurseCommunicationPage() {
         !cleanSelectedId ||
         Number(a.patient_id) === Number(cleanSelectedId);
 
-      const patName = patientMap.get(Number(a.patient_id))?.name || '';
+      const patInfo = patientMap.get(Number(a.patient_id));
+      const patName = patInfo?.name || '';
+      const rowDoctor = resolveAppointmentDoctorLabel(a.appointment_id, patInfo?.doctor);
       const q = alertSearchQuery.trim().toLowerCase();
       const matchQuery =
         !q ||
         String(a.id || '').toLowerCase().includes(q) ||
+        String(a.appointment_id || '').toLowerCase().includes(q) ||
         String(a.patient_id || '').toLowerCase().includes(q) ||
         patName.toLowerCase().includes(q) ||
+        rowDoctor.toLowerCase().includes(q) ||
         String(a.emergency_type || '').toLowerCase().includes(q) ||
         String(a.message || '').toLowerCase().includes(q);
 
       return matchPatient && matchQuery;
     });
-  }, [emergencyAlerts, alertPatientScope, emergencyTabPatientId, emergencyTabPatient?.dbId, patientMap, alertSearchQuery]);
+  }, [emergencyAlerts, alertPatientScope, emergencyTabPatientId, emergencyTabPatient?.dbId, patientMap, alertSearchQuery, resolveAppointmentDoctorLabel]);
 
   return (
     <AppThemeProvider>
@@ -1558,7 +1823,10 @@ export function NurseCommunicationPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('emergency-alerts')}
+            onClick={() => {
+              setActiveTab('emergency-alerts');
+              void fetchEmergencyAlerts(false);
+            }}
             className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === 'emergency-alerts'
                 ? 'bg-rose-600 text-white shadow-sm'
@@ -1926,7 +2194,7 @@ export function NurseCommunicationPage() {
                       <span className="text-neutral-400 dark:text-slate-500">•</span>
                       <span>
                         Attending:{' '}
-                        <strong className="text-rose-700 dark:text-rose-300 font-semibold">{targetDoctorName}</strong>
+                        <strong className="text-rose-700 dark:text-rose-300 font-semibold">{bannerDoctorName}</strong>
                       </span>
                       <span className="text-neutral-400 dark:text-slate-500">•</span>
                       <span>
@@ -1977,7 +2245,7 @@ export function NurseCommunicationPage() {
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
-                    onClick={() => setShowEmergencyAlertModal(true)}
+                    onClick={handleOpenEmergencyAlertModal}
                     className="h-8 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
                   >
                     <ShieldAlert size={13} />
@@ -1986,7 +2254,13 @@ export function NurseCommunicationPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => fetchEmergencyAlerts(true)}
+                    onClick={() => {
+                      void fetchEmergencyAlerts(true);
+                      if (emergencyTabPatientId) {
+                        const cleanId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
+                        void fetchAppointmentsForPatient(cleanId, true).then(setPatientAppointments);
+                      }
+                    }}
                     disabled={loadingEmergencyAlerts}
                     className="h-8 text-xs font-semibold border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 flex items-center gap-1.5 cursor-pointer"
                   >
@@ -2001,7 +2275,7 @@ export function NurseCommunicationPage() {
                 <div className="relative flex-1 max-w-md">
                   <Search size={14} className="absolute left-3 top-2.5 text-neutral-400 dark:text-slate-500" />
                   <Input
-                    placeholder="Search emergency alerts by ID, patient, type, or message..."
+                    placeholder="Search emergency alerts by Alert ID, Appt ID, patient, doctor, type, or message..."
                     value={alertSearchQuery}
                     onChange={e => setAlertSearchQuery(e.target.value)}
                     className="pl-8 text-xs h-8 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
@@ -2053,7 +2327,7 @@ export function NurseCommunicationPage() {
                   </p>
                   <Button
                     size="sm"
-                    onClick={() => setShowEmergencyAlertModal(true)}
+                    onClick={handleOpenEmergencyAlertModal}
                     className="mt-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <ShieldAlert size={13} />
@@ -2066,6 +2340,7 @@ export function NurseCommunicationPage() {
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
                         <th className="py-3 px-4">Alert ID</th>
+                        <th className="py-3 px-4">Appointment ID</th>
                         <th className="py-3 px-4">Patient</th>
                         <th className="py-3 px-4">Nurse</th>
                         <th className="py-3 px-4">Emergency Type</th>
@@ -2089,26 +2364,24 @@ export function NurseCommunicationPage() {
                               #{alertItem.id}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
+                              {displayAppt ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800">
+                                  Appt #{displayAppt}
+                                </span>
+                              ) : (
+                                <span className="font-mono text-neutral-400 dark:text-slate-500">—</span>
+                              )}
+                              <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-1 mt-1">
+                                <Stethoscope size={10} className="text-rose-500 shrink-0" />
+                                <span>{rowDoctor}</span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
                               <div className="font-semibold text-neutral-900 dark:text-slate-100">
                                 {patInfo?.name || `Patient #${alertItem.patient_id}`}
                               </div>
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <span className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
-                                  ID: #{alertItem.patient_id}
-                                </span>
-                                {displayAppt ? (
-                                  <span className="text-[10px] font-mono font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 px-1.5 rounded border border-cyan-200 dark:border-cyan-800">
-                                    Appt #{displayAppt}
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-mono text-neutral-400 dark:text-slate-500">
-                                    • No Appt
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-                                <Stethoscope size={10} className="text-rose-500 shrink-0" />
-                                <span>{rowDoctor}</span>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono mt-0.5">
+                                ID: #{alertItem.patient_id}
                               </div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
@@ -2662,12 +2935,15 @@ export function NurseCommunicationPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
-                      Emergency Type *
+                      Emergency Alert Type *
                     </label>
                     <select
                       className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer font-medium"
                       value={editAlertType}
-                      onChange={e => setEditAlertType(e.target.value)}
+                      onChange={e => {
+                        setEditAlertType(e.target.value);
+                        if (e.target.value !== 'Other') setEditCustomAlertType('');
+                      }}
                     >
                       {!ABNORMAL_ACTIVITIES.includes(editAlertType) && editAlertType && (
                         <option value={editAlertType} className="dark:bg-slate-800">
@@ -2680,18 +2956,32 @@ export function NurseCommunicationPage() {
                         </option>
                       ))}
                     </select>
+                    {editAlertType === 'Other' && (
+                      <div className="mt-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                          Specify Other Emergency Details *
+                        </label>
+                        <Input
+                          value={editCustomAlertType}
+                          onChange={e => setEditCustomAlertType(e.target.value)}
+                          placeholder="e.g., Acute Seizure, Severe Hypoglycemia, IV Extravasation..."
+                          required
+                          className="text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl placeholder-neutral-400 dark:placeholder-slate-500"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
-                      Appointment ID (Optional)
+                      Select Appointment (Optional)
                     </label>
                     <select
                       className="w-full h-9 rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer font-medium"
                       value={editAlertAppointmentId}
                       onChange={e => setEditAlertAppointmentId(e.target.value)}
                     >
-                      <option value="">-- No Appointment --</option>
+                      <option value="" className="dark:bg-slate-800">Select Appt</option>
                       {editAlertAppointmentId &&
                         !editAlertAppointments.some(
                           a => String(a.id ?? a.appointment_number) === String(editAlertAppointmentId)
@@ -2748,7 +3038,7 @@ export function NurseCommunicationPage() {
                   <Button
                     type="submit"
                     className="h-9 flex-1 sm:flex-initial px-4 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                    disabled={isSavingAlertEdit || !editAlertMessage.trim()}
+                    disabled={isSavingAlertEdit || !editAlertMessage.trim() || (editAlertType === 'Other' && !editCustomAlertType.trim())}
                   >
                     {isSavingAlertEdit ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={13} />}
                     <span>Save Changes</span>
@@ -2780,13 +3070,6 @@ export function NurseCommunicationPage() {
                         STAT Urgent
                       </span>
                     </h4>
-                    <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
-                      Dispatch an immediate emergency alert for{' '}
-                      <strong className="font-semibold">
-                        {emergencyTabPatient?.name || `Patient #${emergencyTabPatientId}`}
-                      </strong>{' '}
-                      to attending physician ({targetDoctorName} • Appt: {targetAppointmentId})
-                    </p>
                   </div>
                 </div>
                 <button
@@ -2810,7 +3093,10 @@ export function NurseCommunicationPage() {
                     <select
                       className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer font-medium"
                       value={emergencyTabPatientId}
-                      onChange={e => setEmergencyTabPatientId(e.target.value)}
+                      onChange={e => {
+                        setEmergencyTabPatientId(e.target.value);
+                        setSelectedAppointmentId('');
+                      }}
                       disabled={loadingPatients}
                     >
                       {patients.map(p => (
@@ -2825,7 +3111,7 @@ export function NurseCommunicationPage() {
                     <div className="flex items-center gap-1.5">
                       <Stethoscope size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
                       <span className="text-neutral-600 dark:text-slate-400 font-medium">Target:</span>
-                      <strong className="text-neutral-900 dark:text-slate-100 font-bold">{targetDoctorName}</strong>
+                      <strong className="text-neutral-900 dark:text-slate-100 font-bold">{targetDoctorName || 'Select Appointment'}</strong>
                     </div>
                     <div className="h-3.5 w-px bg-rose-200 dark:bg-rose-900/60" />
                     <div className="flex items-center gap-1.5">
@@ -2837,46 +3123,54 @@ export function NurseCommunicationPage() {
                   </div>
                 </div>
 
-                {patientAppointments.length > 0 && (
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
-                      Tracking Appointment
-                    </label>
-                    <select
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                    Select Appointment *
+                  </label>
+                  <select
+                    required={patientAppointments.length > 0}
+                    value={selectedAppointmentId}
+                    onChange={e => setSelectedAppointmentId(e.target.value)}
+                    title="Select appointment"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
+                  >
+                    <option value="" className="dark:bg-slate-800">Select Appt</option>
+                    {patientAppointments.map((a, idx) => {
+                      const optVal = String(a.id ?? a.appointment_number ?? '');
+                      if (!optVal) return null;
+                      const optDoc = getDoctorFromAppointment(a, doctorsMap) || 'Attending Physician';
+                      return (
+                        <option key={`${optVal}-${idx}`} value={optVal} className="dark:bg-slate-800">
+                          Appt #{optVal} — {optDoc}
+                          {a.appointment_date ? ` (${a.appointment_date})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {patientAppointments.length === 0 && (
+                    <Input
+                      type="number"
+                      min="1"
+                      placeholder="Enter Appointment ID..."
                       value={selectedAppointmentId}
                       onChange={e => setSelectedAppointmentId(e.target.value)}
-                      title="Select tracking appointment"
-                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
-                    >
-                      {patientAppointments.map((a, idx) => {
-                        const optVal = String(a.id ?? a.appointment_number ?? '');
-                        if (!optVal) return null;
-                        const optDoc =
-                          a.doctor_name ||
-                          (a.doctor_id ? doctorsMap.get(String(a.doctor_id))?.name : '') ||
-                          targetDoctorName;
-                        const formattedDoc = /^dr\.?\s/i.test(optDoc) || optDoc === 'Attending Physician'
-                          ? optDoc
-                          : `Dr. ${optDoc}`;
-                        return (
-                          <option key={`${optVal}-${idx}`} value={optVal} className="dark:bg-slate-800">
-                            Appt #{optVal} — {formattedDoc}
-                            {a.appointment_date ? ` (${a.appointment_date})` : ''}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-                )}
+                      required
+                      className="mt-2 text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-rose-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl font-mono"
+                    />
+                  )}
+                </div>
 
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
-                    Observed Abnormal Activity / Emergency Type *
+                    Emergency Alert Type *
                   </label>
                   <select
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
                     value={abnormalActivity}
-                    onChange={e => setAbnormalActivity(e.target.value)}
+                    onChange={e => {
+                      setAbnormalActivity(e.target.value);
+                      if (e.target.value !== 'Other') setCustomEmergencyType('');
+                    }}
                   >
                     {ABNORMAL_ACTIVITIES.map(act => (
                       <option key={act} value={act} className="dark:bg-slate-800">
@@ -2887,24 +3181,50 @@ export function NurseCommunicationPage() {
 
                   {/* Quick Preset Emergency Tags */}
                   <div className="flex flex-wrap gap-1.5 mt-2">
-                    {['Critical Vitals', 'SpO2 Desaturation', 'Chest Pain', 'Altered Sensorium', 'Post-Op Bleed', 'Code Blue'].map(chip => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => {
-                          const match = ABNORMAL_ACTIVITIES.find(a => a.toLowerCase().includes(chip.toLowerCase())) || chip;
-                          setAbnormalActivity(match);
-                        }}
-                        className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
-                          abnormalActivity.toLowerCase().includes(chip.toLowerCase())
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
-                            : 'bg-neutral-50 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-slate-700 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
-                        }`}
-                      >
-                        {chip}
-                      </button>
-                    ))}
+                    {['Critical Vitals', 'SpO2 Desaturation', 'Chest Pain', 'Altered Sensorium', 'Post-Op Bleed', 'Code Blue', 'Other'].map(chip => {
+                      const isActiveChip =
+                        chip === 'Other'
+                          ? abnormalActivity === 'Other'
+                          : abnormalActivity.toLowerCase().includes(chip.toLowerCase());
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            if (chip === 'Other') {
+                              setAbnormalActivity('Other');
+                            } else {
+                              const match = ABNORMAL_ACTIVITIES.find(a => a.toLowerCase().includes(chip.toLowerCase())) || chip;
+                              setAbnormalActivity(match);
+                              setCustomEmergencyType('');
+                            }
+                          }}
+                          className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
+                            isActiveChip
+                              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                              : 'bg-neutral-50 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-slate-700 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
+                          }`}
+                        >
+                          {chip}
+                        </button>
+                      );
+                    })}
                   </div>
+
+                  {abnormalActivity === 'Other' && (
+                    <div className="mt-2.5">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                        Specify Other Emergency Details *
+                      </label>
+                      <Input
+                        value={customEmergencyType}
+                        onChange={e => setCustomEmergencyType(e.target.value)}
+                        placeholder="e.g., Acute Seizure, Severe Hypoglycemia, IV Extravasation..."
+                        required
+                        className="text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-rose-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl placeholder-neutral-400 dark:placeholder-slate-500"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -2947,7 +3267,7 @@ export function NurseCommunicationPage() {
                     className="h-9 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {isSendingAlert ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
-                    <span>Broadcast Alert to {targetDoctorName}</span>
+                    <span>{targetDoctorName ? `Broadcast Alert to ${targetDoctorName}` : 'Broadcast Alert'}</span>
                   </Button>
                 </div>
               </form>

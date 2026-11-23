@@ -20,7 +20,7 @@ interface Column<T> {
 interface DataTableProps<T> {
   columns: Column<T>[];
   rows: T[];
-  emptyText?: string;
+  emptyText?: React.ReactNode;
   pageSize?: number;
   pageSizeOptions?: number[];
   dense?: boolean;
@@ -84,7 +84,14 @@ export function DataTable<T>({
           <tbody className="divide-y divide-neutral-100 dark:divide-slate-800 bg-white dark:bg-slate-900 font-medium">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-8 text-center text-neutral-500 dark:text-slate-400 italic">
+                <td
+                  colSpan={columns.length}
+                  className={
+                    typeof emptyText === 'string'
+                      ? 'py-8 text-center text-neutral-500 dark:text-slate-400 italic'
+                      : 'py-10 px-4 text-center'
+                  }
+                >
                   {emptyText}
                 </td>
               </tr>
