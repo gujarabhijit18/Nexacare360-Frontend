@@ -87,9 +87,9 @@ export function WhatsappAnalyticsSection() {
           <WhatsappKPICards metrics={whatsapp.metrics} />
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <WhatsappMessageTypeChart data={whatsapp.metrics.message_type_breakdown} />
+            <WhatsappMessageTypeChart data={whatsapp.metrics?.message_type_breakdown ?? []} />
 
-            {whatsapp.charts.length === 0 ? (
+            {(whatsapp.charts ?? []).length === 0 ? (
               <Card className="flex h-full items-center justify-center border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
                 <CardContent className="pt-6 text-center">
                   <MessageCircle className="mx-auto mb-3 h-8 w-8 text-green-400/50" />
@@ -100,11 +100,11 @@ export function WhatsappAnalyticsSection() {
                 </CardContent>
               </Card>
             ) : (
-              whatsapp.charts.map((chart) => <WhatsappChart key={chart.name} chart={chart} />)
+              (whatsapp.charts ?? []).map((chart) => <WhatsappChart key={chart.name} chart={chart} />)
             )}
           </div>
 
-          {whatsapp.metrics.message_type_breakdown.length > 0 && (
+          {(whatsapp.metrics?.message_type_breakdown ?? []).length > 0 && (
             <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
               <CardContent className="space-y-3 pt-6">
                 <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{t('analyticsReportsPage.whatsapp.messageTypeSummary')}</p>
