@@ -4,7 +4,7 @@ const API_ORIGIN = (process.env.API_PROXY_ORIGIN || 'https://api-testing.nexacar
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Cache-Control, Pragma, X-Hospital-Id',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
 };
 
@@ -72,8 +72,7 @@ export const handler = async function (event) {
     let isBase64Encoded = false;
 
     if (contentType.includes('application/json')) {
-      const json = await response.json();
-      body = JSON.stringify(json);
+      body = await response.text();
     } else if (
       contentType.includes('text/') ||
       contentType.includes('application/xml') ||
@@ -93,7 +92,10 @@ export const handler = async function (event) {
         lowerKey !== 'transfer-encoding' &&
         lowerKey !== 'content-encoding' &&
         lowerKey !== 'content-length' &&
-        lowerKey !== 'connection'
+        lowerKey !== 'connection' &&
+        lowerKey !== 'etag' &&
+        lowerKey !== 'last-modified' &&
+        lowerKey !== 'cache-control'
       ) {
         responseHeaders[key] = value;
       }
@@ -104,6 +106,8 @@ export const handler = async function (event) {
       headers: {
         ...responseHeaders,
         ...corsHeaders,
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        Pragma: 'no-cache',
       },
       body,
       isBase64Encoded,

@@ -755,6 +755,12 @@ export declare const listAppointmentsApi: (params?: {
   patient_id?: number | string;
   doctor_id?: number | string;
   department_id?: number | string;
+  status?: string | null;
+  admission_status?: string | null;
+  appointment_date?: string | null;
+  date_filter?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
   search?: string;
   booking_source?: string | null;
   page?: number;
@@ -1046,10 +1052,16 @@ export declare const getReceptionDashboardStatsApi: (params?: {
   };
 }>;
 
-export declare const getTodayAppointmentsApi: () => Promise<{
+export declare const getTodayAppointmentsApi: (params?: {
+  patient_id?: number | string;
+  doctor_id?: number | string;
+  department_id?: number | string;
+  status?: string | null;
+  admission_status?: string | null;
+}) => Promise<{
   success?: boolean;
   message?: string;
-  data?: any[];
+  data?: any;
 }>;
 
 export declare const getUpcomingAppointmentsApi: (params?: {
