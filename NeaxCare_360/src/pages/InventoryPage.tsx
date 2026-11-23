@@ -3178,15 +3178,15 @@ export const InventoryPage: React.FC = () => {
                           <td className="py-2.5 px-2.5 text-center font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
                             {getListSerialNumber(idx, page)}
                           </td>
-                          <td className="py-2.5 px-2.5 font-bold text-neutral-800 dark:text-white">
-                            <ExpandableText text={item.name} maxLength={28} />
+                          <td className="py-2.5 px-2.5 font-bold text-neutral-800 dark:text-white whitespace-normal break-words">
+                            {item.name}
                           </td>
                           <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-300">
                             <ExpandableText text={item.category} maxLength={22} />
                           </td>
                           <td className="py-2.5 px-2.5 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
                           <td className="py-2.5 px-2.5 font-mono text-neutral-600 dark:text-neutral-300">{item.minRequired}</td>
-                          <td className="py-2.5 px-2.5 font-mono text-neutral-600 dark:text-neutral-300">${item.pricePerUnit.toFixed(2)}</td>
+                          <td className="py-2.5 px-2.5 font-mono text-neutral-600 dark:text-neutral-300">₹{item.pricePerUnit.toFixed(2)}</td>
                           <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-300">
                             <ExpandableText text={item.supplier} maxLength={22} />
                           </td>

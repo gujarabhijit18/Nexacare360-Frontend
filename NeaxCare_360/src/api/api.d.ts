@@ -2717,6 +2717,7 @@ export interface StaffCreatePayload {
   department_id: number;
   role_name: string;
   status: number;
+  license_number?: string;
 }
 
 export interface StaffUpdatePayload {
@@ -2727,6 +2728,7 @@ export interface StaffUpdatePayload {
   department_id?: number;
   role_name?: string;
   status?: number;
+  license_number?: string;
 }
 
 export interface PaginatedStaff {
