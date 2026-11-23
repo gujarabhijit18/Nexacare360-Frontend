@@ -611,14 +611,16 @@ const ActiveDischargeBedCell: React.FC<{ bedLine: string }> = ({ bedLine }) => {
     }
   };
   return (
-    <div className="space-y-1 min-w-0">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 min-w-0">
       {parts.map((part, index) => (
-        <div key={`${part}-${index}`} className="flex gap-2 min-w-0 text-[11px] leading-snug">
-          <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-10">
+        <React.Fragment key={`${part}-${index}`}>
+          <span className="text-neutral-400 dark:text-neutral-500 font-semibold text-[11px] leading-snug whitespace-nowrap">
             {getPartLabel(index)}
           </span>
-          <span className="text-neutral-800 dark:text-neutral-200 font-medium break-words min-w-0">{part}</span>
-        </div>
+          <span className="text-neutral-800 dark:text-neutral-200 font-medium text-[11px] leading-snug break-words min-w-0">
+            {part}
+          </span>
+        </React.Fragment>
       ))}
     </div>
   );
@@ -645,21 +647,21 @@ const ActiveDischargeStayCell: React.FC<{ admissionDate: string; dischargeDate: 
   }
 
   return (
-    <div className="space-y-1 min-w-0">
-      <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
-        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">
-          {t('dischargeClearancesPage.table.in', 'In')}
-        </span>
-        <span className="text-neutral-800 dark:text-neutral-200 font-medium">{formatDate(admissionDate)}</span>
-      </div>
-      <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
-        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">
-          {t('dischargeClearancesPage.table.out', 'Out')}
-        </span>
-        <span className="text-neutral-800 dark:text-neutral-200 font-medium">{formatDate(dischargeDate)}</span>
-      </div>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 min-w-0">
+      <span className="text-neutral-400 dark:text-neutral-500 font-semibold text-[11px] leading-snug whitespace-nowrap">
+        {t('dischargeClearancesPage.table.in', 'In')}
+      </span>
+      <span className="text-neutral-800 dark:text-neutral-200 font-medium text-[11px] leading-snug whitespace-nowrap">
+        {formatDate(admissionDate)}
+      </span>
+      <span className="text-neutral-400 dark:text-neutral-500 font-semibold text-[11px] leading-snug whitespace-nowrap">
+        {t('dischargeClearancesPage.table.out', 'Out')}
+      </span>
+      <span className="text-neutral-800 dark:text-neutral-200 font-medium text-[11px] leading-snug whitespace-nowrap">
+        {formatDate(dischargeDate)}
+      </span>
       {stayLabel && (
-        <p className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-500 bg-neutral-100 dark:bg-neutral-800 rounded-md px-2 py-0.5 inline-block mt-0.5">
+        <p className="col-span-2 text-[10px] font-semibold text-neutral-500 dark:text-neutral-500 bg-neutral-100 dark:bg-neutral-800 rounded-md px-2 py-0.5 w-fit mt-0.5">
           {stayLabel}
         </p>
       )}
@@ -686,12 +688,12 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
   if (compact) {
     return (
       <div className="w-full min-w-0 flex flex-col items-stretch gap-1.5">
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500 min-w-0 truncate">
             {t('dischargeClearancesPage.clearanceWorkflow.clearances', 'Clearances')}
           </span>
           <span
-            className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600 dark:text-neutral-400'}`}
+            className={`text-[10px] font-bold tabular-nums shrink-0 ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600 dark:text-neutral-400'}`}
           >
             {cleared}/4
           </span>
@@ -3604,7 +3606,7 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 <div className="hidden lg:block overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full text-left border-collapse min-w-[1100px]">
+                  <table className="w-full text-left border-collapse min-w-[1180px]">
                     <thead className="bg-neutral-50 dark:bg-neutral-800/90 border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
                         <th className="w-16 min-w-[64px] px-3 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
@@ -3616,16 +3618,16 @@ const DischargeClearancesPage: React.FC = () => {
                         <th className="min-w-[160px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.patientName', 'Patient Name')}
                         </th>
-                        <th className="min-w-[130px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
+                        <th className="min-w-[150px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.bed', 'Bed')}
                         </th>
-                        <th className="min-w-[140px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
+                        <th className="min-w-[210px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.admission', 'Admission')}
                         </th>
-                        <th className="min-w-[140px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
+                        <th className="min-w-[170px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.condition', 'Condition')}
                         </th>
-                        <th className="min-w-[180px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
+                        <th className="min-w-[200px] px-3.5 py-3.5 text-left text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
                           {t('dischargeClearancesPage.table.clearances', 'Clearances')}
                         </th>
                         <th className="min-w-[110px] px-3.5 py-3.5 text-center text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider whitespace-nowrap">
@@ -3661,19 +3663,19 @@ const DischargeClearancesPage: React.FC = () => {
                                 {patientName}
                               </p>
                             </td>
-                            <td className="px-3.5 py-3.5 align-middle min-w-[130px]">
+                            <td className="px-3.5 py-3.5 align-middle min-w-[150px]">
                               <ActiveDischargeBedCell bedLine={bedLine} />
                             </td>
-                            <td className="px-3.5 py-3.5 align-middle min-w-[140px] whitespace-nowrap">
+                            <td className="px-3.5 py-3.5 align-middle min-w-[210px]">
                               <ActiveDischargeStayCell
                                 admissionDate={d.admission_date}
                                 dischargeDate={d.discharge_date}
                               />
                             </td>
-                            <td className="px-3.5 py-3.5 align-middle min-w-[140px]">
+                            <td className="px-3.5 py-3.5 align-middle min-w-[170px]">
                               <div className="space-y-1.5 min-w-0">
                                 <span
-                                  className={`inline-flex w-fit max-w-full px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)} whitespace-nowrap`}
+                                  className={`inline-flex w-fit max-w-full px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)} whitespace-normal break-words`}
                                 >
                                   {conditionLabel}
                                 </span>
