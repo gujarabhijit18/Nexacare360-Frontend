@@ -9,6 +9,8 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { StatCard } from '@/components/cards/StatCard';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import api, { getLabDashboardApi } from '@/api/api';
+import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
 type TimeFilter = '30_days' | '3_month' | '7_days' | 'custom' | 'month' | 'overall' | 'today';
 
@@ -165,6 +167,19 @@ export function LabDashboard() {
     setLoading(true);
     setAnalyticsLoading(true);
     setError(null);
+    if (isBrowserOffline()) {
+      const snapshot = readOfflinePageSnapshot<{ data: any; analyticsData: any }>(OFFLINE_PAGE_IDS.labDashboard);
+      if (snapshot?.data) {
+        setData(snapshot.data.data ?? null);
+        setAnalyticsData(snapshot.data.analyticsData ?? null);
+        setError(null);
+      } else {
+        setError(t('labDashboard.errors.unableToLoad', 'Unable to load dashboard data. Please check your connection and try again.'));
+      }
+      setLoading(false);
+      setAnalyticsLoading(false);
+      return;
+    }
     try {
       const params: any = { filter };
       if (filter === 'custom' && startDate && endDate) {
@@ -192,9 +207,24 @@ export function LabDashboard() {
 
       if (res?.success && res?.data) {
         setLastUpdated(new Date());
+        saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.labDashboard, {
+          data: res.data,
+          analyticsData: analyticsRes?.data?.success ? analyticsRes.data.data : null,
+        });
       }
-    } catch {
-      setError(t('labDashboard.errors.fetchFailed', 'Failed to fetch lab dashboard. Please try again.'));
+    } catch (err) {
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        const snapshot = readOfflinePageSnapshot<{ data: any; analyticsData: any }>(OFFLINE_PAGE_IDS.labDashboard);
+        if (snapshot?.data) {
+          setData(snapshot.data.data ?? null);
+          setAnalyticsData(snapshot.data.analyticsData ?? null);
+          setError(null);
+        } else {
+          setError(t('labDashboard.errors.fetchFailed', 'Failed to fetch lab dashboard. Please try again.'));
+        }
+      } else {
+        setError(t('labDashboard.errors.fetchFailed', 'Failed to fetch lab dashboard. Please try again.'));
+      }
     } finally {
       setLoading(false);
       setAnalyticsLoading(false);

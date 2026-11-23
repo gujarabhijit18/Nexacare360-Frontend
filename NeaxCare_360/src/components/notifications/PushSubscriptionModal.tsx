@@ -388,7 +388,7 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
                 )}
               </DialogTitle>
               <p className="text-xs text-neutral-400 mt-0.5">
-                Manage browser push subscription endpoints (<code className="text-indigo-300 text-[11px]">/notifications/push/*</code>)
+                Manage browser push alerts for this device
               </p>
             </div>
           </div>
@@ -405,7 +405,7 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
               }`}
             >
               <Plus size={13} />
-              Subscribe (POST)
+              Subscribe
             </button>
             <button
               type="button"
@@ -417,7 +417,7 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
               }`}
             >
               <Trash2 size={13} />
-              Unsubscribe (DELETE)
+              Unsubscribe
             </button>
             <button
               type="button"
@@ -444,15 +444,6 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
               exit={{ opacity: 0 }}
               className="space-y-4"
             >
-              {/* API Route Info Banner */}
-              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300">
-                <span className="font-mono text-[11px] flex items-center gap-2">
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">POST</span>
-                  /api/v1/notifications/push/subscribe
-                </span>
-                <span className="text-[10px] text-neutral-400">application/json</span>
-              </div>
-
               {/* Mode Switcher */}
               <div className="flex items-center justify-between border-b border-white/5 pb-3">
                 <div className="text-xs font-semibold text-neutral-300">Subscription Mode:</div>
@@ -664,7 +655,7 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
                       ) : (
                         <>
                           <Plus size={14} className="mr-1.5" />
-                          POST Subscribe Notification
+                          Subscribe Device
                         </>
                       )}
                     </Button>
@@ -682,15 +673,6 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
               exit={{ opacity: 0 }}
               className="space-y-4"
             >
-              {/* API Route Info Banner */}
-              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300">
-                <span className="font-mono text-[11px] flex items-center gap-2">
-                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">DELETE</span>
-                  /api/v1/notifications/push/unsubscribe
-                </span>
-                <span className="text-[10px] text-neutral-400">application/json</span>
-              </div>
-
               <div className="p-3.5 rounded-xl border border-rose-500/20 bg-rose-500/5 text-xs text-rose-300 space-y-1">
                 <p className="font-semibold flex items-center gap-1.5">
                   <AlertCircle size={14} className="text-rose-400" />
@@ -756,7 +738,7 @@ export const PushSubscriptionModal: React.FC<PushSubscriptionModalProps> = ({
                     ) : (
                       <>
                         <Trash2 size={14} className="mr-1.5" />
-                        DELETE /notifications/push/unsubscribe
+                        Unsubscribe This Device
                       </>
                     )}
                   </Button>

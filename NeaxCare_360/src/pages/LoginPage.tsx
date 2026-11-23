@@ -21,18 +21,11 @@ import {
 } from '../api/api';
 import { DEMO_AUTH_ENABLED } from '@/config/demoAuth';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
-import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import {
   applyUnlockedTokens,
   markOfflineVerifiedMode,
   saveVerifiedOfflineSession,
   unlockVerifiedOfflineSession,
-  unlockVerifiedOfflineSessionByIdentifier,
-  getRememberedOfflineEmail,
-  getRememberedOfflinePhone,
-  listSavedOfflineLoginHints,
-  type SavedOfflineLoginHint,
-  type UnlockedOfflineSession,
 } from '@/offline/offlineAuth';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -152,7 +145,6 @@ export function LoginPage() {
   const { login, loginWithApiUser, currentUser, theme, toggleTheme } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
-  const { isOffline } = useNetworkStatus();
 
   const [authView, setAuthView] = useState<AuthView>('signin');
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
@@ -178,7 +170,6 @@ export function LoginPage() {
 
   const otpInputsRef = useRef<HTMLInputElement[]>([]);
   const [otpArray, setOtpArray] = useState<string[]>(Array(6).fill(''));
-  const [offlineHints, setOfflineHints] = useState<SavedOfflineLoginHint[]>([]);
 
   // Registration Form States
   const [regFullName, setRegFullName] = useState('');
@@ -192,8 +183,9 @@ export function LoginPage() {
   const [rolesList, setRolesList] = useState<string[]>([]);
 
   useEffect(() => {
-    const saved = getRememberedOfflineEmail() || localStorage.getItem('nexacare_remember_email');
-    const savedPhone = getRememberedOfflinePhone();
+    const saved =
+      localStorage.getItem('nexacare_remember_email') ||
+      localStorage.getItem('nexacare_last_offline_email');
     if (location.state && (location.state as { email?: string }).email) {
       const regEmail = (location.state as { email: string }).email;
       setEmail(regEmail);
@@ -201,18 +193,7 @@ export function LoginPage() {
     } else if (saved) {
       setEmail(saved);
     }
-    if (savedPhone) setPhone(savedPhone);
   }, [location.state]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void listSavedOfflineLoginHints().then((hints) => {
-      if (!cancelled) setOfflineHints(hints.filter((hint) => !hint.expired));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (otpSent) {
@@ -226,6 +207,10 @@ export function LoginPage() {
 
   useEffect(() => {
     const loadRoles = async () => {
+      if (isBrowserOffline()) {
+        setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab']);
+        return;
+      }
       try {
         const response = await getRolesApi();
         if (response && response.success && Array.isArray(response.data)) {
@@ -741,19 +726,17 @@ export function LoginPage() {
     const sessionOk = loginWithApiUser(appProfile);
     if (sessionOk) {
       markOfflineVerifiedMode(false);
-      const profilePhone = profileData?.phone || currentPhone;
       await saveVerifiedOfflineSession({
         profile: {
           ...appProfile,
           hospital_id: profileData?.hospital_id,
-          phone: profilePhone,
         },
         accessToken,
         refreshToken,
         password: loginMethod === 'email-password' ? password : undefined,
+        loginEmail: currentEmail,
+        loginPhone: currentPhone,
         hospitalId: profileData?.hospital_id,
-        phone: profilePhone,
-        loginMethod,
       });
       if (rememberMe && currentEmail) {
         localStorage.setItem('nexacare_remember_email', currentEmail);
@@ -839,68 +822,8 @@ export function LoginPage() {
     setLoading(true);
     clearMessages();
 
-    const trimmedEmail = email.trim() || getRememberedOfflineEmail();
-    const trimmedPhone = phone.trim() || getRememberedOfflinePhone();
-
-    const applyUnlockedSession = (session: UnlockedOfflineSession) => {
-      applyUnlockedTokens(session);
-      const profile = session.profile;
-      const mapped = mapOrgRoleToUserRole(profile.role_name);
-      if (!mapped) {
-        setError('Unable to restore the verified role for this offline session.');
-        return false;
-      }
-      const sessionOk = loginWithApiUser(profile);
-      if (!sessionOk) return false;
-      setSuccessMessage('Offline Mode – Using your last verified session.');
-      navigate(getOrgDashboardRoute(mapped));
-      return true;
-    };
-
-    const tryVerifiedOfflineUnlock = async (): Promise<boolean> => {
-      let unlocked;
-      if (loginMethod === 'email-password') {
-        unlocked = await unlockVerifiedOfflineSession(trimmedEmail, password);
-      } else if (loginMethod === 'email-otp') {
-        unlocked = await unlockVerifiedOfflineSessionByIdentifier({ email: trimmedEmail });
-      } else {
-        unlocked = await unlockVerifiedOfflineSessionByIdentifier({ phone: trimmedPhone });
-      }
-      if (!unlocked.ok) {
-        if (unlocked.reason === 'expired') {
-          setError('Your offline session has expired. Connect to the network and sign in again.');
-        } else if (unlocked.reason === 'invalid_password') {
-          setError('Incorrect email or password for your last verified session.');
-        } else if (unlocked.reason === 'unavailable') {
-          setError('A saved session exists but cannot be opened on this device. Connect to the network and sign in once.');
-        } else if (unlocked.reason === 'missing') {
-          const hint = offlineHints[0];
-          if (hint?.email || hint?.phone) {
-            setError(
-              `No saved session for this ${loginMethod === 'phone-otp' ? 'number' : 'email'}. This device has ${hint.email || hint.phone}.`
-            );
-          } else {
-            setError('You are offline and no verified session is available for this account. Connect once to save it on this device.');
-          }
-        }
-        return false;
-      }
-      return applyUnlockedSession(unlocked.session);
-    };
-
-    const tryDemoLogin = (): boolean => {
-      if (!DEMO_AUTH_ENABLED || loginMethod !== 'email-password') return false;
-      const demoSuccess = login(trimmedEmail, password);
-      if (!demoSuccess) return false;
-      setSuccessMessage('Logged in successfully (Demo Mode)');
-      const matchingUser = demoUsers.find(u => u.email.toLowerCase() === trimmedEmail.toLowerCase());
-      if (matchingUser) {
-        navigate(getOrgDashboardRoute(matchingUser.role));
-      } else {
-        navigate('/admin/dashboard');
-      }
-      return true;
-    };
+    const trimmedEmail = email.trim();
+    const trimmedPhone = phone.trim();
 
     if (loginMethod === 'email-password') {
       if (!trimmedEmail) {
@@ -919,6 +842,25 @@ export function LoginPage() {
         setLoading(false);
         return;
       }
+      if (!otpSent) {
+        try {
+          const sent = await sendLoginOtpEmail();
+          if (sent) {
+            setOtpSent(true);
+            setSuccessMessage('OTP sent to your email.');
+          }
+        } catch (err) {
+          setError(getLoginErrorMessage(err));
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+      if (!otp.trim()) {
+        setError('Please enter the OTP.');
+        setLoading(false);
+        return;
+      }
     } else if (loginMethod === 'phone-otp') {
       const digitsOnly = trimmedPhone.replace(/\D/g, '');
       if (!digitsOnly) {
@@ -931,9 +873,76 @@ export function LoginPage() {
         setLoading(false);
         return;
       }
+      if (!otpSent) {
+        try {
+          const sent = await sendLoginOtpPhone();
+          if (sent) {
+            setOtpSent(true);
+            setSuccessMessage('OTP sent to your mobile number.');
+          }
+        } catch (err) {
+          setError(getLoginErrorMessage(err));
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+      if (!otp.trim()) {
+        setError('Please enter the 6-digit OTP.');
+        setLoading(false);
+        return;
+      }
+      if (otp.trim().replace(/\D/g, '').length !== 6) {
+        setError('Please enter a valid 6-digit OTP.');
+        setLoading(false);
+        return;
+      }
     }
 
-    if (isBrowserOffline()) {
+    const tryVerifiedOfflineUnlock = async (): Promise<boolean> => {
+      if (loginMethod !== 'email-password') return false;
+      const unlocked = await unlockVerifiedOfflineSession(trimmedEmail, password);
+      if (!unlocked.ok) {
+        if (unlocked.reason === 'expired') {
+          setError('Your offline session has expired. Connect to the network and sign in again.');
+        } else if (unlocked.reason === 'invalid_password') {
+          setError('Incorrect email or password for your last verified session.');
+        } else {
+          setError(
+            'You are offline. Sign in once while online with this email and password, then you can use offline login on this device.'
+          );
+        }
+        return false;
+      }
+      applyUnlockedTokens(unlocked.session);
+      const profile = unlocked.session.profile;
+      const mapped = mapOrgRoleToUserRole(profile.role_name);
+      if (!mapped) {
+        setError('Unable to restore the verified role for this offline session.');
+        return false;
+      }
+      const sessionOk = loginWithApiUser(profile);
+      if (!sessionOk) return false;
+      setSuccessMessage('Offline Mode – Using your last verified session.');
+      navigate(getOrgDashboardRoute(mapped));
+      return true;
+    };
+
+    const tryDemoLogin = (): boolean => {
+      if (!DEMO_AUTH_ENABLED || loginMethod !== 'email-password') return false;
+      const demoSuccess = login(trimmedEmail, password);
+      if (!demoSuccess) return false;
+      setSuccessMessage('Logged in successfully (Demo Mode)');
+      const matchingUser = demoUsers.find(u => u.email.toLowerCase() === trimmedEmail.toLowerCase());
+      if (matchingUser) {
+        navigate(getOrgDashboardRoute(matchingUser.role));
+      } else {
+        navigate('/admin/dashboard');
+      }
+      return true;
+    };
+
+    if (loginMethod === 'email-password' && isBrowserOffline()) {
       try {
         const unlocked = await tryVerifiedOfflineUnlock();
         if (unlocked) {
@@ -952,71 +961,12 @@ export function LoginPage() {
       return;
     }
 
-    if (loginMethod === 'email-otp' && !otpSent) {
-      try {
-        const sent = await sendLoginOtpEmail();
-        if (sent) {
-          setOtpSent(true);
-          setSuccessMessage('OTP sent to your email.');
-        }
-      } catch (err) {
-        if (isNetworkFailureError(err)) {
-          const unlocked = await tryVerifiedOfflineUnlock();
-          if (unlocked) {
-            setLoading(false);
-            return;
-          }
-        }
-        setError(getLoginErrorMessage(err));
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-    if (loginMethod === 'email-otp' && !otp.trim()) {
-      setError('Please enter the OTP.');
-      setLoading(false);
-      return;
-    }
-
-    if (loginMethod === 'phone-otp' && !otpSent) {
-      try {
-        const sent = await sendLoginOtpPhone();
-        if (sent) {
-          setOtpSent(true);
-          setSuccessMessage('OTP sent to your mobile number.');
-        }
-      } catch (err) {
-        if (isNetworkFailureError(err)) {
-          const unlocked = await tryVerifiedOfflineUnlock();
-          if (unlocked) {
-            setLoading(false);
-            return;
-          }
-        }
-        setError(getLoginErrorMessage(err));
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-    if (loginMethod === 'phone-otp' && !otp.trim()) {
-      setError('Please enter the 6-digit OTP.');
-      setLoading(false);
-      return;
-    }
-    if (loginMethod === 'phone-otp' && otp.trim().replace(/\D/g, '').length !== 6) {
-      setError('Please enter a valid 6-digit OTP.');
-      setLoading(false);
-      return;
-    }
-
     try {
       let response;
       try {
         response = await performLogin();
       } catch (loginErr) {
-        if (isNetworkFailureError(loginErr) || isBrowserOffline()) {
+        if (loginMethod === 'email-password' && (isNetworkFailureError(loginErr) || isBrowserOffline())) {
           const unlocked = await tryVerifiedOfflineUnlock();
           if (unlocked) {
             setLoading(false);
@@ -1172,16 +1122,6 @@ export function LoginPage() {
                   </button>
                 </div>
 
-                {isOffline && (
-                  <p className="mt-4 rounded-xl border border-amber-500/40 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 dark:border-amber-400/30 dark:bg-amber-950/50 dark:text-amber-50">
-                    No internet. Sign in with a saved session
-                    {offlineHints[0]?.email || offlineHints[0]?.phone
-                      ? ` for ${offlineHints[0].email || offlineHints[0].phone}`
-                      : ' for this account'}
-                    . OTP cannot be sent offline.
-                  </p>
-                )}
-
                 <form onSubmit={handleLogin} className="mt-5 space-y-4">
                   {loginMethod !== 'phone-otp' ? (
                     <div>
@@ -1196,7 +1136,7 @@ export function LoginPage() {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="hospitaladmin@example.com"
-                          required={!isOffline}
+                          required
                           autoComplete="email"
                         />
                         <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
@@ -1217,7 +1157,7 @@ export function LoginPage() {
                           value={phone}
                           onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                           placeholder="Enter 10-digit mobile number"
-                          required={!isOffline}
+                          required
                           autoComplete="tel"
                         />
                         <Phone className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
@@ -1255,7 +1195,7 @@ export function LoginPage() {
                     </div>
                   )}
 
-                  {loginMethod !== 'email-password' && otpSent && !isOffline && (
+                  {loginMethod !== 'email-password' && otpSent && (
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
@@ -1346,13 +1286,11 @@ export function LoginPage() {
                     <span>
                       {loading
                         ? 'Loading...'
-                        : isOffline
-                          ? 'Continue offline'
-                          : loginMethod === 'email-password'
+                        : loginMethod === 'email-password'
+                          ? 'Sign In'
+                          : otpSent
                             ? 'Sign In'
-                            : otpSent
-                              ? 'Sign In'
-                              : 'Send OTP'}
+                            : 'Send OTP'}
                     </span>
                     {!loading && <ArrowRight className="h-4 w-4" />}
                   </button>

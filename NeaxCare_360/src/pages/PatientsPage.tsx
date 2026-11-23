@@ -85,11 +85,6 @@ import {
   readOfflinePatients,
   replaceOfflinePatients,
   saveOfflinePatients,
-  deleteOfflinePatient,
-  enqueueOfflineMutation,
-  serializeFormData,
-  createTempPatientId,
-  isTempPatientId,
 } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -437,9 +432,11 @@ function isNewTodayPatient(patient: PatientApi, todayStr: string): boolean {
   return false;
 }
 
-async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: number; res: any }> {
+async function fetchAllPatientsList(
+  extraParams: Record<string, unknown> = {}
+): Promise<{ items: PatientApi[]; total: number; res: any }> {
   try {
-    const firstRes = await listPatientsApi({ page: 1, size: 100 });
+    const firstRes = await listPatientsApi({ page: 1, size: 100, ...extraParams });
     const paginated = unwrapPaginated(firstRes);
     let allItems = (paginated.items || []).filter((p) => !p.is_deleted);
     const totalPages = paginated.pages || (paginated.total ? Math.ceil(paginated.total / 100) : 1);
@@ -447,7 +444,7 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
       const promises = [];
       for (let p = 2; p <= totalPages; p++) {
         promises.push(
-          listPatientsApi({ page: p, size: 100 })
+          listPatientsApi({ page: p, size: 100, ...extraParams })
             .then((r) => unwrapPaginated(r).items || [])
             .catch(() => [])
         );
@@ -467,7 +464,7 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
   } catch (err) {
     console.warn('fetchAllPatientsList size 100 failed, trying paginated size 20', err);
     try {
-      const firstRes = await listPatientsApi({ page: 1, size: 20 });
+      const firstRes = await listPatientsApi({ page: 1, size: 20, ...extraParams });
       const paginated = unwrapPaginated(firstRes);
       let allItems = (paginated.items || []).filter((p) => !p.is_deleted);
       const totalPages = paginated.pages || (paginated.total ? Math.ceil(paginated.total / 20) : 1);
@@ -475,7 +472,7 @@ async function fetchAllPatientsList(): Promise<{ items: PatientApi[]; total: num
         const promises = [];
         for (let p = 2; p <= totalPages; p++) {
           promises.push(
-            listPatientsApi({ page: p, size: 20 })
+            listPatientsApi({ page: p, size: 20, ...extraParams })
               .then((r) => unwrapPaginated(r).items || [])
               .catch(() => [])
           );
@@ -1062,6 +1059,13 @@ function resolveLoggedInDoctorIds(currentUser: any, doctorList: any[]): string[]
   return fromUser;
 }
 
+function resolveNumericLoggedInDoctorId(currentUser: any, doctorList: any[]): number | null {
+  const n = resolveLoggedInDoctorIds(currentUser, doctorList)
+    .map(Number)
+    .find((id) => Number.isFinite(id) && id > 0);
+  return n ?? null;
+}
+
 function collectPatientAllocatedDoctorIds(patient: PatientApi): string[] {
   const p = patient as any;
   const nested = p.doctor || p.assigned_doctor || p.primary_doctor || p.physician || p.doctor_info;
@@ -1242,6 +1246,7 @@ export function PatientsPage() {
   const dbAppointmentsRef = useRef<any[]>([]);
   const allPatientsForCountRef = useRef<PatientApi[]>([]);
   const opdLiveLoadedRef = useRef(false);
+  const doctorApiScopedRef = useRef(false);
   const todayNow = new Date();
   const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const [doctorScopeReady, setDoctorScopeReady] = useState(
@@ -1526,8 +1531,7 @@ export function PatientsPage() {
         if (cancelled) return;
         dbDoctorsRef.current = items;
         setDbDoctors(items);
-        const loggedInIds = resolveLoggedInDoctorIds(currentUser, items);
-        const numericDoctorId = loggedInIds.map(Number).find((n) => Number.isFinite(n) && n > 0);
+        const numericDoctorId = resolveNumericLoggedInDoctorId(currentUser, items);
         const apptItems = await fetchAllAppointmentsList(
           numericDoctorId ? { doctor_id: numericDoctorId } : {}
         );
@@ -1658,8 +1662,7 @@ export function PatientsPage() {
           const docItems = unwrapPaginated(docRes).items || [];
           dbDoctorsRef.current = docItems;
           setDbDoctors(docItems);
-          const loggedInIds = resolveLoggedInDoctorIds(currentUser, docItems);
-          const numericDoctorId = loggedInIds.map(Number).find((n) => Number.isFinite(n) && n > 0);
+          const numericDoctorId = resolveNumericLoggedInDoctorId(currentUser, docItems);
           const apptItems = await fetchAllAppointmentsList(
             numericDoctorId ? { doctor_id: numericDoctorId } : {}
           );
@@ -1667,6 +1670,13 @@ export function PatientsPage() {
           setDbAppointments(apptItems);
         } catch { }
       }
+
+      const doctorListForScope = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+      const numericDoctorId = isDoctor
+        ? resolveNumericLoggedInDoctorId(currentUser, doctorListForScope)
+        : null;
+      const doctorQuery = numericDoctorId ? { doctor_id: numericDoctorId } : {};
+      doctorApiScopedRef.current = Boolean(numericDoctorId);
 
       let fullList = allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount;
 
@@ -1703,15 +1713,13 @@ export function PatientsPage() {
               clearApiCache('/patients');
               clearApiCache('/appointments');
             }
-            const { items: fullItems, res: fullRes } = await fetchAllPatientsList();
+            const { items: fullItems, res: fullRes } = await fetchAllPatientsList(doctorQuery);
             if (fullItems.length > 0) {
               fullList = fullItems;
               allPatientsForCountRef.current = fullItems;
               setAllPatientsForCount(fullItems);
               setAllPatients(fullItems);
-              if (!isDoctor) {
-                applyPatientApiCounts(fullRes, true);
-              }
+              applyPatientApiCounts(fullRes, true);
             }
             if (filters.category === 'opd') {
               opdLiveLoadedRef.current = true;
@@ -1759,7 +1767,7 @@ export function PatientsPage() {
         const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
         const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
         let scoped = fullList;
-        if (isDoctor) {
+        if (isDoctor && !doctorApiScopedRef.current) {
           scoped = scoped.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole));
         }
 
@@ -1853,6 +1861,7 @@ export function PatientsPage() {
               page: pagination.page,
               size: pagination.size,
               ...dateParams,
+              ...doctorQuery,
             });
           } catch (searchErr) {
             console.warn('searchPatientsApi error, falling back to listPatientsApi:', searchErr);
@@ -1862,6 +1871,7 @@ export function PatientsPage() {
               sort_by: sortBy,
               sort_order: sortOrder,
               ...dateParams,
+              ...doctorQuery,
             });
           }
         } else if (activeFiltersExist) {
@@ -1869,6 +1879,7 @@ export function PatientsPage() {
             page: pagination.page,
             size: pagination.size,
             ...dateParams,
+            ...doctorQuery,
           };
           if (filters.gender !== 'All') filterParams.gender = filters.gender;
           if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
@@ -1886,6 +1897,7 @@ export function PatientsPage() {
               sort_by: sortBy,
               sort_order: sortOrder,
               ...dateParams,
+              ...doctorQuery,
             });
           }
         } else {
@@ -1895,15 +1907,14 @@ export function PatientsPage() {
             sort_by: sortBy,
             sort_order: sortOrder,
             ...dateParams,
+            ...doctorQuery,
           });
         }
 
-        if (!isDoctor) {
-          applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
-        }
+        applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
         const paginated = unwrapPaginated(res);
         let fallbackItems = (paginated.items || []).filter((p) => !p.is_deleted);
-        if (isDoctor) {
+        if (isDoctor && !doctorApiScopedRef.current) {
           const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
           const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
           fallbackItems = fallbackItems.filter((p) =>
@@ -1939,21 +1950,13 @@ export function PatientsPage() {
         } else {
           items = fallbackItems;
           setPatients(items);
-          if (isDoctor) {
-            setPagination((p) => ({
-              ...p,
-              total: items.length,
-              pages: Math.ceil(items.length / (p.size || pagination.size)) || 1,
-            }));
-          } else {
-            setPagination((p) => ({
-              ...p,
-              page: paginated.page || p.page,
-              size: paginated.size || p.size,
-              total: typeof paginated.total === 'number' ? paginated.total : items.length,
-              pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
-            }));
-          }
+          setPagination((p) => ({
+            ...p,
+            page: paginated.page || p.page,
+            size: paginated.size || p.size,
+            total: typeof paginated.total === 'number' ? paginated.total : items.length,
+            pages: typeof paginated.pages === 'number' ? paginated.pages : (Math.ceil((paginated.total || items.length) / (paginated.size || p.size)) || 1),
+          }));
         }
       }
 
@@ -2030,9 +2033,17 @@ export function PatientsPage() {
       if (isNurseRoleUser(currentUser, activeRole)) {
         return;
       }
+      if (isDoctorRoleUser(currentUser, activeRole) && !doctorScopeReady) {
+        return;
+      }
       try {
-        const { items, res } = await fetchAllPatientsList();
-        if (res && !isDoctorRoleUser(currentUser, activeRole)) {
+        const doctorList = dbDoctorsRef.current;
+        const doctorId = isDoctorRoleUser(currentUser, activeRole)
+          ? resolveNumericLoggedInDoctorId(currentUser, doctorList)
+          : null;
+        doctorApiScopedRef.current = Boolean(doctorId);
+        const { items, res } = await fetchAllPatientsList(doctorId ? { doctor_id: doctorId } : {});
+        if (res) {
           applyPatientApiCounts(res, true);
         }
         if (items.length > 0) {
@@ -2045,7 +2056,7 @@ export function PatientsPage() {
       }
     };
     fetchAllForCount();
-  }, [applyPatientApiCounts, currentUser?.id, currentUser?.role, activeRole]);
+  }, [applyPatientApiCounts, currentUser?.id, currentUser?.role, activeRole, doctorScopeReady]);
 
   const handleApplyDateFilter = () => {
     if (fromDate && toDate && fromDate > toDate) {
@@ -2304,94 +2315,36 @@ export function PatientsPage() {
     if (!validateForm()) return;
 
     setSubmitting(true);
-    const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
-    const serialized = serializeFormData(payload);
-    const localPatient = {
-      first_name: firstName,
-      last_name: lastName,
-      gender,
-      dob,
-      blood_group: bloodGroup,
-      marital_status: maritalStatus,
-      phone,
-      email,
-      address,
-      city,
-      state,
-      pincode,
-      emergency_contact_name: emergencyName,
-      emergency_contact_number: emergencyPhone,
-      allergies,
-      medical_history: medicalHistory,
-      chronic_disease: chronicDisease,
-      diagnosis,
-      preferred_language: preferredLanguage,
-      status: patientStatus || 'active',
-      weight,
-      blood_pressure: bloodPressure,
-    };
-
-    const finishOfflineWrite = async (patient: PatientApi, action: 'create' | 'update') => {
-      await saveOfflinePatients([patient], { pending: true, pendingAction: action });
-      await enqueueOfflineMutation({
-        entity: 'patients',
-        action,
-        apiKind: action,
-        localId: patient.id,
-        payload: serialized,
-      });
-      if (action === 'create') {
-        setPatients((prev) => [patient, ...prev]);
-        setAllPatients((prev) => [patient, ...prev]);
-        setAllPatientsForCount((prev) => {
-          const next = [patient, ...prev];
-          allPatientsForCountRef.current = next;
-          return next;
-        });
-      } else {
-        setPatients((prev) => prev.map((p) => (p.id === patient.id ? { ...p, ...patient } : p)));
-        setAllPatients((prev) => prev.map((p) => (p.id === patient.id ? { ...p, ...patient } : p)));
-        if (selectedPatientId === patient.id) {
-          setPatientDetail((prev) => (prev ? { ...prev, ...patient } : patient));
-        }
-      }
-      setPatientPrintPending({ ...patient, ...localPatient });
-      showToast('Saved. Will sync when online.', 'success');
-      setShowModal(false);
-      resetForm();
-    };
-
     try {
-      if (isBrowserOffline()) {
-        if (consentFormFile) {
-          showToast('Consent form needs the network and was not saved offline.', 'error');
-        }
-        if (modalMode === 'add') {
-          const patient = {
-            ...localPatient,
-            id: createTempPatientId(),
-            created_at: new Date().toISOString(),
-          } as PatientApi;
-          await finishOfflineWrite(patient, 'create');
-        } else if (editingPatientId != null) {
-          const existing =
-            patients.find((p) => p.id === editingPatientId) ||
-            allPatients.find((p) => p.id === editingPatientId) ||
-            patientDetail;
-          const patient = { ...(existing || {}), ...localPatient, id: editingPatientId } as PatientApi;
-          await finishOfflineWrite(patient, 'update');
-        }
-        return;
-      }
-
+      const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
       if (modalMode === 'add') {
         const res = await createPatientApi(payload);
         const patient = normalizePatientRecord(res?.data ?? res);
         if (res?.success !== false && patient) {
           setPatientPrintPending({
             ...patient,
-            ...localPatient,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            preferred_language: preferredLanguage,
             status: patientStatus || patient.status,
+            weight,
+            blood_pressure: bloodPressure,
           });
         } else {
           showToast(res?.message ?? 'Patient registered successfully', 'success');
@@ -2409,8 +2362,28 @@ export function PatientsPage() {
         if (res?.success !== false && patient) {
           setPatientPrintPending({
             ...patient,
-            ...localPatient,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            preferred_language: preferredLanguage,
             status: patientStatus || patient.status,
+            weight,
+            blood_pressure: bloodPressure,
           });
         } else {
           showToast(res?.message ?? getUpdateSuccessMessage('Patient'), 'success');
@@ -2424,24 +2397,6 @@ export function PatientsPage() {
         openPatientDrawer(editingPatientId);
       }
     } catch (err) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        if (modalMode === 'add') {
-          const patient = {
-            ...localPatient,
-            id: createTempPatientId(),
-            created_at: new Date().toISOString(),
-          } as PatientApi;
-          await finishOfflineWrite(patient, 'create');
-        } else if (editingPatientId != null) {
-          const existing =
-            patients.find((p) => p.id === editingPatientId) ||
-            allPatients.find((p) => p.id === editingPatientId) ||
-            patientDetail;
-          const patient = { ...(existing || {}), ...localPatient, id: editingPatientId } as PatientApi;
-          await finishOfflineWrite(patient, 'update');
-        }
-        return;
-      }
       showApiError(err);
     } finally {
       setSubmitting(false);
@@ -2536,41 +2491,7 @@ export function PatientsPage() {
     if (!deleteConfirm) return;
     const targetPatient = patients.find((p) => p.id === deleteConfirm.id) || (selectedPatientId === deleteConfirm.id ? patientDetail : null);
     setIsDeletingPatient(true);
-    const applyLocalDelete = async () => {
-      await deleteOfflinePatient(deleteConfirm.id);
-      await enqueueOfflineMutation({
-        entity: 'patients',
-        action: 'delete',
-        apiKind: 'delete',
-        localId: deleteConfirm.id,
-      });
-      setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
-      setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
-      setAllPatientsForCount((prev) => {
-        const next = prev.filter((p) => p.id !== deleteConfirm.id);
-        allPatientsForCountRef.current = next;
-        return next;
-      });
-      if (selectedPatientId === deleteConfirm.id) {
-        setSelectedPatientId(null);
-        setPatientDetail(null);
-      }
-      if (targetPatient) {
-        setSuccessPopupConfig({
-          title: 'Patient Removed Successfully!',
-          type: 'delete',
-          patientInfo: targetPatient,
-        });
-        setSuccessPopupOpen(true);
-      } else {
-        showToast(isTempPatientId(deleteConfirm.id) ? 'Removed on this device.' : 'Removed. Will sync when online.', 'success');
-      }
-    };
     try {
-      if (isBrowserOffline() || isTempPatientId(deleteConfirm.id)) {
-        await applyLocalDelete();
-        return;
-      }
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
       setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
@@ -2583,7 +2504,6 @@ export function PatientsPage() {
         setSelectedPatientId(null);
         setPatientDetail(null);
       }
-      void deleteOfflinePatient(deleteConfirm.id);
       if (targetPatient) {
         setSuccessPopupConfig({
           title: 'Patient Removed Successfully!',
@@ -2595,10 +2515,6 @@ export function PatientsPage() {
         showToast(res?.message ?? 'Patient removed', 'success');
       }
     } catch (err) {
-      if (isNetworkFailureError(err) || isBrowserOffline()) {
-        await applyLocalDelete();
-        return;
-      }
       showApiError(err);
     } finally {
       setIsDeletingPatient(false);
@@ -2613,34 +2529,6 @@ export function PatientsPage() {
       if (!patient) return;
 
       const formData = fillPatientFormData(new FormData(), { ...patient, status: newStatus });
-      if (isBrowserOffline() || isTempPatientId(id)) {
-        const updated = { ...patient, status: newStatus };
-        await saveOfflinePatients([updated], { pending: true, pendingAction: 'update' });
-        await enqueueOfflineMutation({
-          entity: 'patients',
-          action: 'update',
-          apiKind: 'update',
-          localId: id,
-          payload: serializeFormData(formData),
-        });
-        showToast(`Saved as ${newStatus} on this device. Will sync when online.`, 'success');
-        setPatients((prev) => prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
-        setAllPatients((prev) => {
-          const next = prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p));
-          setApiActiveCount(next.filter((p) => p.status === 'active').length);
-          setApiInactiveCount(next.filter((p) => p.status !== 'active').length);
-          return next;
-        });
-        setAllPatientsForCount((prev) => {
-          const next = prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p));
-          allPatientsForCountRef.current = next;
-          return next;
-        });
-        if (selectedPatientId === id) {
-          setPatientDetail((prev) => (prev ? { ...prev, status: newStatus } : null));
-        }
-        return;
-      }
       const res = await updatePatientApi(id, formData);
       const updated = normalizePatientRecord(res?.data ?? res);
       showToast(res?.message ?? t('patientsPage.toasts.statusUpdated', { status: newStatus }), 'success');
@@ -2664,21 +2552,6 @@ export function PatientsPage() {
         setPatientDetail((prev) => (prev ? { ...prev, ...(updated || {}), status: updated?.status || newStatus } : null));
       }
     } catch (err) {
-      if ((isNetworkFailureError(err) || isBrowserOffline()) && patients.find((p) => p.id === id)) {
-        const patient = patients.find((p) => p.id === id)!;
-        const formData = fillPatientFormData(new FormData(), { ...patient, status: newStatus });
-        await saveOfflinePatients([{ ...patient, status: newStatus }], { pending: true, pendingAction: 'update' });
-        await enqueueOfflineMutation({
-          entity: 'patients',
-          action: 'update',
-          apiKind: 'update',
-          localId: id,
-          payload: serializeFormData(formData),
-        });
-        showToast(`Saved as ${newStatus} on this device. Will sync when online.`, 'success');
-        setPatients((prev) => prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
-        return;
-      }
       showApiError(err);
     }
   };
@@ -2778,11 +2651,6 @@ export function PatientsPage() {
   const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || selectedPatientId == null) return;
-    if (isBrowserOffline() || isTempPatientId(selectedPatientId)) {
-      showToast('Document upload needs an internet connection.', 'error');
-      e.target.value = '';
-      return;
-    }
     if (file.size > 10 * 1024 * 1024) {
       showToast(t('patientsPage.toasts.fileTooLarge', 'File must be under 10MB.'), 'error');
       return;
@@ -2860,7 +2728,6 @@ export function PatientsPage() {
 
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
   const isNurseView = isNurseRoleUser(currentUser, activeRole);
-  const isScopedStaffView = isDoctorView || isNurseView;
 
   const countSourcePatients = useMemo(() => {
     const source = getPatientsCountSource(
@@ -2868,54 +2735,54 @@ export function PatientsPage() {
       allPatients,
       patients
     );
-    if (!isDoctorView) return source;
+    if (!isDoctorView || doctorApiScopedRef.current) return source;
     const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
     const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
     return source.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList, activeRole));
   }, [allPatientsForCount, allPatients, patients, isDoctorView, currentUser, activeRole, dbDoctors, dbAppointments]);
 
   const totalPatients = useMemo(() => {
-    if (isScopedStaffView) {
+    if (isNurseView) {
       return countSourcePatients.length || 0;
     }
     if (typeof totalPatientsCount === 'number') {
       return totalPatientsCount;
     }
     return (countSourcePatients.length) || 0;
-  }, [isScopedStaffView, totalPatientsCount, countSourcePatients]);
+  }, [isNurseView, totalPatientsCount, countSourcePatients]);
 
   const activeCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiActiveCount === 'number') {
+    if (!isNurseView && typeof apiActiveCount === 'number') {
       return apiActiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() === 'active').length;
     }
     return 0;
-  }, [isScopedStaffView, apiActiveCount, countSourcePatients]);
+  }, [isNurseView, apiActiveCount, countSourcePatients]);
 
   const inactiveCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiInactiveCount === 'number') {
+    if (!isNurseView && typeof apiInactiveCount === 'number') {
       return apiInactiveCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => p.status?.toLowerCase() !== 'active').length;
     }
     return 0;
-  }, [isScopedStaffView, apiInactiveCount, countSourcePatients]);
+  }, [isNurseView, apiInactiveCount, countSourcePatients]);
 
   const thisMonthCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiThisMonthCount === 'number') {
+    if (!isNurseView && typeof apiThisMonthCount === 'number') {
       return apiThisMonthCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(isThisMonthPatient).length;
     }
     return 0;
-  }, [isScopedStaffView, apiThisMonthCount, countSourcePatients]);
+  }, [isNurseView, apiThisMonthCount, countSourcePatients]);
 
   const cityCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiCityCount === 'number') {
+    if (!isNurseView && typeof apiCityCount === 'number') {
       return apiCityCount;
     }
     if (countSourcePatients.length > 0) {
@@ -2928,27 +2795,27 @@ export function PatientsPage() {
       return set.size;
     }
     return 0;
-  }, [isScopedStaffView, apiCityCount, countSourcePatients]);
+  }, [isNurseView, apiCityCount, countSourcePatients]);
 
   const todayDischargeCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiTodayDischargeCount === 'number') {
+    if (!isNurseView && typeof apiTodayDischargeCount === 'number') {
       return apiTodayDischargeCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
     }
     return 0;
-  }, [isScopedStaffView, apiTodayDischargeCount, countSourcePatients, todayStr]);
+  }, [isNurseView, apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiIpdCount === 'number') {
+    if (!isNurseView && typeof apiIpdCount === 'number') {
       return apiIpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter(hasActiveBedAllocation).length;
     }
     return 0;
-  }, [isScopedStaffView, apiIpdCount, countSourcePatients]);
+  }, [isNurseView, apiIpdCount, countSourcePatients]);
 
   const opdAppointmentPatientIds = useMemo(
     () => collectOpdPatientIds(dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments),
@@ -2956,24 +2823,24 @@ export function PatientsPage() {
   );
 
   const opdCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiOpdCount === 'number') {
+    if (!isNurseView && typeof apiOpdCount === 'number') {
       return apiOpdCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => matchesOpdCardPatient(p, opdAppointmentPatientIds)).length;
     }
     return 0;
-  }, [isScopedStaffView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
+  }, [isNurseView, apiOpdCount, countSourcePatients, opdAppointmentPatientIds]);
 
   const newTodayCount = useMemo(() => {
-    if (!isScopedStaffView && typeof apiNewTodayCount === 'number') {
+    if (!isNurseView && typeof apiNewTodayCount === 'number') {
       return apiNewTodayCount;
     }
     if (countSourcePatients.length > 0) {
       return countSourcePatients.filter((p) => isNewTodayPatient(p, todayStr)).length;
     }
     return 0;
-  }, [isScopedStaffView, apiNewTodayCount, countSourcePatients, todayStr]);
+  }, [isNurseView, apiNewTodayCount, countSourcePatients, todayStr]);
 
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
@@ -3556,7 +3423,7 @@ export function PatientsPage() {
                     render: (r) => {
                       const numericId = (r as { numericId: number }).numericId;
                       return (
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                           <ViewActionButton
                             onClick={() => openPatientDrawer(numericId)}
                             title="View Details"
@@ -3565,21 +3432,23 @@ export function PatientsPage() {
                           {activeRole !== 'nurse' && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => {
                                   const p = patients.find((x) => x.id === numericId);
                                   if (p) openEditModal(p);
                                 }}
-                                className="p-1 text-neutral-500 hover:text-amber-600 hover:bg-neutral-100 rounded-md"
+                                className="shrink-0 p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-500/10 transition-all cursor-pointer"
                                 title="Edit Record"
                               >
-                                <Edit2 size={14} />
+                                <Edit2 size={13} />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => requestDelete(numericId)}
-                                className="p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 rounded-md"
+                                className="shrink-0 p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/10 transition-all cursor-pointer"
                                 title="Delete Record"
                               >
-                                <Trash2 size={14} />
+                                <Trash2 size={13} />
                               </button>
                             </>
                           )}

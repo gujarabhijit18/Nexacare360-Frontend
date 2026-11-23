@@ -137,26 +137,7 @@ async function remapPayloadIds(payload: Record<string, unknown>): Promise<Record
     const mapped = await resolveOfflineServerId('appointments', String(next.appointment_id));
     next.appointment_id = Number(mapped) || mapped;
   }
-  if (next.doctor_id != null) {
-    next.doctor_id = Number(next.doctor_id);
-  }
   return next;
-}
-
-function requireString(payload: Record<string, unknown>, key: string): string {
-  const value = payload[key];
-  if (typeof value !== 'string' || !value.trim()) {
-    throw new Error(`Missing required offline appointment field: ${key}`);
-  }
-  return value;
-}
-
-function requireNumber(payload: Record<string, unknown>, key: string): number {
-  const value = Number(payload[key]);
-  if (!Number.isFinite(value)) {
-    throw new Error(`Missing required offline appointment field: ${key}`);
-  }
-  return value;
 }
 
 async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {

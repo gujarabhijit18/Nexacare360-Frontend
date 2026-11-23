@@ -194,7 +194,6 @@ export const handleGlobalSessionExpiration = () => {
   localStorage.removeItem("nexacare_session");
   setStoredAuthSource(null);
   markOfflineVerifiedMode(false);
-  // Keep sealed IndexedDB sessions so the user can unlock offline on this device.
 
   if (isPublicBrowsePath(path)) {
     resetSessionExpiredFlag();
@@ -208,9 +207,17 @@ export const handleGlobalSessionExpiration = () => {
 
   const loginPath = isPatientPortalPath(path) ? "/patient/login" : "/login";
 
-  if (!path.includes("/login")) {
-    window.location.replace(loginPath);
+  if (path.includes("/login")) {
+    return;
   }
+
+  // Offline: SPA clear only. A full reload cannot fetch /login with no network.
+  if (isBrowserOffline()) {
+    window.dispatchEvent(new CustomEvent("nexacare-session-cleared"));
+    return;
+  }
+
+  window.location.replace(loginPath);
 };
 
 const processQueue = (error, token = null) => {
@@ -357,6 +364,10 @@ export function getApiErrorMessage(error) {
   const data = error?.response?.data ?? error;
   const status = error?.response?.status ?? error?.status;
 
+  if (typeof data === "string" && data.trim()) {
+    return data.replace(/^['"]+|['"]+$/g, "").trim();
+  }
+
   if (!error?.response && isBrowserOffline()) {
     return "You are currently offline. Your session is still saved; retry when the connection returns.";
   }
@@ -406,7 +417,20 @@ const handleApiRequest = async (requestFn) => {
     return response;
   } catch (error) {
     const data = error.response?.data;
-    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+    if (typeof data === "string" && data.trim()) {
+      throw {
+        message: data.replace(/^['"]+|['"]+$/g, "").trim(),
+        status: error.response?.status,
+      };
+    }
+    if (data && typeof data === "object") {
+      throw {
+        ...data,
+        message: (typeof data.message === "string" && data.message) || getApiErrorMessage(error),
+        status: error.response?.status,
+      };
+    }
+    throw { message: getApiErrorMessage(error), status: error.response?.status || error.status };
   }
 };
 
@@ -3981,21 +4005,45 @@ export const listStockTransactionsApi = async (params = {}) =>
 
 export const getStockTransactionByIdApi = async (id) =>
   handleApiRequest(async () => {
+    const numericId = String(id).replace(/\D/g, "") || id;
+
+    // OpenAPI: GET /api/v1/inventory/stock-transactions/{transaction_id}
     try {
-      const res = await api.get(`/inventory/transactions/${id}`);
-      if (res && res.data) {
-        return { success: true, data: res.data?.data ?? res.data };
+      const res = await api.get(`/inventory/stock-transactions/${numericId}`);
+      const payload = res?.data?.data ?? res?.data;
+      if (payload && (payload.id != null || payload.transaction_number)) {
+        return { success: true, data: payload };
       }
     } catch (err) {
-      console.warn(`[API] GET /inventory/transactions/${id} fallback:`, err?.message);
+      console.warn(`[API] GET /inventory/stock-transactions/${numericId}:`, err?.message);
+    }
+
+    try {
+      const listRes = await api.get("/inventory/transactions", { params: { page: 1, size: 100 } });
+      const rawData = listRes?.data ?? listRes;
+      const items = Array.isArray(rawData?.items)
+        ? rawData.items
+        : Array.isArray(rawData?.data?.items)
+          ? rawData.data.items
+          : Array.isArray(rawData?.data)
+            ? rawData.data
+            : Array.isArray(rawData)
+              ? rawData
+              : [];
+      const fromList = items.find(t => String(t.id) === String(id) || String(t.id) === String(numericId));
+      if (fromList) {
+        return { success: true, data: fromList };
+      }
+    } catch (err) {
+      console.warn('[API] GET /inventory/transactions list fallback:', err?.message);
     }
 
     const txs = getLocalTransactions();
-    const found = txs.find(t => String(t.id) === String(id));
+    const found = txs.find(t => String(t.id) === String(id) || String(t.id) === String(numericId));
     if (found) {
       return { success: true, data: found };
     }
-    return { success: true, data: { id, transaction_number: `STK-${id}` } };
+    throw new Error(`Stock transaction ${id} was not found.`);
   });
 
 export const createStockTransactionApi = async (payload) =>
@@ -4037,20 +4085,70 @@ export const createStockTransactionApi = async (payload) =>
 
     console.log('[API] Triggering POST /api/v1/inventory/transactions:', primaryPayload);
 
+    const unwrapStockTxFailure = (raw) => {
+      if (raw == null) return null;
+      if (typeof raw === "string") {
+        const text = raw.replace(/^['"]+|['"]+$/g, "").trim();
+        if (!text) return null;
+        const lower = text.toLowerCase();
+        if (
+          lower.includes("insufficient") ||
+          lower.includes("no record") ||
+          lower.includes("not found") ||
+          lower.includes("not enough") ||
+          lower.includes("out of stock") ||
+          lower.includes("error") ||
+          lower.includes("fail") ||
+          lower.includes("invalid") ||
+          lower.includes("denied") ||
+          lower.includes("cannot") ||
+          lower.includes("can't")
+        ) {
+          return text;
+        }
+        return null;
+      }
+      if (typeof raw !== "object") return null;
+      const msg =
+        (typeof raw.detail === "string" && raw.detail) ||
+        (typeof raw.message === "string" && raw.message) ||
+        (typeof raw.error === "string" && raw.error) ||
+        "";
+      if (raw.success === false || raw.error) {
+        return msg || "Server rejected transaction creation";
+      }
+      if (/insufficient|no record found|not enough stock|out of stock/i.test(msg)) {
+        return msg;
+      }
+      return null;
+    };
+
     let backendResult = null;
     try {
       const res = await api.post("/inventory/transactions", primaryPayload);
+      const failure = unwrapStockTxFailure(res?.data);
+      if (failure) {
+        throw { message: failure, status: res?.status };
+      }
       if (res && res.data) {
         backendResult = res.data;
       }
     } catch (err) {
-      console.warn('[API] POST /inventory/transactions response:', err?.response?.status, err?.response?.data);
+      const failure =
+        unwrapStockTxFailure(err?.response?.data) ||
+        unwrapStockTxFailure(err) ||
+        (typeof err?.message === "string" ? err.message : null) ||
+        getApiErrorMessage(err);
+      throw { message: failure, status: err?.response?.status || err?.status };
     }
 
+    const created = backendResult?.data && typeof backendResult.data === "object"
+      ? backendResult.data
+      : (backendResult && typeof backendResult === "object" ? backendResult : {});
     const mockTxNumber = `STK-${new Date().toISOString().replace(/\D/g, '').slice(0, 8)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
     const newTx = {
-      id: backendResult?.data?.id || backendResult?.id || Date.now(),
-      transaction_number: backendResult?.data?.transaction_number || backendResult?.transaction_number || mockTxNumber,
+      id: created.id || Date.now(),
+      transaction_number: created.transaction_number || mockTxNumber,
       item_id: itemId,
       item_name: itemName,
       warehouse_id: validWhId,
@@ -4062,8 +4160,8 @@ export const createStockTransactionApi = async (payload) =>
       reference_id: validRefId,
       notes: primaryPayload.notes,
       ...(payload.target_warehouse_id ? { target_warehouse_id: Number(payload.target_warehouse_id) } : {}),
-      transaction_date: new Date().toISOString(),
-      created_at: new Date().toISOString()
+      transaction_date: created.transaction_date || new Date().toISOString(),
+      created_at: created.created_at || new Date().toISOString()
     };
 
     const currentTxs = getLocalTransactions();
@@ -4071,7 +4169,7 @@ export const createStockTransactionApi = async (payload) =>
 
     return {
       success: true,
-      message: "Stock transaction recorded successfully",
+      message: (typeof backendResult?.message === "string" && backendResult.message) || "Stock transaction recorded successfully",
       data: newTx
     };
   });
@@ -4082,8 +4180,7 @@ export const updateStockTransactionApi = async (id, payload) =>
 
     const numericId = String(id).replace(/\D/g, "") || id;
     const endpoints = [
-      { method: 'put', url: `/inventory/transactions/${numericId}` },
-      { method: 'patch', url: `/inventory/transactions/${numericId}` },
+      { method: 'put', url: `/inventory/stock-transactions/${numericId}` },
     ];
 
     for (const ep of endpoints) {
@@ -4111,7 +4208,7 @@ export const deleteStockTransactionApi = async (id) =>
 
     const numericId = String(id).replace(/\D/g, "") || id;
     try {
-      await api.delete(`/inventory/transactions/${numericId}`, { data: { transaction_id: Number(numericId) || numericId } });
+      await api.delete(`/inventory/stock-transactions/${numericId}`);
     } catch (err) {
       if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 403) {
         console.warn('deleteStockTransactionApi warning:', err);
