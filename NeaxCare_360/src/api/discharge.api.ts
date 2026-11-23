@@ -3,6 +3,7 @@ import { getApiAccessToken, getApiErrorMessage } from './api';
 import {
   ApiResponse,
   ActiveDischarge,
+  ActiveDischargesApiResponse,
   ClearanceStatus,
   FinalBill,
   GatePass,
@@ -84,9 +85,7 @@ export const initiateDischargeApi = (
   handleApiResponse(() => dischargeApi.post('/discharge/initiate', payload));
 
 // 2. GET /api/v1/discharge/active
-export const getActiveDischargesApi = (): Promise<
-  ApiResponse<ActiveDischarge[]>
-> =>
+export const getActiveDischargesApi = (): Promise<ActiveDischargesApiResponse> =>
   handleApiResponse(() => dischargeApi.get('/discharge/active'));
 
 // 3. GET /api/v1/discharge/final-bills

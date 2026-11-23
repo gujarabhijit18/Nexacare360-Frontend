@@ -2216,7 +2216,7 @@ export const InventoryPage: React.FC = () => {
         };
         const res = await createStockTransactionApi(payload);
         if (res?.success) {
-          toast.success("Stock transaction recorded successfully.");
+          toast.success(res.message || "Stock transaction recorded successfully.");
           setShowTxModal(false);
 
           // Refresh all list and analytics summaries
@@ -2226,7 +2226,7 @@ export const InventoryPage: React.FC = () => {
           loadReorderAlertsOnly();
           loadConsumptionReportsOnly();
         } else {
-          throw new Error("Server rejected transaction creation");
+          throw new Error(res?.message || res?.detail || "Server rejected transaction creation");
         }
       }
     } catch (err) {

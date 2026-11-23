@@ -1,9 +1,14 @@
 import { getOfflineDb } from './offlineDb';
-import { createPasswordVerifier, decryptJson, encryptJson, verifyPassword } from './offlineAuthCrypto';
+import {
+  bufferToBase64,
+  createPasswordVerifier,
+  decryptJson,
+  encryptJson,
+  randomBytes,
+  verifyPassword,
+} from './offlineAuthCrypto';
 import type {
   AuthSource,
-  CipherBundle,
-  OfflineLoginMethod,
   UnlockedOfflineSession,
   VerifiedAuthProfile,
   VerifiedOfflineSessionRecord,
@@ -14,68 +19,45 @@ export type { AuthSource, UnlockedOfflineSession, VerifiedAuthProfile, VerifiedO
 export const MAX_OFFLINE_SESSION_MS = 72 * 60 * 60 * 1000;
 export const OFFLINE_MODE_FLAG_KEY = 'nexacare_offline_verified_mode';
 export const AUTH_SOURCE_STORAGE_KEY = 'nexacare_auth_source';
-export const LAST_OFFLINE_EMAIL_KEY = 'nexacare_last_offline_email';
-export const LAST_OFFLINE_PHONE_KEY = 'nexacare_last_offline_phone';
-const DEVICE_WRAP_KEY = 'nexacare_offline_device_wrap';
+const DEVICE_WRAP_STORAGE_KEY = 'nexacare_offline_device_wrap';
+const LAST_OFFLINE_EMAIL_KEY = 'nexacare_last_offline_email';
+const SESSION_BACKUP_KEY = 'nexacare_offline_sessions_v1';
 
-export interface SavedOfflineLoginHint {
-  email: string;
-  phone: string;
-  fullName: string;
-  expired: boolean;
-}
-
-export function rememberOfflineLoginIdentity(email?: string | null, phone?: string | null): void {
+function readSessionBackupMap(): Record<string, VerifiedOfflineSessionRecord> {
   try {
-    const normalizedEmail = email ? normalizeEmail(email) : '';
-    const normalizedPhone = normalizePhone(phone);
-    if (normalizedEmail) localStorage.setItem(LAST_OFFLINE_EMAIL_KEY, normalizedEmail);
-    if (normalizedPhone.length === 10) localStorage.setItem(LAST_OFFLINE_PHONE_KEY, normalizedPhone);
+    const raw = localStorage.getItem(SESSION_BACKUP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, VerifiedOfflineSessionRecord>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
-    /* ignore */
+    return {};
   }
 }
 
-export function getRememberedOfflineEmail(): string {
-  try {
-    return localStorage.getItem(LAST_OFFLINE_EMAIL_KEY) || localStorage.getItem('nexacare_remember_email') || '';
-  } catch {
-    return '';
+function writeSessionBackup(record: VerifiedOfflineSessionRecord): void {
+  const map = readSessionBackupMap();
+  map[normalizeEmail(record.email)] = record;
+  if (record.profile?.email) {
+    map[normalizeEmail(record.profile.email)] = record;
   }
+  localStorage.setItem(SESSION_BACKUP_KEY, JSON.stringify(map));
 }
 
-export function getRememberedOfflinePhone(): string {
-  try {
-    return normalizePhone(localStorage.getItem(LAST_OFFLINE_PHONE_KEY) || '');
-  } catch {
-    return '';
-  }
+function readSessionBackup(email: string): VerifiedOfflineSessionRecord | null {
+  const needle = normalizeEmail(email);
+  const map = readSessionBackupMap();
+  if (map[needle]) return map[needle];
+  return (
+    Object.values(map).find(
+      (row) =>
+        normalizeEmail(row.email || '') === needle ||
+        normalizeEmail(row.profile?.email || '') === needle
+    ) ?? null
+  );
 }
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
-}
-
-export function normalizePhone(phone?: string | null): string {
-  return String(phone || '').replace(/\D/g, '').slice(-10);
-}
-
-function getOrCreateDeviceWrapSecret(): string {
-  try {
-    const existing = localStorage.getItem(DEVICE_WRAP_KEY);
-    if (existing) return existing;
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    let binary = '';
-    bytes.forEach((b) => {
-      binary += String.fromCharCode(b);
-    });
-    const secret = btoa(binary);
-    localStorage.setItem(DEVICE_WRAP_KEY, secret);
-    return secret;
-  } catch {
-    return 'nexacare-offline-device';
-  }
 }
 
 function readJwtExpiryMs(token: string): number | null {
@@ -92,17 +74,27 @@ function readJwtExpiryMs(token: string): number | null {
   }
 }
 
-function computeExpiresAt(accessToken: string, refreshToken?: string): number {
+function getOrCreateDeviceWrapSecret(): string {
+  const existing = localStorage.getItem(DEVICE_WRAP_STORAGE_KEY);
+  if (existing) return existing;
+  const secret = bufferToBase64(randomBytes(32));
+  localStorage.setItem(DEVICE_WRAP_STORAGE_KEY, secret);
+  return secret;
+}
+
+function computeExpiresAt(_accessToken: string, refreshToken?: string): number {
   const now = Date.now();
   const policyLimit = now + MAX_OFFLINE_SESSION_MS;
   const refreshExp = refreshToken ? readJwtExpiryMs(refreshToken) : null;
-  const accessExp = readJwtExpiryMs(accessToken);
-  const tokenLimit = refreshExp ?? accessExp ?? policyLimit;
-  return Math.min(policyLimit, tokenLimit);
+  if (refreshExp && refreshExp > now) {
+    return Math.min(policyLimit, refreshExp);
+  }
+  return policyLimit;
 }
 
 export function isVerifiedSessionExpired(record: VerifiedOfflineSessionRecord): boolean {
-  return Date.now() >= record.expiresAt;
+  const policyEnd = (record.verifiedAt || 0) + MAX_OFFLINE_SESSION_MS;
+  return Date.now() >= policyEnd;
 }
 
 export function markOfflineVerifiedMode(active: boolean): void {
@@ -141,107 +133,60 @@ export function getStoredAuthSource(): AuthSource | null {
   return null;
 }
 
-export async function findVerifiedOfflineSession(input: {
-  email?: string;
-  phone?: string;
-}): Promise<VerifiedOfflineSessionRecord | null> {
-  try {
-    const db = await getOfflineDb();
-    if (!db) return null;
-    const email = input.email ? normalizeEmail(input.email) : '';
-    const phone = normalizePhone(input.phone);
-    if (email) {
-      const byEmail = await db.get('auth_sessions', email);
-      if (byEmail) return byEmail;
-    }
-    if (phone && phone.length === 10) {
-      const matches = await db.getAllFromIndex('auth_sessions', 'by-phone', phone);
-      if (matches.length) {
-        return matches.sort((a, b) => b.verifiedAt - a.verifiedAt)[0];
-      }
-      const all = await db.getAll('auth_sessions');
-      const fallback = all
-        .filter((row) => normalizePhone(row.phone) === phone || normalizePhone(row.profile?.phone) === phone)
-        .sort((a, b) => b.verifiedAt - a.verifiedAt)[0];
-      return fallback ?? null;
-    }
-    return null;
-  } catch (err) {
-    console.warn('Failed to find verified offline session:', err);
-    return null;
-  }
-}
-
 export async function saveVerifiedOfflineSession(input: {
   profile: VerifiedAuthProfile;
   accessToken: string;
   refreshToken?: string;
   password?: string;
+  loginEmail?: string | null;
+  loginPhone?: string | null;
   hospitalId?: string | null;
-  phone?: string | null;
-  loginMethod?: OfflineLoginMethod;
 }): Promise<boolean> {
-  if (!input.accessToken || !input.profile?.id) {
+  const password = input.password?.trim() || '';
+  const profileEmail = input.profile?.email ? normalizeEmail(input.profile.email) : '';
+  const typedEmail = input.loginEmail ? normalizeEmail(input.loginEmail) : '';
+  const email = profileEmail || typedEmail;
+  if (!input.accessToken || !email || !input.profile?.id) {
     return false;
   }
-  const emailFromProfile = input.profile.email ? normalizeEmail(input.profile.email) : '';
-  const phone = normalizePhone(input.phone || input.profile.phone);
-  if (!emailFromProfile && phone.length !== 10) return false;
-
   try {
     const db = await getOfflineDb();
-    if (!db) return false;
-    const existing = await findVerifiedOfflineSession({
-      email: emailFromProfile,
-      phone,
-    });
-    const email =
-      existing?.email ||
-      emailFromProfile ||
-      (phone ? `${phone}@nexacare.ai` : '');
-    if (!email) return false;
-
-    const hospitalId = String(
-      input.hospitalId ||
-        input.profile.hospital_id ||
-        localStorage.getItem('hospital_id') ||
-        localStorage.getItem('hospitalId') ||
-        'default'
-    );
+    const hospitalId =
+      String(input.hospitalId || input.profile.hospital_id || localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId') || 'default');
+    const wrapSecret = getOrCreateDeviceWrapSecret();
     const tokens = {
       accessToken: input.accessToken,
       refreshToken: input.refreshToken || '',
     };
-    const deviceSecret = getOrCreateDeviceWrapSecret();
-    const deviceTokenCipher = await encryptJson(deviceSecret, tokens);
-    let tokenCipher: CipherBundle | undefined = existing?.tokenCipher;
-    let passwordVerifier = existing?.passwordVerifier;
-    if (input.password) {
-      tokenCipher = await encryptJson(input.password, tokens);
-      passwordVerifier = await createPasswordVerifier(input.password);
-    }
-
+    const phone = (input.loginPhone || '').replace(/\D/g, '');
     const record: VerifiedOfflineSessionRecord = {
       email,
-      phone: phone.length === 10 ? phone : existing?.phone || '',
+      phone,
       userId: String(input.profile.id),
       hospitalId,
       profile: {
         ...input.profile,
         email,
-        phone: phone.length === 10 ? phone : input.profile.phone,
         hospital_id: hospitalId,
       },
-      tokenCipher,
-      deviceTokenCipher,
-      passwordVerifier,
+      tokenCipher: await encryptJson(password || wrapSecret, tokens),
+      deviceTokenCipher: await encryptJson(wrapSecret, tokens),
+      passwordVerifier: password ? await createPasswordVerifier(password) : undefined,
       verifiedAt: Date.now(),
       expiresAt: computeExpiresAt(input.accessToken, input.refreshToken),
       source: 'backend',
-      lastLoginMethod: input.loginMethod,
     };
-    await db.put('auth_sessions', record);
-    rememberOfflineLoginIdentity(email, record.phone);
+    if (db) {
+      await db.put('auth_sessions', record);
+      if (typedEmail && typedEmail !== email) {
+        await db.put('auth_sessions', { ...record, email: typedEmail });
+      }
+    }
+    writeSessionBackup(record);
+    if (typedEmail && typedEmail !== email) {
+      writeSessionBackup({ ...record, email: typedEmail });
+    }
+    localStorage.setItem(LAST_OFFLINE_EMAIL_KEY, typedEmail || email);
     return true;
   } catch (err) {
     console.warn('Failed to save verified offline session:', err);
@@ -252,50 +197,51 @@ export async function saveVerifiedOfflineSession(input: {
 export async function getVerifiedOfflineSessionRecord(
   email: string
 ): Promise<VerifiedOfflineSessionRecord | null> {
-  return findVerifiedOfflineSession({ email });
+  try {
+    const db = await getOfflineDb();
+    if (!db) return readSessionBackup(email);
+    const needle = normalizeEmail(email);
+    const direct = await db.get('auth_sessions', needle);
+    if (direct) return direct;
+    const all = await db.getAll('auth_sessions');
+    const matched =
+      all.find(
+        (row) =>
+          normalizeEmail(row.email || '') === needle ||
+          normalizeEmail(row.profile?.email || '') === needle
+      ) ?? null;
+    return matched ?? readSessionBackup(email);
+  } catch (err) {
+    console.warn('Failed to read verified offline session:', err);
+    return readSessionBackup(email);
+  }
 }
 
 export async function hasUnexpiredVerifiedSession(email?: string, userId?: string | number): Promise<boolean> {
   try {
-    const db = await getOfflineDb();
-    if (!db) return false;
     if (email) {
-      const record = await findVerifiedOfflineSession({ email });
+      const record = await getVerifiedOfflineSessionRecord(email);
       return Boolean(record && record.source === 'backend' && !isVerifiedSessionExpired(record));
     }
+    const db = await getOfflineDb();
+    const fromDb = db ? await db.getAll('auth_sessions') : [];
+    const fromBackup = Object.values(readSessionBackupMap());
+    const all = [...fromDb, ...fromBackup];
     if (userId != null) {
-      const all = await db.getAll('auth_sessions');
       return all.some(
         (row) => row.userId === String(userId) && row.source === 'backend' && !isVerifiedSessionExpired(row)
       );
     }
-    return false;
+    return all.some((row) => row.source === 'backend' && !isVerifiedSessionExpired(row));
   } catch {
     return false;
-  }
-}
-
-export async function listSavedOfflineLoginHints(): Promise<SavedOfflineLoginHint[]> {
-  try {
-    const db = await getOfflineDb();
-    if (!db) return [];
-    const rows = await db.getAll('auth_sessions');
-    return rows
-      .filter((row) => row.source === 'backend')
-      .sort((a, b) => b.verifiedAt - a.verifiedAt)
-      .map((row) => ({
-        email: row.email,
-        phone: normalizePhone(row.phone || row.profile?.phone),
-        fullName: row.profile?.full_name || '',
-        expired: isVerifiedSessionExpired(row),
-      }));
-  } catch {
-    return [];
   }
 }
 
 export async function getVerifiedOfflineProfileForRestore(): Promise<VerifiedAuthProfile | null> {
   try {
+    const db = await getOfflineDb();
+    if (!db) return null;
     let email = '';
     try {
       const sessionRaw = localStorage.getItem('nexacare_session');
@@ -307,7 +253,7 @@ export async function getVerifiedOfflineProfileForRestore(): Promise<VerifiedAut
       /* ignore */
     }
     if (!email) return null;
-    const record = await findVerifiedOfflineSession({ email });
+    const record = await db.get('auth_sessions', normalizeEmail(email));
     if (!record || record.source !== 'backend' || isVerifiedSessionExpired(record)) return null;
     return record.profile;
   } catch {
@@ -319,33 +265,19 @@ export type UnlockOfflineSessionResult =
   | { ok: true; session: UnlockedOfflineSession }
   | { ok: false; reason: 'missing' | 'expired' | 'invalid_password' | 'unavailable' };
 
-async function decryptSessionTokens(
+async function sessionFromTokens(
   record: VerifiedOfflineSessionRecord,
-  password?: string
-): Promise<{ accessToken: string; refreshToken: string } | null> {
-  if (password && record.tokenCipher) {
-    try {
-      return await decryptJson(password, record.tokenCipher);
-    } catch {
-      /* fall through to device wrap */
-    }
-  }
-  if (record.deviceTokenCipher) {
-    try {
-      return await decryptJson(getOrCreateDeviceWrapSecret(), record.deviceTokenCipher);
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
-function toUnlocked(record: VerifiedOfflineSessionRecord, tokens: { accessToken: string; refreshToken: string }): UnlockedOfflineSession {
+  tokens: { accessToken?: string; refreshToken?: string } | null
+): Promise<UnlockOfflineSessionResult> {
+  if (!tokens?.accessToken) return { ok: false, reason: 'unavailable' };
   return {
-    profile: record.profile,
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken || '',
-    expiresAt: record.expiresAt,
+    ok: true,
+    session: {
+      profile: record.profile,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken || '',
+      expiresAt: record.expiresAt,
+    },
   };
 }
 
@@ -356,45 +288,25 @@ export async function unlockVerifiedOfflineSession(
   if (!email.trim() || !password) {
     return { ok: false, reason: 'missing' };
   }
-  const record = await findVerifiedOfflineSession({ email });
+  const record = await getVerifiedOfflineSessionRecord(email);
   if (!record) return { ok: false, reason: 'missing' };
   if (record.source !== 'backend') return { ok: false, reason: 'missing' };
   if (isVerifiedSessionExpired(record)) return { ok: false, reason: 'expired' };
-  if (!record.passwordVerifier) return { ok: false, reason: 'unavailable' };
+
+  if (!record.passwordVerifier) {
+    return { ok: false, reason: 'missing' };
+  }
 
   const passwordOk = await verifyPassword(password, record.passwordVerifier);
   if (!passwordOk) return { ok: false, reason: 'invalid_password' };
-
   try {
-    const tokens = await decryptSessionTokens(record, password);
-    if (!tokens?.accessToken) return { ok: false, reason: 'unavailable' };
-    return { ok: true, session: toUnlocked(record, tokens) };
+    const tokens = await decryptJson<{ accessToken: string; refreshToken: string }>(
+      password,
+      record.tokenCipher
+    );
+    return sessionFromTokens(record, tokens);
   } catch {
     return { ok: false, reason: 'invalid_password' };
-  }
-}
-
-export async function unlockVerifiedOfflineSessionByIdentifier(input: {
-  email?: string;
-  phone?: string;
-}): Promise<UnlockOfflineSessionResult> {
-  const email = input.email?.trim() || '';
-  const phone = normalizePhone(input.phone);
-  if (!email && phone.length !== 10) {
-    return { ok: false, reason: 'missing' };
-  }
-  const record = await findVerifiedOfflineSession({ email, phone });
-  if (!record) return { ok: false, reason: 'missing' };
-  if (record.source !== 'backend') return { ok: false, reason: 'missing' };
-  if (isVerifiedSessionExpired(record)) return { ok: false, reason: 'expired' };
-  if (!record.deviceTokenCipher && !record.tokenCipher) return { ok: false, reason: 'unavailable' };
-
-  try {
-    const tokens = await decryptSessionTokens(record);
-    if (!tokens?.accessToken) return { ok: false, reason: 'unavailable' };
-    return { ok: true, session: toUnlocked(record, tokens) };
-  } catch {
-    return { ok: false, reason: 'unavailable' };
   }
 }
 

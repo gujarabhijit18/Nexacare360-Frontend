@@ -18,6 +18,8 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
+import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
 export function DoctorDashboard() {
   const { t } = useTranslation();
@@ -59,6 +61,30 @@ export function DoctorDashboard() {
       setLoading(true);
     }
 
+    const applyCached = () => {
+      const snapshot = readOfflinePageSnapshot<{
+        dashboardData: DoctorDashboardData | null;
+        patients: any[];
+        doctors: any[];
+        departments: any[];
+        labTests: any[];
+      }>(OFFLINE_PAGE_IDS.doctorDashboard);
+      if (!snapshot?.data) return false;
+      setDashboardData(snapshot.data.dashboardData);
+      setPatients(snapshot.data.patients || []);
+      setDoctors(snapshot.data.doctors || []);
+      setDepartments(snapshot.data.departments || []);
+      setLabTests(snapshot.data.labTests || []);
+      return true;
+    };
+
+    if (isBrowserOffline()) {
+      applyCached();
+      if (isManual) setIsRefreshing(false);
+      else setLoading(false);
+      return;
+    }
+
     try {
       const [dashRes, patientsRes, doctorsRes, deptsRes, labTestsRes] = await Promise.all([
         getDoctorDashboardApi(),
@@ -89,9 +115,34 @@ export function DoctorDashboard() {
         setDepartments(Array.isArray(deptData) ? deptData : (deptData.items || deptData.data || []));
       }
 
-      if (labTestsRes?.success && labTestsRes?.data) {
-        const ltData = labTestsRes.data as any;
-        setLabTests(Array.isArray(ltData) ? ltData : (ltData.items || ltData.data || []));
+      const nextPatients = patientsRes?.success && patientsRes?.data
+        ? (Array.isArray(patientsRes.data) ? patientsRes.data : ((patientsRes.data as any).items || (patientsRes.data as any).data || []))
+        : [];
+      const nextDoctors = doctorsRes?.success && doctorsRes?.data
+        ? (Array.isArray(doctorsRes.data) ? doctorsRes.data : ((doctorsRes.data as any).items || (doctorsRes.data as any).data || []))
+        : [];
+      const nextDepts = deptsRes?.success && deptsRes?.data
+        ? (Array.isArray(deptsRes.data) ? deptsRes.data : ((deptsRes.data as any).items || (deptsRes.data as any).data || []))
+        : [];
+      const nextLab = labTestsRes?.success && labTestsRes?.data
+        ? (Array.isArray(labTestsRes.data) ? labTestsRes.data : ((labTestsRes.data as any).items || (labTestsRes.data as any).data || []))
+        : [];
+      const nextDash = (dashRes?.success && dashRes?.data) || dashRes?.data || null;
+
+      if (nextDash) setDashboardData(nextDash);
+      if (nextPatients.length) setPatients(nextPatients);
+      if (nextDoctors.length) setDoctors(nextDoctors);
+      if (nextDepts.length) setDepartments(nextDepts);
+      if (nextLab.length) setLabTests(nextLab);
+
+      if (nextDash || nextPatients.length) {
+        saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.doctorDashboard, {
+          dashboardData: nextDash,
+          patients: nextPatients,
+          doctors: nextDoctors,
+          departments: nextDepts,
+          labTests: nextLab,
+        });
       }
 
       if (isManual) {
@@ -99,7 +150,9 @@ export function DoctorDashboard() {
       }
     } catch (err) {
       console.error('Failed to fetch dashboard and list data:', err);
-      if (isManual) {
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        applyCached();
+      } else if (isManual) {
         toast.error(t('doctorDashboard.toasts.refreshError', 'Failed to refresh dashboard data'));
       }
     } finally {

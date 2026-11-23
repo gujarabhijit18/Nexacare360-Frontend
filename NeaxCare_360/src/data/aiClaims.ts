@@ -5,14 +5,14 @@ import type { ActivityItem } from '@/components/ai/AIActivityFeed';
 export const claimsKpis = [
   { title: 'Claims Processed', value: 156, trend: 'This month', icon: ShieldCheck, color: 'indigo' as const },
   { title: 'Approved', value: '89%', trend: '+3% vs last month', icon: CheckCircle, color: 'emerald' as const },
-  { title: 'Under Review', value: 12, trend: 'AI verifying', icon: Clock, color: 'amber' as const },
+  { title: 'Under Review', value: 121, trend: 'AI verifying', icon: Clock, color: 'amber' as const },
   { title: 'Fraud Flags', value: 2, trend: 'Low risk', icon: AlertTriangle, color: 'rose' as const },
   { title: 'Total Value', value: '$284K', trend: 'Claims filed', icon: DollarSign, color: 'cyan' as const },
 ];
 
 export const claimCards = [
   { id: 'CLM-901', patient: 'Eleanor Vance', provider: 'BlueCross', amount: 14500, status: 'Approved', risk: 'low' },
-  { id: 'CLM-902', patient: 'Tony Stark', provider: 'Aetna', amount: 42000, status: 'Under Review', risk: 'medium' },
+  { id: 'CLM-902', patient: 'Tony Starrk', provider: 'Aetna', amount: 42000, status: 'Under Review', risk: 'medium' },
   { id: 'CLM-903', patient: 'Bruce Banner', provider: 'UnitedHealth', amount: 3200, status: 'Pending', risk: 'low' },
   { id: 'CLM-904', patient: 'Unknown Provider', provider: 'QuickCare', amount: 89000, status: 'Rejected', risk: 'high' },
 ];

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, RefreshCw, WifiOff } from 'lucide-react';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import type { NetworkStatus } from '@/utils/networkConnectivity';
-import { getStoredAuthSource, isOfflineVerifiedMode } from '@/offline/offlineAuth';
-import { subscribePendingSyncCount } from '@/offline/offlineSync';
+import { useApp } from '@/context/AppContext';
+import { isOfflineVerifiedMode } from '@/offline/offlineAuth';
 
 const ONLINE_BANNER_MS = 3200;
 
@@ -27,11 +27,9 @@ const STATUS_COPY: Record<
 
 export function NetworkStatusBanner() {
   const { status } = useNetworkStatus();
+  const { currentUser } = useApp();
   const previousStatus = useRef<NetworkStatus>(status);
   const [showOnline, setShowOnline] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
-
-  useEffect(() => subscribePendingSyncCount(setPendingCount), []);
 
   useEffect(() => {
     const prev = previousStatus.current;
@@ -49,26 +47,17 @@ export function NetworkStatusBanner() {
     return undefined;
   }, [status]);
 
-  const visible = status === 'offline' || status === 'reconnecting' || showOnline || pendingCount > 0;
+  const visible = status === 'offline' || status === 'reconnecting' || showOnline;
   if (!visible) return null;
 
-  const usingVerifiedSession =
-    isOfflineVerifiedMode() || getStoredAuthSource() === 'backend';
-  const pendingDetail =
-    pendingCount > 0
-      ? pendingCount === 1
-        ? '1 change waiting to sync.'
-        : `${pendingCount} changes waiting to sync.`
-      : 'All changes synced.';
+  const usingVerifiedSession = Boolean(currentUser) && isOfflineVerifiedMode();
   const copy =
     status === 'offline' && usingVerifiedSession
       ? {
           title: 'Offline Mode',
-          detail: `Using your last verified session.${pendingCount > 0 ? ` ${pendingDetail}` : ''}`,
+          detail: 'Using your last verified session.',
         }
-      : status === 'online' && pendingCount > 0
-        ? { title: 'Syncing', detail: pendingDetail }
-        : STATUS_COPY[status];
+      : STATUS_COPY[status];
   const isOffline = status === 'offline';
   const isReconnecting = status === 'reconnecting';
 

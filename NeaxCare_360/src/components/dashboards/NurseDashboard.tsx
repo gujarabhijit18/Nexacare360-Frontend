@@ -32,6 +32,8 @@ import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { toast } from '@/hooks/useToast';
+import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
+import { isBrowserOffline } from '@/utils/networkConnectivity';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import {
   getNurseDashboardApi,
@@ -256,6 +258,19 @@ export function NurseDashboard() {
         setLoading(true);
       }
 
+      if (isBrowserOffline()) {
+        const snapshot = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.nurseDashboard);
+        if (snapshot?.data) {
+          if (snapshot.data.dashboardData) setDashboardData(snapshot.data.dashboardData);
+          if (snapshot.data.bedSummary) setBedSummary(snapshot.data.bedSummary);
+          if (snapshot.data.liveAssignedPatients) setLiveAssignedPatients(snapshot.data.liveAssignedPatients);
+          if (snapshot.data.liveDoctors) setLiveDoctors(snapshot.data.liveDoctors);
+        }
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
       const effectiveNurseId = await resolveActiveNurseId();
 
       const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes, docRes, apptsRes] = await Promise.allSettled([
@@ -365,6 +380,22 @@ export function NurseDashboard() {
       }
 
       setLastRefreshedAt(new Date());
+      saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.nurseDashboard, {
+        dashboardData: dashRes.status === 'fulfilled' ? ((dashRes.value as any)?.data ?? dashRes.value) : null,
+        bedSummary: bedRes.status === 'fulfilled' ? bedRes.value?.data : null,
+        liveAssignedPatients: patRes.status === 'fulfilled'
+          ? (Array.isArray((patRes.value as any)?.data?.items)
+            ? (patRes.value as any).data.items
+            : Array.isArray((patRes.value as any)?.data)
+              ? (patRes.value as any).data
+              : [])
+          : [],
+        liveDoctors: docRes.status === 'fulfilled'
+          ? (Array.isArray(((docRes as any).value as any)?.data?.items)
+            ? ((docRes as any).value as any).data.items
+            : [])
+          : [],
+      });
 
       if (isManual) {
         toast.success(nt.common.refreshSuccess || 'Dashboard data refreshed successfully');

@@ -1,7 +1,5 @@
 export type AuthSource = 'backend' | 'demo';
 
-export type OfflineLoginMethod = 'email-password' | 'email-otp' | 'phone-otp';
-
 export interface VerifiedAuthProfile {
   id: string;
   email: string;
@@ -11,34 +9,32 @@ export interface VerifiedAuthProfile {
   user_code?: string;
   nurse_id?: number | string;
   hospital_id?: string;
-  phone?: string;
-}
-
-export interface CipherBundle {
-  salt: string;
-  iv: string;
-  ciphertext: string;
-}
-
-export interface PasswordVerifier {
-  salt: string;
-  hash: string;
-  iterations: number;
 }
 
 export interface VerifiedOfflineSessionRecord {
   email: string;
-  phone: string;
+  phone?: string;
   userId: string;
   hospitalId: string;
   profile: VerifiedAuthProfile;
-  tokenCipher?: CipherBundle;
-  deviceTokenCipher: CipherBundle;
-  passwordVerifier?: PasswordVerifier;
+  tokenCipher: {
+    salt: string;
+    iv: string;
+    ciphertext: string;
+  };
+  deviceTokenCipher?: {
+    salt: string;
+    iv: string;
+    ciphertext: string;
+  };
+  passwordVerifier?: {
+    salt: string;
+    hash: string;
+    iterations: number;
+  };
   verifiedAt: number;
   expiresAt: number;
   source: 'backend';
-  lastLoginMethod?: OfflineLoginMethod;
 }
 
 export interface UnlockedOfflineSession {
