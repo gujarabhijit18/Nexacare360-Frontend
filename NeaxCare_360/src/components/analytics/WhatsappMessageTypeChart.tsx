@@ -36,15 +36,16 @@ function getTypeColor(type: string, index: number): string {
 
 export function WhatsappMessageTypeChart({ data }: WhatsappMessageTypeChartProps) {
   const { t } = useTranslation();
+  const rows = data ?? [];
   const pieData = useMemo(
     () =>
-      data.map((item, index) => ({
+      rows.map((item, index) => ({
         name: item.type,
         value: item.count,
         color: getTypeColor(item.type, index),
         rawType: item.type.toLowerCase(),
       })),
-    [data]
+    [rows]
   );
 
   const total = useMemo(() => pieData.reduce((sum, item) => sum + item.value, 0), [pieData]);

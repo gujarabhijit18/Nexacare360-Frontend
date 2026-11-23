@@ -13,7 +13,7 @@ export function WhatsappChart({ chart }: WhatsappChartProps) {
   const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
-      chart.data.map((item) => ({
+      (chart.data ?? []).map((item) => ({
         label: formatLabelText(item.label),
         value: item.value,
       })),

@@ -82,7 +82,7 @@ export function AiChatbotAnalyticsSection() {
 
           <AiChatbotKPICards metrics={chatbot.metrics} />
 
-          {chatbot.charts.length === 0 ? (
+          {(chatbot.charts ?? []).length === 0 ? (
             <Card>
               <CardContent className="pt-6">
                 <p className="text-sm text-neutral-600 dark:text-neutral-400">{t('analyticsReportsPage.aiChatbot.noChartData')}</p>
@@ -93,7 +93,7 @@ export function AiChatbotAnalyticsSection() {
             </Card>
           ) : (
             <div className="grid grid-cols-1 gap-6">
-              {chatbot.charts.map((chart) => (
+              {(chatbot.charts ?? []).map((chart) => (
                 <AiChatbotChart key={chart.name} chart={chart} />
               ))}
             </div>
@@ -111,7 +111,7 @@ export function AiChatbotAnalyticsSection() {
                   {t('analyticsReportsPage.module')}
                 </p>
                 <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-                  {chatbot.module.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                  {(chatbot.module || 'ai_chatbot').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                 </p>
               </div>
             </CardContent>

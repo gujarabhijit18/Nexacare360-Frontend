@@ -35,7 +35,7 @@ export function VoiceReminderChart({ chart }: VoiceReminderChartProps) {
   const { t } = useTranslation();
   const pieData = useMemo(
     () =>
-      chart.data.map((item, index) => ({
+      (chart.data ?? []).map((item, index) => ({
         name: item.label,
         value: item.value,
         color: getStatusColor(item.label, index),
