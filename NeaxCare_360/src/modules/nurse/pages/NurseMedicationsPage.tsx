@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -39,9 +39,11 @@ import {
   getPrescriptionByIdApi,
   downloadPrescriptionApi,
   listNursePrescriptionsApi,
+  createNursePrescriptionApi,
   deleteNursePrescriptionApi,
   logNurseMedicationApi,
   deleteNurseMedicationLogApi,
+  listNurseMedicationLogsApi,
   listNurseMedicationSchedulesApi,
   listPatientsApi,
   getPatientByIdApi,
@@ -80,6 +82,8 @@ interface DoctorOption {
 
 interface StoredMedLog {
   prescription_db_id: string | number;
+  medication_id?: string;
+  nurse_prescription_id?: string | number | null;
   time_of_day_slot: string;
   status: 'Administered' | 'Missed';
   nurse_name?: string;
@@ -100,30 +104,65 @@ const getStoredMedLogs = (): StoredMedLog[] => {
   }
 };
 
-const getStoredMedLogsForPrescription = (prescriptionDbId: string | number): StoredMedLog[] => {
+const getStoredMedLogsForMedication = (
+  medicationId: string | undefined,
+  prescriptionDbId: string | number,
+  allowLegacyFallback = false
+): StoredMedLog[] => {
   const all = getStoredMedLogs();
-  return all.filter(l => String(l.prescription_db_id) === String(prescriptionDbId));
+  const medStr = medicationId ? String(medicationId).trim() : '';
+  const keyed = medStr ? all.filter(l => l.medication_id && String(l.medication_id) === medStr) : [];
+  if (keyed.length > 0 || !allowLegacyFallback) {
+    return keyed;
+  }
+  return all.filter(l => !l.medication_id && String(l.prescription_db_id) === String(prescriptionDbId));
 };
 
-const getStoredMedLog = (prescriptionDbId: string | number, timeSlot: string): StoredMedLog | undefined => {
+const getStoredMedLog = (
+  medicationId: string | undefined,
+  timeSlot: string,
+  prescriptionDbId?: string | number,
+  allowLegacyFallback = false
+): StoredMedLog | undefined => {
   const all = getStoredMedLogs();
+  const medStr = medicationId ? String(medicationId).trim() : '';
+  const slotLower = String(timeSlot || '').toLowerCase();
+  if (medStr) {
+    const keyedMatch = all.find(
+      l =>
+        l.medication_id &&
+        String(l.medication_id) === medStr &&
+        String(l.time_of_day_slot).toLowerCase() === slotLower
+    );
+    if (keyedMatch) return keyedMatch;
+  }
+  if (!allowLegacyFallback || prescriptionDbId === undefined) return undefined;
   return all.find(
     l =>
+      !l.medication_id &&
       String(l.prescription_db_id) === String(prescriptionDbId) &&
-      String(l.time_of_day_slot).toLowerCase() === String(timeSlot).toLowerCase()
+      String(l.time_of_day_slot).toLowerCase() === slotLower
   );
 };
 
 const saveStoredMedLog = (log: StoredMedLog) => {
   try {
     const current = getStoredMedLogs();
-    const filtered = current.filter(
-      l =>
-        !(
-          String(l.prescription_db_id) === String(log.prescription_db_id) &&
-          String(l.time_of_day_slot).toLowerCase() === String(log.time_of_day_slot).toLowerCase()
-        )
-    );
+    const logSlotLower = String(log.time_of_day_slot || '').toLowerCase();
+    const logMedId = log.medication_id ? String(log.medication_id).trim() : '';
+    const filtered = current.filter(l => {
+      if (String(l.time_of_day_slot || '').toLowerCase() !== logSlotLower) return true;
+      if (logMedId && l.medication_id) {
+        return String(l.medication_id) !== logMedId;
+      }
+      if (!l.medication_id && String(l.prescription_db_id) === String(log.prescription_db_id)) {
+        return false;
+      }
+      if (!logMedId && !l.medication_id) {
+        return String(l.prescription_db_id) !== String(log.prescription_db_id);
+      }
+      return true;
+    });
     filtered.push(log);
     localStorage.setItem(MEDICATION_LOGS_STORAGE_KEY, JSON.stringify(filtered));
   } catch (err) {
@@ -131,16 +170,30 @@ const saveStoredMedLog = (log: StoredMedLog) => {
   }
 };
 
-const removeStoredMedLog = (prescriptionDbId: string | number, timeSlot: string) => {
+const removeStoredMedLog = (
+  medicationId: string | undefined,
+  timeSlot: string,
+  prescriptionDbId?: string | number
+) => {
   try {
     const current = getStoredMedLogs();
-    const filtered = current.filter(
-      l =>
-        !(
-          String(l.prescription_db_id) === String(prescriptionDbId) &&
-          String(l.time_of_day_slot).toLowerCase() === String(timeSlot).toLowerCase()
-        )
-    );
+    const slotLower = String(timeSlot || '').toLowerCase();
+    const medStr = medicationId ? String(medicationId).trim() : '';
+    const filtered = current.filter(l => {
+      if (String(l.time_of_day_slot || '').toLowerCase() !== slotLower) return true;
+      if (medStr && l.medication_id && String(l.medication_id) === medStr) return false;
+      if (
+        prescriptionDbId !== undefined &&
+        !l.medication_id &&
+        String(l.prescription_db_id) === String(prescriptionDbId)
+      ) {
+        return false;
+      }
+      if (!medStr && !l.medication_id && prescriptionDbId !== undefined) {
+        return String(l.prescription_db_id) !== String(prescriptionDbId);
+      }
+      return true;
+    });
     localStorage.setItem(MEDICATION_LOGS_STORAGE_KEY, JSON.stringify(filtered));
   } catch (err) {
     console.warn('Failed to remove medication log from localStorage:', err);
@@ -265,10 +318,24 @@ export function NurseMedicationsPage() {
   const [logModalData, setLogModalData] = useState<{
     prescriptionDbId: number | string;
     medicationId: string;
+    source?: 'doctor' | 'nurse';
+    nursePrescriptionId?: number | string | null;
+    isMultiItem?: boolean;
+    patientId?: number | string;
     patientName: string;
     room?: string;
+    doctorId?: number | string;
+    doctorName?: string;
     medicineName: string;
     dosage: string;
+    frequency?: string;
+    startDate?: string;
+    endDate?: string;
+    mealTiming?: string;
+    times?: Record<string, string>;
+    durationValue?: string | number;
+    durationUnit?: string;
+    specialInstructions?: string;
     timeSlot: string;
     availableSlots?: string[];
     status: 'Administered' | 'Missed';
@@ -276,6 +343,11 @@ export function NurseMedicationsPage() {
     timestamp: string;
   } | null>(null);
   const [isSubmittingLog, setIsSubmittingLog] = useState(false);
+  const [busyScheduleIds, setBusyScheduleIds] = useState<Record<string, boolean>>({});
+  const medicationsRef = useRef<any[]>(medications);
+  medicationsRef.current = medications;
+  const resolvedNursePrescIdsRef = useRef<Record<string, number | string | undefined>>({});
+  const pendingNursePrescCreationsRef = useRef<Record<string, Promise<number | string | null> | undefined>>({});
 
   // Extract list helper to safely handle arrays or wrapped backend responses
   const unwrapList = useCallback((res: any): any[] => {
@@ -657,10 +729,21 @@ export function NurseMedicationsPage() {
   // Generate scheduled dose records from active prescriptions
   const generateScheduleFromPrescriptions = useCallback((prescList: any[], rawSchedules: any[] = []) => {
     const schedules: any[] = [];
+    const usedSchedIds = new Set<string>();
+    const isActiveLog = (l: any) =>
+      Boolean(l) &&
+      !l.cancelled_at &&
+      !l.is_deleted &&
+      !['cancelled', 'canceled', 'deleted'].includes(String(l.status || '').trim().toLowerCase());
 
     prescList.forEach((p, pIdx) => {
       const prescId = p.id || pIdx + 1;
-      const medCode = p.medication_id || `MED-${String(prescId).padStart(3, '0')}`;
+      const medCode = String(p.medication_id || `MED-${String(prescId).padStart(3, '0')}-${pIdx + 1}`);
+      const isMultiItem = Boolean(
+        p.is_multi_item ||
+          (p.source !== 'nurse' && Array.isArray(p.prescription_items) && p.prescription_items.length > 1)
+      );
+      const allowLegacyFallback = !isMultiItem;
       const patId = p.patient_id;
       const patIdStr = String(patId || '').trim();
       const matchedFromMap = patIdStr ? patientMap[patIdStr] : null;
@@ -706,24 +789,35 @@ export function NurseMedicationsPage() {
 
       slots.forEach((slot, sIdx) => {
         const schedTime = p.times?.[slot] || defaultTimes[slot] || '09:00 AM';
-        const doseKey = `${prescId}-${slot.toLowerCase()}`;
+        const baseSchedId = `sched-${prescId}-${medCode}-${slot.toLowerCase()}`;
+        const schedId = usedSchedIds.has(baseSchedId) ? `${baseSchedId}-${pIdx}` : baseSchedId;
+        usedSchedIds.add(schedId);
 
-        // Look for matching log from multiple sources:
+        // Look for matching log from multiple sources scoped strictly to this medication item:
         // 1. Prescription logs attached to the record
-        // 2. Persistent logs stored in localStorage
+        // 2. Persistent logs stored in localStorage (keyed by medication_id)
         // 3. Raw medication schedules from backend API
         const logFromPrescription = Array.isArray(p.logs)
-          ? p.logs.find((l: any) => String(l.time_of_day_slot || '').toLowerCase() === slot.toLowerCase())
+          ? p.logs.find(
+              (l: any) =>
+                isActiveLog(l) &&
+                String(l.time_of_day_slot || '').toLowerCase() === slot.toLowerCase()
+            )
           : null;
 
-        const logFromStored = getStoredMedLog(prescId, slot);
+        const logFromStored = getStoredMedLog(medCode, slot, prescId, allowLegacyFallback);
 
-        const logFromSchedule = (rawSchedules || []).find((s: any) =>
-          (String(s.prescription_db_id || s.prescription_id) === String(prescId) || String(s.medication_id) === String(medCode)) &&
-          String(s.time_of_day_slot || s.timeSlot || '').toLowerCase() === slot.toLowerCase()
-        );
+        const logFromSchedule = (rawSchedules || []).find((s: any) => {
+          if (!isActiveLog(s)) return false;
+          const slotMatch = String(s.time_of_day_slot || s.timeSlot || '').toLowerCase() === slot.toLowerCase();
+          if (!slotMatch) return false;
+          if (s.medication_id && String(s.medication_id) === String(medCode)) return true;
+          if (p.nurse_prescription_id && String(s.prescription_db_id || s.prescription_id) === String(p.nurse_prescription_id)) return true;
+          if (!isMultiItem && String(s.prescription_db_id || s.prescription_id) === String(prescId)) return true;
+          return false;
+        });
 
-        const matchingLog = logFromStored || logFromPrescription || logFromSchedule;
+        const matchingLog = logFromPrescription || logFromStored || logFromSchedule;
 
         const rawStatus = String(matchingLog?.status || '').toLowerCase();
         const isGiven = rawStatus === 'administered' || rawStatus === 'given';
@@ -749,10 +843,21 @@ export function NurseMedicationsPage() {
         };
 
         schedules.push({
-          id: `sched-${doseKey}`,
-          admin_id: `ADM-${String(prescId).padStart(3, '0')}-${sIdx + 1}`,
+          id: schedId,
+          admin_id: `ADM-${medCode}-${sIdx + 1}`,
           medication_id: medCode,
           prescription_db_id: prescId,
+          source: p.source || 'doctor',
+          nurse_prescription_id: p.nurse_prescription_id ?? (p.source === 'nurse' ? prescId : null),
+          is_multi_item: isMultiItem,
+          doctor_id: p.doctor_id,
+          doctor_name: p.doctor_name,
+          start_date: p.start_date,
+          end_date: p.end_date,
+          time_of_day: p.time_of_day,
+          times: p.times,
+          duration_value: p.duration_value,
+          duration_unit: p.duration_unit,
           time_of_day_slot: slot,
           patient_id: patId,
           patientName: patName,
@@ -783,11 +888,12 @@ export function NurseMedicationsPage() {
   const fetchPrescriptionsAndSchedules = useCallback(async () => {
     setLoading(true);
     try {
-      const [nursePatRes, nursePrescRes, doctorPrescRes, schedRes] = await Promise.allSettled([
+      const [nursePatRes, nursePrescRes, doctorPrescRes, schedRes, medLogsRes] = await Promise.allSettled([
         listNursePatientsApi(effectiveNurseId, { page: 1, size: 200 }),
         listNursePrescriptionsApi(),
         listPrescriptionsApi({ page: 1, size: 200 }),
         listNurseMedicationSchedulesApi(),
+        listNurseMedicationLogsApi(),
       ]);
 
       const assignedPatientIds = new Set<string>();
@@ -827,6 +933,87 @@ export function NurseMedicationsPage() {
 
       let parsedPrescriptions: any[] = [];
       const seenKeys = new Set<string>();
+      const freshResolvedIds: Record<string, number | string> = {};
+
+      const isActiveMedLog = (l: any) =>
+        Boolean(l) &&
+        !l.cancelled_at &&
+        !l.is_deleted &&
+        !['cancelled', 'canceled', 'deleted'].includes(String(l.status || '').trim().toLowerCase());
+
+      // Index real medication logs from GET /api/v1/nurses/medication-logs by prescription_id
+      const medLogsByPrescId = new Map<string, any[]>();
+      if (medLogsRes.status === 'fulfilled') {
+        const rawMedLogs = unwrapList(medLogsRes.value);
+        rawMedLogs.forEach((log: any) => {
+          if (!isActiveMedLog(log)) return;
+          const pKey = String(log.prescription_id ?? log.prescription_db_id ?? '').trim();
+          if (!pKey) return;
+          const bucket = medLogsByPrescId.get(pKey) || [];
+          bucket.push(log);
+          medLogsByPrescId.set(pKey, bucket);
+        });
+      }
+
+      const normalizeMedKey = (patIdVal: any, medNameVal: string) =>
+        `${String(patIdVal || '').trim()}::${String(medNameVal || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase()}`;
+
+      const resolveRecordPatId = (record: any): number | string => {
+        const rawPatId = record.patient_id ?? record.patientId ?? record.patient?.id;
+        let patId: number | string =
+          rawPatId !== undefined && rawPatId !== null && String(rawPatId).trim() !== '' && !isNaN(Number(rawPatId))
+            ? Number(rawPatId)
+            : '';
+        const patIdStr = String(patId || '').trim();
+        const patNameRaw = resolvePatientNameFromRecord(record);
+        const matchedPat =
+          (patIdStr ? (patientMap[patIdStr] || patientOptions.find(opt => String(opt.id) === patIdStr)) : null) ||
+          (patNameRaw
+            ? patientOptions.find(opt => opt.name.toLowerCase().trim() === String(patNameRaw).toLowerCase().trim())
+            : null);
+        if (matchedPat) patId = matchedPat.id;
+        return patId;
+      };
+
+      const resolveRecordMedName = (record: any): string => {
+        const rawMedId = record.medicine_id ?? record.medicineId ?? record.item_id ?? record.itemId ?? '';
+        const medIdStr = String(rawMedId || '').trim();
+        const rawNameCandidate =
+          record.medicine_name ||
+          record.medicineName ||
+          record.name ||
+          record.item_name ||
+          record.itemName ||
+          record.generic_name ||
+          record.genericName;
+        return (
+          (medIdStr && medicinesMap[medIdStr] && !isIdLike(medicinesMap[medIdStr]) ? medicinesMap[medIdStr] : '') ||
+          (rawNameCandidate && !isIdLike(rawNameCandidate) ? String(rawNameCandidate).trim() : '') ||
+          (rawNameCandidate && medicinesMap[String(rawNameCandidate).trim()] && !isIdLike(medicinesMap[String(rawNameCandidate).trim()])
+            ? medicinesMap[String(rawNameCandidate).trim()]
+            : '') ||
+          ''
+        );
+      };
+
+      // Pre-index nurse prescriptions (/api/v1/nurses/prescriptions) so doctor items link to valid nurse prescription IDs
+      const rawNursePrescsList = nursePrescRes.status === 'fulfilled' ? unwrapList(nursePrescRes.value) : [];
+      const nursePrescBuckets = new Map<string, any[]>();
+      const matchedNursePrescIds = new Set<string>();
+      rawNursePrescsList.forEach((np: any) => {
+        const npId = np.id ?? np.prescription_id;
+        if (npId === undefined || npId === null) return;
+        const npPatId = resolveRecordPatId(np);
+        const npMedName = resolveRecordMedName(np);
+        if (!npPatId || !npMedName) return;
+        const bucketKey = normalizeMedKey(npPatId, npMedName);
+        const bucket = nursePrescBuckets.get(bucketKey) || [];
+        bucket.push({ ...np, _resolvedId: npId, _resolvedMedName: npMedName });
+        nursePrescBuckets.set(bucketKey, bucket);
+      });
 
       // 1. Process Doctor Prescriptions from Swagger API (/api/v1/pharmacy/prescriptions)
       if (doctorPrescRes.status === 'fulfilled') {
@@ -924,11 +1111,13 @@ export function NurseMedicationsPage() {
                ));
 
           const prescItems: any[] = Array.isArray(p.items) && p.items.length > 0 ? p.items : [p];
+          const isMulti = prescItems.length > 1;
 
           prescItems.forEach((item: any, itemIdx: number) => {
             const itemKey = `${pId}-${item.medicine_id || item.id || itemIdx}`;
-            if (seenKeys.has(itemKey)) return;
-            seenKeys.add(itemKey);
+            const docSeenKey = `doc-${itemKey}`;
+            if (seenKeys.has(docSeenKey)) return;
+            seenKeys.add(docSeenKey);
 
             const rawMedId = item.medicine_id ?? item.medicineId ?? item.item_id ?? item.itemId ?? p.medicine_id ?? p.item_id ?? '';
             const medIdStr = String(rawMedId || '').trim();
@@ -952,9 +1141,28 @@ export function NurseMedicationsPage() {
 
             const medName = resolvedMedName || (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
 
-            const medCode = prescItems.length > 1
+            const baseMedCode = isMulti
               ? `${prescNumber}-${itemIdx + 1}`
               : prescNumber;
+            const medCode = !seenKeys.has(`code-${baseMedCode}`)
+              ? baseMedCode
+              : `${baseMedCode}-p${pId}-${itemIdx + 1}`;
+            seenKeys.add(`code-${medCode}`);
+
+            const bucket = nursePrescBuckets.get(normalizeMedKey(patId, medName)) || [];
+            const itemDosageLower = String(item.dosage || p.dosage || '').trim().toLowerCase();
+            const matchedNurseEntry =
+              bucket.find(
+                cand =>
+                  !matchedNursePrescIds.has(String(cand._resolvedId)) &&
+                  itemDosageLower &&
+                  String(cand.dosage || '').trim().toLowerCase() === itemDosageLower
+              ) || bucket.find(cand => !matchedNursePrescIds.has(String(cand._resolvedId)));
+            const linkedNursePrescId = matchedNurseEntry?._resolvedId ?? null;
+            if (linkedNursePrescId !== null && linkedNursePrescId !== undefined) {
+              matchedNursePrescIds.add(String(linkedNursePrescId));
+              freshResolvedIds[medCode] = linkedNursePrescId;
+            }
 
             const rawItemPrescStatus = String(item.prescription_status || item.status || rawPrescStatus || '').trim();
             const rawItemPrescLower = rawItemPrescStatus.toLowerCase();
@@ -999,6 +1207,10 @@ export function NurseMedicationsPage() {
               id: pId,
               medication_id: medCode,
               prescription_number: prescNumber,
+              source: 'doctor',
+              nurse_prescription_id: linkedNursePrescId,
+              prescription_item_id: item.id ?? null,
+              is_multi_item: isMulti,
               patient_id: patId,
               patient_name: patName,
               room: roomName,
@@ -1017,14 +1229,30 @@ export function NurseMedicationsPage() {
               duration_unit: 'Days',
               special_instructions: item.instructions || p.instructions || p.special_instructions || '',
               logs: (() => {
-                const localLogs = getStoredMedLogsForPrescription(pId);
-                const serverLogs = Array.isArray(p.logs) ? p.logs : [];
+                const localLogs = getStoredMedLogsForMedication(medCode, pId, !isMulti);
+                const docLevelLogs = Array.isArray(p.logs)
+                  ? p.logs.filter((l: any) => {
+                      if (!isActiveMedLog(l)) return false;
+                      if (!isMulti) return true;
+                      if (l.medication_id && String(l.medication_id) === String(medCode)) return true;
+                      if (l.medicine_name && String(l.medicine_name).trim().toLowerCase() === medName.trim().toLowerCase()) return true;
+                      return false;
+                    })
+                  : [];
+                const itemLevelLogs = Array.isArray(item.logs) ? item.logs.filter(isActiveMedLog) : [];
+                const embeddedNurseLogs = Array.isArray(matchedNurseEntry?.logs)
+                  ? matchedNurseEntry.logs.filter(isActiveMedLog)
+                  : [];
+                const apiNurseLogs =
+                  linkedNursePrescId !== null && linkedNursePrescId !== undefined
+                    ? (medLogsByPrescId.get(String(linkedNursePrescId)) || [])
+                    : [];
                 const mergedLogsMap = new Map<string, any>();
                 localLogs.forEach(l => {
                   if (l.time_of_day_slot) mergedLogsMap.set(l.time_of_day_slot.toLowerCase(), l);
                 });
-                serverLogs.forEach((l: any) => {
-                  if (l.time_of_day_slot) mergedLogsMap.set(l.time_of_day_slot.toLowerCase(), l);
+                [...docLevelLogs, ...itemLevelLogs, ...embeddedNurseLogs, ...apiNurseLogs].forEach((l: any) => {
+                  if (l.time_of_day_slot) mergedLogsMap.set(String(l.time_of_day_slot).toLowerCase(), l);
                 });
                 return Array.from(mergedLogsMap.values());
               })(),
@@ -1046,10 +1274,12 @@ export function NurseMedicationsPage() {
 
       // 2. Process genuine Nurse Prescriptions from backend (/api/v1/nurses/prescriptions)
       if (nursePrescRes.status === 'fulfilled') {
-        const rawNursePrescs = unwrapList(nursePrescRes.value);
-        rawNursePrescs.forEach((p: any, idx: number) => {
-          const id = p.id ?? p.medication_id ?? idx + 1;
-          const key = String(id);
+        rawNursePrescsList.forEach((p: any, idx: number) => {
+          const id = p.id ?? p.prescription_id ?? p.medication_id ?? idx + 1;
+          if (matchedNursePrescIds.has(String(id))) {
+            return;
+          }
+          const key = `nurse-${id}`;
           if (!seenKeys.has(key)) {
             seenKeys.add(key);
 
@@ -1144,7 +1374,13 @@ export function NurseMedicationsPage() {
 
             const medName = resolvedMedName || (medIdStr ? `Medicine #${medIdStr}` : 'Prescribed Medicine');
 
-            const medCode = p.medication_id || `MED-${String(id).padStart(3, '0')}`;
+            const baseMedCode = p.medication_id || `MED-${String(id).padStart(3, '0')}`;
+            const medCode = !seenKeys.has(`code-${baseMedCode}`)
+              ? baseMedCode
+              : `${baseMedCode}-n${id}-${idx + 1}`;
+            seenKeys.add(`code-${medCode}`);
+            freshResolvedIds[medCode] = id;
+
             const rawPrescField = String(p.prescription_status || '').trim();
             const hasExplicitPresc = rawPrescField !== '';
             const rawStatus = String(hasExplicitPresc ? rawPrescField : (p.status || p.dosage_status || '')).trim();
@@ -1179,6 +1415,9 @@ export function NurseMedicationsPage() {
               id,
               medication_id: medCode,
               prescription_number: p.prescription_number || medCode,
+              source: 'nurse',
+              nurse_prescription_id: id,
+              is_multi_item: false,
               patient_id: patId,
               patient_name: patName,
               room: roomName,
@@ -1197,14 +1436,15 @@ export function NurseMedicationsPage() {
               duration_unit: p.duration_unit || 'Days',
               special_instructions: p.special_instructions || '',
               logs: (() => {
-                const localLogs = getStoredMedLogsForPrescription(id);
-                const serverLogs = Array.isArray(p.logs) ? p.logs : [];
+                const localLogs = getStoredMedLogsForMedication(medCode, id, true);
+                const embeddedLogs = Array.isArray(p.logs) ? p.logs.filter(isActiveMedLog) : [];
+                const apiLogs = medLogsByPrescId.get(String(id)) || [];
                 const mergedLogsMap = new Map<string, any>();
                 localLogs.forEach(l => {
                   if (l.time_of_day_slot) mergedLogsMap.set(l.time_of_day_slot.toLowerCase(), l);
                 });
-                serverLogs.forEach((l: any) => {
-                  if (l.time_of_day_slot) mergedLogsMap.set(l.time_of_day_slot.toLowerCase(), l);
+                [...embeddedLogs, ...apiLogs].forEach((l: any) => {
+                  if (l.time_of_day_slot) mergedLogsMap.set(String(l.time_of_day_slot).toLowerCase(), l);
                 });
                 return Array.from(mergedLogsMap.values());
               })(),
@@ -1224,6 +1464,7 @@ export function NurseMedicationsPage() {
         });
       }
 
+      resolvedNursePrescIdsRef.current = freshResolvedIds;
       setMedications(parsedPrescriptions);
 
       // On-demand fetch any missing medicines by ID to resolve real medicine names
@@ -1532,39 +1773,255 @@ export function NurseMedicationsPage() {
     }
   };
 
+  const isNotFoundError = (err: any): boolean =>
+    err?.status === 404 ||
+    err?.response?.status === 404 ||
+    String(err?.message || err?.detail || '').toLowerCase().includes('not found');
+
+  const ensureNursePrescriptionId = useCallback(
+    async (record: any, forceCreate = false): Promise<number | string | null> => {
+      const medKey = String(record?.medication_id || record?.medicationId || '').trim();
+      const latestMed = medKey
+        ? medicationsRef.current.find(m => String(m.medication_id) === medKey)
+        : null;
+      const source = record?.source || latestMed?.source;
+
+      if (forceCreate && medKey) {
+        delete resolvedNursePrescIdsRef.current[medKey];
+      }
+
+      if (!forceCreate) {
+        if (source === 'nurse') {
+          const directId =
+            latestMed?.nurse_prescription_id ??
+            latestMed?.id ??
+            record?.nurse_prescription_id ??
+            record?.nursePrescriptionId ??
+            record?.prescription_db_id ??
+            record?.prescriptionDbId ??
+            record?.id;
+          if (directId !== undefined && directId !== null && String(directId).trim() !== '') {
+            return directId;
+          }
+        }
+        const cachedId = medKey ? resolvedNursePrescIdsRef.current[medKey] : undefined;
+        if (cachedId !== undefined && cachedId !== null && String(cachedId).trim() !== '') {
+          return cachedId;
+        }
+        const existingId =
+          latestMed?.nurse_prescription_id ??
+          record?.nurse_prescription_id ??
+          record?.nursePrescriptionId;
+        if (existingId !== undefined && existingId !== null && String(existingId).trim() !== '') {
+          if (medKey) resolvedNursePrescIdsRef.current[medKey] = existingId;
+          return existingId;
+        }
+      }
+
+      if (medKey && pendingNursePrescCreationsRef.current[medKey]) {
+        return pendingNursePrescCreationsRef.current[medKey];
+      }
+
+      const task = (async (): Promise<number | string | null> => {
+        const merged = { ...(latestMed || {}), ...(record || {}) };
+        const rawPatId = merged.patient_id ?? merged.patientId;
+        const matchedPat =
+          patientOptions.find(opt => String(opt.id) === String(rawPatId || '').trim()) ||
+          (merged.patient_name || merged.patientName
+            ? patientOptions.find(
+                opt =>
+                  opt.name.toLowerCase().trim() ===
+                  String(merged.patient_name || merged.patientName).toLowerCase().trim()
+              )
+            : null);
+        const numericPatId = parseInt(String(matchedPat?.id ?? rawPatId ?? '').replace(/\D/g, ''), 10);
+        if (!Number.isFinite(numericPatId) || numericPatId <= 0) {
+          return null;
+        }
+
+        const cleanMedName =
+          String(
+            merged.medicineName ||
+              getCleanMedicineName(merged) ||
+              merged.medicine_name ||
+              ''
+          ).trim() || 'Prescribed Medicine';
+        const cleanMedLower = cleanMedName.replace(/\s+/g, ' ').trim().toLowerCase();
+
+        if (!forceCreate) {
+          try {
+            const claimedIds = new Set(
+              medicationsRef.current
+                .filter(m => String(m.medication_id) !== medKey && m.nurse_prescription_id)
+                .map(m => String(m.nurse_prescription_id))
+            );
+            const existingRes = await listNursePrescriptionsApi();
+            const existingList = unwrapList(existingRes);
+            const matchedExisting = existingList.find((np: any) => {
+              const npId = np.id ?? np.prescription_id;
+              if (npId === undefined || npId === null || claimedIds.has(String(npId))) return false;
+              const npPatId = parseInt(String(np.patient_id ?? np.patientId ?? '').replace(/\D/g, ''), 10);
+              if (npPatId !== numericPatId) return false;
+              const npName = String(np.medicine_name || np.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+              if (npName !== cleanMedLower) return false;
+              const itemDosage = String(merged.dosage || '').trim().toLowerCase();
+              const npDosage = String(np.dosage || '').trim().toLowerCase();
+              return !itemDosage || !npDosage || itemDosage === npDosage;
+            });
+            const matchedId = matchedExisting?.id ?? matchedExisting?.prescription_id;
+            if (matchedId !== undefined && matchedId !== null) {
+              if (medKey) {
+                resolvedNursePrescIdsRef.current[medKey] = matchedId;
+                setMedications(prev =>
+                  prev.map(m => (String(m.medication_id) === medKey ? { ...m, nurse_prescription_id: matchedId } : m))
+                );
+              }
+              return matchedId;
+            }
+          } catch {
+            // Fall through to creating a new nurse prescription record
+          }
+        }
+
+        const formatIsoDate = (val?: string, offsetDays = 0) => {
+          if (val && /^\d{4}-\d{2}-\d{2}/.test(String(val))) return String(val).slice(0, 10);
+          const d = val ? new Date(val) : new Date(Date.now() + offsetDays * 86400000);
+          return (!isNaN(d.getTime()) ? d : new Date(Date.now() + offsetDays * 86400000))
+            .toISOString()
+            .split('T')[0];
+        };
+
+        const rawDocId = parseInt(String(merged.doctor_id ?? merged.doctorId ?? '').replace(/\D/g, ''), 10);
+        const durNum = parseInt(String(merged.duration_value ?? merged.durationValue ?? '7'), 10);
+        const timeOfDay =
+          Array.isArray(merged.time_of_day) && merged.time_of_day.length > 0
+            ? merged.time_of_day
+            : Array.isArray(merged.availableSlots) && merged.availableSlots.length > 0
+              ? merged.availableSlots
+              : ['Morning'];
+
+        const createPayload: any = {
+          patient_id: numericPatId,
+          ...(Number.isFinite(rawDocId) && rawDocId > 0 ? { doctor_id: rawDocId } : {}),
+          ...(merged.doctor_name || merged.doctorName
+            ? { doctor_name: String(merged.doctor_name || merged.doctorName) }
+            : {}),
+          medicine_name: cleanMedName,
+          dosage: String(merged.dosage || 'Standard dose'),
+          frequency: String(merged.frequency || 'Once Daily'),
+          start_date: formatIsoDate(merged.start_date || merged.startDate, 0),
+          end_date: formatIsoDate(merged.end_date || merged.endDate, 7),
+          meal_timing: String(merged.meal_timing || merged.mealTiming || 'after meal'),
+          time_of_day: timeOfDay,
+          times:
+            merged.times && typeof merged.times === 'object'
+              ? merged.times
+              : { [timeOfDay[0] || 'Morning']: '08:00 AM' },
+          duration_value: String(Number.isFinite(durNum) && durNum > 0 ? durNum : 7),
+          duration_unit: String(merged.duration_unit || merged.durationUnit || 'Days'),
+          special_instructions: String(merged.special_instructions || merged.specialInstructions || ''),
+        };
+
+        const createdRes = await createNursePrescriptionApi(createPayload);
+        const createdRaw = createdRes?.data ?? createdRes;
+        const createdObj = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
+        const createdId = createdObj?.id ?? createdObj?.prescription_id;
+        if (createdId !== undefined && createdId !== null) {
+          if (medKey) {
+            resolvedNursePrescIdsRef.current[medKey] = createdId;
+            setMedications(prev =>
+              prev.map(m => (String(m.medication_id) === medKey ? { ...m, nurse_prescription_id: createdId } : m))
+            );
+          }
+          return createdId;
+        }
+        return null;
+      })();
+
+      if (medKey) {
+        pendingNursePrescCreationsRef.current[medKey] = task;
+      }
+      try {
+        return await task;
+      } finally {
+        if (medKey && pendingNursePrescCreationsRef.current[medKey] === task) {
+          delete pendingNursePrescCreationsRef.current[medKey];
+        }
+      }
+    },
+    [patientOptions, unwrapList, getCleanMedicineName]
+  );
+
+  const syncMedicationLogToBackend = useCallback(
+    async (
+      record: any,
+      logPayload: {
+        status: string;
+        time_of_day_slot?: string;
+        notes?: string;
+        timestamp?: string;
+      }
+    ): Promise<{ nursePrescriptionId: number | string; response: any } | null> => {
+      const nursePrescId = await ensureNursePrescriptionId(record, false);
+      if (nursePrescId === null || nursePrescId === undefined || String(nursePrescId).trim() === '') {
+        return null;
+      }
+      try {
+        const response = await logNurseMedicationApi(nursePrescId, logPayload);
+        return { nursePrescriptionId: nursePrescId, response };
+      } catch (err) {
+        if (isNotFoundError(err)) {
+          const freshNursePrescId = await ensureNursePrescriptionId(record, true);
+          if (freshNursePrescId !== null && freshNursePrescId !== undefined && String(freshNursePrescId).trim() !== '') {
+            const response = await logNurseMedicationApi(freshNursePrescId, logPayload);
+            return { nursePrescriptionId: freshNursePrescId, response };
+          }
+        }
+        throw err;
+      }
+    },
+    [ensureNursePrescriptionId]
+  );
+
   // Administration Logging Handlers
-  const handleMarkGiven = async (id: string) => {
+  const handleQuickLogStatus = async (id: string, targetStatus: 'Administered' | 'Missed') => {
     const sched = enrichedMeds.find(s => s.id === id);
-    if (!sched) return;
+    if (!sched || busyScheduleIds[id]) return;
 
+    setBusyScheduleIds(prev => ({ ...prev, [id]: true }));
     const timestamp = new Date().toISOString();
+    const notes = targetStatus === 'Administered' ? 'Administered on time' : 'Marked as missed by nurse';
     const newLog: StoredMedLog = {
       prescription_db_id: sched.prescription_db_id,
+      medication_id: sched.medication_id,
+      nurse_prescription_id: sched.nurse_prescription_id ?? null,
       time_of_day_slot: sched.time_of_day_slot,
-      status: 'Administered',
+      status: targetStatus,
       nurse_name: currentUser?.name || 'Duty Nurse',
       nurse_id: (currentUser as any)?.nurseId || 'NUR',
-      notes: 'Administered on time',
+      notes,
       timestamp,
       id: Date.now(),
     };
 
-    // Save to persistent storage immediately to prevent resetting
+    // Save locally keyed by medication_id and optimistically update ONLY this medicine item
     saveStoredMedLog(newLog);
+    if (targetStatus === 'Administered') {
+      toast.success(`Administered ${sched.medicine_name} for ${sched.patientName}!`);
+    } else {
+      toast.info(`Marked dose of ${sched.medicine_name} as missed.`);
+    }
 
-    toast.success(`Administered ${sched.medicine_name} for ${sched.patientName}!`);
-
-    // Optimistic update
     setMedications(prev =>
       prev.map(p => {
-        if (String(p.id) === String(sched.prescription_db_id)) {
+        if (String(p.medication_id) === String(sched.medication_id)) {
           const logs = Array.isArray(p.logs) ? p.logs : [];
           return {
             ...p,
             logs: [
               ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
               newLog,
-            ]
+            ],
           };
         }
         return p;
@@ -1572,81 +2029,70 @@ export function NurseMedicationsPage() {
     );
 
     try {
-      await logNurseMedicationApi(sched.prescription_db_id, {
-        status: 'Administered',
+      const syncRes = await syncMedicationLogToBackend(sched, {
+        status: targetStatus,
         time_of_day_slot: sched.time_of_day_slot,
-        notes: 'Administered on time',
+        notes,
         timestamp,
       });
+      if (syncRes) {
+        const createdRaw = syncRes.response?.data ?? syncRes.response;
+        const createdLog = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
+        const persistedLog: StoredMedLog = {
+          ...newLog,
+          nurse_prescription_id: syncRes.nursePrescriptionId,
+          id: createdLog?.id ?? createdLog?.log_id ?? newLog.id,
+        };
+        saveStoredMedLog(persistedLog);
+        setMedications(prev =>
+          prev.map(p => {
+            if (String(p.medication_id) === String(sched.medication_id)) {
+              const logs = Array.isArray(p.logs) ? p.logs : [];
+              return {
+                ...p,
+                nurse_prescription_id: syncRes.nursePrescriptionId,
+                logs: [
+                  ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
+                  persistedLog,
+                ],
+              };
+            }
+            return p;
+          })
+        );
+      }
     } catch (err) {
       console.warn('Backend sync warning for medication log:', err);
+      showApiError(err, 'Unable to sync medication log to server.');
+    } finally {
+      setBusyScheduleIds(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
   };
 
-  const handleMarkMissed = async (id: string) => {
-    const sched = enrichedMeds.find(s => s.id === id);
-    if (!sched) return;
-
-    const timestamp = new Date().toISOString();
-    const newLog: StoredMedLog = {
-      prescription_db_id: sched.prescription_db_id,
-      time_of_day_slot: sched.time_of_day_slot,
-      status: 'Missed',
-      nurse_name: currentUser?.name || 'Duty Nurse',
-      nurse_id: (currentUser as any)?.nurseId || 'NUR',
-      notes: 'Marked as missed by nurse',
-      timestamp,
-      id: Date.now(),
-    };
-
-    // Save to persistent storage immediately to prevent resetting
-    saveStoredMedLog(newLog);
-
-    toast.info(`Marked dose of ${sched.medicine_name} as missed.`);
-
-    setMedications(prev =>
-      prev.map(p => {
-        if (String(p.id) === String(sched.prescription_db_id)) {
-          const logs = Array.isArray(p.logs) ? p.logs : [];
-          return {
-            ...p,
-            logs: [
-              ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()),
-              newLog,
-            ]
-          };
-        }
-        return p;
-      })
-    );
-
-    try {
-      await logNurseMedicationApi(sched.prescription_db_id, {
-        status: 'Missed',
-        time_of_day_slot: sched.time_of_day_slot,
-        notes: 'Marked as missed by nurse',
-        timestamp,
-      });
-    } catch (err) {
-      console.warn('Backend sync warning for medication log:', err);
-    }
-  };
+  const handleMarkGiven = (id: string) => handleQuickLogStatus(id, 'Administered');
+  const handleMarkMissed = (id: string) => handleQuickLogStatus(id, 'Missed');
 
   const handleDeleteLog = async (id: string) => {
     const sched = enrichedMeds.find(s => s.id === id);
-    if (!sched) return;
+    if (!sched || busyScheduleIds[id]) return;
 
-    // Remove from persistent storage
-    removeStoredMedLog(sched.prescription_db_id, sched.time_of_day_slot);
+    setBusyScheduleIds(prev => ({ ...prev, [id]: true }));
+    removeStoredMedLog(sched.medication_id, sched.time_of_day_slot, sched.prescription_db_id);
 
     toast.success('Medication administration status reset to Due!');
 
     setMedications(prev =>
       prev.map(p => {
-        if (String(p.id) === String(sched.prescription_db_id)) {
+        if (String(p.medication_id) === String(sched.medication_id)) {
           return {
             ...p,
-            logs: (p.logs || []).filter((l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase())
+            logs: (p.logs || []).filter(
+              (l: any) => l.time_of_day_slot?.toLowerCase() !== sched.time_of_day_slot?.toLowerCase()
+            ),
           };
         }
         return p;
@@ -1654,11 +2100,23 @@ export function NurseMedicationsPage() {
     );
 
     try {
-      if (sched.log_id) {
-        await deleteNurseMedicationLogApi(sched.prescription_db_id, sched.log_id);
+      const matchedMed = medicationsRef.current.find(m => String(m.medication_id) === String(sched.medication_id));
+      const targetPrescId =
+        sched.nurse_prescription_id ??
+        matchedMed?.nurse_prescription_id ??
+        resolvedNursePrescIdsRef.current[String(sched.medication_id || '')] ??
+        (sched.source === 'nurse' ? sched.prescription_db_id : null);
+      if (targetPrescId && sched.log_id) {
+        await deleteNurseMedicationLogApi(targetPrescId, sched.log_id);
       }
     } catch (err) {
       console.warn('Backend delete log warning:', err);
+    } finally {
+      setBusyScheduleIds(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
   };
 
@@ -1685,10 +2143,24 @@ export function NurseMedicationsPage() {
     setLogModalData({
       prescriptionDbId: row.prescription_db_id,
       medicationId: row.medication_id,
+      source: row.source || 'doctor',
+      nursePrescriptionId: row.nurse_prescription_id ?? null,
+      isMultiItem: Boolean(row.is_multi_item),
+      patientId: row.patient_id,
       patientName: row.patientName,
       room: row.room,
+      doctorId: row.doctor_id,
+      doctorName: row.doctor_name,
       medicineName: getCleanMedicineName(row),
       dosage: row.dosage,
+      frequency: row.frequency,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      mealTiming: row.meal_timing,
+      times: row.times,
+      durationValue: row.duration_value,
+      durationUnit: row.duration_unit,
+      specialInstructions: row.special_instructions,
       timeSlot: row.time_of_day_slot || 'Morning',
       availableSlots: ['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime', 'As Needed'],
       status: row.status === 'Missed' ? 'Missed' : 'Administered',
@@ -1699,22 +2171,40 @@ export function NurseMedicationsPage() {
 
   const openLogForPrescription = (row: any) => {
     const rawId = row.id ?? row.medication_id;
+    const isMulti = Boolean(
+      row.is_multi_item ||
+        (row.source !== 'nurse' && Array.isArray(row.prescription_items) && row.prescription_items.length > 1)
+    );
     const slots = Array.isArray(row.time_of_day) && row.time_of_day.length > 0
       ? row.time_of_day
       : ['Morning', 'Afternoon', 'Evening', 'Night'];
     const defaultSlot = slots[0] || 'Morning';
     const existingLog =
-      getStoredMedLog(rawId, defaultSlot) ||
+      getStoredMedLog(row.medication_id, defaultSlot, rawId, !isMulti) ||
       (Array.isArray(row.logs)
         ? row.logs.find((l: any) => String(l.time_of_day_slot || '').toLowerCase() === String(defaultSlot).toLowerCase())
         : null);
     setLogModalData({
       prescriptionDbId: rawId,
       medicationId: row.medication_id,
+      source: row.source || 'doctor',
+      nursePrescriptionId: row.nurse_prescription_id ?? null,
+      isMultiItem: isMulti,
+      patientId: row.patient_id,
       patientName: row.patient_name,
       room: row.room,
+      doctorId: row.doctor_id,
+      doctorName: row.doctor_name,
       medicineName: getCleanMedicineName(row),
       dosage: row.dosage,
+      frequency: row.frequency,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      mealTiming: row.meal_timing,
+      times: row.times,
+      durationValue: row.duration_value,
+      durationUnit: row.duration_unit,
+      specialInstructions: row.special_instructions,
       timeSlot: defaultSlot,
       availableSlots: slots,
       status: existingLog?.status === 'Missed' ? 'Missed' : 'Administered',
@@ -1727,40 +2217,45 @@ export function NurseMedicationsPage() {
     e.preventDefault();
     if (!logModalData) return;
 
+    const modalData = { ...logModalData };
     setIsSubmittingLog(true);
-    const parsedDate = logModalData.timestamp ? new Date(logModalData.timestamp) : new Date();
+    const parsedDate = modalData.timestamp ? new Date(modalData.timestamp) : new Date();
     const timestamp = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString();
+    const notes =
+      modalData.notes?.trim() ||
+      (modalData.status === 'Administered' ? 'Administered on time' : 'Marked as missed by nurse');
     const newLog: StoredMedLog = {
-      prescription_db_id: logModalData.prescriptionDbId,
-      time_of_day_slot: logModalData.timeSlot,
-      status: logModalData.status,
+      prescription_db_id: modalData.prescriptionDbId,
+      medication_id: modalData.medicationId,
+      nurse_prescription_id: modalData.nursePrescriptionId ?? null,
+      time_of_day_slot: modalData.timeSlot,
+      status: modalData.status,
       nurse_name: currentUser?.name || 'Duty Nurse',
       nurse_id: (currentUser as any)?.nurseId || 'NUR',
-      notes: logModalData.notes?.trim() || (logModalData.status === 'Administered' ? 'Administered on time' : 'Marked as missed by nurse'),
+      notes,
       timestamp,
       id: Date.now(),
     };
 
-    // Save to persistent storage immediately so status will not reset
+    // Save keyed by medication_id and optimistically update ONLY the target medicine item
     saveStoredMedLog(newLog);
 
     toast.success(
-      logModalData.status === 'Administered'
-        ? `Administered ${logModalData.medicineName} for ${logModalData.patientName}!`
-        : `Marked dose of ${logModalData.medicineName} as missed.`
+      modalData.status === 'Administered'
+        ? `Administered ${modalData.medicineName} for ${modalData.patientName}!`
+        : `Marked dose of ${modalData.medicineName} as missed.`
     );
 
-    // Optimistic update of medications list
     setMedications(prev =>
       prev.map(p => {
-        if (String(p.id) === String(logModalData.prescriptionDbId)) {
+        if (String(p.medication_id) === String(modalData.medicationId)) {
           const logs = Array.isArray(p.logs) ? p.logs : [];
           return {
             ...p,
             logs: [
-              ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== logModalData.timeSlot?.toLowerCase()),
+              ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== modalData.timeSlot?.toLowerCase()),
               newLog,
-            ]
+            ],
           };
         }
         return p;
@@ -1770,16 +2265,49 @@ export function NurseMedicationsPage() {
     setLogModalData(null);
 
     try {
-      await logNurseMedicationApi(logModalData.prescriptionDbId, {
-        status: logModalData.status,
-        time_of_day_slot: logModalData.timeSlot,
-        notes: newLog.notes,
+      const targetMedRecord =
+        medicationsRef.current.find(m => String(m.medication_id) === String(modalData.medicationId)) || {
+          medication_id: modalData.medicationId,
+          id: modalData.prescriptionDbId,
+          source: modalData.source,
+          nurse_prescription_id: modalData.nursePrescriptionId,
+          patient_id: modalData.patientId,
+          patient_name: modalData.patientName,
+          doctor_id: modalData.doctorId,
+          doctor_name: modalData.doctorName,
+          medicine_name: modalData.medicineName,
+          medicineName: modalData.medicineName,
+          dosage: modalData.dosage,
+          frequency: modalData.frequency,
+          start_date: modalData.startDate,
+          end_date: modalData.endDate,
+          meal_timing: modalData.mealTiming,
+          time_of_day: modalData.availableSlots,
+          times: modalData.times,
+          duration_value: modalData.durationValue,
+          duration_unit: modalData.durationUnit,
+          special_instructions: modalData.specialInstructions,
+        };
+
+      const syncRes = await syncMedicationLogToBackend(targetMedRecord, {
+        status: modalData.status,
+        time_of_day_slot: modalData.timeSlot,
+        notes,
         timestamp,
       });
-      // Background re-fetch for live consistency (now retains persistent logs)
-      fetchPrescriptionsAndSchedules();
+      if (syncRes) {
+        const createdRaw = syncRes.response?.data ?? syncRes.response;
+        const createdLog = Array.isArray(createdRaw) ? createdRaw[0] : createdRaw;
+        saveStoredMedLog({
+          ...newLog,
+          nurse_prescription_id: syncRes.nursePrescriptionId,
+          id: createdLog?.id ?? createdLog?.log_id ?? newLog.id,
+        });
+      }
+      await fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.warn('Backend sync warning for medication log:', err);
+      showApiError(err, 'Failed to sync medication log to server.');
     } finally {
       setIsSubmittingLog(false);
     }
@@ -2116,15 +2644,17 @@ export function NurseMedicationsPage() {
                               />
                               <button
                                 onClick={() => openLogForSchedule(row)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
                                 title="Edit / Update Administration Notes"
-                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 <Pencil size={15} />
                               </button>
                               <button
                                 onClick={() => handleDeleteLog(row.id)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
                                 title="Reset Status to Due"
-                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 <Trash2 size={15} />
                               </button>
@@ -2133,22 +2663,29 @@ export function NurseMedicationsPage() {
                             <div className="flex gap-1.5 justify-end items-center">
                               <button
                                 onClick={() => handleMarkGiven(row.id)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
                                 title="Quick Give (Administer now)"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer flex items-center gap-1"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed"
                               >
-                                <UserCheck size={11} /> Give
+                                {busyScheduleIds[row.id] ? (
+                                  <Loader2 size={11} className="animate-spin" />
+                                ) : (
+                                  <UserCheck size={11} />
+                                )} Give
                               </button>
                               <button
                                 onClick={() => openLogForSchedule(row)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
                                 title="Log dose with clinical notes"
-                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 <ClipboardCheck size={11} /> Log
                               </button>
                               <button
                                 onClick={() => handleMarkMissed(row.id)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
                                 title="Mark dose as Missed"
-                                className="border border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                                className="border border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 Miss
                               </button>
@@ -2420,7 +2957,12 @@ export function NurseMedicationsPage() {
                         value={logModalData.timeSlot}
                         onChange={e => {
                           const newSlot = e.target.value;
-                          const existingSlotLog = getStoredMedLog(logModalData.prescriptionDbId, newSlot);
+                          const existingSlotLog = getStoredMedLog(
+                            logModalData.medicationId,
+                            newSlot,
+                            logModalData.prescriptionDbId,
+                            !logModalData.isMultiItem
+                          );
                           setLogModalData({
                             ...logModalData,
                             timeSlot: newSlot,

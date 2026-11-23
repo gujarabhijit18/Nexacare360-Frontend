@@ -5631,6 +5631,14 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
     }
   });
 
+// GET /api/v1/nurses/{nurse_id}/tasks/{task_id} (Swagger: Get Nurse Task)
+export const getNurseTaskByIdApi = async (nurseId, taskId) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const tId = typeof taskId === "number" ? taskId : parseInt(String(taskId).replace(/\D/g, ""), 10) || 1;
+    return await api.get(`/nurses/${id}/tasks/${tId}`);
+  });
+
 // PUT /api/v1/nurses/{nurse_id}/tasks/{task_id}/status (Swagger: Update Nurse Task Status)
 export const updateNurseTaskStatusApi = async (nurseId, taskId, status) =>
   handleApiRequest(async () => {
@@ -6767,6 +6775,9 @@ export const deleteNurseMedicationLogApi = async (prescriptionId, logId) =>
 
 export const listNurseMedicationSchedulesApi = async () =>
   handleApiRequest(() => api.get("/nurses/medication-schedules"));
+
+export const listNurseMedicationLogsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses/medication-logs", { params }));
 
 // PHARMACY REPORTS APIs
 const sanitizePharmacyPeriodParams = (params = {}) => {

@@ -243,6 +243,7 @@ export interface NurseTranslations {
     thLatestVitals: string;
     thOptionRecord: string;
     thDutyNurse: string;
+    thClinicalNotes: string;
     thActions: string;
     btnUpdate: string;
     btnDelete: string;
@@ -606,6 +607,7 @@ export const englishTranslations: NurseTranslations = {
     thLatestVitals: 'Latest Vitals',
     thOptionRecord: 'Actions',
     thDutyNurse: 'Duty Nurse',
+    thClinicalNotes: 'Clinical Notes',
     thActions: 'Actions',
     btnUpdate: 'Update',
     btnDelete: 'Delete',
@@ -961,6 +963,7 @@ export const hindiTranslations: NurseTranslations = {
     thLatestVitals: 'नवीनतम वाइटल्स',
     thOptionRecord: 'कार्रवाई (Actions)',
     thDutyNurse: 'ड्यूटी नर्स',
+    thClinicalNotes: 'क्लिनिकल नोट्स',
     thActions: 'कार्रवाई (Actions)',
     btnUpdate: 'अपडेट करें',
     btnDelete: 'हटाएं',
@@ -1316,6 +1319,7 @@ export const marathiTranslations: NurseTranslations = {
     thLatestVitals: 'नवीनतम व्हायटल्स',
     thOptionRecord: 'कृती (Actions)',
     thDutyNurse: 'ड्युटी परिचारिका',
+    thClinicalNotes: 'क्लिनिकल नोंदी',
     thActions: 'कृती (Actions)',
     btnUpdate: 'अपडेट करा',
     btnDelete: 'हटवा',

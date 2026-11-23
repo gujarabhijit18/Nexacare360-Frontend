@@ -1390,6 +1390,7 @@ export function PatientsPage() {
   };
 
   const handleBulkUploadPatients = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingBulkPatients(true);
@@ -1497,6 +1498,7 @@ export function PatientsPage() {
   };
 
   const handleDeleteDocument = async (docId: string | number) => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     if (!selectedPatientId) return;
     if (!window.confirm('Are you sure you want to delete this document?')) return;
     setDeletingDocId(docId);
@@ -2215,6 +2217,7 @@ export function PatientsPage() {
   };
 
   const openAddModal = () => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     setModalMode('add');
     setEditingPatientId(null);
     resetForm();
@@ -2274,6 +2277,7 @@ export function PatientsPage() {
   };
 
   const openEditModal = async (patient: PatientApi) => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     setModalMode('edit');
     setEditingPatientId(patient.id);
     populateFormFields(patient);
@@ -2480,6 +2484,7 @@ export function PatientsPage() {
   };
 
   const requestDelete = (id: number) => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     const patient = patients.find((p) => p.id === id) || (selectedPatientId === id ? patientDetail : null);
     setDeleteConfirm({
       id,
@@ -2523,6 +2528,7 @@ export function PatientsPage() {
   };
 
   const handleToggleStatus = async (id: number, currentStatus: string) => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     const newStatus: PatientStatus = currentStatus === 'active' ? 'inactive' : 'active';
     try {
       const patient = patients.find((p) => p.id === id);
@@ -2649,6 +2655,10 @@ export function PatientsPage() {
   };
 
   const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isNurseRoleUser(currentUser, activeRole)) {
+      e.target.value = '';
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file || selectedPatientId == null) return;
     if (file.size > 10 * 1024 * 1024) {
@@ -2676,6 +2686,7 @@ export function PatientsPage() {
 
   const handleAddFamilyMember = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     if (!selectedPatientId) return;
 
     const errors: Record<string, string | undefined> = {
@@ -2710,6 +2721,7 @@ export function PatientsPage() {
   };
 
   const handleDeleteFamilyMember = async (memberId: number) => {
+    if (isNurseRoleUser(currentUser, activeRole)) return;
     if (!selectedPatientId) return;
     setDeletingFamilyMemberId(memberId);
     try {
@@ -2856,7 +2868,7 @@ export function PatientsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
-          {activeRole !== 'nurse' && (
+          {!isNurseView && (
             <Button
               onClick={openAddModal}
               className="h-9 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs px-3 sm:px-4 shadow-sm rounded-xl whitespace-nowrap"
@@ -3226,33 +3238,39 @@ export function PatientsPage() {
             <span>{t('patientsPage.filters.reset')}</span>
           </button>
 
-          <input
-            ref={bulkUploadInputRef}
-            type="file"
-            accept=".csv,.xlsx,.xls"
-            className="hidden"
-            onChange={handleBulkUploadPatients}
-          />
+          {!isNurseView && (
+            <input
+              ref={bulkUploadInputRef}
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              className="hidden"
+              onChange={handleBulkUploadPatients}
+            />
+          )}
 
           <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
-            <Button
-              variant="outline"
-              disabled={downloadingTemplate}
-              onClick={handleDownloadBulkTemplate}
-              className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
-            >
-              {downloadingTemplate ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Download size={14} className="mr-1 shrink-0" />}
-              {t('patientsPage.actions.template')}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={uploadingBulkPatients}
-              onClick={() => bulkUploadInputRef.current?.click()}
-              className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
-            >
-              {uploadingBulkPatients ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Upload size={14} className="mr-1 shrink-0" />}
-              {t('patientsPage.actions.bulkUpload')}
-            </Button>
+            {!isNurseView && (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={downloadingTemplate}
+                  onClick={handleDownloadBulkTemplate}
+                  className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+                >
+                  {downloadingTemplate ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Download size={14} className="mr-1 shrink-0" />}
+                  {t('patientsPage.actions.template')}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={uploadingBulkPatients}
+                  onClick={() => bulkUploadInputRef.current?.click()}
+                  className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+                >
+                  {uploadingBulkPatients ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Upload size={14} className="mr-1 shrink-0" />}
+                  {t('patientsPage.actions.bulkUpload')}
+                </Button>
+              </>
+            )}
             <Button
               variant="outline"
               disabled={exportingPatients}
@@ -3399,11 +3417,11 @@ export function PatientsPage() {
                       return (
                         <button
                           type="button"
-                          disabled={activeRole === 'nurse'}
+                          disabled={isNurseView}
                           onClick={() => handleToggleStatus(numericId, currentStatus)}
                           className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                            } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
-                          title={activeRole !== 'nurse' ? t('patientsPage.table.toggleStatusTitle', 'Click to toggle status') : undefined}
+                            } ${isNurseView ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                          title={!isNurseView ? t('patientsPage.table.toggleStatusTitle', 'Click to toggle status') : undefined}
                         >
                           <div
                             className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
@@ -3429,7 +3447,7 @@ export function PatientsPage() {
                             title="View Details"
                             size={14}
                           />
-                          {activeRole !== 'nurse' && (
+                          {!isNurseView && (
                             <>
                               <button
                                 type="button"
@@ -3538,7 +3556,7 @@ export function PatientsPage() {
                   <span className="sm:hidden">{showAppointmentsView ? t('patientsPage.drawer.back') : t('patientsPage.drawer.appts')}</span>
                 </Button>
               )}
-              {selectedPatient && activeRole !== 'nurse' && (
+              {selectedPatient && !isNurseView && (
                 <>
                   <Button
                     size="sm"
@@ -3730,18 +3748,22 @@ export function PatientsPage() {
                 )}
 
                 {/* Insurance */}
-                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.insurance')}</p>
-                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.provider')}
-                    value={selectedPatient.insurance_provider}
-                  />
-                  <DetailViewField
-                    label={t('patientsPage.drawer.fields.policyNumber')}
-                    value={selectedPatient.insurance_number}
-                    variant="mono"
-                  />
-                </DetailViewGrid>
+                {!isNurseView && (
+                  <>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.insurance')}</p>
+                    <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                      <DetailViewField
+                        label={t('patientsPage.drawer.fields.provider')}
+                        value={selectedPatient.insurance_provider}
+                      />
+                      <DetailViewField
+                        label={t('patientsPage.drawer.fields.policyNumber')}
+                        value={selectedPatient.insurance_number}
+                        variant="mono"
+                      />
+                    </DetailViewGrid>
+                  </>
+                )}
 
                 {/* Guardian Info */}
                 {(selectedPatient.guardian_patient_id || selectedPatient.relationship_to_guardian) && (
@@ -3755,11 +3777,15 @@ export function PatientsPage() {
                 )}
 
                 {/* Timestamps */}
-                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.recordInfo')}</p>
-                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <DetailViewField label={t('patientsPage.drawer.fields.registered')} value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
-                  <DetailViewField label={t('patientsPage.drawer.fields.lastUpdated')} value={formatDetailDate(selectedPatient.updated_at || selectedPatient.created_at)} variant="mono" />
-                </DetailViewGrid>
+                {!isNurseView && (
+                  <>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.recordInfo')}</p>
+                    <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                      <DetailViewField label={t('patientsPage.drawer.fields.registered')} value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
+                      <DetailViewField label={t('patientsPage.drawer.fields.lastUpdated')} value={formatDetailDate(selectedPatient.updated_at || selectedPatient.created_at)} variant="mono" />
+                    </DetailViewGrid>
+                  </>
+                )}
               </DetailViewBody>
             )}
 
@@ -3822,38 +3848,44 @@ export function PatientsPage() {
                       )}
                     </h4>
 
-                    <input
-                      ref={documentInputRef}
-                      type="file"
-                      accept=".pdf,image/*,.doc,.docx"
-                      className="hidden"
-                      onChange={handleDocumentUpload}
-                    />
-                    <button
-                      type="button"
-                      disabled={documentUploading}
-                      onClick={() => documentInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs px-3.5 py-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto shrink-0"
-                    >
-                      {documentUploading ? (
-                        <>
-                          <Loader2 size={13} className="animate-spin text-white shrink-0" />
-                          <span className="break-words">Uploading... {uploadProgress}%</span>
-                        </>
-                      ) : (
-                        <>
-                          <Upload size={13} className="text-white" />
-                          <span>{t('patientsPage.documents.uploadButton')}</span>
-                        </>
-                      )}
-                    </button>
+                    {!isNurseView && (
+                      <>
+                        <input
+                          ref={documentInputRef}
+                          type="file"
+                          accept=".pdf,image/*,.doc,.docx"
+                          className="hidden"
+                          onChange={handleDocumentUpload}
+                        />
+                        <button
+                          type="button"
+                          disabled={documentUploading}
+                          onClick={() => documentInputRef.current?.click()}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs px-3.5 py-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto shrink-0"
+                        >
+                          {documentUploading ? (
+                            <>
+                              <Loader2 size={13} className="animate-spin text-white shrink-0" />
+                              <span className="break-words">Uploading... {uploadProgress}%</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload size={13} className="text-white" />
+                              <span>{t('patientsPage.documents.uploadButton')}</span>
+                            </>
+                          )}
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   {documents.length === 0 ? (
                     <div className="p-4 rounded-xl border border-dashed border-neutral-200 bg-neutral-50/50 text-center">
                       <FileText size={24} className="mx-auto text-neutral-300 mb-1" />
                       <p className="text-xs text-neutral-500 font-medium">{t('patientsPage.documents.noDocuments')}</p>
-                      <p className="text-[10px] text-neutral-400 mt-0.5">{t('patientsPage.documents.noDocumentsHint')}</p>
+                      {!isNurseView && (
+                        <p className="text-[10px] text-neutral-400 mt-0.5">{t('patientsPage.documents.noDocumentsHint')}</p>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -3929,7 +3961,7 @@ export function PatientsPage() {
                                 {isDownloading ? <Loader2 size={12} className="animate-spin mr-1 text-indigo-600 dark:text-indigo-400" /> : <Download size={12} className="mr-1 text-indigo-600 dark:text-indigo-400" />}
                                 {t('patientsPage.documents.download')}
                               </Button>
-                              {activeRole !== 'nurse' && (
+                              {!isNurseView && (
                                 <Button
                                   type="button"
                                   size="sm"
@@ -4001,7 +4033,7 @@ export function PatientsPage() {
                               )}
                             </div>
                           </div>
-                          {activeRole !== 'nurse' && fm.id != null && (
+                          {!isNurseView && fm.id != null && (
                             <Button
                               type="button"
                               size="sm"
@@ -4023,102 +4055,104 @@ export function PatientsPage() {
                       ))}
                     </div>
                   )}
-                  <form
-                    noValidate
-                    onSubmit={handleAddFamilyMember}
-                    className="space-y-2 bg-neutral-50 dark:bg-slate-900/60 p-3 rounded-xl border border-neutral-100 dark:border-white/10"
-                  >
-                    <p className="text-[9px] font-bold text-neutral-400 dark:text-neutral-400 uppercase">{t('patientsPage.familyMembers.addTitle')}</p>
-                    <div>
-                      <Input
-                        placeholder={t('patientsPage.familyMembers.fullNamePlaceholder')}
-                        value={familyName}
-                        onBlur={() => {
-                          const err = getFamilyNameError(familyName);
-                          setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
-                        }}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/[^a-zA-Z\s.'-]/g, '');
-                          setFamilyName(val);
-                          if (familyFormErrors.fullName) {
-                            const err = getFamilyNameError(val);
+                  {!isNurseView && (
+                    <form
+                      noValidate
+                      onSubmit={handleAddFamilyMember}
+                      className="space-y-2 bg-neutral-50 dark:bg-slate-900/60 p-3 rounded-xl border border-neutral-100 dark:border-white/10"
+                    >
+                      <p className="text-[9px] font-bold text-neutral-400 dark:text-neutral-400 uppercase">{t('patientsPage.familyMembers.addTitle')}</p>
+                      <div>
+                        <Input
+                          placeholder={t('patientsPage.familyMembers.fullNamePlaceholder')}
+                          value={familyName}
+                          onBlur={() => {
+                            const err = getFamilyNameError(familyName);
                             setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
-                          }
-                        }}
-                        className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                      />
-                      {familyFormErrors.fullName && (
-                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.fullName}</p>
-                      )}
-                    </div>
-                    <select
-                      className="w-full rounded-lg border border-neutral-200 dark:border-white/10 px-2 py-1.5 text-xs bg-white dark:bg-slate-800 dark:text-white"
-                      value={familyRelationship}
-                      onChange={(e) => setFamilyRelationship(e.target.value)}
-                    >
-                      {['Spouse', 'Parent', 'Child', 'Sibling', 'Other'].map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                    <div>
-                      <Input
-                        type="tel"
-                        placeholder={t('patientsPage.familyMembers.phonePlaceholder')}
-                        value={familyPhone}
-                        onBlur={() => {
-                          const err = getPhoneError(familyPhone);
-                          setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
-                        }}
-                        onChange={(e) => {
-                          const d = e.target.value.replace(/\D/g, '').slice(0, 10);
-                          if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
-                            setFamilyPhone(d);
-                            if (familyFormErrors.phone) {
-                              const err = getPhoneError(d);
-                              setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
+                          }}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/[^a-zA-Z\s.'-]/g, '');
+                            setFamilyName(val);
+                            if (familyFormErrors.fullName) {
+                              const err = getFamilyNameError(val);
+                              setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
                             }
-                          }
-                        }}
-                        className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                      />
-                      {familyFormErrors.phone && (
-                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.phone}</p>
-                      )}
-                    </div>
-                    <div>
-                      <Input
-                        type="email"
-                        placeholder={t('patientsPage.familyMembers.emailPlaceholder')}
-                        value={familyEmail}
-                        onBlur={() => {
-                          const err = getEmailError(familyEmail);
-                          setFamilyFormErrors((prev) => ({ ...prev, email: err }));
-                        }}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFamilyEmail(val);
-                          if (familyFormErrors.email) {
-                            const err = getEmailError(val);
+                          }}
+                          className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                        />
+                        {familyFormErrors.fullName && (
+                          <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.fullName}</p>
+                        )}
+                      </div>
+                      <select
+                        className="w-full rounded-lg border border-neutral-200 dark:border-white/10 px-2 py-1.5 text-xs bg-white dark:bg-slate-800 dark:text-white"
+                        value={familyRelationship}
+                        onChange={(e) => setFamilyRelationship(e.target.value)}
+                      >
+                        {['Spouse', 'Parent', 'Child', 'Sibling', 'Other'].map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <div>
+                        <Input
+                          type="tel"
+                          placeholder={t('patientsPage.familyMembers.phonePlaceholder')}
+                          value={familyPhone}
+                          onBlur={() => {
+                            const err = getPhoneError(familyPhone);
+                            setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
+                          }}
+                          onChange={(e) => {
+                            const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                            if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
+                              setFamilyPhone(d);
+                              if (familyFormErrors.phone) {
+                                const err = getPhoneError(d);
+                                setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
+                              }
+                            }
+                          }}
+                          className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                        />
+                        {familyFormErrors.phone && (
+                          <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.phone}</p>
+                        )}
+                      </div>
+                      <div>
+                        <Input
+                          type="email"
+                          placeholder={t('patientsPage.familyMembers.emailPlaceholder')}
+                          value={familyEmail}
+                          onBlur={() => {
+                            const err = getEmailError(familyEmail);
                             setFamilyFormErrors((prev) => ({ ...prev, email: err }));
-                          }
-                        }}
-                        className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
-                      />
-                      {familyFormErrors.email && (
-                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.email}</p>
-                      )}
-                    </div>
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={familySubmitting}
-                      className="bg-neutral-800 dark:bg-slate-700 hover:dark:bg-slate-600 text-white text-xs w-full"
-                    >
-                      {familySubmitting ? t('patientsPage.familyMembers.adding') : t('patientsPage.familyMembers.addMember')}
-                    </Button>
-                  </form>
+                          }}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFamilyEmail(val);
+                            if (familyFormErrors.email) {
+                              const err = getEmailError(val);
+                              setFamilyFormErrors((prev) => ({ ...prev, email: err }));
+                            }
+                          }}
+                          className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                        />
+                        {familyFormErrors.email && (
+                          <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.email}</p>
+                        )}
+                      </div>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={familySubmitting}
+                        className="bg-neutral-800 dark:bg-slate-700 hover:dark:bg-slate-600 text-white text-xs w-full"
+                      >
+                        {familySubmitting ? t('patientsPage.familyMembers.adding') : t('patientsPage.familyMembers.addMember')}
+                      </Button>
+                    </form>
+                  )}
                 </div>
               </>
             )}

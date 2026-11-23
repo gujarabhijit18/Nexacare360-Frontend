@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import {
@@ -50,6 +50,8 @@ import {
   deletePatientVitalApi,
   parseNurseId,
   listNursesApi,
+  getNurseByIdApi,
+  clearApiCache,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
 
@@ -68,6 +70,7 @@ export interface PatientOption {
 export interface VitalRecord {
   id: number | string;
   nurseId: number | string;
+  nurseName?: string;
   patientId: number | string;
   time: string;
   date: string;
@@ -159,53 +162,199 @@ export function NurseVitalsPage() {
   const [deletingVitalId, setDeletingVitalId] = useState<number | string | null>(null);
 
   const [availableNurses, setAvailableNurses] = useState<any[]>([]);
+  const [nurseNameMap, setNurseNameMap] = useState<Record<string, string>>({});
+  const fetchedNurseIdsRef = useRef<Set<string>>(new Set());
 
-  // Load registered nurses from database to display real nurse names
-  useEffect(() => {
-    let isMounted = true;
-    async function loadNurses() {
-      try {
-        const res = await listNursesApi({ page: 1, size: 50 });
-        const dataObj: any = (res as any)?.data ?? res;
-        const items: any[] = Array.isArray(dataObj?.items)
-          ? dataObj.items
-          : Array.isArray(dataObj?.data?.items)
-          ? dataObj.data.items
-          : Array.isArray(dataObj)
-          ? dataObj
-          : [];
+  const isGenericNurseName = useCallback(
+    (str?: string | null): boolean => !str || /^nurse(\s*#?\d+)?$/i.test(str.trim()),
+    []
+  );
 
-        if (isMounted && items.length > 0) {
-          const mapped = items.map((n: any) => {
-            const rawName = n.name || n.full_name || (n.first_name ? `${n.first_name} ${n.last_name || ''}`.trim() : '');
-            const isThisUser =
-              (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
-              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId)));
-            const resolvedName = (rawName && !/^nurse(\s*#?\d+)?$/i.test(rawName.trim()))
-              ? rawName.trim()
-              : (isThisUser && currentUser?.name ? currentUser.name : (rawName || `Nurse #${n.id}`));
+  // Load registered nurses and enrich missing/generic names from GET /api/v1/nurses/{nurse_id}
+  const loadNurses = useCallback(async () => {
+    try {
+      const res = await listNursesApi({ page: 1, size: 50 });
+      const dataObj: any = (res as any)?.data ?? res;
+      const items: any[] = Array.isArray(dataObj?.items)
+        ? dataObj.items
+        : Array.isArray(dataObj?.data?.items)
+        ? dataObj.data.items
+        : Array.isArray(dataObj)
+        ? dataObj
+        : [];
 
-            return {
-              id: Number(n.id),
-              nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
-              user_id: n.user_id,
-              email: n.email,
-              name: resolvedName,
-              department_id: n.department_id,
-              shift: n.shift,
-            };
-          });
-          setAvailableNurses(mapped);
-        }
-      } catch (err) {
-        console.warn('Failed to load registered nurses:', err);
+      if (items.length === 0) return;
+
+      const extractName = (obj: any): string => {
+        if (!obj || typeof obj !== 'object') return '';
+        return String(
+          obj.full_name ||
+            obj.name ||
+            (obj.first_name ? `${obj.first_name} ${obj.last_name || ''}`.trim() : '') ||
+            obj.user?.full_name ||
+            obj.user?.name ||
+            ''
+        ).trim();
+      };
+
+      const initialMapped = items.map((n: any) => {
+        const rawName = extractName(n);
+        const isThisUser =
+          (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
+          (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
+          (resolvedNurseId && Number(n.id) === Number(resolvedNurseId));
+
+        return {
+          id: Number(n.id),
+          nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
+          user_id: n.user_id,
+          email: n.email,
+          department_id: n.department_id,
+          shift: n.shift,
+          rawName,
+          isThisUser: Boolean(isThisUser),
+        };
+      });
+
+      const needsDetailIds = initialMapped
+        .filter(n => Number.isFinite(n.id) && n.id > 0 && isGenericNurseName(n.rawName))
+        .map(n => n.id);
+
+      const detailById = new Map<number, any>();
+      if (needsDetailIds.length > 0) {
+        needsDetailIds.forEach(id => fetchedNurseIdsRef.current.add(String(id)));
+        const detailResults = await Promise.allSettled(needsDetailIds.map(id => getNurseByIdApi(id)));
+        detailResults.forEach((dRes, idx) => {
+          if (dRes.status === 'fulfilled') {
+            const detail = (dRes.value as any)?.data?.data ?? (dRes.value as any)?.data ?? dRes.value;
+            if (detail && typeof detail === 'object') {
+              detailById.set(needsDetailIds[idx], detail);
+            }
+          }
+        });
       }
+
+      const nextNameEntries: Record<string, string> = {};
+      const finalMapped = initialMapped.map(item => {
+        const detail = detailById.get(item.id);
+        const detailName = extractName(detail);
+        const preferredName = !isGenericNurseName(detailName)
+          ? detailName
+          : !isGenericNurseName(item.rawName)
+          ? item.rawName
+          : item.isThisUser && currentUser?.name && !isGenericNurseName(currentUser.name)
+          ? currentUser.name.trim()
+          : detailName || item.rawName || `Nurse #${item.id}`;
+
+        if (!isGenericNurseName(preferredName)) {
+          nextNameEntries[String(item.id)] = preferredName;
+          if (item.nurse_code) nextNameEntries[String(item.nurse_code)] = preferredName;
+        }
+
+        return {
+          id: item.id,
+          nurse_code: detail?.nurse_code || item.nurse_code,
+          user_id: detail?.user_id ?? item.user_id,
+          email: detail?.email ?? item.email,
+          name: preferredName,
+          department_id: detail?.department_id ?? item.department_id,
+          shift: detail?.shift ?? item.shift,
+        };
+      });
+
+      setAvailableNurses(finalMapped);
+      if (Object.keys(nextNameEntries).length > 0) {
+        setNurseNameMap(prev => ({ ...prev, ...nextNameEntries }));
+      }
+    } catch (err) {
+      console.warn('Failed to load registered nurses:', err);
     }
+  }, [currentUser?.id, currentUser?.dbId, currentUser?.name, resolvedNurseId, isGenericNurseName]);
+
+  useEffect(() => {
     loadNurses();
+  }, [loadNurses]);
+
+  // Fetch individual nurse detail if any loaded vital references a nurse ID without a resolved real name
+  useEffect(() => {
+    if (!vitalsList || vitalsList.length === 0) return;
+
+    const missingIds = Array.from(
+      new Set(
+        vitalsList
+          .map(v => parseInt(String(v.nurseId ?? '').replace(/\D/g, ''), 10))
+          .filter(numId => {
+            if (!Number.isFinite(numId) || numId <= 0) return false;
+            const idStr = String(numId);
+            if (fetchedNurseIdsRef.current.has(idStr)) return false;
+            if (nurseNameMap[idStr] && !isGenericNurseName(nurseNameMap[idStr])) return false;
+            const existing = availableNurses.find(n => Number(n.id) === numId);
+            if (existing && !isGenericNurseName(existing.name)) return false;
+            return true;
+          })
+      )
+    );
+
+    if (missingIds.length === 0) return;
+    missingIds.forEach(id => fetchedNurseIdsRef.current.add(String(id)));
+
+    let isMounted = true;
+    Promise.allSettled(missingIds.map(id => getNurseByIdApi(id))).then(results => {
+      if (!isMounted) return;
+      const newMapEntries: Record<string, string> = {};
+      const discoveredNurses: any[] = [];
+
+      results.forEach((res, idx) => {
+        if (res.status !== 'fulfilled') return;
+        const detail = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
+        if (!detail || typeof detail !== 'object') return;
+        const fullName = String(
+          detail.full_name ||
+            detail.name ||
+            (detail.first_name ? `${detail.first_name} ${detail.last_name || ''}`.trim() : '') ||
+            detail.user?.full_name ||
+            detail.user?.name ||
+            ''
+        ).trim();
+        const idNum = missingIds[idx];
+        if (fullName && !isGenericNurseName(fullName)) {
+          newMapEntries[String(idNum)] = fullName;
+          if (detail.nurse_code) newMapEntries[String(detail.nurse_code)] = fullName;
+          discoveredNurses.push({
+            id: Number(detail.id ?? idNum),
+            nurse_code: detail.nurse_code || `NUR-${idNum}`,
+            user_id: detail.user_id,
+            email: detail.email,
+            name: fullName,
+            department_id: detail.department_id,
+            shift: detail.shift,
+          });
+        }
+      });
+
+      if (Object.keys(newMapEntries).length > 0) {
+        setNurseNameMap(prev => ({ ...prev, ...newMapEntries }));
+      }
+      if (discoveredNurses.length > 0) {
+        setAvailableNurses(prev => {
+          const merged = [...prev];
+          discoveredNurses.forEach(dn => {
+            const idx = merged.findIndex(m => Number(m.id) === Number(dn.id));
+            if (idx >= 0) {
+              merged[idx] = { ...merged[idx], ...dn };
+            } else {
+              merged.push(dn);
+            }
+          });
+          return merged;
+        });
+      }
+    });
+
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [vitalsList, availableNurses, nurseNameMap, isGenericNurseName]);
 
   // Match logged-in nurse in database registered nurses list if available
   const loggedInNurseRecord = useMemo(() => {
@@ -225,25 +374,28 @@ export function NurseVitalsPage() {
     );
   }, [availableNurses, currentUser, currentNurseId, resolvedNurseId]);
 
+  const activeNurseId = useMemo(
+    () => (loggedInNurseRecord?.id ? Number(loggedInNurseRecord.id) : resolvedNurseId),
+    [loggedInNurseRecord, resolvedNurseId]
+  );
+
   // Logged-in Nurse Name from current user session / dashboard
   const loggedInNurseName = useMemo(() => {
-    const isGeneric = (str?: string | null) => !str || /^nurse(\s*#?\d+)?$/i.test(str.trim());
-
-    // 1. Prioritize authenticated user's real name (e.g. "Nurse Ruby")
+    // 1. Prioritize authenticated user's real name (e.g. "Test Nurse", "Nurse Ruby")
     const currentUserName = currentUser?.name || (currentUser as any)?.full_name || (currentUser as any)?.nurseName;
-    if (currentUserName && !isGeneric(currentUserName)) {
+    if (currentUserName && !isGenericNurseName(currentUserName)) {
       return currentUserName.trim();
     }
 
     // 2. Logged-in nurse database record name if not generic "Nurse #..."
     const recordName = loggedInNurseRecord?.name || (loggedInNurseRecord as any)?.full_name;
-    if (recordName && !isGeneric(recordName)) {
+    if (recordName && !isGenericNurseName(recordName)) {
       return recordName.trim();
     }
 
     // 3. Fallback
     return currentUserName?.trim() || recordName?.trim() || (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse');
-  }, [loggedInNurseRecord, currentUser, resolvedNurseId]);
+  }, [loggedInNurseRecord, currentUser, resolvedNurseId, isGenericNurseName]);
 
   // Display ID for logged-in nurse: prioritize userCode or nurse_code or resolved ID
   const loggedInNurseDisplayId = useMemo(() => {
@@ -260,42 +412,57 @@ export function NurseVitalsPage() {
     );
   }, [loggedInNurseRecord, currentUser, currentNurseId, resolvedNurseId]);
 
-  // Helper to resolve nurse name from ID - defaults strictly to logged-in nurse from session/dashboard
-  const resolveNurseName = useCallback((nId: string | number | undefined | null) => {
-    if (!nId) return loggedInNurseName;
-    const numId = Number(String(nId).replace(/\D/g, ''));
+  // Helper to resolve nurse display name from ID or explicit API field
+  const resolveNurseName = useCallback(
+    (nId: string | number | undefined | null, explicitName?: string | null) => {
+      if (explicitName && !isGenericNurseName(explicitName)) {
+        return explicitName.trim();
+      }
+      if (!nId) return loggedInNurseName;
 
-    if (
-      String(nId) === String(resolvedNurseId) ||
-      (currentUser?.dbId && numId === Number(currentUser.dbId)) ||
-      (currentUser?.id && String(nId) === String(currentUser.id)) ||
-      ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId)) ||
-      (loggedInNurseRecord && (Number(loggedInNurseRecord.id) === numId || String(loggedInNurseRecord.nurse_code) === String(nId))) ||
-      numId === 1
-    ) {
-      return loggedInNurseName;
-    }
+      const rawStr = String(nId).trim();
+      const numId = Number(rawStr.replace(/\D/g, ''));
+      const numStr = Number.isFinite(numId) && numId > 0 ? String(numId) : '';
 
-    const found = availableNurses.find(
-      n => Number(n.id) === numId || String(n.id) === String(nId) || String(n.nurse_code) === String(nId)
-    );
-    if (found && found.name) {
-      return found.name;
-    }
+      const mappedName = (numStr && nurseNameMap[numStr]) || nurseNameMap[rawStr];
+      if (mappedName && !isGenericNurseName(mappedName)) {
+        return mappedName;
+      }
 
-    return loggedInNurseName;
-  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser, loggedInNurseRecord]);
+      const found = availableNurses.find(
+        n => (numStr && Number(n.id) === numId) || String(n.id) === rawStr || String(n.nurse_code) === rawStr
+      );
+      if (found?.name && !isGenericNurseName(found.name)) {
+        return found.name;
+      }
+
+      const isLoggedInMatch =
+        rawStr === String(resolvedNurseId) ||
+        (currentUser?.dbId && numId === Number(currentUser.dbId)) ||
+        (currentUser?.id && rawStr === String(currentUser.id)) ||
+        ((currentUser as any)?.nurseId && rawStr === String((currentUser as any)?.nurseId)) ||
+        (loggedInNurseRecord &&
+          (Number(loggedInNurseRecord.id) === numId || String(loggedInNurseRecord.nurse_code) === rawStr));
+
+      if (isLoggedInMatch) {
+        return loggedInNurseName;
+      }
+
+      return found?.name || (numStr ? `Nurse #${numStr}` : loggedInNurseName);
+    },
+    [availableNurses, nurseNameMap, loggedInNurseName, resolvedNurseId, currentUser, loggedInNurseRecord, isGenericNurseName]
+  );
 
   // Keep form.nurseId synchronized strictly with the logged-in nurse
   useEffect(() => {
-    const activeId = loggedInNurseRecord?.id ? String(loggedInNurseRecord.id) : String(resolvedNurseId || 1);
+    const activeId = String(activeNurseId || 1);
     setForm(f => {
       if (f.nurseId !== activeId) {
         return { ...f, nurseId: activeId };
       }
       return f;
     });
-  }, [loggedInNurseRecord, resolvedNurseId]);
+  }, [activeNurseId]);
 
   // Helper to strip marked IDs/codes from patient names and provide a clean display name
   const cleanPatientDisplayName = useCallback((rawName?: string | null): string => {
@@ -392,6 +559,7 @@ export function NurseVitalsPage() {
             allRecords.push({
               id: r.id || `${targets[i].id}-${idx}`,
               nurseId: r.nurse_id || resolvedNurseId || '1',
+              nurseName: r.nurse_name || r.nurseName || r.nurse?.full_name || r.nurse?.name || '',
               patientId: r.patient_id || targets[i].dbId || targets[i].id,
               time: formatTimeDisplay(rawTs),
               date: formatDateWithYear(rawTs),
@@ -418,11 +586,12 @@ export function NurseVitalsPage() {
     }
   }, [resolvedNurseId, formatDateWithYear, formatTimeDisplay]);
 
-  // Load patients prioritizing nurse's assigned patients
+  // Load patients prioritizing nurse's assigned patients (bypassing /patients response cache)
   const loadPatients = useCallback(async () => {
     try {
+      clearApiCache('/patients');
       const [assignedRes, allRes] = await Promise.allSettled([
-        listNursePatientsApi(resolvedNurseId, { page: 1, size: 100 }),
+        listNursePatientsApi(activeNurseId, { page: 1, size: 100 }),
         listPatientsApi({ page: 1, size: 200 }),
       ]);
 
@@ -516,7 +685,7 @@ export function NurseVitalsPage() {
     } catch (err) {
       console.warn('Failed to load patients for vitals:', err);
     }
-  }, [resolvedNurseId, fetchAllVitals]);
+  }, [activeNurseId, fetchAllVitals, cleanPatientDisplayName]);
 
   useEffect(() => {
     loadPatients();
@@ -525,7 +694,7 @@ export function NurseVitalsPage() {
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      await loadPatients();
+      await Promise.all([loadPatients(), loadNurses()]);
       toast.success('Patient vitals data refreshed.');
     } finally {
       setRefreshing(false);
@@ -552,7 +721,6 @@ export function NurseVitalsPage() {
         !q ||
         p.name.toLowerCase().includes(q) ||
         p.patientCode.toLowerCase().includes(q) ||
-        p.room.toLowerCase().includes(q) ||
         p.status.toLowerCase().includes(q) ||
         (p.gender && p.gender.toLowerCase().includes(q)) ||
         (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
@@ -579,7 +747,7 @@ export function NurseVitalsPage() {
       const patName = pat?.name || (v.patientId ? `Patient #${v.patientId}` : '');
       const patCode = pat?.patientCode || '';
       const patRoom = pat?.room || '';
-      const nurseName = resolveNurseName(v.nurseId);
+      const nurseName = resolveNurseName(v.nurseId, v.nurseName);
 
       const q = vitalsSearch.toLowerCase().trim();
       const matchSearch =
@@ -767,6 +935,7 @@ export function NurseVitalsPage() {
       const newRecord: VitalRecord = {
         id: createdId,
         nurseId: activeNurseId,
+        nurseName: loggedInNurseName,
         patientId: currentPatient.id,
         time: formatTimeDisplay(nowIso),
         date: formatDateWithYear(nowIso),
@@ -805,6 +974,7 @@ export function NurseVitalsPage() {
             return {
               id: r.id || `${cleanPatientId}-${idx}`,
               nurseId: r.nurse_id || activeNurseId,
+              nurseName: r.nurse_name || r.nurseName || r.nurse?.full_name || r.nurse?.name || '',
               patientId: r.patient_id || currentPatient.id,
               time: formatTimeDisplay(rawTs),
               date: formatDateWithYear(rawTs),
@@ -1116,7 +1286,10 @@ export function NurseVitalsPage() {
         <div className="flex flex-wrap items-center gap-1.5 p-1 bg-neutral-100/90 dark:bg-slate-800/80 rounded-xl border border-neutral-200/60 dark:border-slate-700">
           <button
             type="button"
-            onClick={() => setTab('record')}
+            onClick={() => {
+              setTab('record');
+              void loadPatients();
+            }}
             className={cn(
               'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
               tab === 'record'
@@ -1140,7 +1313,10 @@ export function NurseVitalsPage() {
 
           <button
             type="button"
-            onClick={() => setTab('history')}
+            onClick={() => {
+              setTab('history');
+              void loadPatients();
+            }}
             className={cn(
               'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
               tab === 'history'
@@ -1189,7 +1365,7 @@ export function NurseVitalsPage() {
             <div className="relative flex-1 max-w-md">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
               <Input
-                placeholder="Search patient by name or room..."
+                placeholder="Search patient by name, status, gender, or blood group..."
                 value={patientSearch}
                 onChange={e => setPatientSearch(e.target.value)}
                 className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
@@ -1299,15 +1475,6 @@ export function NurseVitalsPage() {
                         </div>
                       )}
                     </div>
-                  ),
-                },
-                {
-                  key: 'room',
-                  header: nt.vitals.thBed,
-                  render: p => (
-                    <span className="font-medium text-xs text-neutral-800 dark:text-slate-200 bg-neutral-100 dark:bg-slate-800 px-2.5 py-1 rounded-md border border-neutral-200 dark:border-slate-700 font-mono">
-                      {p.room}
-                    </span>
                   ),
                 },
                 {
@@ -1585,7 +1752,7 @@ export function NurseVitalsPage() {
                   key: 'nurseId',
                   header: nt.vitals.thDutyNurse,
                   render: r => {
-                    const nurseName = resolveNurseName(r.nurseId);
+                    const nurseName = resolveNurseName(r.nurseId, r.nurseName);
                     return (
                       <div className="flex flex-col">
                         <span className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
@@ -1594,20 +1761,6 @@ export function NurseVitalsPage() {
                       </div>
                     );
                   },
-                },
-                {
-                  key: 'date',
-                  header: nt.vitals.thRecordedAt,
-                  render: r => (
-                    <div className="whitespace-nowrap">
-                      <div className="text-xs font-semibold text-neutral-900 dark:text-slate-100 font-mono">
-                        {formatDateWithYear(r.recordedAt, r.date)}
-                      </div>
-                      <div className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
-                        {formatTimeDisplay(r.recordedAt, r.time)}
-                      </div>
-                    </div>
-                  ),
                 },
                 {
                   key: 'temp',
@@ -1664,12 +1817,17 @@ export function NurseVitalsPage() {
                   },
                 },
                 {
-                  key: 'notes',
-                  header: nt.vitals.notesLabel,
+                  key: 'date',
+                  header: nt.vitals.thRecordedAt,
                   render: r => (
-                    <span className="text-xs text-neutral-600 dark:text-slate-400 max-w-[180px] truncate block" title={r.notes}>
-                      {r.notes || '—'}
-                    </span>
+                    <div className="whitespace-nowrap">
+                      <div className="text-xs font-semibold text-neutral-900 dark:text-slate-100 font-mono">
+                        {formatDateWithYear(r.recordedAt, r.date)}
+                      </div>
+                      <div className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
+                        {formatTimeDisplay(r.recordedAt, r.time)}
+                      </div>
+                    </div>
                   ),
                 },
                 {
@@ -2310,7 +2468,7 @@ export function NurseVitalsPage() {
                     />
                     <DetailViewField
                       label="Duty Nurse"
-                      value={resolveNurseName(viewingVital.nurseId)}
+                      value={resolveNurseName(viewingVital.nurseId, viewingVital.nurseName)}
                       variant="highlight"
                     />
                     <DetailViewField
@@ -2463,14 +2621,14 @@ export function NurseVitalsPage() {
 
                   {/* Clinical Notes & Observations */}
                   <div className="space-y-1.5">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                      Nurse Clinical Observations & Notes
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                      Clinical Notes
                     </span>
-                    <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50 text-neutral-800 text-xs leading-relaxed">
+                    <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800/70 text-neutral-800 dark:text-slate-200 text-xs leading-relaxed">
                       {viewingVital.notes ? (
                         <p className="italic">{viewingVital.notes}</p>
                       ) : (
-                        <p className="text-neutral-400 italic">No specific clinical notes were recorded for this reading.</p>
+                        <p className="text-neutral-400 dark:text-slate-500 italic">No specific clinical notes were recorded for this reading.</p>
                       )}
                     </div>
                   </div>
