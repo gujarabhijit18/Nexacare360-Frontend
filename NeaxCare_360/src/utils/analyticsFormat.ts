@@ -1,4 +1,7 @@
-export const formatNumberIN = (value: number) => new Intl.NumberFormat('en-IN').format(value);
+export const formatNumberIN = (value: number) => {
+  const n = Number(value);
+  return new Intl.NumberFormat('en-IN').format(Number.isFinite(n) ? n : 0);
+};
 
 export const formatCurrencyINR = (value: number, fractionDigits = 0) => {
   const safeVal = isNaN(value) ? 0 : Math.max(0, Math.abs(value));
@@ -33,7 +36,8 @@ export function getCurrentMonthRange(): { start_date: string; end_date: string }
 }
 
 export function formatLabelText(label: string): string {
-  return label
+  if (!label) return '';
+  return String(label)
     .split('_')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
@@ -53,7 +57,8 @@ export function formatPeriodDateTime(iso: string): string {
 }
 
 export function formatPercent(value: number, fractionDigits = 1): string {
-  return `${value.toFixed(fractionDigits)}%`;
+  const n = Number(value);
+  return `${(Number.isFinite(n) ? n : 0).toFixed(fractionDigits)}%`;
 }
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -68,6 +73,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
 };
 
 export function formatLanguageCode(code: string): string {
-  const normalized = code.toLowerCase();
-  return LANGUAGE_LABELS[normalized] ?? code.toUpperCase();
+  if (!code) return '';
+  const normalized = String(code).toLowerCase();
+  return LANGUAGE_LABELS[normalized] ?? String(code).toUpperCase();
 }

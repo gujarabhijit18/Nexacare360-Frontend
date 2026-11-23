@@ -88,7 +88,7 @@ export function VoiceReminderAnalyticsSection() {
           <VoiceReminderKPICards metrics={voice.metrics} />
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            {voice.charts.length === 0 ? (
+            {(voice.charts ?? []).length === 0 ? (
               <Card className="xl:col-span-2">
                 <CardContent className="pt-6">
                   <p className="text-sm text-neutral-600 dark:text-neutral-400">{t('analyticsReportsPage.voice.noStatusChart')}</p>
@@ -98,14 +98,14 @@ export function VoiceReminderAnalyticsSection() {
                 </CardContent>
               </Card>
             ) : (
-              voice.charts.map((chart) => (
+              (voice.charts ?? []).map((chart) => (
                 <VoiceReminderChart key={chart.name} chart={chart} />
               ))
             )}
-            <VoiceReminderLanguageChart data={voice.metrics.language_breakdown} />
+            <VoiceReminderLanguageChart data={voice.metrics?.language_breakdown ?? []} />
           </div>
 
-          {voice.metrics.status_breakdown.length > 0 && (
+          {(voice.metrics?.status_breakdown ?? []).length > 0 && (
             <Card className="border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
               <CardContent className="space-y-3 pt-6">
                 <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{t('analyticsReportsPage.voice.callStatusSummary')}</p>
