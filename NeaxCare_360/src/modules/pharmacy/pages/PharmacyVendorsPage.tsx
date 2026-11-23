@@ -258,6 +258,8 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
   };
 
   const handleOpenEditModal = (vendor: PharmacyVendor) => {
+    const rawPhoneDigits = (vendor.phone || '').replace(/\D/g, '');
+    const normalizedPhone = rawPhoneDigits.length > 10 ? rawPhoneDigits.slice(-10) : rawPhoneDigits;
     setModalMode('edit');
     setForm({
       id: vendor.id,
@@ -265,7 +267,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
       vendor_type: vendor.vendor_type || 'inventory',
       service_type: vendor.service_type || 'Pharmaceuticals',
       contact_person: vendor.contact_person || '',
-      phone: vendor.phone || '',
+      phone: normalizedPhone,
       email: vendor.email || '',
       address: vendor.address || '',
       gst_number: vendor.gst_number || '',
@@ -359,8 +361,9 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
       return;
     }
 
-    if (phone && phone.replace(/\D/g, '').length < 7) {
-      setValidationError('Please enter a valid contact phone number.');
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phoneDigits && phoneDigits.length !== 10) {
+      setValidationError('Phone / Mobile number must be exactly 10 digits.');
       return;
     }
 
@@ -376,7 +379,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
       vendor_type: form.vendor_type || 'inventory',
       service_type: form.service_type || 'Pharmaceuticals',
       contact_person: contactPerson,
-      phone: phone || '+91 98765 43210',
+      phone: phoneDigits || '9876543210',
       email: email || 'vendor@medicare.in',
       address: address || 'Pune, MH',
       gst_number: gstNumber || '27ABCDE1234F1Z5',
@@ -1422,10 +1425,12 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                     Phone / Mobile
                   </label>
                   <input
-                    type="text"
-                    placeholder="+91 98765 43210"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="9876543210"
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
                 </div>

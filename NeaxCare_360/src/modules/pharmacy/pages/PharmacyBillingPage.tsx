@@ -1112,9 +1112,9 @@ export function PharmacyBillingPage() {
                           const mExp = getMedicineExpiryDetails(medicine);
                           let expiryTag = '';
                           if (mExp.isExpired) {
-                            expiryTag = ` [ΓÜá∩╕Å EXPIRED: Expired on ${mExp.formattedExpiryDate || 'past date'}]`;
+                            expiryTag = ` [EXPIRED: Expired on ${mExp.formattedExpiryDate || 'past date'}]`;
                           } else if (mExp.isExpiringSoon) {
-                            expiryTag = ` [ΓÜá∩╕Å EXPIRES SOON: Exp: ${mExp.formattedExpiryDate || ''}${mExp.daysLeft !== null ? ` in ${mExp.daysLeft}d` : ''}]`;
+                            expiryTag = ` [EXPIRES SOON: Exp: ${mExp.formattedExpiryDate || ''}${mExp.daysLeft !== null ? ` in ${mExp.daysLeft}d` : ''}]`;
                           }
 
                           return (
@@ -1205,7 +1205,7 @@ export function PharmacyBillingPage() {
                     <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-amber-900 bg-amber-100 border border-amber-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
                       <AlertTriangle size={16} className="shrink-0 text-amber-700 mt-0.5" />
                       <div>
-                        <strong className="font-bold text-amber-950 block">ΓÜá∩╕Å MEDICINE EXPIRING SOON WARNING</strong>
+                        <strong className="font-bold text-amber-950 block">MEDICINE EXPIRING SOON WARNING</strong>
                         <span>
                           Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> will expire soon on{' '}
                           <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'near date'}</strong>

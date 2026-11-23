@@ -113,23 +113,13 @@ function deriveVisitStatusFromAppointment(
   ) {
     return 'Cancelled';
   }
-  if (apptId) {
-    const cancelledIds = getCancelledApptIdsFromStorage();
-    if (cancelledIds.has(String(apptId))) {
-      return 'Cancelled';
-    }
-  }
 
-  // 1. Explicit Completed (from explicit storage or manual completion action)
-  if (apptId && isAppointmentCompleted(apptId)) {
+  // 1. Live backend terminal/workflow states take priority over stale localStorage flags
+  if (s === 'completed' || s === 'done' || s === 'finished' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed') {
     return 'Completed';
   }
 
-  // 2. Explicit Checked Out fields or storage
-  // Note: An appointment that has been checked out MUST stay "Checked Out"
-  // until the user explicitly clicks the "Complete" button!
-  const isCheckedOut =
-    Boolean(apptId && isAppointmentCheckedOut(apptId)) ||
+  const isLiveCheckedOut =
     Boolean(rawItem?.checked_out_at) ||
     Boolean(rawItem?.check_out_time) ||
     rawItem?.checked_out === true ||
@@ -140,20 +130,18 @@ function deriveVisitStatusFromAppointment(
     visitStatusRaw === 'checked_out' ||
     visitStatusRaw === 'checked out';
 
-  if (isCheckedOut && !(apptId && isAppointmentCompleted(apptId))) {
-    return 'Checked Out';
+  if (isLiveCheckedOut) {
+    return apptId && isAppointmentCompleted(apptId) ? 'Completed' : 'Checked Out';
   }
 
-  // 3. Completed / In Consultation (from backend or token queue if not checked out)
-  if (s === 'completed' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed' || (apptId && isTokenCompletedForAppt(apptId))) {
-    return 'Completed';
-  }
   if (
     s === 'in-progress' ||
+    s === 'in_progress' ||
     s === 'in_consultation' ||
     s === 'in consultation' ||
     s === 'consulting' ||
     visitStatusRaw === 'in-progress' ||
+    visitStatusRaw === 'in_progress' ||
     visitStatusRaw === 'in_consultation' ||
     visitStatusRaw === 'in consultation' ||
     visitStatusRaw === 'calling'
@@ -161,10 +149,9 @@ function deriveVisitStatusFromAppointment(
     return 'In Consultation';
   }
 
-  // 3. Explicit Checked In fields
-  if (
-    rawItem?.checked_in_at ||
-    rawItem?.check_in_time ||
+  const isLiveCheckedIn =
+    Boolean(rawItem?.checked_in_at) ||
+    Boolean(rawItem?.check_in_time) ||
     rawItem?.checked_in === true ||
     rawItem?.is_checked_in === true ||
     s === 'checked-in' ||
@@ -172,37 +159,55 @@ function deriveVisitStatusFromAppointment(
     s === 'checked in' ||
     visitStatusRaw === 'checked-in' ||
     visitStatusRaw === 'checked_in' ||
-    visitStatusRaw === 'checked in' ||
-    (apptId && isPatientCheckedInForAppt(apptId))
-  ) {
+    visitStatusRaw === 'checked in';
+
+  if (isLiveCheckedIn) {
     return 'Checked In';
   }
 
-  // 4. Confirmed status from API or Token page confirmation
   if (
     s === 'confirmed' ||
     s === 'confirm' ||
-    visitStatusRaw === 'confirmed' ||
-    (apptId && isAppointmentConfirmed(apptId))
+    visitStatusRaw === 'confirmed'
   ) {
     return 'Confirmed';
   }
 
-  // 5. Embedded visit status in notes tag [VISIT_STATUS:...]
+  // 2. Local storage fallback checks only when live backend did not report a specific workflow status above
+  if (apptId) {
+    const cancelledIds = getCancelledApptIdsFromStorage();
+    if (cancelledIds.has(String(apptId))) {
+      return 'Cancelled';
+    }
+    if (isAppointmentCompleted(apptId) || isTokenCompletedForAppt(apptId)) {
+      return 'Completed';
+    }
+    if (isAppointmentCheckedOut(apptId)) {
+      return 'Checked Out';
+    }
+    if (s !== 'scheduled' && s !== 'pending' && s !== 'arrived' && isPatientCheckedInForAppt(apptId)) {
+      return 'Checked In';
+    }
+    if (s !== 'scheduled' && s !== 'pending' && s !== 'arrived' && isAppointmentConfirmed(apptId)) {
+      return 'Confirmed';
+    }
+  }
+
+  // 3. Embedded visit status in notes tag [VISIT_STATUS:...]
   const fromNotes = parseVisitStatusFromNotes(notes);
   if (fromNotes) {
     return fromNotes;
   }
 
-  // 6. Fallback override from storage
-  if (apptId) {
+  // 4. Fallback override from storage when backend reports no status or only generic pending/scheduled
+  if (apptId && s !== 'scheduled' && s !== 'pending') {
     const override = getVisitStatusOverride(String(apptId));
     if (override) {
       return override;
     }
   }
 
-  if (s === 'scheduled' || s === 'pending') {
+  if (s === 'scheduled' || s === 'pending' || s === 'waiting') {
     return doctorId ? 'Scheduled' : 'Arrived';
   }
   return 'Arrived';
@@ -373,17 +378,58 @@ export interface VisitFilterOptions {
   search?: string;
 }
 
+function mapVisitStatusToApiStatuses(status?: string): string[] {
+  const s = String(status || '').toLowerCase().trim();
+  if (!s || s === 'all') return [];
+  if (s === 'scheduled') return ['scheduled', 'pending'];
+  if (s === 'confirmed') return ['confirmed'];
+  if (s === 'checked in' || s === 'checked-in' || s === 'checked_in') return ['checked_in', 'checked-in'];
+  if (s === 'checked out' || s === 'checked-out' || s === 'checked_out') return ['checked_out', 'checked-out'];
+  if (s === 'completed') return ['completed'];
+  if (s === 'arrived') return ['arrived'];
+  if (s === 'in consultation' || s === 'in-progress' || s === 'in_progress') return ['in_progress', 'in-progress'];
+  return [s.replace(/\s+/g, '_')];
+}
+
 export async function fetchTodayVisits(filters?: VisitFilterOptions): Promise<VisitAppointment[]> {
   try {
-    let rawItems: any[] = [];
-    let isFromTodayApi = false;
+    const rawItems: any[] = [];
+    const seenIds = new Set<string>();
+    const hasStatusFilter = Boolean(filters?.status && filters.status !== 'ALL');
+    const searchTrimmed = (filters?.search || '').trim();
+    const hasSearchFilter = Boolean(searchTrimmed);
+    const hasFilter = hasStatusFilter || hasSearchFilter;
 
-    // 1. Fetch Today Appointments / Summary from getTodayAppointmentsApi
-    try {
-      const res: any = await getTodayAppointmentsApi();
+    clearApiCache('/appointments');
+    clearApiCache('/appointments/today');
+
+    const unwrapItems = (res: any): any[] => {
       const raw = res?.data ?? res;
       const rawObj = raw as any;
+      if (Array.isArray(raw)) return raw;
+      if (Array.isArray(rawObj?.items)) return rawObj.items;
+      if (Array.isArray(rawObj?.appointments)) return rawObj.appointments;
+      if (Array.isArray(rawObj?.data)) return rawObj.data;
+      return [];
+    };
 
+    const addItems = (res: any): number => {
+      const items = unwrapItems(res);
+      items.forEach((it: any) => {
+        const id = String(it?.id || it?.appointment_id || it?.appointmentId || '');
+        if (id && !seenIds.has(id)) {
+          seenIds.add(id);
+          rawItems.push(it);
+        } else if (!id) {
+          rawItems.push(it);
+        }
+      });
+      return items.length;
+    };
+
+    const extractSummary = (res: any) => {
+      const raw = res?.data ?? res;
+      const rawObj = raw as any;
       if (rawObj && typeof rawObj === 'object' && !Array.isArray(rawObj)) {
         cachedTodaySummary = {
           total: typeof rawObj.total === 'number' ? rawObj.total : rawObj.total_today_appointments,
@@ -402,127 +448,128 @@ export async function fetchTodayVisits(filters?: VisitFilterOptions): Promise<Vi
           admitted: rawObj.admitted,
         };
       }
+    };
 
-      if (Array.isArray(raw)) {
-        rawItems = raw;
-        isFromTodayApi = true;
-      } else if (Array.isArray(rawObj?.items)) {
-        rawItems = rawObj.items;
-        isFromTodayApi = true;
-      } else if (Array.isArray(rawObj?.appointments)) {
-        rawItems = rawObj.appointments;
-        isFromTodayApi = true;
-      } else if (Array.isArray(rawObj?.data)) {
-        rawItems = rawObj.data;
-        isFromTodayApi = true;
-      }
-    } catch (err) {
-      console.warn("getTodayAppointmentsApi error:", err);
-    }
+    let apiSucceeded = false;
 
-    // 2. If filters (status or search) are specified, call listAppointmentsApi with those query parameters so network call is visible in network panel
-    const hasFilter = (filters?.status && filters.status !== 'ALL') || Boolean(filters?.search?.trim());
-    if (hasFilter) {
+    if (!hasFilter) {
       try {
-        clearApiCache('/appointments');
-        const queryParams: Record<string, any> = {
-          date_filter: 'today',
-          page: 1,
-          size: 1000,
-        };
-
-        if (filters?.status && filters.status !== 'ALL') {
-          const s = String(filters.status).trim();
-          queryParams.status = s === 'Checked In' ? 'CHECKED_IN' : s === 'Checked Out' ? 'CHECKED_OUT' : s.toUpperCase().replace(/\s+/g, '_');
-        }
-
-        if (filters?.search?.trim()) {
-          queryParams.search = filters.search.trim();
-        }
-
-        const filterRes: any = await listAppointmentsApi(queryParams);
-        const filterRaw = filterRes?.data ?? filterRes;
-        const filterObj = filterRaw as any;
-        let filterItems: any[] = [];
-
-        if (Array.isArray(filterRaw)) {
-          filterItems = filterRaw;
-        } else if (Array.isArray(filterObj?.items)) {
-          filterItems = filterObj.items;
-        } else if (Array.isArray(filterObj?.appointments)) {
-          filterItems = filterObj.appointments;
-        } else if (Array.isArray(filterObj?.data)) {
-          filterItems = filterObj.data;
-        }
-
-        if (filterItems.length > 0) {
-          rawItems = filterItems;
-          isFromTodayApi = true;
-        }
+        const res: any = await getTodayAppointmentsApi();
+        extractSummary(res);
+        addItems(res);
+        apiSucceeded = true;
       } catch (err) {
-        console.warn('listAppointmentsApi filter request error:', err);
+        console.warn('getTodayAppointmentsApi error:', err);
       }
-    }
 
-    if (!isFromTodayApi || rawItems.length === 0) {
-      try {
-        const res: any = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' } as any);
-        const raw = res?.data ?? res;
-        const rawObj = raw as any;
-        let allItems: any[] = [];
-        if (Array.isArray(raw)) {
-          allItems = raw;
-        } else if (Array.isArray(rawObj?.items)) {
-          allItems = rawObj.items;
-        } else if (Array.isArray(rawObj?.appointments)) {
-          allItems = rawObj.appointments;
-        } else if (Array.isArray(rawObj?.data)) {
-          allItems = rawObj.data;
-        }
-
-        if (allItems.length > 0) {
+      if (!apiSucceeded) {
+        try {
+          const res: any = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' } as any);
+          const allItems = unwrapItems(res);
           const todayFiltered = allItems.filter((it: any) => {
             const rawDate = it.appointment_date || it.appointmentDate || it.date || it.scheduled_date || it.scheduled_time || '';
             const createdDate = it.created_at || it.createdAt || '';
             return isTodayDate(rawDate, createdDate);
           });
-          rawItems = todayFiltered;
+          todayFiltered.forEach((it: any) => {
+            const id = String(it?.id || it?.appointment_id || it?.appointmentId || '');
+            if (id && !seenIds.has(id)) {
+              seenIds.add(id);
+              rawItems.push(it);
+            } else if (!id) {
+              rawItems.push(it);
+            }
+          });
+          apiSucceeded = true;
+        } catch (err) {
+          console.warn('listAppointmentsApi fallback error:', err);
         }
-      } catch (err) {
-        console.warn("listAppointmentsApi fallback error:", err);
       }
-    }
 
-    // Include local appointments for today if present
-    try {
-      const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
-      if (rawLocal) {
-        const localAppts = JSON.parse(rawLocal);
-        if (Array.isArray(localAppts)) {
-          const seenIds = new Set(rawItems.map((it: any) => String(it.id || it.appointment_id || it.appointmentId)));
-          for (const loc of localAppts) {
-            const locDate = loc.appointment_date || loc.appointmentDate || loc.date || loc.scheduled_date || '';
-            const locCreated = loc.created_at || loc.createdAt || '';
-            const locId = String(loc.id || loc.appointment_id || loc.appointmentId || '');
-            if (!seenIds.has(locId) && isTodayDate(locDate, locCreated)) {
-              rawItems.push(loc);
-              seenIds.add(locId);
+      // Include local appointments for today only on unfiltered view
+      try {
+        const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+        if (rawLocal) {
+          const localAppts = JSON.parse(rawLocal);
+          if (Array.isArray(localAppts)) {
+            for (const loc of localAppts) {
+              const locDate = loc.appointment_date || loc.appointmentDate || loc.date || loc.scheduled_date || '';
+              const locCreated = loc.created_at || loc.createdAt || '';
+              const locId = String(loc.id || loc.appointment_id || loc.appointmentId || '');
+              if (!seenIds.has(locId) && isTodayDate(locDate, locCreated)) {
+                rawItems.push(loc);
+                seenIds.add(locId);
+              }
             }
           }
         }
-      }
-    } catch { }
+      } catch { }
+    } else {
+      const apiStatuses = hasStatusFilter ? mapVisitStatusToApiStatuses(filters?.status) : [];
+      const summaryPromise = !cachedTodaySummary ? getTodayAppointmentsApi() : Promise.resolve(null);
 
-    if (rawItems.length > 0) {
-      const visits = unwrapAppointmentList(rawItems);
-      const activeVisits = visits.filter(
-        (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
-      );
-      if (cachedTodaySummary) {
-        (activeVisits as any).summary = cachedTodaySummary;
+      let filterPromise: Promise<void>;
+      if (hasSearchFilter) {
+        const fetchSearchByStatus = async (statusVal?: string) => {
+          const queryParams: Record<string, any> = {
+            date_filter: 'today',
+            page: 1,
+            size: 1000,
+            search: searchTrimmed,
+            ...(statusVal ? { status: statusVal } : {}),
+          };
+          const filterRes: any = await listAppointmentsApi(queryParams);
+          apiSucceeded = true;
+          return addItems(filterRes);
+        };
+
+        if (filters?.status === 'Scheduled' && apiStatuses.length > 1) {
+          filterPromise = Promise.allSettled(apiStatuses.map((s) => fetchSearchByStatus(s))).then(() => undefined);
+        } else if (apiStatuses.length > 0) {
+          filterPromise = (async () => {
+            const firstLen = await fetchSearchByStatus(apiStatuses[0]);
+            if (firstLen === 0 && apiStatuses.length > 1) {
+              await fetchSearchByStatus(apiStatuses[1]);
+            }
+          })();
+        } else {
+          filterPromise = fetchSearchByStatus().then(() => undefined);
+        }
+      } else {
+        const fetchTodayByStatus = async (statusVal: string) => {
+          const filterRes: any = await getTodayAppointmentsApi({ status: statusVal });
+          apiSucceeded = true;
+          return addItems(filterRes);
+        };
+
+        if (filters?.status === 'Scheduled' && apiStatuses.length > 1) {
+          filterPromise = Promise.allSettled(apiStatuses.map((s) => fetchTodayByStatus(s))).then(() => undefined);
+        } else if (apiStatuses.length > 0) {
+          filterPromise = (async () => {
+            const firstLen = await fetchTodayByStatus(apiStatuses[0]);
+            if (firstLen === 0 && apiStatuses.length > 1) {
+              await fetchTodayByStatus(apiStatuses[1]);
+            }
+          })();
+        } else {
+          filterPromise = Promise.resolve();
+        }
       }
-      return activeVisits;
+
+      const [summaryResult] = await Promise.allSettled([summaryPromise, filterPromise]);
+      if (summaryResult.status === 'fulfilled' && summaryResult.value) {
+        extractSummary(summaryResult.value);
+      }
     }
+
+    const visits = rawItems.length > 0 ? unwrapAppointmentList(rawItems) : [];
+    const activeVisits = visits.filter(
+      (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
+    );
+    if (cachedTodaySummary) {
+      (activeVisits as any).summary = cachedTodaySummary;
+    }
+    return activeVisits;
   } catch (err) {
     console.warn("Failed to fetch today's visits from API:", err);
   }

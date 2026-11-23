@@ -1884,8 +1884,8 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
   return handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
 };
 
-export const getTodayAppointmentsApi = async () =>
-  handleApiRequest(() => api.get("/appointments/today"));
+export const getTodayAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/today", { params }));
 
 export const getUpcomingAppointmentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/upcoming", { params }));
@@ -3319,7 +3319,12 @@ export const getPurchaseByIdApi = async (id) =>
       return { success: false, message: "Local purchase order" };
     }
     try {
-      return await api.get(`/pharmacy/purchases/${primaryId}`);
+      return await api.get(`/pharmacy/purchases/${primaryId}`, {
+        headers: {
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          Pragma: "no-cache",
+        },
+      });
     } catch (err) {
       if (err.response?.status === 500 || err.response?.status === 404 || err.response?.status === 422) {
         console.warn(`Server endpoint GET /pharmacy/purchases/${primaryId} returned ${err.response?.status}`);
