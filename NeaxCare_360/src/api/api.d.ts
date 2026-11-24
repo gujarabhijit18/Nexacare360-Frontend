@@ -2352,8 +2352,17 @@ export declare const assignPatientToNurseApi: (
 
 export declare const listNursePatientsApi: (
   nurseId: number | string,
-  params?: Record<string, any>
-) => Promise<ApiResponse<any>>;
+  params?: {
+    page?: number;
+    size?: number;
+    status?: string;
+    gender?: string;
+    blood_group?: string;
+    bloodGroup?: string;
+    sort_by?: string;
+    sort_order?: string;
+  }
+) => Promise<ApiResponse<PaginatedPatients>>;
 
 export declare const listNursePatientStatusesApi: (
   nurseId: number | string,
@@ -2514,28 +2523,69 @@ export interface NurseAttendanceCreate {
   [key: string]: any;
 }
 
+export interface PatientHandoverItemCreate {
+  patient_id: number;
+  incoming_nurse_id: number;
+  patient_update: string;
+  pending_tasks?: string[];
+}
+
+export interface PatientHandoverItemResponse {
+  patient_id: number;
+  incoming_nurse_id: number;
+  patient_update: string;
+  pending_tasks?: string[];
+}
+
 export interface NurseHandoverNoteResponse {
-  id: number;
-  nurse_id: number;
-  shift_id: number | null;
+  handover_id: number;
+  id?: number;
+  nurse_id?: number;
+  outgoing_nurse_id: number;
+  outgoing_nurse_name?: string | null;
+  incoming_nurse_id?: number | null;
+  incoming_nurse_name?: string | null;
+  patient_id?: number | null;
+  patient_name?: string | null;
+  pending_tasks?: string | null;
+  shift_id?: number | null;
   handover_date: string;
   summary: string;
-  pending_tasks: string | null;
-  patient_updates: string | null;
-  status: string;
-  notes: string | null;
+  notes?: string | null;
+  acceptance_status?: string;
+  status?: string;
+  patient_handovers?: PatientHandoverItemResponse[];
   created_at: string;
   updated_at: string;
   [key: string]: any;
 }
 
 export interface NurseHandoverNoteCreate {
-  shift_id?: number | null;
+  shift_id: number;
+  upcoming_nurse_id?: number | null;
   handover_date: string;
   summary: string;
-  pending_tasks?: string | null;
-  patient_updates?: string | null;
   notes?: string | null;
+  patient_handovers?: PatientHandoverItemCreate[];
+  incoming_nurse_id?: number | null;
+  another_nurse_id?: number | null;
+  patient_id?: number | null;
+  pending_tasks?: string | string[] | null;
+  patient_updates?: string | null;
+}
+
+export interface NurseHandoverNoteUpdate {
+  shift_id?: number | null;
+  upcoming_nurse_id?: number | null;
+  handover_date?: string | null;
+  summary?: string | null;
+  status?: string | null;
+  notes?: string | null;
+  patient_handovers?: PatientHandoverItemCreate[] | null;
+  incoming_nurse_id?: number | null;
+  another_nurse_id?: number | null;
+  patient_id?: number | null;
+  pending_tasks?: string | string[] | null;
 }
 
 export declare const getNurseShiftDetailsApi: (
@@ -2597,11 +2647,22 @@ export declare const listNurseHandoverNotesApi: (
     sort_by?: string;
     sort_order?: 'asc' | 'desc';
   }
-) => Promise<ApiResponse<{ items: NurseHandoverNoteResponse[]; total?: number; page?: number; size?: number } | NurseHandoverNoteResponse[]>>;
+) => Promise<ApiResponse<{ items: NurseHandoverNoteResponse[]; total?: number; page?: number; size?: number; pages?: number } | NurseHandoverNoteResponse[]>>;
+
+export declare const getNurseHandoverNoteByIdApi: (
+  nurseId: number | string,
+  noteId: number | string
+) => Promise<ApiResponse<NurseHandoverNoteResponse>>;
 
 export declare const createNurseHandoverNoteApi: (
   nurseId: number | string,
   payload: NurseHandoverNoteCreate
+) => Promise<ApiResponse<NurseHandoverNoteResponse>>;
+
+export declare const updateNurseHandoverNoteApi: (
+  nurseId: number | string,
+  noteId: number | string,
+  payload: NurseHandoverNoteUpdate
 ) => Promise<ApiResponse<NurseHandoverNoteResponse>>;
 
 export interface NurseNotificationItem {
@@ -2688,6 +2749,12 @@ export interface EmergencyAlertResponseItem {
   appointment_id?: number | null;
   emergency_type: string;
   message: string;
+  status?: string | null;
+  alert_status?: string | null;
+  is_acknowledged?: boolean;
+  acknowledged?: boolean;
+  acknowledged_at?: string | null;
+  doctor_name?: string | null;
   created_at: string;
 }
 

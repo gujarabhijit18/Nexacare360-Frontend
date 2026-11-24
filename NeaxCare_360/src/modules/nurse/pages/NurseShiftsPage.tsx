@@ -23,6 +23,11 @@ import {
   Clock3,
   Briefcase,
   AlertTriangle,
+  Eye,
+  Pencil,
+  Trash2,
+  ListChecks,
+  User,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -32,33 +37,35 @@ import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
-import {
-  type HandoverNote,
-  type ShiftEntry,
-  type AttendanceRecord,
-  nurseAttendance,
-  nurseShiftSchedule,
-} from '../data';
 import { DataTable, StatusBadge } from '@/modules/pharmacy/components';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useToast } from '@/hooks/useToast';
 import {
+  getNurseByIdApi,
   getNurseShiftDetailsApi,
   listNurseShiftsApi,
   listNurseAttendanceApi,
   recordNurseAttendanceApi,
   listNurseHandoverNotesApi,
+  getNurseHandoverNoteByIdApi,
   createNurseHandoverNoteApi,
+  updateNurseHandoverNoteApi,
   createNurseShiftApi,
   getStaffByIdApi,
   getStaffScheduleApi,
   listStaffApi,
   listNursesApi,
+  listNursePatientsApi,
+  listPatientsApi,
   parseNurseId,
   type NurseShiftDetail,
   type Staff,
   type StaffScheduleSlot,
+  type NurseHandoverNoteCreate,
+  type NurseHandoverNoteUpdate,
+  type PatientHandoverItemCreate,
+  type PatientHandoverItemResponse,
 } from '@/api/api';
 import { 
   useApiQuery, 
@@ -174,8 +181,237 @@ export function AttendanceStatusBadge({ status }: { status?: string }) {
   );
 }
 
-// Module-level cache to remember verified nurse & staff IDs across component remounts
-let cachedNurseStaffIds: { nurseId: number; staffId: number } | null = null;
+interface ApiShiftOption {
+  id: number;
+  shift_name: string;
+  shift_date: string;
+  start_time?: string;
+  end_time?: string;
+  ward?: string;
+}
+
+interface DirectoryNurseOption {
+  id: number;
+  name: string;
+  code?: string;
+}
+
+interface DirectoryPatientOption {
+  id: number;
+  name: string;
+  ward?: string;
+}
+
+interface PatientHandoverFormRow {
+  key: string;
+  patient_id: string;
+  incoming_nurse_id: string;
+  patient_update: string;
+  pending_tasks_text: string;
+}
+
+interface HandoverFormState {
+  shift_id: string;
+  upcoming_nurse_id: string;
+  handover_date: string;
+  status: string;
+  summary: string;
+  notes: string;
+  patient_handovers: PatientHandoverFormRow[];
+}
+
+interface HandoverRecord {
+  handover_id: number;
+  outgoing_nurse_id: number;
+  outgoing_nurse_name?: string | null;
+  incoming_nurse_id?: number | null;
+  incoming_nurse_name?: string | null;
+  patient_id?: number | null;
+  patient_name?: string | null;
+  pending_tasks?: string | null;
+  shift_id?: number | null;
+  handover_date: string;
+  summary: string;
+  notes?: string | null;
+  acceptance_status: string;
+  patient_handovers: PatientHandoverItemResponse[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+function createEmptyPatientHandoverRow(defaultIncomingNurseId = ''): PatientHandoverFormRow {
+  return {
+    key: `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    patient_id: '',
+    incoming_nurse_id: defaultIncomingNurseId,
+    patient_update: '',
+    pending_tasks_text: '',
+  };
+}
+
+function parsePendingTasksText(text: string): string[] {
+  return String(text || '')
+    .split(/[\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function normalizeHandoverNote(n: any): HandoverRecord {
+  const handoverId = Number(n?.handover_id ?? n?.id ?? 0);
+  const rawPatientHandovers = Array.isArray(n?.patient_handovers) ? n.patient_handovers : [];
+  return {
+    handover_id: handoverId,
+    outgoing_nurse_id: Number(n?.outgoing_nurse_id ?? n?.nurse_id ?? 0),
+    outgoing_nurse_name: n?.outgoing_nurse_name ?? null,
+    incoming_nurse_id: n?.incoming_nurse_id !== undefined && n?.incoming_nurse_id !== null
+      ? Number(n.incoming_nurse_id)
+      : n?.upcoming_nurse_id !== undefined && n?.upcoming_nurse_id !== null
+      ? Number(n.upcoming_nurse_id)
+      : null,
+    incoming_nurse_name: n?.incoming_nurse_name ?? null,
+    patient_id: n?.patient_id !== undefined && n?.patient_id !== null ? Number(n.patient_id) : null,
+    patient_name: n?.patient_name ?? null,
+    pending_tasks: typeof n?.pending_tasks === 'string'
+      ? n.pending_tasks
+      : Array.isArray(n?.pending_tasks)
+      ? n.pending_tasks.join(', ')
+      : null,
+    shift_id: n?.shift_id !== undefined && n?.shift_id !== null ? Number(n.shift_id) : null,
+    handover_date: n?.handover_date || (n?.created_at ? String(n.created_at).split('T')[0] : new Date().toISOString().split('T')[0]),
+    summary: String(n?.summary || ''),
+    notes: n?.notes ?? null,
+    acceptance_status: String(n?.acceptance_status || n?.status || 'Pending'),
+    patient_handovers: rawPatientHandovers.map((item: any) => ({
+      patient_id: Number(item?.patient_id ?? 0),
+      incoming_nurse_id: Number(item?.incoming_nurse_id ?? 0),
+      patient_update: String(item?.patient_update || ''),
+      pending_tasks: Array.isArray(item?.pending_tasks)
+        ? item.pending_tasks.map((t: any) => String(t)).filter(Boolean)
+        : typeof item?.pending_tasks === 'string'
+        ? parsePendingTasksText(item.pending_tasks)
+        : [],
+    })),
+    created_at: n?.created_at,
+    updated_at: n?.updated_at,
+  };
+}
+
+function extractApiErrorMessage(err: any, fallback: string): string {
+  const detail = err?.response?.data?.detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail
+      .map((d: any) => {
+        const loc = Array.isArray(d?.loc) ? d.loc.slice(1).join('.') : '';
+        return loc ? `${loc}: ${d?.msg || 'Invalid value'}` : String(d?.msg || d);
+      })
+      .join(' | ');
+  }
+  if (typeof detail === 'string' && detail.trim()) return detail.trim();
+  const msg = err?.response?.data?.message || err?.message;
+  return typeof msg === 'string' && msg.trim() ? msg.trim() : fallback;
+}
+
+function HandoverStatusBadge({ status }: { status?: string }) {
+  const raw = String(status || 'Pending').trim() || 'Pending';
+  const s = raw.toLowerCase();
+  if (s === 'accepted' || s === 'completed' || s === 'approved') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        {raw}
+      </span>
+    );
+  }
+  if (s === 'rejected' || s === 'declined' || s === 'cancelled') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+        {raw}
+      </span>
+    );
+  }
+  if (s === 'in progress' || s === 'in_progress') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+        {raw}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+      {raw}
+    </span>
+  );
+}
+
+interface ShiftEntryRecord {
+  id: string;
+  date: string;
+  shift: string;
+  ward: string;
+  status: string;
+  notes?: string | null;
+}
+
+interface AttendanceRecordItem {
+  id: string;
+  date: string;
+  checkIn: string;
+  checkOut?: string;
+  status: string;
+  notes?: string | null;
+  nurseId?: number | string;
+  source?: string;
+}
+
+function formatSlotDuration(slot: StaffScheduleSlot): string {
+  if (typeof slot.slot_duration_minutes === 'number' && slot.slot_duration_minutes > 0) {
+    const mins = slot.slot_duration_minutes;
+    return mins >= 60 && mins % 60 === 0 ? `${mins / 60}h` : `${mins}m`;
+  }
+  const startM = parseTimeToMinutes(slot.start_time);
+  const endM = parseTimeToMinutes(slot.end_time);
+  if (startM !== null && endM !== null) {
+    const diff = endM >= startM ? endM - startM : 24 * 60 - startM + endM;
+    if (diff > 0) {
+      return diff >= 60 && diff % 60 === 0 ? `${diff / 60}h` : `${diff}m`;
+    }
+  }
+  return '—';
+}
+
+function extractScheduleSlots(res: any): StaffScheduleSlot[] {
+  if (!res) return [];
+  const rawSched: any = res?.data?.data ?? res?.data ?? res;
+  const rawList: StaffScheduleSlot[] = Array.isArray(rawSched)
+    ? rawSched
+    : Array.isArray(rawSched?.items)
+    ? rawSched.items
+    : Array.isArray(rawSched?.data)
+    ? rawSched.data
+    : [];
+
+  const seen = new Set<string>();
+  const unique: StaffScheduleSlot[] = [];
+  for (const slot of rawList) {
+    if (!slot) continue;
+    const key = slot.id
+      ? `id-${slot.id}`
+      : `${slot.day_of_week}-${slot.start_time}-${slot.end_time}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(slot);
+    }
+  }
+  return unique.sort((a, b) =>
+    String(a.start_time || '').localeCompare(String(b.start_time || ''))
+  );
+}
+
+// Module-level cache to remember verified nurse & staff IDs per authenticated user
+let cachedNurseStaffIds: { authUserId: string | number | null; nurseId: number; staffId: number | null } | null = null;
 
 export function NurseShiftsPage() {
   const { nt } = useNurseTranslation();
@@ -190,19 +426,22 @@ export function NurseShiftsPage() {
 
   // Active Nurse Identification (parsed to valid integer for Swagger endpoints)
   const activeNurseId = useMemo(() => {
+    const userKey = currentUser?.id ? `nexacare_nurse_id_u_${currentUser.id}` : null;
+    const userCached = userKey ? localStorage.getItem(userKey) : null;
     const verifiedDb =
+      userCached ||
       localStorage.getItem('nexacare_current_nurse_db_id') ||
       localStorage.getItem('nexacare_current_nurse_numeric_id');
     const authUserId = currentUser?.id ? Number(currentUser.id) : null;
-    if (verifiedDb && Number(verifiedDb) > 0 && Number(verifiedDb) < 1000000 && Number(verifiedDb) !== authUserId && Number(verifiedDb) !== 24) {
+    if (verifiedDb && Number(verifiedDb) > 0 && Number(verifiedDb) < 1000000 && Number(verifiedDb) !== authUserId) {
       return Number(verifiedDb);
     }
     return parseNurseId(
       currentNurseId ||
-      (currentUser as any)?.staff_id ||
-      (currentUser as any)?.staffId ||
       (currentUser as any)?.nurseId ||
       (currentUser as any)?.nurse_id ||
+      (currentUser as any)?.staff_id ||
+      (currentUser as any)?.staffId ||
       currentUser?.dbId ||
       currentUser?.id ||
       localStorage.getItem('nexacare_current_nurse_id') ||
@@ -215,17 +454,22 @@ export function NurseShiftsPage() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Shift Details from GET /api/v1/nurses/{nurse_id}/shift_details
+  // Nurse Profile from GET /api/v1/nurses/{nurse_id}
+  const [nurseDetails, setNurseDetails] = useState<any | null>(null);
+
+  // Shift Details from GET /api/v1/nurses/{nurse_id}/shift-details
   const [currentShiftDetail, setCurrentShiftDetail] = useState<NurseShiftDetail | null>(null);
 
-  // Staff Details & Duty Staff Schedule from GET /api/v1/staff/{staff_id} and GET /api/v1/staff/{staff_id}/schedule
+  // Staff Details & Weekly Schedule from GET /api/v1/staff/{staff_id} and GET /api/v1/staff/{staff_id}/schedule
+  const [resolvedStaffId, setResolvedStaffId] = useState<number | null>(null);
   const [staffDetails, setStaffDetails] = useState<Staff | null>(null);
   const [dutySchedule, setDutySchedule] = useState<StaffScheduleSlot[]>([]);
 
   // Lists - strictly fetched from backend
-  const [shifts, setShifts] = useState<ShiftEntry[]>([]);
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [notes, setNotes] = useState<HandoverNote[]>([]);
+  const [shifts, setShifts] = useState<ShiftEntryRecord[]>([]);
+  const [apiShifts, setApiShifts] = useState<ApiShiftOption[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecordItem[]>([]);
+  const [notes, setNotes] = useState<HandoverRecord[]>([]);
 
   // Filter & Search states
   const [shiftFilter, setShiftFilter] = useState<string>('All');
@@ -233,17 +477,38 @@ export function NurseShiftsPage() {
   const [attendanceFilter, setAttendanceFilter] = useState<string>('All');
   const [attendanceSearch, setAttendanceSearch] = useState<string>('');
 
-  // Active Tab state: 'shifts' | 'duty-schedule' | 'attendance' | 'handover'
-  const [activeTab, setActiveTab] = useState<'shifts' | 'duty-schedule' | 'attendance' | 'handover'>('shifts');
+  // Handover directory, filters & modal states
+  const [availableNurses, setAvailableNurses] = useState<DirectoryNurseOption[]>([]);
+  const [availablePatients, setAvailablePatients] = useState<DirectoryPatientOption[]>([]);
+  const [handoverLoading, setHandoverLoading] = useState<boolean>(false);
+  const [handoverSearch, setHandoverSearch] = useState<string>('');
+  const [handoverStatusFilter, setHandoverStatusFilter] = useState<string>('');
+  const [handoverStartDate, setHandoverStartDate] = useState<string>('');
+  const [handoverEndDate, setHandoverEndDate] = useState<string>('');
+  const [handoverShiftFilter, setHandoverShiftFilter] = useState<string>('');
 
-  // Form states
-  const [newNote, setNewNote] = useState({
+  // Active Tab state: 'shifts' | 'attendance' | 'handover'
+  const [activeTab, setActiveTab] = useState<'shifts' | 'attendance' | 'handover'>('shifts');
+
+  // Create / Edit Handover form state (aligned to NurseHandoverNoteCreate/Update without duplicate fields)
+  const [editingHandoverId, setEditingHandoverId] = useState<number | null>(null);
+  const [loadingHandoverForEdit, setLoadingHandoverForEdit] = useState<boolean>(false);
+  const [handoverForm, setHandoverForm] = useState<HandoverFormState>(() => ({
+    shift_id: '',
+    upcoming_nurse_id: '',
+    handover_date: new Date().toISOString().split('T')[0],
+    status: 'Pending',
     summary: '',
-    criticalPatients: '',
-    pendingTasks: '',
-  });
+    notes: '',
+    patient_handovers: [],
+  }));
   const [isSubmittingNote, setIsSubmittingNote] = useState<boolean>(false);
   const [isMarkingAttendance, setIsMarkingAttendance] = useState<boolean>(false);
+
+  // View Handover Detail modal state (GET /api/v1/nurses/{nurse_id}/handover-notes/{note_id})
+  const [showViewHandoverModal, setShowViewHandoverModal] = useState<boolean>(false);
+  const [loadingHandoverDetail, setLoadingHandoverDetail] = useState<boolean>(false);
+  const [selectedHandoverDetail, setSelectedHandoverDetail] = useState<HandoverRecord | null>(null);
 
   // Modal for recording attendance (POST /api/v1/nurses/{nurse_id}/attendance)
   const [showAttendanceModal, setShowAttendanceModal] = useState<boolean>(false);
@@ -259,26 +524,25 @@ export function NurseShiftsPage() {
   const [showAddShiftModal, setShowAddShiftModal] = useState<boolean>(false);
   const [showCreateHandoverModal, setShowCreateHandoverModal] = useState<boolean>(false);
   const [newShiftForm, setNewShiftForm] = useState({
-    shift_name: 'Day Shift',
+    shift_name: '',
     shift_date: new Date().toISOString().split('T')[0],
-    start_time: '07:00:00',
-    end_time: '19:00:00',
-    ward: 'ICU & General',
+    start_time: '',
+    end_time: '',
     notes: '',
   });
   const [isCreatingShift, setIsCreatingShift] = useState<boolean>(false);
 
-  useOverlayScrollLock(showAttendanceModal || showAddShiftModal || showCreateHandoverModal);
+  useOverlayScrollLock(showAttendanceModal || showAddShiftModal || showCreateHandoverModal || showViewHandoverModal);
 
   // Guard to prevent concurrent duplicate API calls and network storms
   const isFetchingRef = useRef<boolean>(false);
-  // Cache to store the verified nurseId and staffId so lookup runs only once
-  const resolvedDbIdsRef = useRef<{ nurseId: number; staffId: number } | null>(cachedNurseStaffIds);
+  // Cache to store the verified nurseId and staffId so lookup runs only once per user
+  const resolvedDbIdsRef = useRef<{ authUserId: string | number | null; nurseId: number; staffId: number | null } | null>(cachedNurseStaffIds);
   // Guard to run mount fetch strictly once per page visit or user session
   const hasMountedRef = useRef<boolean>(false);
   const lastFetchedUserIdRef = useRef<string | number | null>(null);
 
-  // Fetch all live data for the active nurse
+  // Fetch all live data for the active nurse strictly from Swagger backend APIs
   const fetchShiftData = useCallback(async (isManualRefresh = false) => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -290,35 +554,46 @@ export function NurseShiftsPage() {
     }
     setApiError(null);
 
-    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
-    const userKey = currentUser?.id ? `nexacare_nurse_id_u_${currentUser.id}` : null;
+    const rawAuthId = currentUser?.id ?? null;
+    const authUserId = rawAuthId !== null ? Number(rawAuthId) : null;
+    const cachedForCurrentUser =
+      resolvedDbIdsRef.current && resolvedDbIdsRef.current.authUserId === rawAuthId
+        ? resolvedDbIdsRef.current
+        : cachedNurseStaffIds && cachedNurseStaffIds.authUserId === rawAuthId
+        ? cachedNurseStaffIds
+        : null;
+
+    const userKey = rawAuthId ? `nexacare_nurse_id_u_${rawAuthId}` : null;
     const userCached = userKey ? localStorage.getItem(userKey) : null;
     const storedNurseDb =
       localStorage.getItem('nexacare_current_nurse_db_id') ||
       localStorage.getItem('nexacare_current_nurse_numeric_id');
     const storedStaffDb = localStorage.getItem('nexacare_current_staff_db_id');
 
-    let validNurseId = parseNurseId(
-      resolvedDbIdsRef.current?.nurseId ||
-      cachedNurseStaffIds?.nurseId ||
-      (userCached && Number(userCached) !== authUserId && Number(userCached) !== 24 ? userCached : null) ||
-      (storedNurseDb && Number(storedNurseDb) !== authUserId && Number(storedNurseDb) !== 24 ? storedNurseDb : null) ||
-      (currentNurseId && Number(currentNurseId) !== authUserId && Number(currentNurseId) !== 24 ? currentNurseId : null) ||
+    let validNurseId: number = cachedForCurrentUser?.nurseId || parseNurseId(
+      (userCached && Number(userCached) !== authUserId ? userCached : null) ||
+      (storedNurseDb && Number(storedNurseDb) !== authUserId ? storedNurseDb : null) ||
+      (currentNurseId && Number(currentNurseId) !== authUserId ? currentNurseId : null) ||
       activeNurseId
     );
-    let validStaffId = parseNurseId(
-      resolvedDbIdsRef.current?.staffId ||
-      cachedNurseStaffIds?.staffId ||
-      (storedStaffDb && Number(storedStaffDb) !== authUserId && Number(storedStaffDb) !== 24 ? storedStaffDb : null) ||
-      (currentUser as any)?.staff_id ||
-      validNurseId
-    );
+    let validStaffId: number | null =
+      cachedForCurrentUser?.staffId ??
+      (storedStaffDb && Number(storedStaffDb) > 0
+        ? Number(storedStaffDb)
+        : (currentUser as any)?.staff_id
+        ? Number((currentUser as any).staff_id)
+        : (currentUser as any)?.staffId
+        ? Number((currentUser as any).staffId)
+        : null);
 
-    const isNurseIdInvalid = !validNurseId || validNurseId === 24 || (authUserId !== null && validNurseId === authUserId);
-    const isStaffIdInvalid = !validStaffId || validStaffId === 24 || (authUserId !== null && validStaffId === authUserId);
+    let matchedNurseFromList: any = null;
+    const needsDirectoryResolution =
+      !cachedForCurrentUser ||
+      !validNurseId ||
+      (authUserId !== null && validNurseId === authUserId) ||
+      validStaffId === null;
 
-    // Only query directory if database IDs are truly unknown or evaluate to invalid auth user ID / 24
-    if (isNurseIdInvalid || isStaffIdInvalid) {
+    if (needsDirectoryResolution) {
       try {
         const [nursesRes, staffRes] = await Promise.allSettled([
           listNursesApi({ size: 100 }),
@@ -327,10 +602,13 @@ export function NurseShiftsPage() {
 
         if (nursesRes.status === 'fulfilled') {
           const rawData: any = (nursesRes.value as any)?.data ?? nursesRes.value;
-          const nurseItems: any[] = Array.isArray(rawData?.items)
+          const innerData: any = rawData?.data ?? rawData;
+          const nurseItems: any[] = Array.isArray(innerData?.items)
+            ? innerData.items
+            : Array.isArray(rawData?.items)
             ? rawData.items
-            : Array.isArray(rawData?.data?.items)
-            ? rawData.data.items
+            : Array.isArray(innerData)
+            ? innerData
             : Array.isArray(rawData)
             ? rawData
             : [];
@@ -339,13 +617,14 @@ export function NurseShiftsPage() {
             const matched = nurseItems.find(
               (n: any) =>
                 (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) ||
-                (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
                 (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
                 (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
+                (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
                 (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId)))
-            ) || nurseItems.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId)) || nurseItems[0];
+            ) || nurseItems.find((n: any) => n.id && Number(n.id) < 1000000 && (!authUserId || Number(n.id) !== authUserId)) || nurseItems[0];
 
-            if (matched?.id && Number(matched.id) < 1000000 && Number(matched.id) !== 24 && (!authUserId || Number(matched.id) !== authUserId)) {
+            matchedNurseFromList = matched || null;
+            if (matched?.id && Number(matched.id) < 1000000) {
               validNurseId = Number(matched.id);
               localStorage.setItem('nexacare_current_nurse_db_id', String(validNurseId));
               localStorage.setItem('nexacare_current_nurse_numeric_id', String(validNurseId));
@@ -356,39 +635,71 @@ export function NurseShiftsPage() {
 
         if (staffRes.status === 'fulfilled') {
           const rawStaffData: any = (staffRes.value as any)?.data ?? staffRes.value;
-          const staffItems: Staff[] = Array.isArray(rawStaffData?.items)
+          const innerStaffData: any = rawStaffData?.data ?? rawStaffData;
+          const staffItems: Staff[] = Array.isArray(innerStaffData?.items)
+            ? innerStaffData.items
+            : Array.isArray(rawStaffData?.items)
             ? rawStaffData.items
-            : Array.isArray(rawStaffData?.data?.items)
-            ? rawStaffData.data.items
+            : Array.isArray(innerStaffData)
+            ? innerStaffData
             : Array.isArray(rawStaffData)
             ? rawStaffData
             : [];
 
           if (staffItems.length > 0) {
-            const matched = staffItems.find((s) => {
-              const emailMatch = currentUser?.email && s.email && s.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase();
-              const nameMatch = currentUser?.name && s.full_name && s.full_name.trim().toLowerCase() === currentUser.name.trim().toLowerCase();
-              const codeMatch = currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode;
-              return emailMatch || nameMatch || codeMatch;
-            }) || staffItems.find((s) => s.role_name && s.role_name.toLowerCase().includes('nurse')) || staffItems[0];
+            const candidateEmail = (currentUser?.email || matchedNurseFromList?.email || '').trim().toLowerCase();
+            const candidateName = (currentUser?.name || matchedNurseFromList?.full_name || matchedNurseFromList?.name || '').trim().toLowerCase();
+            const candidateIds = new Set(
+              [
+                (currentUser as any)?.staff_id,
+                (currentUser as any)?.staffId,
+                matchedNurseFromList?.user_id,
+                currentUser?.dbId,
+                authUserId,
+              ]
+                .map((v) => Number(v))
+                .filter((v) => !isNaN(v) && v > 0)
+            );
 
-            if (matched?.id && Number(matched.id) !== 24 && (!authUserId || Number(matched.id) !== authUserId)) {
+            const matched = staffItems.find((s) => {
+              const emailMatch = candidateEmail && s.email && s.email.trim().toLowerCase() === candidateEmail;
+              const nameMatch = candidateName && s.full_name && s.full_name.trim().toLowerCase() === candidateName;
+              const codeMatch = currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode;
+              const idMatch = candidateIds.has(Number(s.id));
+              return emailMatch || idMatch || nameMatch || codeMatch;
+            });
+
+            if (matched?.id) {
               validStaffId = Number(matched.id);
               localStorage.setItem('nexacare_current_staff_db_id', String(validStaffId));
             }
           }
+        }
+
+        if (validStaffId === null) {
+          const bestFallback =
+            Number((currentUser as any)?.staff_id || (currentUser as any)?.staffId) ||
+            Number(matchedNurseFromList?.staff_id) ||
+            Number(matchedNurseFromList?.user_id) ||
+            Number(currentUser?.dbId) ||
+            (authUserId && authUserId > 0 ? authUserId : 0) ||
+            validNurseId;
+          validStaffId = bestFallback > 0 ? bestFallback : null;
         }
       } catch (lookupErr) {
         console.warn('Nurse/Staff directory lookup notice:', lookupErr);
       }
     }
 
-    resolvedDbIdsRef.current = { nurseId: validNurseId, staffId: validStaffId };
-    cachedNurseStaffIds = { nurseId: validNurseId, staffId: validStaffId };
+    const nextCache = { authUserId: rawAuthId, nurseId: validNurseId, staffId: validStaffId };
+    resolvedDbIdsRef.current = nextCache;
+    cachedNurseStaffIds = nextCache;
+    setResolvedStaffId(validStaffId);
 
     try {
-      // Execute only relevant shift management API calls in a single parallel batch using verified database IDs
+      // Execute relevant Swagger shift management API calls in a single parallel batch
       const [
+        nurseResResult,
         staffResResult,
         scheduleResResult,
         shiftDetailsResResult,
@@ -396,8 +707,9 @@ export function NurseShiftsPage() {
         attendanceResResult,
         notesResResult,
       ] = await Promise.allSettled([
-        getStaffByIdApi(validStaffId),
-        getStaffScheduleApi(validStaffId),
+        getNurseByIdApi(validNurseId),
+        validStaffId ? getStaffByIdApi(validStaffId) : Promise.resolve(null),
+        validStaffId ? getStaffScheduleApi(validStaffId) : Promise.resolve(null),
         getNurseShiftDetailsApi(validNurseId),
         listNurseShiftsApi(validNurseId, {
           page: 1,
@@ -411,146 +723,206 @@ export function NurseShiftsPage() {
           sort_by: 'attendance_date',
           sort_order: 'desc',
         }),
-        listNurseHandoverNotesApi(validNurseId),
+        listNurseHandoverNotesApi(validNurseId, {
+          page: 1,
+          size: 50,
+          sort_by: 'handover_date',
+          sort_order: 'desc',
+        }),
       ]);
 
-      // 1. Staff Profile
+      // 1. Nurse Profile (GET /api/v1/nurses/{nurse_id})
+      let nurseProfile: any = null;
+      if (nurseResResult.status === 'fulfilled' && nurseResResult.value) {
+        const rawNurse: any = (nurseResResult.value as any)?.data?.data ?? (nurseResResult.value as any)?.data ?? nurseResResult.value;
+        if (rawNurse && (rawNurse.id || rawNurse.full_name)) {
+          nurseProfile = rawNurse;
+          setNurseDetails(rawNurse);
+        } else {
+          setNurseDetails(null);
+        }
+      } else {
+        setNurseDetails(null);
+      }
+
+      // 2. Staff Profile (GET /api/v1/staff/{staff_id})
       let staffProfile: Staff | null = null;
-      if (staffResResult.status === 'fulfilled') {
-        const rawStaff: any = (staffResResult.value as any)?.data ?? staffResResult.value;
+      if (staffResResult.status === 'fulfilled' && staffResResult.value) {
+        const rawStaff: any = (staffResResult.value as any)?.data?.data ?? (staffResResult.value as any)?.data ?? staffResResult.value;
         if (rawStaff && (rawStaff.id || rawStaff.full_name)) {
           staffProfile = rawStaff;
           setStaffDetails(rawStaff);
+        } else {
+          setStaffDetails(null);
+        }
+      } else {
+        setStaffDetails(null);
+      }
+
+      // 3. Weekly Staff Schedule Slots (GET /api/v1/staff/{staff_id}/schedule)
+      let dutyScheduleSlots: StaffScheduleSlot[] =
+        scheduleResResult.status === 'fulfilled'
+          ? extractScheduleSlots(scheduleResResult.value)
+          : [];
+
+      if (dutyScheduleSlots.length === 0) {
+        const altCandidates = [
+          nurseProfile?.staff_id,
+          nurseProfile?.user_id,
+          currentUser?.dbId,
+          authUserId,
+          validNurseId,
+        ]
+          .map((id) => Number(id))
+          .filter((id) => !isNaN(id) && id > 0 && id !== validStaffId);
+
+        for (const altId of altCandidates) {
+          try {
+            const altRes = await getStaffScheduleApi(altId);
+            const altSlots = extractScheduleSlots(altRes);
+            if (altSlots.length > 0) {
+              dutyScheduleSlots = altSlots;
+              validStaffId = altId;
+              localStorage.setItem('nexacare_current_staff_db_id', String(altId));
+              resolvedDbIdsRef.current = { authUserId: rawAuthId, nurseId: validNurseId, staffId: altId };
+              cachedNurseStaffIds = { authUserId: rawAuthId, nurseId: validNurseId, staffId: altId };
+              setResolvedStaffId(altId);
+              if (!staffProfile) {
+                try {
+                  const altStaffRes = await getStaffByIdApi(altId);
+                  const rawAltStaff: any = (altStaffRes as any)?.data?.data ?? (altStaffRes as any)?.data ?? altStaffRes;
+                  if (rawAltStaff && (rawAltStaff.id || rawAltStaff.full_name)) {
+                    staffProfile = rawAltStaff;
+                    setStaffDetails(rawAltStaff);
+                  }
+                } catch {
+                  // ignore secondary staff detail lookup failure
+                }
+              }
+              break;
+            }
+          } catch {
+            // continue to next candidate
+          }
         }
       }
+      setDutySchedule(dutyScheduleSlots);
 
-      // 2. Duty Schedule Slots
-      let dutyScheduleSlots: StaffScheduleSlot[] = [];
-      if (scheduleResResult.status === 'fulfilled') {
-        const rawSched: any = (scheduleResResult.value as any)?.data ?? scheduleResResult.value;
-        dutyScheduleSlots = Array.isArray(rawSched)
-          ? rawSched
-          : Array.isArray(rawSched?.items)
-          ? rawSched.items
-          : Array.isArray(rawSched?.data)
-          ? rawSched.data
-          : [];
-        setDutySchedule(dutyScheduleSlots);
-      }
-
-      // 3. Current Shift Details
-      let shiftDetailsData: any = null;
-      if (shiftDetailsResResult.status === 'fulfilled') {
-        shiftDetailsData = (shiftDetailsResResult.value as any)?.data ?? shiftDetailsResResult.value;
-      }
-
-      const now = new Date();
-      const jsDay = now.getDay(); // 0 is Sun, 1 is Mon, ... 6 is Sat
-      const apiDay = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon, ..., 6=Sun
-      const todaySlot = dutyScheduleSlots.find(
-        (s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false
-      ) || dutyScheduleSlots.find((s) => s.is_active !== false);
-
-      const slotStartTime = todaySlot?.start_time;
-      const slotEndTime = todaySlot?.end_time;
-
-      const resolvedStartTime = slotStartTime || shiftDetailsData?.start_time || staffProfile?.start_time || '07:00:00';
-      const resolvedEndTime = slotEndTime || shiftDetailsData?.end_time || staffProfile?.end_time || '19:00:00';
-      const startFmt = formatShiftTime(resolvedStartTime);
-      const endFmt = formatShiftTime(resolvedEndTime);
-
-      const resolvedShiftName = shiftDetailsData?.shift_name ||
-        staffProfile?.shift_name ||
-        staffProfile?.shift ||
-        (slotStartTime
-          ? (parseInt(slotStartTime.split(':')[0], 10) < 13 ? 'Morning Shift' : 'Evening Shift')
-          : 'Day Shift');
-
-      const resolvedWard = shiftDetailsData?.ward ||
+      // 4. Nurse Shifts (GET /api/v1/nurses/{nurse_id}/shifts)
+      const resolvedDepartment =
+        nurseProfile?.department?.department_name ||
+        nurseProfile?.department?.name ||
         staffProfile?.department?.department_name ||
         staffProfile?.department?.name ||
         (staffProfile as any)?.department_name ||
-        (staffProfile?.department_id ? 'General & ICU Ward' : 'ICU & Emergency Ward');
+        '';
 
-      setCurrentShiftDetail({
-        nurse_id: staffProfile?.id || validNurseId,
-        nurse_name: staffProfile?.full_name || currentUser?.name || 'Nurse',
-        shift_name: resolvedShiftName,
-        start_time: startFmt,
-        end_time: endFmt,
-        status: 'Scheduled',
-        ward: resolvedWard,
-        department: resolvedWard,
-        notes: staffProfile?.staff_code ? `Staff Code: ${staffProfile.staff_code}` : (staffProfile?.role_name ? `Role: ${staffProfile.role_name}` : null),
-      });
-
-      // 4. Mapped Shifts
-      let mappedShifts: ShiftEntry[] = [];
+      let shiftItems: any[] = [];
+      let mappedShifts: ShiftEntryRecord[] = [];
       if (shiftsResResult.status === 'fulfilled') {
         const resData: any = (shiftsResResult.value as any)?.data ?? shiftsResResult.value;
-        const shiftItems: any[] = Array.isArray(resData)
-          ? resData
+        const innerShiftData: any = resData?.data ?? resData;
+        shiftItems = Array.isArray(innerShiftData?.items)
+          ? innerShiftData.items
           : Array.isArray(resData?.items)
           ? resData.items
-          : Array.isArray(resData?.data?.items)
-          ? resData.data.items
-          : Array.isArray(resData?.data)
-          ? resData.data
-          : Array.isArray(resData?.data?.data?.items)
-          ? resData.data.data.items
+          : Array.isArray(innerShiftData)
+          ? innerShiftData
+          : Array.isArray(resData)
+          ? resData
           : [];
 
         if (shiftItems.length > 0) {
+          setApiShifts(
+            shiftItems
+              .filter((s) => s?.id !== undefined && s?.id !== null && Number(s.id) > 0)
+              .map((s) => ({
+                id: Number(s.id),
+                shift_name: s.shift_name || 'Shift',
+                shift_date: s.shift_date || (s.created_at ? String(s.created_at).split('T')[0] : ''),
+                start_time: s.start_time,
+                end_time: s.end_time,
+                ward: s.ward || s.department || resolvedDepartment || undefined,
+              }))
+          );
           mappedShifts = shiftItems.map((s, idx) => {
-            const startStr = s.start_time ? formatShiftTime(s.start_time) : '07:00 AM';
-            const endStr = s.end_time ? formatShiftTime(s.end_time) : '07:00 PM';
-            const shiftNameStr = s.shift_name || 'Shift';
-            const timingLabel = `${shiftNameStr} (${startStr} - ${endStr})`;
+            const startStr = s.start_time ? formatShiftTime(s.start_time) : '';
+            const endStr = s.end_time ? formatShiftTime(s.end_time) : '';
+            const shiftNameStr = s.shift_name || '—';
+            const timingLabel = startStr && endStr ? `${shiftNameStr} (${startStr} - ${endStr})` : shiftNameStr;
 
             return {
-              id: String(s.id || `SS-${idx + 1}`),
-              date: s.shift_date || (s.created_at ? s.created_at.split('T')[0] : new Date().toISOString().split('T')[0]),
+              id: String(s.id ?? idx + 1),
+              date: s.shift_date || (s.created_at ? String(s.created_at).split('T')[0] : '—'),
               shift: timingLabel,
-              ward: s.ward || s.notes || s.department || resolvedWard,
-              status: (s.status === 'Completed' ? 'Completed' : s.status === 'Absent' ? 'Absent' : 'Scheduled') as ShiftEntry['status'],
+              ward: s.ward || s.department || resolvedDepartment || '—',
+              status: String(s.status || 'Scheduled'),
               notes: s.notes || null,
             };
           });
+        } else {
+          setApiShifts([]);
         }
+      } else {
+        setApiShifts([]);
+      }
+      setShifts(mappedShifts);
+
+      // 5. Current Shift Details (GET /api/v1/nurses/{nurse_id}/shift-details)
+      let shiftDetailsData: any = null;
+      if (shiftDetailsResResult.status === 'fulfilled' && shiftDetailsResResult.value) {
+        shiftDetailsData = (shiftDetailsResResult.value as any)?.data?.data ?? (shiftDetailsResResult.value as any)?.data ?? shiftDetailsResResult.value;
       }
 
-      // If nurse shifts endpoint returned empty, generate scheduled duty shifts from duty schedule slots
-      if (mappedShifts.length === 0 && dutyScheduleSlots.length > 0) {
-        const todayStr = now.toISOString().split('T')[0];
-        const currentMonday = new Date(now);
-        const dayDiff = jsDay === 0 ? -6 : 1 - jsDay;
-        currentMonday.setDate(now.getDate() + dayDiff);
+      const now = new Date();
+      const todayIso = now.toISOString().split('T')[0];
+      const jsDay = now.getDay();
+      const apiDay = jsDay === 0 ? 6 : jsDay - 1;
+      const todaySlot =
+        dutyScheduleSlots.find((s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false) ||
+        dutyScheduleSlots.find((s) => s.is_active !== false);
+      const todayShift = shiftItems.find((s) => s.shift_date === todayIso) || shiftItems[0] || null;
 
-        mappedShifts = dutyScheduleSlots
-          .filter(s => s.is_active !== false)
-          .map((slot, idx) => {
-            const dayOffset = typeof slot.day_of_week === 'number' ? slot.day_of_week : idx;
-            const slotDate = new Date(currentMonday);
-            slotDate.setDate(currentMonday.getDate() + (dayOffset % 7));
-            const dateStr = slotDate.toISOString().split('T')[0];
-            const slotStart = formatShiftTime(slot.start_time);
-            const slotEnd = formatShiftTime(slot.end_time);
+      const resolvedStartTime = shiftDetailsData?.start_time || todayShift?.start_time || todaySlot?.start_time || '';
+      const resolvedEndTime = shiftDetailsData?.end_time || todayShift?.end_time || todaySlot?.end_time || '';
+      const resolvedShiftName =
+        shiftDetailsData?.shift_name ||
+        todayShift?.shift_name ||
+        nurseProfile?.shift ||
+        staffProfile?.shift_name ||
+        staffProfile?.shift ||
+        '';
+      const resolvedWard =
+        shiftDetailsData?.ward ||
+        todayShift?.ward ||
+        resolvedDepartment ||
+        '';
 
-            return {
-              id: String(slot.id || `DS-${idx + 1}`),
-              date: dateStr,
-              shift: `${resolvedShiftName} (${slotStart} - ${slotEnd})`,
-              ward: resolvedWard,
-              status: (dateStr < todayStr ? 'Completed' : 'Scheduled') as ShiftEntry['status'],
-              notes: `Assigned Duty Slot • Duration: ${slot.slot_duration_minutes || 60} mins`,
-            };
-          })
-          .sort((a, b) => a.date.localeCompare(b.date));
+      if (shiftDetailsData || todayShift || todaySlot || nurseProfile?.shift) {
+        setCurrentShiftDetail({
+          nurse_id: nurseProfile?.id || validNurseId,
+          nurse_name: nurseProfile?.full_name || staffProfile?.full_name || currentUser?.name || '',
+          shift_name: resolvedShiftName,
+          shift_date: shiftDetailsData?.shift_date || todayShift?.shift_date,
+          start_time: resolvedStartTime ? formatShiftTime(resolvedStartTime) : '',
+          end_time: resolvedEndTime ? formatShiftTime(resolvedEndTime) : '',
+          status: shiftDetailsData?.status || todayShift?.status || '',
+          ward: resolvedWard,
+          department: resolvedWard,
+          notes:
+            shiftDetailsData?.notes ??
+            todayShift?.notes ??
+            (nurseProfile?.nurse_code
+              ? `Nurse Code: ${nurseProfile.nurse_code}`
+              : staffProfile?.staff_code
+              ? `Staff Code: ${staffProfile.staff_code}`
+              : null),
+        });
+      } else {
+        setCurrentShiftDetail(null);
       }
 
-      setShifts(mappedShifts.length > 0 ? mappedShifts : nurseShiftSchedule);
-
-      // 5. Attendance Records
+      // 6. Attendance Records (GET /api/v1/nurses/{nurse_id}/attendance)
       const formatTimeString = (timeStr?: string | null) => {
         if (!timeStr) return undefined;
         const parts = String(timeStr).trim().split(':');
@@ -569,66 +941,44 @@ export function NurseShiftsPage() {
       if (attendanceResResult.status === 'fulfilled') {
         const rawAttendance: any = (attendanceResResult.value as any)?.data ?? attendanceResResult.value;
         const innerData: any = rawAttendance?.data ?? rawAttendance;
-        const attendanceItems: any[] = Array.isArray(innerData)
-          ? innerData
-          : Array.isArray(innerData?.items)
+        const attendanceItems: any[] = Array.isArray(innerData?.items)
           ? innerData.items
           : Array.isArray(rawAttendance?.items)
           ? rawAttendance.items
+          : Array.isArray(innerData)
+          ? innerData
           : [];
 
-        if (attendanceItems.length > 0) {
-          const mappedAttendance: AttendanceRecord[] = attendanceItems.map((a, idx) => ({
-            id: String(a.id || `AT-${idx + 1}`),
-            date: a.attendance_date || (a.created_at ? a.created_at.split('T')[0] : new Date().toISOString().split('T')[0]),
-            checkIn: a.check_in_time ? formatTimeString(a.check_in_time)! : '07:00 AM',
-            checkOut: formatTimeString(a.check_out_time),
-            status: (a.status === 'Late'
-              ? 'Late'
-              : a.status === 'Early Departure' || (a.status && a.status.toLowerCase().includes('early'))
-              ? 'Early Departure'
-              : a.status === 'Completed'
-              ? 'Completed'
-              : a.status === 'Absent'
-              ? 'Absent'
-              : 'Present') as AttendanceRecord['status'],
-            notes: a.notes || null,
-            nurseId: a.nurse_id || validNurseId,
-            source: 'Cloud Synced',
-          }));
-          setAttendance(mappedAttendance);
-        } else {
-          setAttendance(nurseAttendance.map(a => ({ ...a, source: 'Baseline' })));
-        }
+        const mappedAttendance: AttendanceRecordItem[] = attendanceItems.map((a, idx) => ({
+          id: String(a.id ?? idx + 1),
+          date: a.attendance_date || (a.created_at ? String(a.created_at).split('T')[0] : '—'),
+          checkIn: formatTimeString(a.check_in_time) || '—',
+          checkOut: formatTimeString(a.check_out_time),
+          status: String(a.status || 'Present'),
+          notes: a.notes || null,
+          nurseId: a.nurse_id || validNurseId,
+          source: 'API Synced',
+        }));
+        setAttendance(mappedAttendance);
       } else {
-        setAttendance(nurseAttendance.map(a => ({ ...a, source: 'Cached' })));
+        setAttendance([]);
       }
 
-      // 6. Handover Notes
+      // 7. Handover Notes (GET /api/v1/nurses/{nurse_id}/handover-notes)
       if (notesResResult.status === 'fulfilled') {
         const rawNotes: any = (notesResResult.value as any)?.data ?? notesResResult.value;
-        const noteItems: any[] = Array.isArray(rawNotes)
-          ? rawNotes
+        const innerNotes: any = rawNotes?.data ?? rawNotes;
+        const noteItems: any[] = Array.isArray(innerNotes?.items)
+          ? innerNotes.items
           : Array.isArray(rawNotes?.items)
           ? rawNotes.items
+          : Array.isArray(innerNotes)
+          ? innerNotes
+          : Array.isArray(rawNotes)
+          ? rawNotes
           : [];
 
-        if (noteItems.length > 0) {
-          const mappedNotes: HandoverNote[] = noteItems.map((n, idx) => ({
-            id: String(n.id || `HN-${idx + 1}`),
-            date: n.handover_date || (n.created_at ? n.created_at.split('T')[0] : new Date().toISOString().split('T')[0]),
-            fromNurse: currentUser?.name || 'Nurse',
-            toNurse: n.to_nurse || 'Relieving Nurse',
-            ward: n.ward || 'ICU & General',
-            summary: n.summary || '',
-            criticalPatients: n.patient_updates
-              ? n.patient_updates.split(',').map((s: string) => s.trim()).filter(Boolean)
-              : [],
-          }));
-          setNotes(mappedNotes);
-        } else {
-          setNotes([]);
-        }
+        setNotes(noteItems.map(normalizeHandoverNote));
       } else {
         setNotes([]);
       }
@@ -649,7 +999,7 @@ export function NurseShiftsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeNurseId, currentUser?.name, toast]);
+  }, [activeNurseId, currentNurseId, currentUser, toast]);
 
   // Trigger shift data fetch strictly once per page visit or when user account changes
   useEffect(() => {
@@ -672,25 +1022,41 @@ export function NurseShiftsPage() {
   const isCheckedIn = !!todayAttendance && !todayAttendance.checkOut;
   const isCompletedToday = !!todayAttendance && !!todayAttendance.checkOut;
 
-  // Helper to resolve duty schedule timing for today
+  // Helper to resolve duty schedule timing for today strictly from backend data
   const todayDutyTiming = useMemo(() => {
     const now = new Date();
-    const jsDay = now.getDay(); // 0 is Sun, 1 is Mon, ... 6 is Sat
-    const apiDay = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon, ... 6=Sun
+    const jsDay = now.getDay();
+    const apiDay = jsDay === 0 ? 6 : jsDay - 1;
 
-    const todaySlot = dutySchedule.find(
-      (s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false
-    ) || dutySchedule.find((s) => s.is_active !== false);
+    const todaySlot =
+      dutySchedule.find((s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false) ||
+      dutySchedule.find((s) => s.is_active !== false);
+    const todayApiShift = apiShifts.find((s) => s.shift_date === todayStr) || apiShifts[0];
 
-    const rawStart = todaySlot?.start_time || currentShiftDetail?.start_time || staffDetails?.start_time || '07:00:00';
-    const rawEnd = todaySlot?.end_time || currentShiftDetail?.end_time || staffDetails?.end_time || '19:00:00';
+    const rawStart =
+      todaySlot?.start_time ||
+      currentShiftDetail?.start_time ||
+      todayApiShift?.start_time ||
+      '';
+    const rawEnd =
+      todaySlot?.end_time ||
+      currentShiftDetail?.end_time ||
+      todayApiShift?.end_time ||
+      '';
 
-    const dutyStart = formatShiftTime(rawStart);
-    const dutyEnd = formatShiftTime(rawEnd);
-    const dutyStartMinutes = parseTimeToMinutes(rawStart) ?? parseTimeToMinutes(dutyStart);
-    const dutyEndMinutes = parseTimeToMinutes(rawEnd) ?? parseTimeToMinutes(dutyEnd);
+    const hasSchedule = Boolean(rawStart && rawEnd);
+    const dutyStart = hasSchedule ? formatShiftTime(rawStart) : '—';
+    const dutyEnd = hasSchedule ? formatShiftTime(rawEnd) : '—';
+    const dutyStartMinutes = rawStart ? (parseTimeToMinutes(rawStart) ?? parseTimeToMinutes(dutyStart)) : null;
+    const dutyEndMinutes = rawEnd ? (parseTimeToMinutes(rawEnd) ?? parseTimeToMinutes(dutyEnd)) : null;
 
-    const shiftName = currentShiftDetail?.shift_name || (dutyStartMinutes !== null && dutyStartMinutes < 720 ? 'Morning Shift' : 'Day Shift');
+    const shiftName =
+      currentShiftDetail?.shift_name ||
+      todayApiShift?.shift_name ||
+      nurseDetails?.shift ||
+      staffDetails?.shift_name ||
+      staffDetails?.shift ||
+      'Not Scheduled';
 
     return {
       shiftName,
@@ -698,10 +1064,10 @@ export function NurseShiftsPage() {
       dutyEnd,
       dutyStartMinutes,
       dutyEndMinutes,
-      hasSchedule: !!(todaySlot || currentShiftDetail?.start_time || staffDetails?.start_time),
+      hasSchedule,
       todaySlot,
     };
-  }, [dutySchedule, currentShiftDetail, staffDetails]);
+  }, [dutySchedule, currentShiftDetail, apiShifts, todayStr, nurseDetails, staffDetails]);
 
   // Evaluate check-in against assigned duty schedule timing
   const evaluateCheckIn = useCallback((customNotes?: string) => {
@@ -795,18 +1161,14 @@ export function NurseShiftsPage() {
       const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
-        attendance_date: todayStr,
-        check_out_time: evalResult.timeNow24,
-        status: evalResult.status,
         notes: evalResult.fullNotes,
       });
 
-      // Sync AppContext
       markContextAttendance();
 
       if (evalResult.status === 'Early Departure') {
         toast.warning(
-          `Early check-out recorded at ${evalResult.timeNow} (${evalResult.diffMinutes} mins before scheduled ${todayDutyTiming.dutyEnd}).`
+          `Early check-out recorded at ${evalResult.timeNow}${todayDutyTiming.hasSchedule ? ` (${evalResult.diffMinutes} mins before scheduled ${todayDutyTiming.dutyEnd})` : ''}.`
         );
       } else {
         toast.success(
@@ -814,40 +1176,12 @@ export function NurseShiftsPage() {
         );
       }
 
+      setShowAttendanceModal(false);
       await fetchShiftData(true);
     } catch (err: any) {
-      console.warn('Backend check-out API note, updating local state:', err);
-      // Fallback local update
-      setAttendance(prev => {
-        const existing = prev.find(a => a.date === todayStr);
-        if (existing) {
-          return prev.map(a =>
-            a.date === todayStr
-              ? { ...a, checkOut: evalResult.timeNow, status: evalResult.status, notes: evalResult.fullNotes }
-              : a
-          );
-        } else {
-          return [{
-            id: `AT-${Date.now()}`,
-            date: todayStr,
-            checkIn: '07:00 AM',
-            checkOut: evalResult.timeNow,
-            status: evalResult.status,
-            notes: evalResult.fullNotes,
-            nurseId: activeNurseId,
-            source: 'Duty Checked-Out',
-          }, ...prev];
-        }
-      });
-      markContextAttendance();
-      if (evalResult.status === 'Early Departure') {
-        toast.warning(`Early departure recorded (${evalResult.diffMinutes}m early)`);
-      } else {
-        toast.success(`Check-out recorded at ${evalResult.timeNow}`);
-      }
+      toast.error(extractApiErrorMessage(err, 'Failed to record attendance check-out'));
     } finally {
       setIsMarkingAttendance(false);
-      setShowAttendanceModal(false);
     }
   };
 
@@ -860,9 +1194,6 @@ export function NurseShiftsPage() {
       const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_in',
-        attendance_date: todayStr,
-        check_in_time: evalResult.timeNow24,
-        status: evalResult.status,
         notes: evalResult.fullNotes,
       });
 
@@ -874,47 +1205,23 @@ export function NurseShiftsPage() {
         );
       } else {
         toast.success(
-          `Checked in on time at ${evalResult.timeNow} against scheduled ${todayDutyTiming.dutyStart} shift!`
+          todayDutyTiming.hasSchedule
+            ? `Checked in on time at ${evalResult.timeNow} against scheduled ${todayDutyTiming.dutyStart} shift!`
+            : `Checked in at ${evalResult.timeNow}!`
         );
       }
 
+      setShowAttendanceModal(false);
       await fetchShiftData(true);
     } catch (err: any) {
-      console.warn('Backend check-in API note, updating local state:', err);
-      setAttendance(prev => {
-        const existing = prev.find(a => a.date === todayStr);
-        if (existing) {
-          return prev.map(a =>
-            a.date === todayStr
-              ? { ...a, checkIn: evalResult.timeNow, status: evalResult.status, notes: evalResult.fullNotes }
-              : a
-          );
-        } else {
-          return [{
-            id: `AT-${Date.now()}`,
-            date: todayStr,
-            checkIn: evalResult.timeNow,
-            status: evalResult.status,
-            notes: evalResult.fullNotes,
-            nurseId: activeNurseId,
-            source: 'Duty Checked-In',
-          }, ...prev];
-        }
-      });
-      markContextAttendance();
-      if (evalResult.status === 'Late') {
-        toast.warning(`Check-in recorded: Marked as Late (${evalResult.diffMinutes}m late)`);
-      } else {
-        toast.success(`Check-in recorded at ${evalResult.timeNow}`);
-      }
+      toast.error(extractApiErrorMessage(err, 'Failed to record attendance check-in'));
     } finally {
       setIsMarkingAttendance(false);
-      setShowAttendanceModal(false);
     }
   };
 
   // Dedicated Handler to Check-Out a specific row from the Attendance Table
-  const handleCheckOutRow = async (record: AttendanceRecord) => {
+  const handleCheckOutRow = async (record: AttendanceRecordItem) => {
     setIsMarkingAttendance(true);
     const evalResult = evaluateCheckOut(record.notes || undefined);
 
@@ -922,9 +1229,6 @@ export function NurseShiftsPage() {
       const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
       await recordNurseAttendanceApi(nurseId, {
         action: 'check_out',
-        attendance_date: record.date,
-        check_out_time: evalResult.timeNow24,
-        status: evalResult.status,
         notes: evalResult.fullNotes,
       });
 
@@ -932,16 +1236,7 @@ export function NurseShiftsPage() {
       toast.success(`Check-out recorded for ${record.date} at ${evalResult.timeNow}!`);
       await fetchShiftData(true);
     } catch (err: any) {
-      console.warn('Backend row check-out API note, updating local state:', err);
-      setAttendance(prev =>
-        prev.map(a =>
-          a.id === record.id || a.date === record.date
-            ? { ...a, checkOut: evalResult.timeNow, status: evalResult.status, notes: evalResult.fullNotes }
-            : a
-        )
-      );
-      markContextAttendance();
-      toast.success(`Check-out recorded locally for ${record.date}`);
+      toast.error(extractApiErrorMessage(err, `Failed to record check-out for ${record.date}`));
     } finally {
       setIsMarkingAttendance(false);
     }
@@ -967,60 +1262,426 @@ export function NurseShiftsPage() {
     setAttendanceForm({ action: 'check_in', notes: '' });
   };
 
-  // Handle Add Handover Note
-  const handleAddHandoverNote = async () => {
-    if (!newNote.summary.trim()) {
+  const hasLoadedHandoverDirectoryRef = useRef<boolean>(false);
+  const isLoadingDirectoryRef = useRef<boolean>(false);
+  const isFetchingHandoversRef = useRef<boolean>(false);
+
+  const resolveActiveNurseId = useCallback(() => {
+    return (
+      resolvedDbIdsRef.current?.nurseId ||
+      parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) ||
+      parseNurseId(activeNurseId)
+    );
+  }, [activeNurseId]);
+
+  const nurseNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    availableNurses.forEach((n) => {
+      if (n.id > 0 && n.name) map.set(n.id, n.name);
+    });
+    const ownId = resolvedDbIdsRef.current?.nurseId || activeNurseId;
+    const ownName = staffDetails?.full_name || currentUser?.name;
+    if (ownId && ownName && !map.has(Number(ownId))) {
+      map.set(Number(ownId), ownName);
+    }
+    return map;
+  }, [availableNurses, activeNurseId, staffDetails?.full_name, currentUser?.name]);
+
+  const patientNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    availablePatients.forEach((p) => {
+      if (p.id > 0 && p.name) map.set(p.id, p.name);
+    });
+    return map;
+  }, [availablePatients]);
+
+  const shiftById = useMemo(() => {
+    const map = new Map<number, ApiShiftOption>();
+    apiShifts.forEach((s) => {
+      if (s.id > 0) map.set(s.id, s);
+    });
+    return map;
+  }, [apiShifts]);
+
+  const loadHandoverDirectory = useCallback(async (force = false) => {
+    if (isLoadingDirectoryRef.current) return;
+    if (!force && hasLoadedHandoverDirectoryRef.current) return;
+
+    isLoadingDirectoryRef.current = true;
+    const nurseId = resolveActiveNurseId();
+
+    try {
+      const [nursesRes, nursePatientsRes] = await Promise.allSettled([
+        listNursesApi({ size: 100 }),
+        listNursePatientsApi(nurseId, { size: 100 }),
+      ]);
+
+      if (nursesRes.status === 'fulfilled') {
+        const rawNurses: any = (nursesRes.value as any)?.data ?? nursesRes.value;
+        const innerNurses: any = rawNurses?.data ?? rawNurses;
+        const nurseItems: any[] = Array.isArray(innerNurses?.items)
+          ? innerNurses.items
+          : Array.isArray(rawNurses?.items)
+          ? rawNurses.items
+          : Array.isArray(innerNurses)
+          ? innerNurses
+          : Array.isArray(rawNurses)
+          ? rawNurses
+          : [];
+
+        const mappedNurses: DirectoryNurseOption[] = nurseItems
+          .filter((n) => n?.id !== undefined && n?.id !== null && Number(n.id) > 0)
+          .map((n) => ({
+            id: Number(n.id),
+            name: String(n.full_name || n.name || `Nurse #${n.id}`),
+            code: n.nurse_code || n.staff_code,
+          }));
+        if (mappedNurses.length > 0) {
+          setAvailableNurses(mappedNurses);
+        }
+      }
+
+      let mappedPatients: DirectoryPatientOption[] = [];
+      if (nursePatientsRes.status === 'fulfilled') {
+        const rawPatients: any = (nursePatientsRes.value as any)?.data ?? nursePatientsRes.value;
+        const innerPatients: any = rawPatients?.data ?? rawPatients;
+        const patientItems: any[] = Array.isArray(innerPatients?.items)
+          ? innerPatients.items
+          : Array.isArray(rawPatients?.items)
+          ? rawPatients.items
+          : Array.isArray(innerPatients)
+          ? innerPatients
+          : Array.isArray(rawPatients)
+          ? rawPatients
+          : [];
+
+        mappedPatients = patientItems
+          .filter((p) => (p?.patient_id ?? p?.id) !== undefined && (p?.patient_id ?? p?.id) !== null)
+          .map((p) => {
+            const pId = Number(p.patient_id ?? p.id);
+            const fullName = p.full_name || p.patient_name || p.name || [p.first_name, p.last_name].filter(Boolean).join(' ');
+            return {
+              id: pId,
+              name: String(fullName || `Patient #${pId}`),
+              ward: p.ward || p.room_number || p.bed_number,
+            };
+          })
+          .filter((p) => p.id > 0);
+      }
+
+      if (mappedPatients.length === 0) {
+        try {
+          const allPatientsRes = await listPatientsApi({ page: 1, size: 100 });
+          const rawAll: any = (allPatientsRes as any)?.data ?? allPatientsRes;
+          const innerAll: any = rawAll?.data ?? rawAll;
+          const allItems: any[] = Array.isArray(innerAll?.items)
+            ? innerAll.items
+            : Array.isArray(rawAll?.items)
+            ? rawAll.items
+            : Array.isArray(innerAll)
+            ? innerAll
+            : Array.isArray(rawAll)
+            ? rawAll
+            : [];
+          mappedPatients = allItems
+            .filter((p) => p?.id !== undefined && p?.id !== null && Number(p.id) > 0)
+            .map((p) => {
+              const pId = Number(p.id);
+              const fullName = p.full_name || p.name || [p.first_name, p.last_name].filter(Boolean).join(' ');
+              return {
+                id: pId,
+                name: String(fullName || `Patient #${pId}`),
+                ward: p.ward || p.room_number,
+              };
+            });
+        } catch {
+          // ignore fallback error
+        }
+      }
+
+      if (mappedPatients.length > 0) {
+        setAvailablePatients(mappedPatients);
+      }
+
+      hasLoadedHandoverDirectoryRef.current = true;
+    } catch (err) {
+      console.warn('Handover directory lookup notice:', err);
+    } finally {
+      isLoadingDirectoryRef.current = false;
+    }
+  }, [resolveActiveNurseId]);
+
+  const fetchHandoverNotes = useCallback(
+    async (showToast = false) => {
+      if (isFetchingHandoversRef.current) return;
+      isFetchingHandoversRef.current = true;
+      setHandoverLoading(true);
+      const nurseId = resolveActiveNurseId();
+
+      try {
+        const params: Record<string, any> = {
+          page: 1,
+          size: 50,
+          sort_by: 'handover_date',
+          sort_order: 'desc',
+        };
+        if (handoverStatusFilter) params.status = handoverStatusFilter;
+        if (handoverStartDate) params.start_date = handoverStartDate;
+        if (handoverEndDate) params.end_date = handoverEndDate;
+        if (handoverShiftFilter) params.shift_id = Number(handoverShiftFilter);
+
+        const res = await listNurseHandoverNotesApi(nurseId, params);
+        const rawNotes: any = (res as any)?.data ?? res;
+        const innerNotes: any = rawNotes?.data ?? rawNotes;
+        const noteItems: any[] = Array.isArray(innerNotes?.items)
+          ? innerNotes.items
+          : Array.isArray(rawNotes?.items)
+          ? rawNotes.items
+          : Array.isArray(innerNotes)
+          ? innerNotes
+          : Array.isArray(rawNotes)
+          ? rawNotes
+          : [];
+
+        setNotes(noteItems.map(normalizeHandoverNote));
+        if (showToast) {
+          toast.success('Handover notes refreshed');
+        }
+      } catch (err: any) {
+        toast.error(extractApiErrorMessage(err, 'Failed to fetch handover notes'));
+      } finally {
+        isFetchingHandoversRef.current = false;
+        setHandoverLoading(false);
+      }
+    },
+    [
+      resolveActiveNurseId,
+      handoverStatusFilter,
+      handoverStartDate,
+      handoverEndDate,
+      handoverShiftFilter,
+      toast,
+    ]
+  );
+
+  useEffect(() => {
+    if (activeTab !== 'handover') return;
+    loadHandoverDirectory();
+    fetchHandoverNotes();
+  }, [activeTab, loadHandoverDirectory, fetchHandoverNotes]);
+
+  const openCreateHandoverModal = useCallback(() => {
+    setEditingHandoverId(null);
+    setLoadingHandoverForEdit(false);
+    setHandoverForm({
+      shift_id: apiShifts[0]?.id ? String(apiShifts[0].id) : '',
+      upcoming_nurse_id: '',
+      handover_date: new Date().toISOString().split('T')[0],
+      status: 'Pending',
+      summary: '',
+      notes: '',
+      patient_handovers: [],
+    });
+    setShowCreateHandoverModal(true);
+    loadHandoverDirectory();
+  }, [apiShifts, loadHandoverDirectory]);
+
+  const handleViewHandover = useCallback(
+    async (note: HandoverRecord) => {
+      setSelectedHandoverDetail(note);
+      setShowViewHandoverModal(true);
+      setLoadingHandoverDetail(true);
+      loadHandoverDirectory();
+
+      const nurseId = resolveActiveNurseId();
+      try {
+        const res = await getNurseHandoverNoteByIdApi(nurseId, note.handover_id);
+        const rawDetail: any = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+        if (rawDetail && (rawDetail.handover_id || rawDetail.id || rawDetail.summary)) {
+          setSelectedHandoverDetail(normalizeHandoverNote(rawDetail));
+        }
+      } catch (err: any) {
+        toast.error(extractApiErrorMessage(err, 'Failed to fetch handover details'));
+      } finally {
+        setLoadingHandoverDetail(false);
+      }
+    },
+    [loadHandoverDirectory, resolveActiveNurseId, toast]
+  );
+
+  const populateFormFromRecord = useCallback((record: HandoverRecord) => {
+    setHandoverForm({
+      shift_id: record.shift_id ? String(record.shift_id) : '',
+      upcoming_nurse_id: record.incoming_nurse_id ? String(record.incoming_nurse_id) : '',
+      handover_date: record.handover_date || new Date().toISOString().split('T')[0],
+      status: record.acceptance_status || 'Pending',
+      summary: record.summary || '',
+      notes: record.notes || '',
+      patient_handovers: (record.patient_handovers || []).map((item, idx) => ({
+        key: `ph-edit-${idx}-${item.patient_id}-${Date.now()}`,
+        patient_id: item.patient_id ? String(item.patient_id) : '',
+        incoming_nurse_id: item.incoming_nurse_id ? String(item.incoming_nurse_id) : '',
+        patient_update: item.patient_update || '',
+        pending_tasks_text: Array.isArray(item.pending_tasks) ? item.pending_tasks.join(', ') : '',
+      })),
+    });
+  }, []);
+
+  const handleOpenEditHandover = useCallback(
+    async (note: HandoverRecord) => {
+      setShowViewHandoverModal(false);
+      setEditingHandoverId(note.handover_id);
+      populateFormFromRecord(note);
+      setShowCreateHandoverModal(true);
+      setLoadingHandoverForEdit(true);
+      loadHandoverDirectory();
+
+      const nurseId = resolveActiveNurseId();
+      try {
+        const res = await getNurseHandoverNoteByIdApi(nurseId, note.handover_id);
+        const rawDetail: any = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+        if (rawDetail && (rawDetail.handover_id || rawDetail.id || rawDetail.summary)) {
+          populateFormFromRecord(normalizeHandoverNote(rawDetail));
+        }
+      } catch (err: any) {
+        toast.error(extractApiErrorMessage(err, 'Unable to load latest handover note details'));
+      } finally {
+        setLoadingHandoverForEdit(false);
+      }
+    },
+    [loadHandoverDirectory, populateFormFromRecord, resolveActiveNurseId, toast]
+  );
+
+  const handleAddPatientHandoverRow = useCallback(() => {
+    setHandoverForm((prev) => ({
+      ...prev,
+      patient_handovers: [
+        ...prev.patient_handovers,
+        createEmptyPatientHandoverRow(prev.upcoming_nurse_id),
+      ],
+    }));
+  }, []);
+
+  const handleRemovePatientHandoverRow = useCallback((rowKey: string) => {
+    setHandoverForm((prev) => ({
+      ...prev,
+      patient_handovers: prev.patient_handovers.filter((row) => row.key !== rowKey),
+    }));
+  }, []);
+
+  const handleUpdatePatientHandoverRow = useCallback(
+    (rowKey: string, field: keyof Omit<PatientHandoverFormRow, 'key'>, value: string) => {
+      setHandoverForm((prev) => ({
+        ...prev,
+        patient_handovers: prev.patient_handovers.map((row) =>
+          row.key === rowKey ? { ...row, [field]: value } : row
+        ),
+      }));
+    },
+    []
+  );
+
+  // Handle Create or Update Handover Note (aligned to Swagger request body without duplicate fields)
+  const handleSubmitHandoverNote = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
+    const parsedShiftId = parseInt(handoverForm.shift_id, 10);
+    if (!parsedShiftId || parsedShiftId <= 0) {
+      toast.error('Please select or enter a valid Shift ID');
+      return;
+    }
+    if (!handoverForm.handover_date.trim()) {
+      toast.error('Please select a handover date');
+      return;
+    }
+    if (!handoverForm.summary.trim()) {
       toast.error('Please enter a shift summary');
       return;
     }
 
+    const formattedPatientHandovers: PatientHandoverItemCreate[] = [];
+    for (let i = 0; i < handoverForm.patient_handovers.length; i++) {
+      const row = handoverForm.patient_handovers[i];
+      const patientIdNum = parseInt(row.patient_id, 10);
+      const incomingNurseIdNum = parseInt(row.incoming_nurse_id || handoverForm.upcoming_nurse_id, 10);
+      if (!patientIdNum || patientIdNum <= 0) {
+        toast.error(`Patient Handover #${i + 1}: Please select a patient`);
+        return;
+      }
+      if (!incomingNurseIdNum || incomingNurseIdNum <= 0) {
+        toast.error(`Patient Handover #${i + 1}: Please select an incoming nurse`);
+        return;
+      }
+      if (!row.patient_update.trim()) {
+        toast.error(`Patient Handover #${i + 1}: Please enter a patient update`);
+        return;
+      }
+      const rowTasks = parsePendingTasksText(row.pending_tasks_text);
+      formattedPatientHandovers.push({
+        patient_id: patientIdNum,
+        incoming_nurse_id: incomingNurseIdNum,
+        patient_update: row.patient_update.trim(),
+        ...(rowTasks.length > 0 ? { pending_tasks: rowTasks } : {}),
+      });
+    }
+
+    const parsedUpcomingNurseId = handoverForm.upcoming_nurse_id
+      ? parseInt(handoverForm.upcoming_nurse_id, 10)
+      : null;
+
     setIsSubmittingNote(true);
-    const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
+    const nurseId = resolveActiveNurseId();
 
     try {
-      await createNurseHandoverNoteApi(nurseId, {
-        handover_date: todayStr,
-        summary: newNote.summary.trim(),
-        patient_updates: newNote.criticalPatients.trim() || undefined,
-        pending_tasks: newNote.pendingTasks.trim() || undefined,
-        notes: `Created by ${currentUser?.name || 'Nurse'}`,
-      });
+      if (editingHandoverId !== null) {
+        const updatePayload: NurseHandoverNoteUpdate = {
+          shift_id: parsedShiftId,
+          upcoming_nurse_id: parsedUpcomingNurseId && parsedUpcomingNurseId > 0 ? parsedUpcomingNurseId : null,
+          handover_date: handoverForm.handover_date,
+          summary: handoverForm.summary.trim(),
+          status: handoverForm.status.trim() || undefined,
+          notes: handoverForm.notes.trim() || null,
+          patient_handovers: formattedPatientHandovers,
+        };
+        const updatedRes = await updateNurseHandoverNoteApi(nurseId, editingHandoverId, updatePayload);
+        const rawUpdated: any = (updatedRes as any)?.data?.data ?? (updatedRes as any)?.data ?? updatedRes;
+        if (rawUpdated && (rawUpdated.handover_id || rawUpdated.id) && selectedHandoverDetail?.handover_id === editingHandoverId) {
+          setSelectedHandoverDetail(normalizeHandoverNote(rawUpdated));
+        }
+        toast.success(`Handover note #${editingHandoverId} updated successfully!`);
+      } else {
+        const createPayload: NurseHandoverNoteCreate = {
+          shift_id: parsedShiftId,
+          ...(parsedUpcomingNurseId && parsedUpcomingNurseId > 0
+            ? { upcoming_nurse_id: parsedUpcomingNurseId }
+            : {}),
+          handover_date: handoverForm.handover_date,
+          summary: handoverForm.summary.trim(),
+          ...(handoverForm.notes.trim() ? { notes: handoverForm.notes.trim() } : {}),
+          ...(formattedPatientHandovers.length > 0
+            ? { patient_handovers: formattedPatientHandovers }
+            : {}),
+        };
+        await createNurseHandoverNoteApi(nurseId, createPayload);
+        const patientSummaryNames = formattedPatientHandovers
+          .map((item) => patientNameById.get(item.patient_id) || `Patient #${item.patient_id}`)
+          .join(', ');
+        addContextHandoverNote(handoverForm.summary.trim(), patientSummaryNames);
+        toast.success('Shift handover note created successfully!');
+      }
 
-      const newEntry: HandoverNote = {
-        id: `HN-${Date.now()}`,
-        date: todayStr,
-        fromNurse: currentUser?.name || 'Nurse Clara Oswald',
-        toNurse: 'Next Shift Nurse',
-        ward: currentShiftDetail?.ward || 'ICU & General',
-        summary: newNote.summary.trim(),
-        criticalPatients: newNote.criticalPatients
-          ? newNote.criticalPatients.split(',').map(s => s.trim()).filter(Boolean)
-          : [],
-      };
-
-      setNotes(prev => [newEntry, ...prev]);
-      addContextHandoverNote(newNote.summary, newNote.criticalPatients);
-      setNewNote({ summary: '', criticalPatients: '', pendingTasks: '' });
       setShowCreateHandoverModal(false);
-      toast.success('Shift handover note recorded successfully!');
+      setEditingHandoverId(null);
+      await fetchHandoverNotes();
     } catch (err: any) {
-      console.warn('Backend handover API error, saving locally:', err);
-      const newEntry: HandoverNote = {
-        id: `HN-${Date.now()}`,
-        date: todayStr,
-        fromNurse: currentUser?.name || 'Nurse Clara Oswald',
-        toNurse: 'Next Shift Nurse',
-        ward: currentShiftDetail?.ward || 'ICU & General',
-        summary: newNote.summary.trim(),
-        criticalPatients: newNote.criticalPatients
-          ? newNote.criticalPatients.split(',').map(s => s.trim()).filter(Boolean)
-          : [],
-      };
-      setNotes(prev => [newEntry, ...prev]);
-      addContextHandoverNote(newNote.summary, newNote.criticalPatients);
-      setNewNote({ summary: '', criticalPatients: '', pendingTasks: '' });
-      setShowCreateHandoverModal(false);
-      toast.success('Handover note saved locally');
+      toast.error(
+        extractApiErrorMessage(
+          err,
+          editingHandoverId !== null
+            ? 'Failed to update handover note'
+            : 'Failed to create handover note'
+        )
+      );
     } finally {
       setIsSubmittingNote(false);
     }
@@ -1029,18 +1690,18 @@ export function NurseShiftsPage() {
   // Handle Create Nurse Shift (Swagger: POST /api/v1/nurses/{nurse_id}/shifts)
   const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newShiftForm.shift_name.trim() || !newShiftForm.shift_date) {
-      toast.error('Please enter shift name and date');
+    if (!newShiftForm.shift_name.trim() || !newShiftForm.shift_date || !newShiftForm.start_time || !newShiftForm.end_time) {
+      toast.error('Please enter shift name, date, start time, and end time');
       return;
     }
 
     setIsCreatingShift(true);
-    const nurseId = resolvedDbIdsRef.current?.nurseId || parseNurseId(localStorage.getItem('nexacare_current_nurse_db_id')) || parseNurseId(activeNurseId);
+    const nurseId = resolveActiveNurseId();
 
     const formatTimeToSeconds = (t: string) => {
-      if (!t) return '07:00:00';
       const parts = t.trim().split(':');
       if (parts.length === 2) return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}:00`;
+      if (parts.length === 3) return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}:${parts[2].padStart(2, '0')}`;
       return t;
     };
 
@@ -1050,35 +1711,22 @@ export function NurseShiftsPage() {
         shift_date: newShiftForm.shift_date,
         start_time: formatTimeToSeconds(newShiftForm.start_time),
         end_time: formatTimeToSeconds(newShiftForm.end_time),
-        ward: newShiftForm.ward?.trim() || undefined,
         notes: newShiftForm.notes?.trim() || null,
       });
 
       setShowAddShiftModal(false);
       setNewShiftForm({
-        shift_name: 'Day Shift',
+        shift_name: '',
         shift_date: new Date().toISOString().split('T')[0],
-        start_time: '07:00:00',
-        end_time: '19:00:00',
-        ward: 'ICU & General',
+        start_time: '',
+        end_time: '',
         notes: '',
       });
 
       toast.success('Shift scheduled successfully!');
       await fetchShiftData(true);
     } catch (err: any) {
-      console.warn('Backend shift create note, adding locally:', err);
-      const createdShift: ShiftEntry = {
-        id: `SS-${Date.now()}`,
-        date: newShiftForm.shift_date,
-        shift: `${newShiftForm.shift_name} (${newShiftForm.start_time.slice(0, 5)} - ${newShiftForm.end_time.slice(0, 5)})`,
-        ward: newShiftForm.ward || 'ICU & General',
-        status: 'Scheduled',
-        notes: newShiftForm.notes?.trim() || null,
-      };
-      setShifts(prev => [createdShift, ...prev]);
-      setShowAddShiftModal(false);
-      toast.success('Shift scheduled locally');
+      toast.error(extractApiErrorMessage(err, 'Failed to schedule nurse shift'));
     } finally {
       setIsCreatingShift(false);
     }
@@ -1110,13 +1758,68 @@ export function NurseShiftsPage() {
     return matchesFilter && matchesSearch;
   });
 
-  // Current Shift Display Values
-  const shiftTitle = currentShiftDetail?.shift_name || staffDetails?.shift_name || staffDetails?.shift || currentUser?.shift || 'Day Shift';
-  const shiftTiming = currentShiftDetail?.start_time && currentShiftDetail?.end_time
-    ? `${formatShiftTime(currentShiftDetail.start_time)} - ${formatShiftTime(currentShiftDetail.end_time)}`
-    : '07:00 AM - 07:00 PM';
-  const shiftStatus = currentShiftDetail?.status || (isCheckedIn ? 'In-Progress' : isCompletedToday ? 'Completed' : 'Scheduled');
-  const shiftWard = currentShiftDetail?.ward || currentShiftDetail?.department || staffDetails?.department?.department_name || staffDetails?.department?.name || 'ICU & Emergency Ward';
+  const filteredHandoverNotes = useMemo(() => {
+    const searchLower = handoverSearch.toLowerCase().trim();
+    if (!searchLower) return notes;
+    return notes.filter((n) => {
+      const outgoing = (n.outgoing_nurse_name || nurseNameById.get(n.outgoing_nurse_id) || '').toLowerCase();
+      const incoming = (
+        n.incoming_nurse_name ||
+        (n.incoming_nurse_id ? nurseNameById.get(n.incoming_nurse_id) : '') ||
+        ''
+      ).toLowerCase();
+      const patientText = (n.patient_handovers || [])
+        .map((ph) => {
+          const pName = patientNameById.get(ph.patient_id) || `patient #${ph.patient_id}`;
+          return `${pName} ${ph.patient_update} ${(ph.pending_tasks || []).join(' ')}`.toLowerCase();
+        })
+        .join(' ');
+      return (
+        String(n.handover_id).includes(searchLower) ||
+        n.handover_date.toLowerCase().includes(searchLower) ||
+        n.summary.toLowerCase().includes(searchLower) ||
+        (n.notes && n.notes.toLowerCase().includes(searchLower)) ||
+        (n.acceptance_status && n.acceptance_status.toLowerCase().includes(searchLower)) ||
+        (n.patient_name && n.patient_name.toLowerCase().includes(searchLower)) ||
+        (n.pending_tasks && n.pending_tasks.toLowerCase().includes(searchLower)) ||
+        outgoing.includes(searchLower) ||
+        incoming.includes(searchLower) ||
+        patientText.includes(searchLower)
+      );
+    });
+  }, [notes, handoverSearch, nurseNameById, patientNameById]);
+
+  // Current Shift Display Values (strictly derived from live Swagger APIs)
+  const displayNurseName =
+    nurseDetails?.full_name ||
+    staffDetails?.full_name ||
+    currentShiftDetail?.nurse_name ||
+    currentUser?.name ||
+    '—';
+  const displayNurseCode = nurseDetails?.nurse_code || staffDetails?.staff_code || '';
+  const shiftTitle =
+    currentShiftDetail?.shift_name ||
+    nurseDetails?.shift ||
+    staffDetails?.shift_name ||
+    staffDetails?.shift ||
+    'No Shift Assigned';
+  const shiftTiming =
+    currentShiftDetail?.start_time && currentShiftDetail?.end_time
+      ? `${formatShiftTime(currentShiftDetail.start_time)} - ${formatShiftTime(currentShiftDetail.end_time)}`
+      : todayDutyTiming.hasSchedule
+      ? `${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd}`
+      : 'Not Scheduled';
+  const shiftStatus =
+    currentShiftDetail?.status ||
+    (isCheckedIn ? 'On Duty' : isCompletedToday ? 'Completed' : 'Unscheduled');
+  const shiftWard =
+    currentShiftDetail?.ward ||
+    currentShiftDetail?.department ||
+    nurseDetails?.department?.department_name ||
+    nurseDetails?.department?.name ||
+    staffDetails?.department?.department_name ||
+    staffDetails?.department?.name ||
+    '—';
 
   return (
     <ResponsiveLayout
@@ -1201,15 +1904,17 @@ export function NurseShiftsPage() {
                 <MapPin size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
                 <span>{shiftWard}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Building2 size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
-                <span>{currentUser?.hospitalName || 'NexaCare Central Hospital'}</span>
-              </span>
+              {currentUser?.hospitalName && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                  <span>{currentUser.hospitalName}</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 text-neutral-800 dark:text-neutral-200 font-semibold">
                 <Users size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
                 <span>
-                  Staff ID: #{staffDetails?.id || activeNurseId} • {staffDetails?.full_name || currentUser?.name || 'Sayali Sutar'}
-                  {staffDetails?.staff_code ? ` (${staffDetails.staff_code})` : ''}
+                  Nurse ID: #{nurseDetails?.id || staffDetails?.id || activeNurseId} • {displayNurseName}
+                  {displayNurseCode ? ` (${displayNurseCode})` : ''}
                 </span>
               </span>
             </div>
@@ -1238,23 +1943,27 @@ export function NurseShiftsPage() {
                       ? todayAttendance?.status || 'Present'
                       : isCompletedToday
                       ? todayAttendance?.status || 'Completed'
-                      : 'Scheduled'
+                      : shiftStatus
                   }
                 />
               </div>
               <span className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white block">
                 {isCheckedIn
-                  ? `Checked In at ${todayAttendance?.checkIn || '07:00 AM'}`
+                  ? `Checked In at ${todayAttendance?.checkIn || '—'}`
                   : isCompletedToday
-                  ? `Duty Completed (${todayAttendance?.checkIn} - ${todayAttendance?.checkOut})`
-                  : `Scheduled (${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd})`}
+                  ? `Duty Completed (${todayAttendance?.checkIn || '—'} - ${todayAttendance?.checkOut || '—'})`
+                  : todayDutyTiming.hasSchedule
+                  ? `Scheduled (${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd})`
+                  : 'No Duty Schedule'}
               </span>
               <span className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 block">
                 {isCheckedIn && todayAttendance?.status === 'Late'
                   ? 'Late Arrival Recorded'
                   : isCompletedToday && todayAttendance?.status === 'Early Departure'
                   ? 'Early Departure Recorded'
-                  : `Duty Window: ${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd}`}
+                  : todayDutyTiming.hasSchedule
+                  ? `Duty Window: ${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd}`
+                  : 'Duty schedule not configured'}
               </span>
             </div>
 
@@ -1315,11 +2024,11 @@ export function NurseShiftsPage() {
             icon={Clock}
             color="blue"
             className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
-              activeTab === 'duty-schedule' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/10' : ''
+              activeTab === 'shifts' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/10' : ''
             }`}
             role="button"
             tabIndex={0}
-            onClick={() => setActiveTab('duty-schedule')}
+            onClick={() => setActiveTab('shifts')}
           />
         </BentoCell>
 
@@ -1342,7 +2051,7 @@ export function NurseShiftsPage() {
         <BentoCell>
           <StatCard
             title={nt.shifts.daysPresent}
-            value={attendance.filter(a => a.status === 'Present').length}
+            value={attendance.filter(a => ['present', 'completed', 'on time'].includes(String(a.status || '').toLowerCase().trim())).length}
             hint={nt.shifts.daysPresentHint}
             icon={CheckCircle2}
             color="emerald"
@@ -1410,24 +2119,6 @@ export function NurseShiftsPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('duty-schedule')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
-              activeTab === 'duty-schedule'
-                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
-                : 'bg-neutral-100 dark:bg-neutral-800/70 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-neutral-800'
-            }`}
-          >
-            <CalendarRange size={16} className={activeTab === 'duty-schedule' ? 'text-white' : 'text-indigo-500'} />
-            <span>Duty Staff Schedule</span>
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-              activeTab === 'duty-schedule' ? 'bg-white/20 text-white' : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
-            }`}>
-              {dutySchedule.length > 0 ? `${dutySchedule.length} slots` : 'Weekly'}
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveTab('attendance')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
               activeTab === 'attendance'
@@ -1465,261 +2156,281 @@ export function NurseShiftsPage() {
       </div>
 
       {/* Tab Panels */}
-      {/* 1. Scheduled Shifts Tab */}
+      {/* 1. Scheduled Shifts & Weekly Staff Schedule Tab */}
       {activeTab === 'shifts' && (
-        <GlassCard className="p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800/60 shrink-0">
-                <Calendar size={18} className="stroke-[2.2]" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                    {nt.shifts.scheduledShifts}
-                  </h4>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                    {filteredShifts.length} shifts
-                  </span>
+        <div className="space-y-5">
+          {/* Weekly Staff Schedule (GET /api/v1/staff/{staff_id}/schedule) */}
+          <GlassCard className="p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800/60 shrink-0">
+                  <CalendarRange size={18} className="stroke-[2.2]" />
                 </div>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Assigned ward duties, timings, and shift schedules
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Toolbar: Search input & Status Dropdown Filter */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 pb-4 border-t border-neutral-100 dark:border-slate-800/80">
-            <div className="relative flex-1 max-w-md">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-              <input
-                value={shiftSearch}
-                onChange={(e) => setShiftSearch(e.target.value)}
-                placeholder="Search shifts, ward..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="text-[11px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
-                {nt.common.status}
-              </span>
-              <select
-                value={shiftFilter}
-                onChange={(e) => setShiftFilter(e.target.value)}
-                className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer shadow-xs transition-all"
-              >
-                {['All', 'Scheduled', 'Completed', 'Absent'].map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt === 'All' ? 'All Status' : opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <DataTable
-            rows={filteredShifts}
-            pageSize={10}
-            columns={[
-              {
-                key: 'date',
-                header: nt.shifts.thDate,
-                render: (r: ShiftEntry) => (
-                  <div>
-                    <span className="font-semibold text-neutral-900 dark:text-white block">{r.date}</span>
-                    <span className="text-[10px] text-neutral-500 font-mono">ID: #{r.id}</span>
-                  </div>
-                ),
-              },
-              {
-                key: 'shift',
-                header: nt.shifts.thShift,
-                render: (r: ShiftEntry) => (
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">{r.shift}</p>
-                  </div>
-                ),
-              },
-              {
-                key: 'ward',
-                header: nt.shifts.thWard,
-                render: (r: ShiftEntry) => (
-                  <span className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-white/5 px-2 py-0.5 rounded-md border border-neutral-200 dark:border-white/5">
-                    {r.ward}
-                  </span>
-                ),
-              },
-              {
-                key: 'notes',
-                header: nt.shifts.thNotes,
-                render: (r: ShiftEntry) => (
-                  <span className="text-xs text-neutral-600 dark:text-neutral-400 truncate max-w-[200px] block" title={r.notes || ''}>
-                    {r.notes || '—'}
-                  </span>
-                ),
-              },
-              {
-                key: 'status',
-                header: nt.shifts.thStatus,
-                render: (r: ShiftEntry) => <StatusBadge status={r.status} />,
-              },
-            ]}
-            emptyText="No shifts allotted to this nurse currently. Click 'Schedule Nurse Shift' to assign a new shift."
-          />
-        </GlassCard>
-      )}
-
-      {/* 2. Duty Staff Schedule Tab */}
-      {activeTab === 'duty-schedule' && (
-        <GlassCard className="p-5 space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800/60 shrink-0">
-                <CalendarRange size={18} className="stroke-[2.2]" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                    Duty Staff Schedule & Shift Timings
-                  </h4>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
-                    Weekly Rotation
-                  </span>
-                </div>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Official shift timings, assigned duty slots, and active hospital unit rotations
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
-                <Clock3 size={14} className="text-indigo-500" />
-                Active Shift: <strong className="text-neutral-900 dark:text-white ml-0.5">{shiftTiming}</strong>
-              </span>
-            </div>
-          </div>
-
-          {/* 7-Day Weekly Shift Timings Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
-            {DAYS.map((dayKey) => {
-              const apiDay = DAY_TO_API[dayKey];
-              const slotsForDay = dutySchedule.filter(
-                (s) => s.day_of_week === apiDay && s.is_active !== false
-              );
-              const nowDay = new Date().getDay();
-              const isToday = (nowDay === 0 ? 6 : nowDay - 1) === apiDay;
-
-              return (
-                <div
-                  key={dayKey}
-                  className={`rounded-xl p-3.5 border transition-all ${
-                    isToday
-                      ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-700/60 ring-2 ring-blue-500/20 shadow-xs'
-                      : slotsForDay.length > 0
-                      ? 'bg-neutral-50/80 dark:bg-neutral-850 border-neutral-200 dark:border-neutral-800'
-                      : 'bg-neutral-50/40 dark:bg-neutral-900/40 border-dashed border-neutral-200 dark:border-neutral-800/60 opacity-80'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                      {DAY_FULL_NAMES[dayKey]}
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
+                      Weekly Staff Schedule
+                    </h4>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+                      {dutySchedule.filter((s) => s.is_active !== false).length} active slots
                     </span>
-                    {isToday && (
-                      <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
-                        Today
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Weekly shift timings and assigned duty slots fetched from staff schedule
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
+                  <Clock3 size={14} className="text-indigo-500" />
+                  Active Shift: <strong className="text-neutral-900 dark:text-white ml-0.5">{shiftTiming}</strong>
+                </span>
+                <RefreshButton
+                  onClick={() => fetchShiftData(true)}
+                  isRefreshing={refreshing}
+                />
+              </div>
+            </div>
+
+            {/* 7-Day Weekly Shift Timings Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
+              {DAYS.map((dayKey) => {
+                const apiDay = DAY_TO_API[dayKey];
+                const slotsForDay = dutySchedule.filter(
+                  (s) => s.day_of_week === apiDay && s.is_active !== false
+                );
+                const nowDay = new Date().getDay();
+                const isToday = (nowDay === 0 ? 6 : nowDay - 1) === apiDay;
+
+                return (
+                  <div
+                    key={dayKey}
+                    className={`rounded-xl p-3.5 border transition-all ${
+                      isToday
+                        ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-700/60 ring-2 ring-blue-500/20 shadow-xs'
+                        : slotsForDay.length > 0
+                        ? 'bg-neutral-50/80 dark:bg-neutral-850 border-neutral-200 dark:border-neutral-800'
+                        : 'bg-neutral-50/40 dark:bg-neutral-900/40 border-dashed border-neutral-200 dark:border-neutral-800/60 opacity-80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                        {DAY_FULL_NAMES[dayKey]}
                       </span>
+                      {isToday && (
+                        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
+                          Today
+                        </span>
+                      )}
+                    </div>
+
+                    {slotsForDay.length > 0 ? (
+                      <div className="space-y-2">
+                        {slotsForDay.map((slot) => (
+                          <div
+                            key={slot.id}
+                            className="bg-white dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200/80 dark:border-neutral-800 shadow-2xs"
+                          >
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-400">
+                              <Clock size={12} className="shrink-0" />
+                              <span>
+                                {formatShiftTime(slot.start_time)} - {formatShiftTime(slot.end_time)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                              <span>{shiftTitle}</span>
+                              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                {formatSlotDuration(slot)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="py-4 text-center">
+                        <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500 block">
+                          Off Duty / Rest
+                        </span>
+                      </div>
                     )}
                   </div>
+                );
+              })}
+            </div>
 
-                  {slotsForDay.length > 0 ? (
-                    <div className="space-y-2">
-                      {slotsForDay.map((slot) => (
-                        <div
-                          key={slot.id}
-                          className="bg-white dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200/80 dark:border-neutral-800 shadow-2xs"
-                        >
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-400">
-                            <Clock size={12} className="shrink-0" />
-                            <span>
-                              {formatShiftTime(slot.start_time)} - {formatShiftTime(slot.end_time)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                            <span>{shiftTitle}</span>
-                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                              {slot.slot_duration_minutes ? `${Math.round(slot.slot_duration_minutes / 60)}h` : '8h'}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="py-4 text-center">
-                      <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500 block">
-                        Off Duty / Rest
-                      </span>
-                    </div>
-                  )}
+            {/* Staff Member Assignment Details */}
+            <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 flex items-center gap-2">
+                <Briefcase size={14} className="text-indigo-500" />
+                Assigned Staff Details & Duty Profile
+              </h5>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
+                <div>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff Name</span>
+                  <span className="font-bold text-neutral-900 dark:text-white truncate block">
+                    {displayNurseName}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Staff Member Assignment Details */}
-          <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 flex items-center gap-2">
-              <Briefcase size={14} className="text-indigo-500" />
-              Assigned Staff Details & Duty Profile
-            </h5>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
-              <div>
-                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff Name</span>
-                <span className="font-bold text-neutral-900 dark:text-white truncate block">
-                  {staffDetails?.full_name || currentUser?.name || 'Nurse'}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff ID / Code</span>
-                <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
-                  #{staffDetails?.id || activeNurseId} {staffDetails?.staff_code ? `(${staffDetails.staff_code})` : ''}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Department / Unit</span>
-                <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
-                  {staffDetails?.department?.department_name || staffDetails?.department?.name || shiftWard}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Role</span>
-                <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
-                  {staffDetails?.role_name || 'Staff Nurse'}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Assigned Shift</span>
-                <span className="font-semibold text-blue-600 dark:text-blue-400 block">
-                  {shiftTitle}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Shift Timing</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400 block">
-                  {shiftTiming}
-                </span>
+                <div>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff ID / Code</span>
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                    {resolvedStaffId || staffDetails?.id ? `#${resolvedStaffId || staffDetails?.id}` : `#${nurseDetails?.id || activeNurseId}`} {displayNurseCode ? `(${displayNurseCode})` : ''}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Department / Unit</span>
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                    {shiftWard}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Role</span>
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                    {nurseDetails?.role_name || staffDetails?.role_name || currentUser?.role || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Assigned Shift</span>
+                  <span className="font-semibold text-blue-600 dark:text-blue-400 block">
+                    {shiftTitle}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Shift Timing</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 block">
+                    {shiftTiming}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        </GlassCard>
+          </GlassCard>
+
+          <GlassCard className="p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800/60 shrink-0">
+                  <Calendar size={18} className="stroke-[2.2]" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
+                      {nt.shifts.scheduledShifts}
+                    </h4>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                      {filteredShifts.length} shifts
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Assigned ward duties, timings, and shift schedules
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <RefreshButton
+                  onClick={() => fetchShiftData(true)}
+                  isRefreshing={refreshing}
+                />
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => setShowAddShiftModal(true)}
+                  className="h-9 px-3.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold flex items-center gap-2 rounded-xl shadow-xs border border-blue-500/50 transition-all cursor-pointer whitespace-nowrap"
+                  title="Schedule Nurse Shift"
+                >
+                  <Plus size={16} className="text-white stroke-[2.2] shrink-0" />
+                  <span className="font-bold tracking-wide text-white">Schedule Shift</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Toolbar: Search input & Status Dropdown Filter */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 pb-4 border-t border-neutral-100 dark:border-slate-800/80">
+              <div className="relative flex-1 max-w-md">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                <input
+                  value={shiftSearch}
+                  onChange={(e) => setShiftSearch(e.target.value)}
+                  placeholder="Search shifts, ward..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <span className="text-[11px] uppercase font-bold text-neutral-500 dark:text-neutral-400 shrink-0">
+                  {nt.common.status}
+                </span>
+                <select
+                  value={shiftFilter}
+                  onChange={(e) => setShiftFilter(e.target.value)}
+                  className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer shadow-xs transition-all"
+                >
+                  {['All', 'Scheduled', 'Completed', 'Absent'].map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt === 'All' ? 'All Status' : opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <DataTable
+              rows={filteredShifts}
+              pageSize={10}
+              columns={[
+                {
+                  key: 'date',
+                  header: nt.shifts.thDate,
+                  render: (r: ShiftEntryRecord) => (
+                    <div>
+                      <span className="font-semibold text-neutral-900 dark:text-white block">{r.date}</span>
+                      <span className="text-[10px] text-neutral-500 font-mono">ID: #{r.id}</span>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'shift',
+                  header: nt.shifts.thShift,
+                  render: (r: ShiftEntryRecord) => (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">{r.shift}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'ward',
+                  header: nt.shifts.thWard,
+                  render: (r: ShiftEntryRecord) => (
+                    <span className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-white/5 px-2 py-0.5 rounded-md border border-neutral-200 dark:border-white/5">
+                      {r.ward}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'notes',
+                  header: nt.shifts.thNotes,
+                  render: (r: ShiftEntryRecord) => (
+                    <span className="text-xs text-neutral-600 dark:text-neutral-400 truncate max-w-[200px] block" title={r.notes || ''}>
+                      {r.notes || '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: nt.shifts.thStatus,
+                  render: (r: ShiftEntryRecord) => <StatusBadge status={r.status} />,
+                },
+              ]}
+              emptyText="No shifts allotted to this nurse currently. Click 'Schedule Shift' to assign a new shift."
+            />
+          </GlassCard>
+        </div>
       )}
 
-      {/* 3. Attendance Log Tab */}
+      {/* 2. Attendance Log Tab */}
       {activeTab === 'attendance' && (
         <GlassCard className="p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
@@ -1830,7 +2541,7 @@ export function NurseShiftsPage() {
               {
                 key: 'date',
                 header: nt.shifts.thDate,
-                render: (r: AttendanceRecord) => (
+                render: (r: AttendanceRecordItem) => (
                   <div className="flex flex-col">
                     <span className="font-semibold text-neutral-900 dark:text-white">{r.date}</span>
                     <span className="text-[10px] text-neutral-500 dark:text-neutral-400">Record #{r.id}</span>
@@ -1843,14 +2554,14 @@ export function NurseShiftsPage() {
                 render: () => (
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300">
                     <Clock size={12} className="text-blue-500 shrink-0" />
-                    <span>{todayDutyTiming.dutyStart} - {todayDutyTiming.dutyEnd}</span>
+                    <span>{todayDutyTiming.hasSchedule ? `${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd}` : '—'}</span>
                   </div>
                 ),
               },
               {
                 key: 'in',
                 header: nt.shifts.thCheckIn,
-                render: (r: AttendanceRecord) => (
+                render: (r: AttendanceRecordItem) => (
                   <div className="flex flex-col items-start gap-0.5">
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                       {r.checkIn}
@@ -1867,7 +2578,7 @@ export function NurseShiftsPage() {
               {
                 key: 'out',
                 header: nt.shifts.thCheckOut,
-                render: (r: AttendanceRecord) => (
+                render: (r: AttendanceRecordItem) => (
                   r.checkOut ? (
                     <div className="flex flex-col items-start gap-0.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
@@ -1891,13 +2602,13 @@ export function NurseShiftsPage() {
               {
                 key: 'status',
                 header: nt.shifts.thStatus,
-                render: (r: AttendanceRecord) => <AttendanceStatusBadge status={r.status} />,
+                render: (r: AttendanceRecordItem) => <AttendanceStatusBadge status={r.status} />,
               },
               {
                 key: 'notes',
                 header: 'Timing & Notes',
-                render: (r: AttendanceRecord) => (
-                  <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[240px] block" title={r.notes || 'Normal attendance'}>
+                render: (r: AttendanceRecordItem) => (
+                  <span className="text-xs text-neutral-700 dark:text-neutral-300 truncate max-w-[240px] block" title={r.notes || ''}>
                     {r.notes || '—'}
                   </span>
                 ),
@@ -1905,16 +2616,16 @@ export function NurseShiftsPage() {
               {
                 key: 'source',
                 header: nt.shifts.thSource,
-                render: (r: AttendanceRecord) => (
+                render: (r: AttendanceRecordItem) => (
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
-                    {r.source || 'Live Sync'}
+                    {r.source || 'API Synced'}
                   </span>
                 ),
               },
               {
                 key: 'actions',
                 header: nt.common.actions,
-                render: (r: AttendanceRecord) => (
+                render: (r: AttendanceRecordItem) => (
                   !r.checkOut ? (
                     <Button
                       variant="destructive"
@@ -1940,7 +2651,7 @@ export function NurseShiftsPage() {
         </GlassCard>
       )}
 
-      {/* 3. Handover Notes Tab */}
+      {/* 4. Handover Notes Tab */}
       {activeTab === 'handover' && (
         <div className="w-full">
           <GlassCard className="p-5 flex flex-col h-full">
@@ -1956,20 +2667,24 @@ export function NurseShiftsPage() {
                     </h4>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                       <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                      {notes.length} Notes
+                      {filteredHandoverNotes.length} Notes
                     </span>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Patient handoffs, critical updates, and pending ward tasks between shifts
+                    Patient handoffs, relieving nurse assignments, clinical updates, and pending tasks between shifts
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <RefreshButton
+                  onClick={() => fetchHandoverNotes(true)}
+                  isRefreshing={handoverLoading}
+                />
                 <Button
                   variant="default"
                   size="sm"
-                  onClick={() => setShowCreateHandoverModal(true)}
+                  onClick={openCreateHandoverModal}
                   className="h-9 px-3.5 text-xs sm:text-sm bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white font-bold flex items-center gap-2 rounded-xl shadow-xs border border-purple-500/50 transition-all cursor-pointer whitespace-nowrap"
                   title="Create Handover"
                 >
@@ -1979,135 +2694,763 @@ export function NurseShiftsPage() {
               </div>
             </div>
 
+            {/* Handover Filters Toolbar */}
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pb-4 mb-3 border-b border-neutral-100 dark:border-slate-800/80">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                <input
+                  value={handoverSearch}
+                  onChange={(e) => setHandoverSearch(e.target.value)}
+                  placeholder="Search summary, nurse, patient, or handover ID..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={handoverStatusFilter}
+                  onChange={(e) => setHandoverStatusFilter(e.target.value)}
+                  className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer shadow-xs"
+                  title="Filter by handover status"
+                >
+                  <option value="">All Status</option>
+                  <option value="Pending">Pending</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Accepted">Accepted</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+
+                {apiShifts.length > 0 && (
+                  <select
+                    value={handoverShiftFilter}
+                    onChange={(e) => setHandoverShiftFilter(e.target.value)}
+                    className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer shadow-xs max-w-[190px]"
+                    title="Filter by shift"
+                  >
+                    <option value="">All Shifts</option>
+                    {apiShifts.map((s) => (
+                      <option key={s.id} value={String(s.id)}>
+                        #{s.id} {s.shift_name} ({s.shift_date})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <input
+                  type="date"
+                  value={handoverStartDate}
+                  onChange={(e) => setHandoverStartDate(e.target.value)}
+                  className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500"
+                  title="Start date filter"
+                />
+                <input
+                  type="date"
+                  value={handoverEndDate}
+                  onChange={(e) => setHandoverEndDate(e.target.value)}
+                  className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500"
+                  title="End date filter"
+                />
+
+                {(handoverSearch || handoverStatusFilter || handoverStartDate || handoverEndDate || handoverShiftFilter) && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setHandoverSearch('');
+                      setHandoverStatusFilter('');
+                      setHandoverStartDate('');
+                      setHandoverEndDate('');
+                      setHandoverShiftFilter('');
+                    }}
+                    className="h-8 px-2.5 text-xs text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-xl"
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+
             {/* Existing Handover Notes Stream */}
             <div className="space-y-3 max-h-[640px] overflow-y-auto pr-1">
-              {notes.length === 0 ? (
+              {handoverLoading && notes.length === 0 ? (
+                <div className="flex items-center justify-center py-12 text-xs text-neutral-500 gap-2">
+                  <RefreshCw size={16} className="animate-spin text-purple-500" />
+                  <span>Loading handover notes...</span>
+                </div>
+              ) : filteredHandoverNotes.length === 0 ? (
                 <div className="text-center py-12 text-neutral-500 text-xs flex flex-col items-center justify-center gap-2">
                   <FileText size={28} className="text-neutral-400 dark:text-neutral-600" />
-                  <span>No handover notes recorded yet.</span>
-                  <span className="text-[11px] text-neutral-400">Click &apos;Create Handover&apos; to document your shift handoff note.</span>
+                  <span>No handover notes found.</span>
+                  <span className="text-[11px] text-neutral-400">
+                    Click &apos;Create Handover&apos; to document a shift handoff note.
+                  </span>
                 </div>
               ) : (
-                notes.map(n => (
-                  <div
-                    key={n.id}
-                    className="p-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/60 dark:bg-white/[0.02] hover:bg-neutral-100/60 dark:hover:bg-white/[0.04] transition-colors space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-                      <span className="font-bold text-neutral-900 dark:text-white">{n.date}</span>
-                      <span className="text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary/10 px-2 py-0.5 rounded-md border border-primary-200 dark:border-primary/20 font-semibold text-[11px]">
-                        {n.fromNurse} → {n.toNurse}
-                      </span>
-                    </div>
+                filteredHandoverNotes.map((n) => {
+                  const fromName =
+                    n.outgoing_nurse_name ||
+                    nurseNameById.get(n.outgoing_nurse_id) ||
+                    (n.outgoing_nurse_id ? `Nurse #${n.outgoing_nurse_id}` : currentUser?.name || 'Nurse');
+                  const toName =
+                    n.incoming_nurse_name ||
+                    (n.incoming_nurse_id ? nurseNameById.get(n.incoming_nurse_id) : undefined) ||
+                    (n.incoming_nurse_id ? `Nurse #${n.incoming_nurse_id}` : 'Relieving Nurse');
+                  const matchedShift = n.shift_id ? shiftById.get(n.shift_id) : undefined;
 
-                    <p className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed font-medium">
-                      {n.summary}
-                    </p>
-
-                    {n.criticalPatients && n.criticalPatients.length > 0 && (
-                      <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Critical:</span>
-                        {n.criticalPatients.map((p: string) => (
-                          <span
-                            key={p}
-                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center gap-1"
-                          >
-                            <AlertCircle size={10} />
-                            {p}
+                  return (
+                    <div
+                      key={n.handover_id}
+                      className="p-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/60 dark:bg-white/[0.02] hover:bg-neutral-100/60 dark:hover:bg-white/[0.04] transition-colors space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                            #{n.handover_id}
                           </span>
-                        ))}
+                          <span className="font-bold text-neutral-900 dark:text-white">{n.handover_date}</span>
+                          <HandoverStatusBadge status={n.acceptance_status} />
+                          {n.shift_id && (
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
+                              {matchedShift
+                                ? `Shift #${n.shift_id}: ${matchedShift.shift_name}`
+                                : `Shift #${n.shift_id}`}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary/10 px-2 py-0.5 rounded-md border border-primary-200 dark:border-primary/20 font-semibold text-[11px]">
+                            {fromName} → {toName}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewHandover(n)}
+                            className="h-7 px-2.5 text-[11px] font-semibold rounded-lg border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center gap-1 cursor-pointer"
+                            title="View Handover Details"
+                          >
+                            <Eye size={12} />
+                            <span>View</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenEditHandover(n)}
+                            className="h-7 px-2.5 text-[11px] font-semibold rounded-lg border-purple-200 dark:border-purple-800/60 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center gap-1 cursor-pointer"
+                            title="Edit Handover Note"
+                          >
+                            <Pencil size={12} />
+                            <span>Edit</span>
+                          </Button>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                ))
+
+                      <p className="text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed font-medium">
+                        {n.summary}
+                      </p>
+
+                      {n.notes && (
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 bg-white/70 dark:bg-neutral-900/50 px-2.5 py-1.5 rounded-lg border border-neutral-200/70 dark:border-neutral-800">
+                          <span className="font-semibold text-neutral-700 dark:text-neutral-300">Notes:</span> {n.notes}
+                        </p>
+                      )}
+
+                      {n.patient_handovers && n.patient_handovers.length > 0 ? (
+                        <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mr-1">
+                            Patient Handoffs ({n.patient_handovers.length}):
+                          </span>
+                          {n.patient_handovers.map((ph, idx) => {
+                            const pName = patientNameById.get(ph.patient_id) || `Patient #${ph.patient_id}`;
+                            const rNurse = nurseNameById.get(ph.incoming_nurse_id) || `Nurse #${ph.incoming_nurse_id}`;
+                            return (
+                              <span
+                                key={`${n.handover_id}-ph-${idx}-${ph.patient_id}`}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/10 border border-purple-500/30 text-purple-700 dark:text-purple-300 flex items-center gap-1"
+                                title={ph.patient_update}
+                              >
+                                <User size={10} />
+                                {pName} → {rNurse}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (n.patient_name || n.pending_tasks) ? (
+                        <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                          {n.patient_name && (
+                            <span className="px-2 py-0.5 rounded-full font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center gap-1">
+                              <AlertCircle size={10} />
+                              {n.patient_name}
+                            </span>
+                          )}
+                          {n.pending_tasks && (
+                            <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                              <ListChecks size={10} />
+                              {n.pending_tasks}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
               )}
             </div>
           </GlassCard>
         </div>
       )}
 
-      {/* Create Handover Note Modal */}
+      {/* Create / Edit Handover Note Modal (Redesigned per Swagger schema without duplicate fields) */}
       {showCreateHandoverModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl relative">
-            <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-neutral-100 dark:border-slate-800/80">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl relative overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-neutral-100 dark:border-slate-800/80 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60">
+                <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-800/60">
                   <Sparkles size={16} className="stroke-[2.2]" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
-                    Record New Handover Note
+                  <h4 className="text-sm font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                    <span>
+                      {editingHandoverId !== null
+                        ? `Update Handover Note #${editingHandoverId}`
+                        : 'Record New Handover Note'}
+                    </span>
+                    {loadingHandoverForEdit && (
+                      <RefreshCw size={13} className="animate-spin text-purple-500" />
+                    )}
                   </h4>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Shift handoff for relieving nurse
+                    Shift handoff details, relieving nurse, and patient-specific handovers
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-md">
-                  {todayStr}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateHandoverModal(false)}
-                  className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                  title="Close"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateHandoverModal(false);
+                  setEditingHandoverId(null);
+                }}
+                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X size={18} />
+              </button>
             </div>
 
-            <div className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                  Shift Summary & Patient Handoff
-                </label>
-                <textarea
-                  className="w-full bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:border-purple-500 resize-none h-28 shadow-xs"
-                  placeholder="Detailed summary of patients, events, and shift status..."
-                  value={newNote.summary}
-                  onChange={e => setNewNote(n => ({ ...n, summary: e.target.value }))}
-                />
+            {/* Scrollable Form Body */}
+            <form onSubmit={handleSubmitHandoverNote} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+                {/* Shift, Handover Date & Upcoming Nurse */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                      Shift <span className="text-rose-500">*</span>
+                    </label>
+                    {apiShifts.length > 0 ? (
+                      <select
+                        value={handoverForm.shift_id}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, shift_id: e.target.value }))}
+                        className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                        required
+                      >
+                        <option value="">Select shift...</option>
+                        {handoverForm.shift_id && !apiShifts.some((s) => String(s.id) === handoverForm.shift_id) && (
+                          <option value={handoverForm.shift_id}>Shift #{handoverForm.shift_id}</option>
+                        )}
+                        {apiShifts.map((s) => (
+                          <option key={s.id} value={String(s.id)}>
+                            #{s.id} — {s.shift_name} ({s.shift_date}
+                            {s.start_time ? `, ${formatShiftTime(s.start_time)}` : ''})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <Input
+                        type="number"
+                        min={1}
+                        required
+                        className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
+                        placeholder="Enter numeric Shift ID (e.g. 1)"
+                        value={handoverForm.shift_id}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, shift_id: e.target.value }))}
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                      Handover Date <span className="text-rose-500">*</span>
+                    </label>
+                    <Input
+                      type="date"
+                      required
+                      className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
+                      value={handoverForm.handover_date}
+                      onChange={(e) => setHandoverForm((f) => ({ ...f, handover_date: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div className={`grid grid-cols-1 ${editingHandoverId !== null ? 'sm:grid-cols-2' : ''} gap-3.5`}>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                      Upcoming / Relieving Nurse
+                    </label>
+                    {availableNurses.length > 0 ? (
+                      <select
+                        value={handoverForm.upcoming_nurse_id}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, upcoming_nurse_id: e.target.value }))}
+                        className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                      >
+                        <option value="">Select relieving nurse (optional)...</option>
+                        {availableNurses.map((n) => (
+                          <option key={n.id} value={String(n.id)}>
+                            {n.name} (#{n.id}{n.code ? ` • ${n.code}` : ''})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <Input
+                        type="number"
+                        min={1}
+                        className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
+                        placeholder="Relieving Nurse ID (optional)"
+                        value={handoverForm.upcoming_nurse_id}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, upcoming_nurse_id: e.target.value }))}
+                      />
+                    )}
+                  </div>
+
+                  {editingHandoverId !== null && (
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                        Handover Status
+                      </label>
+                      <select
+                        value={handoverForm.status}
+                        onChange={(e) => setHandoverForm((f) => ({ ...f, status: e.target.value }))}
+                        className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Accepted">Accepted</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Rejected">Rejected</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Shift Summary */}
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                    Shift Summary <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    required
+                    className="w-full bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:border-purple-500 resize-none h-24 shadow-xs"
+                    placeholder="Overall shift summary, ward status, and key handoff events..."
+                    value={handoverForm.summary}
+                    onChange={(e) => setHandoverForm((f) => ({ ...f, summary: e.target.value }))}
+                  />
+                </div>
+
+                {/* Additional Notes */}
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                    Additional Notes
+                  </label>
+                  <textarea
+                    className="w-full bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:border-purple-500 resize-none h-16 shadow-xs"
+                    placeholder="Optional operational instructions, equipment checks, or remarks..."
+                    value={handoverForm.notes}
+                    onChange={(e) => setHandoverForm((f) => ({ ...f, notes: e.target.value }))}
+                  />
+                </div>
+
+                {/* Dynamic Patient Handovers List */}
+                <div className="pt-2 border-t border-neutral-200/80 dark:border-white/10 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                        Patient-Specific Handovers ({handoverForm.patient_handovers.length})
+                      </h5>
+                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        Assign individual patient updates, receiving nurse, and pending tasks
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddPatientHandoverRow}
+                      className="h-8 px-3 text-xs font-semibold border-purple-200 dark:border-purple-800/60 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus size={14} />
+                      <span>Add Patient Handover</span>
+                    </Button>
+                  </div>
+
+                  {handoverForm.patient_handovers.length === 0 ? (
+                    <div className="p-3 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 text-center text-[11px] text-neutral-500 dark:text-neutral-400">
+                      No patient-specific handovers added yet. Click &quot;Add Patient Handover&quot; to attach patient updates and tasks.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {handoverForm.patient_handovers.map((row, idx) => (
+                        <div
+                          key={row.key}
+                          className="p-3.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.03] space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                              Patient Handover #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePatientHandoverRow(row.key)}
+                              className="text-rose-500 hover:text-rose-600 p-1 rounded-md hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              title="Remove patient handover"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[11px] font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                                Patient <span className="text-rose-500">*</span>
+                              </label>
+                              {availablePatients.length > 0 ? (
+                                <select
+                                  value={row.patient_id}
+                                  onChange={(e) =>
+                                    handleUpdatePatientHandoverRow(row.key, 'patient_id', e.target.value)
+                                  }
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                                  required
+                                >
+                                  <option value="">Select patient...</option>
+                                  {row.patient_id &&
+                                    !availablePatients.some((p) => String(p.id) === row.patient_id) && (
+                                      <option value={row.patient_id}>Patient #{row.patient_id}</option>
+                                    )}
+                                  {availablePatients.map((p) => (
+                                    <option key={p.id} value={String(p.id)}>
+                                      {p.name} (#{p.id}{p.ward ? ` • ${p.ward}` : ''})
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  required
+                                  className="bg-white dark:bg-neutral-900 border-neutral-200 dark:border-white/10 text-xs h-9"
+                                  placeholder="Patient ID"
+                                  value={row.patient_id}
+                                  onChange={(e) =>
+                                    handleUpdatePatientHandoverRow(row.key, 'patient_id', e.target.value)
+                                  }
+                                />
+                              )}
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                                Incoming Nurse <span className="text-rose-500">*</span>
+                              </label>
+                              {availableNurses.length > 0 ? (
+                                <select
+                                  value={row.incoming_nurse_id}
+                                  onChange={(e) =>
+                                    handleUpdatePatientHandoverRow(row.key, 'incoming_nurse_id', e.target.value)
+                                  }
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                                  required
+                                >
+                                  <option value="">Select incoming nurse...</option>
+                                  {row.incoming_nurse_id &&
+                                    !availableNurses.some((n) => String(n.id) === row.incoming_nurse_id) && (
+                                      <option value={row.incoming_nurse_id}>Nurse #{row.incoming_nurse_id}</option>
+                                    )}
+                                  {availableNurses.map((n) => (
+                                    <option key={n.id} value={String(n.id)}>
+                                      {n.name} (#{n.id})
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  required
+                                  className="bg-white dark:bg-neutral-900 border-neutral-200 dark:border-white/10 text-xs h-9"
+                                  placeholder="Incoming Nurse ID"
+                                  value={row.incoming_nurse_id}
+                                  onChange={(e) =>
+                                    handleUpdatePatientHandoverRow(row.key, 'incoming_nurse_id', e.target.value)
+                                  }
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                              Patient Update <span className="text-rose-500">*</span>
+                            </label>
+                            <textarea
+                              required
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-lg p-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:border-purple-500 resize-none h-16"
+                              placeholder="Clinical update for this patient (vitals, IV fluids, observations)..."
+                              value={row.patient_update}
+                              onChange={(e) =>
+                                handleUpdatePatientHandoverRow(row.key, 'patient_update', e.target.value)
+                              }
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                              Pending Tasks
+                            </label>
+                            <Input
+                              className="bg-white dark:bg-neutral-900 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
+                              placeholder="e.g. 2 PM IV Drip, Pre-op CT scan"
+                              value={row.pending_tasks_text}
+                              onChange={(e) =>
+                                handleUpdatePatientHandoverRow(row.key, 'pending_tasks_text', e.target.value)
+                              }
+                            />
+                            <span className="text-[10px] text-neutral-400 mt-0.5 block">
+                              Separate multiple tasks with commas or new lines
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                  Critical Patients
-                </label>
-                <Input
-                  className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
-                  placeholder="e.g. Eleanor Vance, Tony Stark"
-                  value={newNote.criticalPatients}
-                  onChange={e => setNewNote(n => ({ ...n, criticalPatients: e.target.value }))}
-                />
+              {/* Sticky Footer */}
+              <div className="px-5 sm:px-6 py-3.5 border-t border-neutral-100 dark:border-slate-800/80 flex items-center justify-end gap-2 bg-neutral-50/70 dark:bg-neutral-900 shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setShowCreateHandoverModal(false);
+                    setEditingHandoverId(null);
+                  }}
+                  className="rounded-xl text-xs font-semibold"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isSubmittingNote}
+                  className="font-bold h-9 px-4 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white shadow-xs rounded-xl flex items-center gap-2 cursor-pointer"
+                >
+                  {isSubmittingNote ? (
+                    <RefreshCw size={14} className="animate-spin" />
+                  ) : editingHandoverId !== null ? (
+                    <CheckCircle2 size={14} />
+                  ) : (
+                    <Plus size={14} className="stroke-[2.2]" />
+                  )}
+                  <span>
+                    {editingHandoverId !== null
+                      ? 'Update Handover Note'
+                      : 'Save & Dispatch Handover Note'}
+                  </span>
+                </Button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-              <div>
-                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                  Pending Tasks
-                </label>
-                <Input
-                  className="bg-neutral-50 dark:bg-neutral-900/80 border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white h-9"
-                  placeholder="e.g. 2 PM IV Drip, Pre-op CT scan"
-                  value={newNote.pendingTasks}
-                  onChange={e => setNewNote(n => ({ ...n, pendingTasks: e.target.value }))}
-                />
+      {/* View Handover Details Modal (GET /api/v1/nurses/{nurse_id}/handover-notes/{note_id}) */}
+      {showViewHandoverModal && selectedHandoverDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl relative overflow-hidden">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-neutral-100 dark:border-slate-800/80 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-800/60">
+                  <FileText size={16} className="stroke-[2.2]" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
+                      Handover Note #{selectedHandoverDetail.handover_id}
+                    </h4>
+                    <HandoverStatusBadge status={selectedHandoverDetail.acceptance_status} />
+                    {loadingHandoverDetail && (
+                      <RefreshCw size={13} className="animate-spin text-purple-500" />
+                    )}
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    Handover Date: {selectedHandoverDetail.handover_date}
+                    {selectedHandoverDetail.shift_id ? ` • Shift #${selectedHandoverDetail.shift_id}` : ''}
+                  </p>
+                </div>
               </div>
-
-              <Button
-                className="w-full font-bold h-10 mt-2 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white shadow-xs rounded-xl"
-                size="sm"
-                disabled={isSubmittingNote}
-                onClick={handleAddHandoverNote}
+              <button
+                type="button"
+                onClick={() => setShowViewHandoverModal(false)}
+                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                title="Close"
               >
-                {isSubmittingNote ? (
-                  <RefreshCw size={14} className="mr-2 animate-spin" />
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200/80 dark:border-white/10">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
+                    Outgoing Nurse
+                  </span>
+                  <span className="font-bold text-neutral-900 dark:text-white mt-0.5 block">
+                    {selectedHandoverDetail.outgoing_nurse_name ||
+                      nurseNameById.get(selectedHandoverDetail.outgoing_nurse_id) ||
+                      `Nurse #${selectedHandoverDetail.outgoing_nurse_id}`}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
+                    Incoming / Relieving Nurse
+                  </span>
+                  <span className="font-bold text-neutral-900 dark:text-white mt-0.5 block">
+                    {selectedHandoverDetail.incoming_nurse_name ||
+                      (selectedHandoverDetail.incoming_nurse_id
+                        ? nurseNameById.get(selectedHandoverDetail.incoming_nurse_id) ||
+                          `Nurse #${selectedHandoverDetail.incoming_nurse_id}`
+                        : 'Not assigned')}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <h5 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
+                  Shift Summary
+                </h5>
+                <p className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200/80 dark:border-white/10 text-neutral-800 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap">
+                  {selectedHandoverDetail.summary}
+                </p>
+              </div>
+
+              {selectedHandoverDetail.notes && (
+                <div>
+                  <h5 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
+                    Additional Notes
+                  </h5>
+                  <p className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200/80 dark:border-white/10 text-neutral-700 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap">
+                    {selectedHandoverDetail.notes}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <h5 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
+                  Patient Handovers ({selectedHandoverDetail.patient_handovers.length})
+                </h5>
+                {selectedHandoverDetail.patient_handovers.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {selectedHandoverDetail.patient_handovers.map((ph, idx) => {
+                      const pName = patientNameById.get(ph.patient_id) || `Patient #${ph.patient_id}`;
+                      const rNurse = nurseNameById.get(ph.incoming_nurse_id) || `Nurse #${ph.incoming_nurse_id}`;
+                      return (
+                        <div
+                          key={`detail-ph-${idx}-${ph.patient_id}`}
+                          className="p-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
+                              <User size={13} className="text-purple-500" />
+                              {pName} (#{ph.patient_id})
+                            </span>
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
+                              Incoming: {rNurse}
+                            </span>
+                          </div>
+                          <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                            {ph.patient_update}
+                          </p>
+                          {ph.pending_tasks && ph.pending_tasks.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {ph.pending_tasks.map((task, tIdx) => (
+                                <span
+                                  key={`task-${tIdx}`}
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300"
+                                >
+                                  {task}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : selectedHandoverDetail.patient_name || selectedHandoverDetail.pending_tasks ? (
+                  <div className="p-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-white/[0.02] space-y-1.5">
+                    {selectedHandoverDetail.patient_name && (
+                      <p className="font-semibold text-neutral-800 dark:text-neutral-200">
+                        Patient: {selectedHandoverDetail.patient_name}
+                      </p>
+                    )}
+                    {selectedHandoverDetail.pending_tasks && (
+                      <p className="text-neutral-600 dark:text-neutral-300">
+                        Pending Tasks: {selectedHandoverDetail.pending_tasks}
+                      </p>
+                    )}
+                  </div>
                 ) : (
-                  <Plus size={14} className="mr-2 stroke-[2.2]" />
+                  <p className="text-neutral-400 italic">No patient-specific handovers attached.</p>
                 )}
-                + Save & Dispatch Handover Note
+              </div>
+
+              {(selectedHandoverDetail.created_at || selectedHandoverDetail.updated_at) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-200/80 dark:border-white/10 text-[11px] text-neutral-400">
+                  {selectedHandoverDetail.created_at && (
+                    <span>Created: {new Date(selectedHandoverDetail.created_at).toLocaleString()}</span>
+                  )}
+                  {selectedHandoverDetail.updated_at && (
+                    <span>Updated: {new Date(selectedHandoverDetail.updated_at).toLocaleString()}</span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 sm:px-6 py-3.5 border-t border-neutral-100 dark:border-slate-800/80 flex items-center justify-end gap-2 bg-neutral-50/70 dark:bg-neutral-900 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleOpenEditHandover(selectedHandoverDetail)}
+                className="rounded-xl text-xs font-semibold border-purple-200 dark:border-purple-800/60 text-purple-700 dark:text-purple-300 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Pencil size={13} />
+                <span>Edit Handover</span>
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => setShowViewHandoverModal(false)}
+                className="rounded-xl text-xs font-semibold bg-neutral-800 hover:bg-neutral-900 text-white cursor-pointer"
+              >
+                Close
               </Button>
             </div>
           </div>
@@ -2262,7 +3605,7 @@ export function NurseShiftsPage() {
                 </label>
                 <Input
                   className="bg-white dark:bg-neutral-900 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400"
-                  placeholder="e.g. Arrived on time for ICU shift duty..."
+                  placeholder="Optional attendance remarks..."
                   value={attendanceForm.notes}
                   onChange={e => setAttendanceForm(f => ({ ...f, notes: e.target.value }))}
                 />
@@ -2347,37 +3690,26 @@ export function NurseShiftsPage() {
                 <span className="text-neutral-500 dark:text-neutral-400 font-semibold">Assigned Nurse:</span>
                 <span className="text-neutral-900 dark:text-white font-bold flex items-center gap-1.5">
                   <Users size={14} className="text-primary-600 dark:text-primary-400" />
-                  {currentUser?.name || 'Nurse Clara Oswald'} (ID: #{activeNurseId})
+                  {displayNurseName} (ID: #{nurseDetails?.id || activeNurseId})
                 </span>
               </div>
 
-              {/* Shift Name / Rotation Template Selector */}
-              <div>
-                <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
-                  Shift Name <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  className="w-full h-10 rounded-xl border border-neutral-300 dark:border-white/15 bg-white dark:bg-neutral-950 text-neutral-900 dark:text-white px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:border-blue-500 transition-all cursor-pointer"
-                  value={newShiftForm.shift_name}
-                  onChange={e => {
-                    const name = e.target.value;
-                    let start = '07:00:00';
-                    let end = '19:00:00';
-                    if (name === 'Morning Shift') { start = '06:00:00'; end = '14:00:00'; }
-                    else if (name === 'Afternoon Shift') { start = '14:00:00'; end = '22:00:00'; }
-                    else if (name === 'Night Shift') { start = '22:00:00'; end = '06:00:00'; }
-                    setNewShiftForm(f => ({ ...f, shift_name: name, start_time: start, end_time: end }));
-                  }}
-                >
-                  <option value="Day Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Day Shift (07:00 AM - 07:00 PM) • 12 Hours</option>
-                  <option value="Morning Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Morning Shift (06:00 AM - 02:00 PM) • 8 Hours</option>
-                  <option value="Afternoon Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Afternoon Shift (02:00 PM - 10:00 PM) • 8 Hours</option>
-                  <option value="Night Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Night Shift (10:00 PM - 06:00 AM) • 8 Hours</option>
-                </select>
-              </div>
-
-              {/* Date and Ward */}
+              {/* Shift Name & Date */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                    Shift Name <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-10 rounded-xl font-medium"
+                    value={newShiftForm.shift_name}
+                    onChange={e => setNewShiftForm(f => ({ ...f, shift_name: e.target.value }))}
+                    placeholder="e.g. Morning, Afternoon, Night"
+                    maxLength={50}
+                    required
+                  />
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
                     Shift Date <span className="text-rose-500">*</span>
@@ -2388,17 +3720,6 @@ export function NurseShiftsPage() {
                     value={newShiftForm.shift_date}
                     onChange={e => setNewShiftForm(f => ({ ...f, shift_date: e.target.value }))}
                     required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
-                    Ward / Unit
-                  </label>
-                  <Input
-                    className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-10 rounded-xl font-medium"
-                    value={newShiftForm.ward}
-                    onChange={e => setNewShiftForm(f => ({ ...f, ward: e.target.value }))}
-                    placeholder="e.g. ICU & General"
                   />
                 </div>
               </div>
