@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   MessageSquare,
   Send,
@@ -17,6 +17,8 @@ import {
   Zap,
   X,
   Eye,
+  Pencil,
+  Trash2,
   Calendar,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -31,16 +33,26 @@ import {
   listPatientsApi,
   listNursePatientsApi,
   listNursePatientStatusesApi,
+  listNursesApi,
+  getNurseByIdApi,
+  listStaffApi,
   listDoctorsApi,
+  getDoctorByIdApi,
   listAppointmentsApi,
   getPatientAppointmentsApi,
+  getAppointmentByIdApi,
   getPatientByIdApi,
   createPatientUpdateApi,
   getPatientUpdatesApi,
+  getPatientUpdateByIdApi,
+  updatePatientUpdateApi,
   createEmergencyAlertApi,
   listNurseEmergencyAlertsApi,
   getNurseEmergencyAlertByIdApi,
+  updateNurseEmergencyAlertApi,
+  deleteNurseEmergencyAlertApi,
   parseNurseId,
+  clearApiCache,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -56,6 +68,7 @@ export const ABNORMAL_ACTIVITIES = [
   'Cardiac Arrhythmia',
   'Code Blue / Cardiac Arrest',
   'Sudden Unresponsiveness / Fall',
+  'Other',
 ];
 
 interface PatientOption {
@@ -85,6 +98,7 @@ export interface EmergencyAlertRecord {
   id: number;
   patient_id: number;
   nurse_id: number;
+  appointment_id?: number | null;
   emergency_type: string;
   message: string;
   created_at: string;
@@ -166,14 +180,161 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
  * Schema: EmergencyAlertResponse { id, patient_id, nurse_id, emergency_type, message, created_at }
  */
 const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
+  const rawAppt = item?.appointment_id ?? item?.appointmentId ?? item?.appointment?.id;
+  const parsedAppt = rawAppt !== undefined && rawAppt !== null && rawAppt !== '' ? Number(rawAppt) : null;
   return {
     id: Number(item?.id ?? item?.alert_id ?? 0),
     patient_id: Number(item?.patient_id ?? item?.patientId ?? 0),
     nurse_id: Number(item?.nurse_id ?? item?.nurseId ?? 0),
+    appointment_id: parsedAppt !== null && Number.isFinite(parsedAppt) && parsedAppt > 0 ? parsedAppt : null,
     emergency_type: String(item?.emergency_type || item?.emergencyType || item?.type || 'Emergency Alert'),
     message: String(item?.message || item?.notes || item?.description || ''),
     created_at: String(item?.created_at || item?.createdAt || item?.timestamp || ''),
   };
+};
+
+const formatDoctorNameClean = (raw?: string | null): string => {
+  const val = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!val || val === '—') return '';
+  const lower = val.toLowerCase();
+  if (lower === 'physician' || lower === 'dr. physician' || lower === 'attending physician') return '';
+  return /^dr\.?\s/i.test(val) ? val : `Dr. ${val}`;
+};
+
+const getDoctorFromAppointment = (
+  appt: any,
+  docMap: Map<string, { id: number; name: string; specialty?: string }>
+): string => {
+  if (!appt || typeof appt !== 'object') return '';
+  const direct = formatDoctorNameClean(appt.doctor_name || appt.doctorName);
+  if (direct) return direct;
+
+  if (appt.doctor && typeof appt.doctor === 'object') {
+    const nested = formatDoctorNameClean(
+      appt.doctor.full_name ||
+        appt.doctor.name ||
+        `${appt.doctor.first_name || ''} ${appt.doctor.last_name || ''}`.trim() ||
+        appt.doctor.user?.full_name ||
+        appt.doctor.user?.name
+    );
+    if (nested) return nested;
+  }
+
+  const idCandidates = [
+    appt.doctor_id,
+    appt.doctorId,
+    appt.doctor?.id,
+    appt.doctor?.doctor_id,
+    appt.doctor?.user_id,
+  ].filter(v => v !== undefined && v !== null && String(v).trim() !== '');
+
+  for (const cand of idCandidates) {
+    const matched = docMap.get(String(cand).trim());
+    if (matched?.name) return matched.name;
+  }
+
+  return '';
+};
+
+const PATIENT_UPDATE_EDITS_KEY = 'nexacare_patient_update_edits_v1';
+
+interface PatientUpdateEditOverride {
+  update_type?: string;
+  message?: string;
+  severity?: 'NORMAL' | 'WARNING' | 'CRITICAL';
+}
+
+const readPatientUpdateEdits = (): Record<string, PatientUpdateEditOverride> => {
+  try {
+    const raw = localStorage.getItem(PATIENT_UPDATE_EDITS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const savePatientUpdateEditOverride = (
+  updateId: number | string,
+  override: PatientUpdateEditOverride
+) => {
+  try {
+    const map = readPatientUpdateEdits();
+    map[String(updateId)] = override;
+    localStorage.setItem(PATIENT_UPDATE_EDITS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const deletePatientUpdateEditOverride = (updateId: number | string) => {
+  try {
+    const map = readPatientUpdateEdits();
+    if (String(updateId) in map) {
+      delete map[String(updateId)];
+      localStorage.setItem(PATIENT_UPDATE_EDITS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const applyPatientUpdateOverride = (update: PatientUpdate): PatientUpdate => {
+  const overrides = readPatientUpdateEdits();
+  const patch = overrides[String(update.update_id ?? update.id ?? '')];
+  if (!patch) return update;
+  return {
+    ...update,
+    update_type: patch.update_type ?? update.update_type,
+    message: patch.message ?? update.message,
+    severity: patch.severity ?? update.severity,
+  };
+};
+
+interface LivePatientDetails {
+  name?: string;
+  room?: string;
+  phone?: string;
+  gender?: string;
+  bloodGroup?: string;
+}
+
+const extractPatientDetailsFromApi = (res: any): LivePatientDetails | null => {
+  const raw = res?.data && !Array.isArray(res.data) ? res.data : res;
+  if (!raw || typeof raw !== 'object') return null;
+
+  const fullName =
+    `${raw.first_name || ''} ${raw.last_name || ''}`.trim() ||
+    raw.name ||
+    raw.full_name ||
+    undefined;
+
+  const bed = raw.bed_allocation;
+  const bedRoom =
+    bed && typeof bed === 'object'
+      ? [bed.floor_name, bed.room_name, bed.bed_name || (bed.bed_number ? `Bed ${bed.bed_number}` : '')]
+          .filter(Boolean)
+          .join(' / ')
+      : typeof bed === 'string'
+      ? bed
+      : '';
+  const room = raw.room || raw.ward || bedRoom || undefined;
+
+  return {
+    name: fullName,
+    room,
+    phone: raw.phone || raw.mobile_number || raw.contact_number || undefined,
+    gender: raw.gender || undefined,
+    bloodGroup: raw.blood_group || raw.bloodGroup || undefined,
+  };
+};
+
+const parsePatientNumericId = (idVal: string | number | undefined, fallbackDbId?: number): number => {
+  if (typeof idVal === 'number' && Number.isFinite(idVal) && idVal > 0) return idVal;
+  const parsed = parseInt(String(idVal || '').replace(/\D/g, ''), 10);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return fallbackDbId || 1;
 };
 
 export function NurseCommunicationPage() {
@@ -199,7 +360,11 @@ export function NurseCommunicationPage() {
   const [activeTab, setActiveTab] = useState<'patient-updates' | 'emergency-alerts'>('patient-updates');
 
   const [patients, setPatients] = useState<PatientOption[]>([]);
-  const [selectedPatient, setSelectedPatient] = useState<string>('');
+  // Separate patient selection state per tab
+  const [updateTabPatientId, setUpdateTabPatientId] = useState<string>('');
+  const [emergencyTabPatientId, setEmergencyTabPatientId] = useState<string>('');
+  const [modalUpdatePatientId, setModalUpdatePatientId] = useState<string>('');
+
   const [patientUpdates, setPatientUpdates] = useState<PatientUpdate[]>([]);
   const [emergencyAlerts, setEmergencyAlerts] = useState<EmergencyAlertRecord[]>([]);
 
@@ -212,11 +377,37 @@ export function NurseCommunicationPage() {
   const [severityFilter, setSeverityFilter] = useState<'ALL' | 'NORMAL' | 'WARNING' | 'CRITICAL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Patient Record Update View & Edit Modal states
+  const [selectedUpdateDetail, setSelectedUpdateDetail] = useState<PatientUpdate | null>(null);
+  const [loadingUpdateDetail, setLoadingUpdateDetail] = useState(false);
+  const [viewingUpdatePatientDetails, setViewingUpdatePatientDetails] = useState<LivePatientDetails | null>(null);
+  const [editingUpdate, setEditingUpdate] = useState<PatientUpdate | null>(null);
+  const [loadingEditUpdate, setLoadingEditUpdate] = useState(false);
+  const [editingUpdatePatientDetails, setEditingUpdatePatientDetails] = useState<LivePatientDetails | null>(null);
+  const [editUpdateType, setEditUpdateType] = useState('Status Update');
+  const [editUpdateSeverity, setEditUpdateSeverity] = useState<'NORMAL' | 'WARNING' | 'CRITICAL'>('NORMAL');
+  const [editUpdateMessage, setEditUpdateMessage] = useState('');
+  const [isSavingUpdateEdit, setIsSavingUpdateEdit] = useState(false);
+  const editUpdateReqIdRef = useRef(0);
+  const viewUpdateReqIdRef = useRef(0);
+
   // Filter & Search states for Emergency Alerts table
   const [alertSearchQuery, setAlertSearchQuery] = useState('');
   const [alertPatientScope, setAlertPatientScope] = useState<'ALL' | 'SELECTED'>('ALL');
   const [selectedAlertDetail, setSelectedAlertDetail] = useState<EmergencyAlertRecord | null>(null);
   const [loadingAlertDetail, setLoadingAlertDetail] = useState(false);
+
+  // Emergency Alert Modals states (Create, Edit, Delete)
+  const [showEmergencyAlertModal, setShowEmergencyAlertModal] = useState(false);
+  const [editingAlert, setEditingAlert] = useState<EmergencyAlertRecord | null>(null);
+  const [loadingEditAlert, setLoadingEditAlert] = useState(false);
+  const [editAlertType, setEditAlertType] = useState<string>(ABNORMAL_ACTIVITIES[0]);
+  const [editCustomAlertType, setEditCustomAlertType] = useState<string>('');
+  const [editAlertAppointmentId, setEditAlertAppointmentId] = useState<string>('');
+  const [editAlertMessage, setEditAlertMessage] = useState<string>('');
+  const [isSavingAlertEdit, setIsSavingAlertEdit] = useState(false);
+  const [deletingAlert, setDeletingAlert] = useState<EmergencyAlertRecord | null>(null);
+  const [isDeletingAlert, setIsDeletingAlert] = useState(false);
 
   // Form states: Clinical Updates
   const [updateText, setUpdateText] = useState('');
@@ -225,10 +416,19 @@ export function NurseCommunicationPage() {
   const [isSendingUpdate, setIsSendingUpdate] = useState(false);
   const [showClinicalUpdateModal, setShowClinicalUpdateModal] = useState(false);
 
-  useOverlayScrollLock(showClinicalUpdateModal || Boolean(selectedAlertDetail));
+  useOverlayScrollLock(
+    showClinicalUpdateModal ||
+    showEmergencyAlertModal ||
+    Boolean(selectedAlertDetail) ||
+    Boolean(selectedUpdateDetail) ||
+    Boolean(editingUpdate) ||
+    Boolean(editingAlert) ||
+    Boolean(deletingAlert)
+  );
 
   // Form states: Emergency Alert to Attending Doctor
   const [abnormalActivity, setAbnormalActivity] = useState<string>('Critical Vitals Spike');
+  const [customEmergencyType, setCustomEmergencyType] = useState<string>('');
   const [emergencyNotes, setEmergencyNotes] = useState<string>('');
   const [isSendingAlert, setIsSendingAlert] = useState(false);
 
@@ -259,48 +459,211 @@ export function NurseCommunicationPage() {
 
   // Doctors lookup map
   const [doctorsMap, setDoctorsMap] = useState<Map<string, { id: number; name: string; specialty?: string }>>(new Map());
+  const doctorsMapRef = useRef(doctorsMap);
+  doctorsMapRef.current = doctorsMap;
+  // Nurses lookup map (Nurse ID -> Name & code)
+  const [nursesMap, setNursesMap] = useState<Map<number, { id: number; name: string; code?: string }>>(new Map());
+  const fetchedNurseIdsRef = useRef<Set<number>>(new Set());
+  // Appointments lookup caches from backend API
+  const [allAppointmentsByPatient, setAllAppointmentsByPatient] = useState<Map<number, any[]>>(new Map());
+  const [appointmentsByIdMap, setAppointmentsByIdMap] = useState<Map<number, any>>(new Map());
+  const appointmentsByIdRef = useRef(appointmentsByIdMap);
+  appointmentsByIdRef.current = appointmentsByIdMap;
+  const fetchedAppointmentIdsRef = useRef<Set<number>>(new Set());
+  const fetchedDoctorIdsRef = useRef<Set<string>>(new Set());
   // Appointments for the selected patient
   const [patientAppointments, setPatientAppointments] = useState<any[]>([]);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<string>('');
+  const [editAlertAppointments, setEditAlertAppointments] = useState<any[]>([]);
 
-  // 1. Load live inpatients, doctors, and appointments from backend
+  // Fetch nurse profile details from GET /api/v1/nurses/{nurse_id} (NurseDetailResponse.full_name)
+  const fetchNurseDetailsByIds = useCallback(async (ids: Array<number | string | null | undefined>) => {
+    const missingIds = Array.from(
+      new Set(
+        ids
+          .map(v => Number(v))
+          .filter(n => Number.isFinite(n) && n > 0 && !fetchedNurseIdsRef.current.has(n))
+      )
+    );
+    if (missingIds.length === 0) return;
+
+    missingIds.forEach(id => fetchedNurseIdsRef.current.add(id));
+
+    const results = await Promise.allSettled(missingIds.map(id => getNurseByIdApi(id)));
+    const resolvedEntries: Array<{ id: number; name: string; code?: string }> = [];
+
+    results.forEach((res, idx) => {
+      const requestedId = missingIds[idx];
+      if (res.status !== 'fulfilled' || !res.value) return;
+      const raw: any = (res.value as any)?.data ?? res.value;
+      if (!raw || typeof raw !== 'object') return;
+      const fullName = String(
+        raw.full_name ||
+        raw.name ||
+        `${raw.first_name || ''} ${raw.last_name || ''}`.trim() ||
+        raw.user?.full_name ||
+        raw.staff?.full_name ||
+        ''
+      ).trim();
+      const recId = Number(raw.id || requestedId);
+      if (fullName && Number.isFinite(recId) && recId > 0) {
+        resolvedEntries.push({
+          id: recId,
+          name: fullName,
+          code: raw.nurse_code ? String(raw.nurse_code) : undefined,
+        });
+      }
+    });
+
+    if (resolvedEntries.length > 0) {
+      setNursesMap(prev => {
+        const next = new Map(prev);
+        resolvedEntries.forEach(entry => next.set(entry.id, entry));
+        return next;
+      });
+    }
+  }, []);
+
+  const resolveNurseInfo = useCallback(
+    (nId?: number | null, fallbackMessage?: string): { id: number; name: string } => {
+      const numericId = Number(nId) || Number(nurseId) || 0;
+      const mapped = numericId ? nursesMap.get(numericId) : undefined;
+      if (mapped?.name) {
+        return { id: numericId, name: mapped.name };
+      }
+
+      const cachedDbId = Number(
+        localStorage.getItem('nexacare_current_nurse_db_id') ||
+        localStorage.getItem('nexacare_current_nurse_numeric_id') ||
+        0
+      );
+      if (
+        numericId > 0 &&
+        (numericId === Number(nurseId) || (cachedDbId > 0 && numericId === cachedDbId)) &&
+        currentUser?.name
+      ) {
+        return { id: numericId, name: currentUser.name };
+      }
+
+      if (fallbackMessage) {
+        const matchTriggered = fallbackMessage.match(/triggered by\s+(.+?)\s+for\s+/i);
+        if (matchTriggered?.[1]?.trim()) {
+          return { id: numericId, name: matchTriggered[1].trim() };
+        }
+        const matchReported = fallbackMessage.match(/\(Reported by:\s*([^)]+)\)/i);
+        if (matchReported?.[1]?.trim()) {
+          return { id: numericId, name: matchReported[1].trim() };
+        }
+      }
+
+      return { id: numericId, name: '' };
+    },
+    [nursesMap, nurseId, currentUser?.name]
+  );
+
+  // 1. Load live inpatients, doctors, nurses, and appointments from backend
   useEffect(() => {
     let isMounted = true;
     async function loadPatients() {
       setLoadingPatients(true);
       try {
-        const [nurseStatusRes, nursePatRes, patRes, doctorsRes, apptsRes] = await Promise.allSettled([
+        const [nurseStatusRes, nursePatRes, patRes, doctorsRes, apptsRes, nursesRes, staffRes] = await Promise.allSettled([
           listNursePatientStatusesApi(nurseId, { page: 1, size: 100 }),
           listNursePatientsApi(nurseId, { page: 1, size: 100 }),
           listPatientsApi({ page: 1, size: 200 }),
           listDoctorsApi({ page: 1, size: 1000 }),
           listAppointmentsApi({ page: 1, size: 1000 }),
+          listNursesApi({ page: 1, size: 200 }).catch(() => null),
+          listStaffApi({ page: 1, size: 200 }).catch(() => null),
         ]);
 
         if (!isMounted) return;
 
-        // Build doctors map
+        // Build doctors map indexed by id, doctor_id, and user_id
         const docMap = new Map<string, { id: number; name: string; specialty?: string }>();
         if (doctorsRes.status === 'fulfilled') {
-          const raw = (doctorsRes.value as any)?.data ?? doctorsRes.value;
-          const docItems: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+          const docItems = unwrapList(doctorsRes.value);
           docItems.forEach((d: any) => {
-            const docId = d.id ?? d.doctor_id;
-            const docName = (d.name || `${d.first_name || ''} ${d.last_name || ''}`).trim();
-            const formattedName = docName.startsWith('Dr.') ? docName : `Dr. ${docName}`;
-            if (docId != null) {
-              docMap.set(String(docId), { id: Number(docId), name: formattedName, specialty: d.specialty || d.department });
+            const docId = d.id ?? d.doctor_id ?? d.user_id;
+            const rawName =
+              d.full_name ||
+              d.name ||
+              d.doctor_name ||
+              `${d.first_name || ''} ${d.last_name || ''}`.trim() ||
+              d.user?.full_name ||
+              d.user?.name ||
+              '';
+            const formattedName = formatDoctorNameClean(rawName);
+            if (docId != null && formattedName) {
+              const entry = {
+                id: Number(docId),
+                name: formattedName,
+                specialty: d.specialty || d.department_name || d.department,
+              };
+              [d.id, d.doctor_id, d.user_id].forEach((k: any) => {
+                if (k !== undefined && k !== null && String(k).trim() !== '') {
+                  docMap.set(String(k).trim(), entry);
+                  fetchedDoctorIdsRef.current.add(String(k).trim());
+                }
+              });
             }
           });
         }
         setDoctorsMap(docMap);
 
-        // Build appointments map by patient_id
+        // Seed nurses map from listNursesApi + listStaffApi
+        const seededNurses = new Map<number, { id: number; name: string; code?: string }>();
+        const staffByUserId = new Map<number, string>();
+        if (staffRes.status === 'fulfilled' && staffRes.value) {
+          const sItems = unwrapList(staffRes.value);
+          sItems.forEach((s: any) => {
+            const uId = Number(s.user_id ?? s.id);
+            const sName = String(s.full_name || s.name || `${s.first_name || ''} ${s.last_name || ''}`.trim()).trim();
+            if (Number.isFinite(uId) && uId > 0 && sName) {
+              staffByUserId.set(uId, sName);
+            }
+          });
+        }
+        if (nursesRes.status === 'fulfilled' && nursesRes.value) {
+          const nItems = unwrapList(nursesRes.value);
+          nItems.forEach((n: any) => {
+            const nRecId = Number(n.id);
+            const uId = Number(n.user_id);
+            const nName = String(
+              n.full_name ||
+              n.name ||
+              (Number.isFinite(uId) ? staffByUserId.get(uId) : '') ||
+              ''
+            ).trim();
+            if (Number.isFinite(nRecId) && nRecId > 0 && nName) {
+              seededNurses.set(nRecId, {
+                id: nRecId,
+                name: nName,
+                code: n.nurse_code ? String(n.nurse_code) : undefined,
+              });
+              fetchedNurseIdsRef.current.add(nRecId);
+            }
+          });
+        }
+        if (seededNurses.size > 0) {
+          setNursesMap(prev => {
+            const next = new Map(prev);
+            seededNurses.forEach((v, k) => next.set(k, v));
+            return next;
+          });
+        }
+
+        // Build appointments maps by patient_id and by appointment id
         const apptsByPatient = new Map<number, any[]>();
+        const apptsById = new Map<number, any>();
         if (apptsRes.status === 'fulfilled') {
           const raw = (apptsRes.value as any)?.data ?? apptsRes.value;
           const apptItems: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
           apptItems.forEach((apt: any) => {
+            const aId = Number(apt?.id);
+            if (Number.isFinite(aId) && aId > 0) {
+              apptsById.set(aId, apt);
+            }
             const pId = Number(apt.patient_id ?? apt.patientId ?? apt.patient?.id);
             if (pId) {
               const list = apptsByPatient.get(pId) || [];
@@ -308,7 +671,18 @@ export function NurseCommunicationPage() {
               apptsByPatient.set(pId, list);
             }
           });
+          apptsByPatient.forEach((arr, key) => {
+            arr.sort((a: any, b: any) => {
+              const dA = String(a?.appointment_date || a?.date || '');
+              const dB = String(b?.appointment_date || b?.date || '');
+              if (dA !== dB) return dB.localeCompare(dA);
+              return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+            });
+            apptsByPatient.set(key, arr);
+          });
         }
+        setAllAppointmentsByPatient(apptsByPatient);
+        setAppointmentsByIdMap(apptsById);
 
         const resolveDoctorAndAppt = (pId: number, rawP: any) => {
           const pAppts = apptsByPatient.get(pId) || [];
@@ -318,36 +692,20 @@ export function NurseCommunicationPage() {
           let apptNumber = '';
 
           if (firstAppt) {
-            apptId = String(firstAppt.id || '');
+            apptId = firstAppt.id != null ? String(firstAppt.id) : '';
             apptNumber = firstAppt.appointment_number || (apptId ? `APT-${apptId}` : '');
-            if (firstAppt.doctor_name) {
-              const name = firstAppt.doctor_name.trim();
-              docName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
-            } else if (firstAppt.doctor_id && docMap.has(String(firstAppt.doctor_id))) {
-              docName = docMap.get(String(firstAppt.doctor_id))!.name;
-            }
+            docName = getDoctorFromAppointment(firstAppt, docMap);
           }
 
           if (!docName) {
-            const dId = rawP.doctor_id ?? rawP.doctorId ?? rawP.assigned_doctor_id;
-            if (dId && docMap.has(String(dId))) {
-              docName = docMap.get(String(dId))!.name;
-            } else if (rawP.doctor_name || rawP.attending_physician || rawP.doctor) {
-              const name = String(rawP.doctor_name || rawP.attending_physician || rawP.doctor).trim();
-              if (name && name.toLowerCase() !== 'dr. physician') {
-                docName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
-              }
-            }
-          }
-
-          if (!docName) {
-            const defaultDoc = Array.from(docMap.values())[0];
-            docName = defaultDoc?.name || 'Dr. Sarah Vance';
-          }
-
-          if (!apptId) {
-            apptId = `${pId}01`;
-            apptNumber = `APT-20261116${pId}`;
+            docName = getDoctorFromAppointment(
+              {
+                doctor_id: rawP.doctor_id ?? rawP.doctorId ?? rawP.assigned_doctor_id,
+                doctor_name: rawP.doctor_name || rawP.attending_physician || (typeof rawP.doctor === 'string' ? rawP.doctor : ''),
+                doctor: typeof rawP.doctor === 'object' ? rawP.doctor : undefined,
+              },
+              docMap
+            );
           }
 
           return { docName, apptId, apptNumber };
@@ -419,7 +777,10 @@ export function NurseCommunicationPage() {
         const list = Array.from(map.values());
         if (list.length > 0) {
           setPatients(list);
-          setSelectedPatient(prev => (prev && map.has(Number(prev)) ? prev : String(list[0].id)));
+          const defaultId = String(list[0].id);
+          setUpdateTabPatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
+          setEmergencyTabPatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
+          setModalUpdatePatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
         }
       } catch (err) {
         console.warn('Failed to load patients for communication:', err);
@@ -440,10 +801,18 @@ export function NurseCommunicationPage() {
     return map;
   }, [patients]);
 
-  // Current active patient object
-  const activePatient = useMemo(() => {
-    return patients.find(p => String(p.id) === String(selectedPatient)) || patients[0];
-  }, [patients, selectedPatient]);
+  // Active patient per tab (Patient Record Updates vs Emergency Alerts)
+  const updateTabPatient = useMemo(() => {
+    return patients.find(p => String(p.id) === String(updateTabPatientId)) || patients[0];
+  }, [patients, updateTabPatientId]);
+
+  const emergencyTabPatient = useMemo(() => {
+    return patients.find(p => String(p.id) === String(emergencyTabPatientId)) || patients[0];
+  }, [patients, emergencyTabPatientId]);
+
+  const modalUpdatePatient = useMemo(() => {
+    return patients.find(p => String(p.id) === String(modalUpdatePatientId)) || updateTabPatient;
+  }, [patients, modalUpdatePatientId, updateTabPatient]);
 
   // 2. Fetch Patient Updates for the selected patient via GET /api/v1/nurse/patient-updates/{patient_id}
   const fetchPatientUpdates = useCallback(async (patientIdNum: number, showToastFeedback = false) => {
@@ -452,7 +821,9 @@ export function NurseCommunicationPage() {
     try {
       const res = await getPatientUpdatesApi(patientIdNum);
       const rawItems = unwrapList(res);
-      const normalizedItems = rawItems.map((it: any) => normalizePatientUpdate(it, patientIdNum));
+      const normalizedItems = rawItems.map((it: any) =>
+        applyPatientUpdateOverride(normalizePatientUpdate(it, patientIdNum))
+      );
       setPatientUpdates(normalizedItems);
 
       if (showToastFeedback) {
@@ -469,14 +840,132 @@ export function NurseCommunicationPage() {
     }
   }, [unwrapList, toast]);
 
+  const hydrateDoctorsForList = useCallback(async (appts: any[]) => {
+    if (!Array.isArray(appts) || appts.length === 0) return;
+    const docIdsToFetch = new Set<string>();
+    appts.forEach((a: any) => {
+      if (!a || typeof a !== 'object') return;
+      const dId = a.doctor_id ?? a.doctorId ?? a.doctor?.id ?? a.doctor?.doctor_id;
+      const key = dId !== undefined && dId !== null ? String(dId).trim() : '';
+      if (
+        key &&
+        /^\d+$/.test(key) &&
+        !doctorsMapRef.current.has(key) &&
+        !fetchedDoctorIdsRef.current.has(key)
+      ) {
+        docIdsToFetch.add(key);
+      }
+    });
+    if (docIdsToFetch.size === 0) return;
+
+    const idsList = [...docIdsToFetch];
+    idsList.forEach(id => fetchedDoctorIdsRef.current.add(id));
+
+    const docResults = await Promise.allSettled(idsList.map(id => getDoctorByIdApi(id)));
+    const resolvedDocs: Array<{ keys: string[]; entry: { id: number; name: string; specialty?: string } }> = [];
+
+    docResults.forEach((res, idx) => {
+      if (res.status !== 'fulfilled' || !res.value) return;
+      const requestedId = idsList[idx];
+      const d: any = (res.value as any)?.data?.doctor ?? (res.value as any)?.data ?? res.value;
+      if (!d || typeof d !== 'object') return;
+      const name = formatDoctorNameClean(
+        d.full_name || d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.user?.full_name
+      );
+      const numericId = Number(d.id ?? d.doctor_id ?? requestedId);
+      if (name && Number.isFinite(numericId) && numericId > 0) {
+        const keys = [requestedId, d.id, d.doctor_id, d.user_id]
+          .filter(v => v !== undefined && v !== null && String(v).trim() !== '')
+          .map(v => String(v).trim());
+        resolvedDocs.push({
+          keys: [...new Set(keys)],
+          entry: {
+            id: numericId,
+            name,
+            specialty: d.specialty || d.department_name || d.department,
+          },
+        });
+      }
+    });
+
+    if (resolvedDocs.length > 0) {
+      setDoctorsMap(prev => {
+        const next = new Map(prev);
+        resolvedDocs.forEach(item => item.keys.forEach(k => next.set(k, item.entry)));
+        return next;
+      });
+    }
+  }, []);
+
+  const hydrateAppointmentsAndDoctors = useCallback(
+    async (apptIds: Array<number | null | undefined>) => {
+      const uniqueIds = Array.from(
+        new Set(
+          apptIds
+            .map(id => Number(id))
+            .filter(id => Number.isFinite(id) && id > 0)
+        )
+      );
+      if (uniqueIds.length === 0) return;
+
+      const missingApptIds = uniqueIds.filter(
+        id => !appointmentsByIdRef.current.has(id) && !fetchedAppointmentIdsRef.current.has(id)
+      );
+
+      const hydratedAppts: any[] = [];
+      uniqueIds.forEach(id => {
+        const existing = appointmentsByIdRef.current.get(id);
+        if (existing) hydratedAppts.push(existing);
+      });
+
+      if (missingApptIds.length > 0) {
+        missingApptIds.forEach(id => fetchedAppointmentIdsRef.current.add(id));
+        const apptResults = await Promise.allSettled(
+          missingApptIds.map(id => getAppointmentByIdApi(id))
+        );
+        const newAppts: any[] = [];
+        apptResults.forEach(res => {
+          if (res.status !== 'fulfilled' || !res.value) return;
+          const appt = (res.value as any)?.data ?? (res.value as any)?.appointment ?? res.value;
+          const aId = Number(appt?.id);
+          if (appt && Number.isFinite(aId) && aId > 0) {
+            newAppts.push(appt);
+            hydratedAppts.push(appt);
+          }
+        });
+        if (newAppts.length > 0) {
+          setAppointmentsByIdMap(prev => {
+            const next = new Map(prev);
+            newAppts.forEach(a => next.set(Number(a.id), a));
+            return next;
+          });
+        }
+      }
+
+      await hydrateDoctorsForList(hydratedAppts);
+    },
+    [hydrateDoctorsForList]
+  );
+
   // 3. Fetch Emergency Alerts via GET /api/v1/nurse/emergency-alerts
   const fetchEmergencyAlerts = useCallback(async (showToastFeedback = false) => {
     setLoadingEmergencyAlerts(true);
     try {
-      const res = await listNurseEmergencyAlertsApi({ _t: Date.now() });
+      clearApiCache('/nurse/emergency-alerts');
+      clearApiCache('/nurses/emergency-alerts');
+      const res = await listNurseEmergencyAlertsApi();
       const rawItems = unwrapList(res);
-      const normalizedAlerts = rawItems.map((it: any) => normalizeEmergencyAlert(it));
+      const normalizedAlerts = rawItems
+        .map((it: any) => normalizeEmergencyAlert(it))
+        .sort((a: EmergencyAlertRecord, b: EmergencyAlertRecord) => {
+          const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          if (Number.isFinite(tA) && Number.isFinite(tB) && tA !== tB) return tB - tA;
+          return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
       setEmergencyAlerts(normalizedAlerts);
+      fetchNurseDetailsByIds(normalizedAlerts.map((a: EmergencyAlertRecord) => a.nurse_id));
+      hydrateAppointmentsAndDoctors(normalizedAlerts.map((a: EmergencyAlertRecord) => a.appointment_id));
 
       if (showToastFeedback) {
         toast.success(`Loaded ${normalizedAlerts.length} emergency alert(s)`);
@@ -490,34 +979,126 @@ export function NurseCommunicationPage() {
     } finally {
       setLoadingEmergencyAlerts(false);
     }
-  }, [unwrapList, toast]);
+  }, [unwrapList, toast, fetchNurseDetailsByIds, hydrateAppointmentsAndDoctors]);
 
-  // Sync selected patient live appointments
+  // Also resolve any nurse IDs present in emergencyAlerts via GET /api/v1/nurses/{nurse_id}
+  useEffect(() => {
+    if (emergencyAlerts.length > 0) {
+      fetchNurseDetailsByIds(emergencyAlerts.map(a => a.nurse_id));
+    }
+  }, [emergencyAlerts, fetchNurseDetailsByIds]);
+
+  // Helper to fetch & merge appointments strictly belonging to the target patient ID
+  const fetchAppointmentsForPatient = useCallback(
+    async (patientNumericId: number, forceRefresh = false): Promise<any[]> => {
+      if (!patientNumericId || patientNumericId <= 0) return [];
+      const cachedList = forceRefresh
+        ? []
+        : (allAppointmentsByPatient.get(patientNumericId) || []).filter((a: any) => {
+            const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
+            return !pId || pId === Number(patientNumericId);
+          });
+
+      if (forceRefresh) {
+        clearApiCache('/appointments');
+      }
+
+      let foundAppts: any[] = [];
+      try {
+        const res = await getPatientAppointmentsApi(patientNumericId);
+        const raw = (res as any)?.data ?? res;
+        const rawList = Array.isArray(raw?.items)
+          ? raw.items
+          : Array.isArray(raw?.data?.items)
+          ? raw.data.items
+          : Array.isArray(raw)
+          ? raw
+          : [];
+        foundAppts = rawList.filter((a: any) => {
+          const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
+          return !pId || pId === Number(patientNumericId);
+        });
+      } catch {
+        foundAppts = [];
+      }
+
+      if (foundAppts.length === 0) {
+        try {
+          const listRes = await listAppointmentsApi({ patient_id: patientNumericId, page: 1, size: 100 });
+          const rawList = (listRes as any)?.data ?? listRes;
+          const items = Array.isArray(rawList?.items)
+            ? rawList.items
+            : Array.isArray(rawList?.data?.items)
+            ? rawList.data.items
+            : Array.isArray(rawList)
+            ? rawList
+            : [];
+          foundAppts = items.filter((a: any) => {
+            const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
+            return pId === Number(patientNumericId);
+          });
+        } catch {
+          foundAppts = [];
+        }
+      }
+
+      const dedup = new Map<string, any>();
+      [...cachedList, ...foundAppts].forEach((a: any, idx: number) => {
+        if (!a) return;
+        const key = String(a.id ?? a.appointment_number ?? `idx-${idx}`);
+        dedup.set(key, a);
+      });
+
+      const merged = Array.from(dedup.values())
+        .filter((a: any) => (Number(a?.id) > 0) || Boolean(a?.appointment_number))
+        .sort((a: any, b: any) => {
+          const dA = String(a?.appointment_date || a?.date || '');
+          const dB = String(b?.appointment_date || b?.date || '');
+          if (dA !== dB) return dB.localeCompare(dA);
+          return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+        });
+
+      setAllAppointmentsByPatient(prev => {
+        const next = new Map(prev);
+        next.set(Number(patientNumericId), merged);
+        return next;
+      });
+
+      if (merged.length > 0) {
+        setAppointmentsByIdMap(prev => {
+          const next = new Map(prev);
+          merged.forEach((a: any) => {
+            const aId = Number(a?.id);
+            if (Number.isFinite(aId) && aId > 0) next.set(aId, a);
+          });
+          return next;
+        });
+        void hydrateDoctorsForList(merged);
+      }
+
+      return merged;
+    },
+    [allAppointmentsByPatient, hydrateDoctorsForList]
+  );
+
+  // Sync Emergency Tab selected patient live appointments
   useEffect(() => {
     let isCancelled = false;
     async function loadSelectedPatientAppointments() {
-      if (!selectedPatient) return;
-      const cleanId = typeof selectedPatient === 'number'
-        ? selectedPatient
-        : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
+      if (!emergencyTabPatientId) return;
+      const cleanId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
 
       try {
-        const [apptsRes, patRes] = await Promise.allSettled([
-          getPatientAppointmentsApi(cleanId),
-          getPatientByIdApi(cleanId),
+        const [mergedAppts] = await Promise.all([
+          fetchAppointmentsForPatient(cleanId, true),
+          getPatientByIdApi(cleanId).catch(() => null),
         ]);
 
         if (isCancelled) return;
 
-        let foundAppts: any[] = [];
-        if (apptsRes.status === 'fulfilled') {
-          const raw = (apptsRes.value as any)?.data ?? apptsRes.value;
-          foundAppts = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
-        }
-
-        if (foundAppts.length > 0) {
-          setPatientAppointments(foundAppts);
-          setSelectedAppointmentId(String(foundAppts[0].id || foundAppts[0].appointment_number || ''));
+        if (mergedAppts.length > 0) {
+          setPatientAppointments(mergedAppts);
+          setSelectedAppointmentId('');
         } else {
           setPatientAppointments([]);
           setSelectedAppointmentId('');
@@ -530,47 +1111,291 @@ export function NurseCommunicationPage() {
     return () => {
       isCancelled = true;
     };
-  }, [selectedPatient, activePatient?.dbId]);
+  }, [emergencyTabPatientId, emergencyTabPatient?.dbId, fetchAppointmentsForPatient]);
+
+  const selectedEmergencyAppointment = useMemo(() => {
+    if (!selectedAppointmentId || patientAppointments.length === 0) return null;
+    return (
+      patientAppointments.find(
+        a =>
+          String(a.id) === String(selectedAppointmentId) ||
+          String(a.appointment_number) === String(selectedAppointmentId)
+      ) || null
+    );
+  }, [selectedAppointmentId, patientAppointments]);
+
+  const resolvedSelectedAppointmentNumericId = useMemo((): number | null => {
+    const fromSelected = Number(selectedEmergencyAppointment?.id);
+    if (Number.isFinite(fromSelected) && fromSelected > 0) return fromSelected;
+
+    if (selectedAppointmentId && /^\d+$/.test(String(selectedAppointmentId).trim())) {
+      const n = Number(selectedAppointmentId.trim());
+      if (n > 0) return n;
+    }
+
+    return null;
+  }, [selectedEmergencyAppointment, selectedAppointmentId]);
+
+  // Hydrate missing doctor details whenever an appointment is selected
+  useEffect(() => {
+    if (selectedEmergencyAppointment) {
+      void hydrateDoctorsForList([selectedEmergencyAppointment]);
+    } else if (resolvedSelectedAppointmentNumericId) {
+      void hydrateAppointmentsAndDoctors([resolvedSelectedAppointmentNumericId]);
+    }
+  }, [selectedEmergencyAppointment, resolvedSelectedAppointmentNumericId, hydrateDoctorsForList, hydrateAppointmentsAndDoctors]);
 
   const targetDoctorName = useMemo(() => {
-    if (selectedAppointmentId && patientAppointments.length > 0) {
-      const appt = patientAppointments.find(a => String(a.id) === String(selectedAppointmentId) || String(a.appointment_number) === String(selectedAppointmentId));
-      if (appt?.doctor_name) {
-        const name = appt.doctor_name.trim();
-        return name.startsWith('Dr.') ? name : `Dr. ${name}`;
-      }
-      if (appt?.doctor_id && doctorsMap.has(String(appt.doctor_id))) {
-        return doctorsMap.get(String(appt.doctor_id))!.name;
-      }
+    if (selectedEmergencyAppointment) {
+      return getDoctorFromAppointment(selectedEmergencyAppointment, doctorsMap);
     }
-    if (activePatient?.doctor && activePatient.doctor.toLowerCase() !== 'dr. physician') {
-      return activePatient.doctor;
+    if (resolvedSelectedAppointmentNumericId && appointmentsByIdMap.has(resolvedSelectedAppointmentNumericId)) {
+      return getDoctorFromAppointment(appointmentsByIdMap.get(resolvedSelectedAppointmentNumericId), doctorsMap);
     }
-    const firstDoc = Array.from(doctorsMap.values())[0];
-    return firstDoc?.name || 'Dr. Sarah Vance';
-  }, [selectedAppointmentId, patientAppointments, activePatient?.doctor, doctorsMap]);
+    return '';
+  }, [selectedEmergencyAppointment, resolvedSelectedAppointmentNumericId, appointmentsByIdMap, doctorsMap]);
+
+  const bannerDoctorName = useMemo(() => {
+    if (targetDoctorName) return targetDoctorName;
+    const patDoc = formatDoctorNameClean(emergencyTabPatient?.doctor);
+    return patDoc || 'Not Assigned';
+  }, [targetDoctorName, emergencyTabPatient?.doctor]);
 
   const targetAppointmentId = useMemo(() => {
-    if (selectedAppointmentId) return `#${selectedAppointmentId}`;
-    if (activePatient?.appointmentId) return `#${activePatient.appointmentId}`;
-    if (patientAppointments.length > 0) {
-      const first = patientAppointments[0];
-      return first.appointment_number ? `#${first.appointment_number}` : (first.id ? `#${first.id}` : '#APT-20261116');
+    if (resolvedSelectedAppointmentNumericId) {
+      return `#${resolvedSelectedAppointmentNumericId}`;
     }
-    const cleanId = activePatient?.dbId || selectedPatient || '17';
-    return `#APT-20261116${cleanId}`;
-  }, [selectedAppointmentId, activePatient?.appointmentId, patientAppointments, activePatient?.dbId, selectedPatient]);
+    if (selectedEmergencyAppointment?.appointment_number) {
+      return `#${selectedEmergencyAppointment.appointment_number}`;
+    }
+    return '—';
+  }, [resolvedSelectedAppointmentNumericId, selectedEmergencyAppointment]);
 
-  // 4. Inspect single Emergency Alert via GET /api/v1/nurse/emergency-alerts/{alert_id}
+  // 4a. View single Patient Record Update & Patient Details via API
+  const handleViewPatientUpdate = async (updateItem: PatientUpdate) => {
+    const reqId = ++viewUpdateReqIdRef.current;
+    setSelectedUpdateDetail(updateItem);
+    setViewingUpdatePatientDetails(null);
+    if (!updateItem?.update_id && !updateItem?.patient_id) return;
+
+    setLoadingUpdateDetail(true);
+    try {
+      const [updateRes, patientRes] = await Promise.allSettled([
+        updateItem?.update_id
+          ? getPatientUpdateByIdApi(updateItem.update_id, updateItem.patient_id)
+          : Promise.resolve(null),
+        updateItem?.patient_id
+          ? getPatientByIdApi(updateItem.patient_id)
+          : Promise.resolve(null),
+      ]);
+
+      if (viewUpdateReqIdRef.current !== reqId) return;
+
+      if (updateRes.status === 'fulfilled' && updateRes.value) {
+        const res = updateRes.value;
+        const raw = res?.data && !Array.isArray(res.data) ? res.data : null;
+        if (raw && (raw.update_id || raw.id || raw.message !== undefined)) {
+          const refreshed = applyPatientUpdateOverride(
+            normalizePatientUpdate(raw, Number(updateItem.patient_id))
+          );
+          setSelectedUpdateDetail(refreshed);
+          setPatientUpdates(prev =>
+            prev.map(it =>
+              String(it.update_id ?? it.id) === String(refreshed.update_id ?? refreshed.id)
+                ? refreshed
+                : it
+            )
+          );
+        }
+      }
+
+      if (patientRes.status === 'fulfilled' && patientRes.value) {
+        const details = extractPatientDetailsFromApi(patientRes.value);
+        if (details) {
+          setViewingUpdatePatientDetails(details);
+        }
+      }
+    } catch (err) {
+      console.warn('Error fetching patient update detail via API:', err);
+    } finally {
+      if (viewUpdateReqIdRef.current === reqId) {
+        setLoadingUpdateDetail(false);
+      }
+    }
+  };
+
+  // 4b. Open Edit Patient Record Update modal & fetch latest update + patient details via API
+  const handleOpenEditPatientUpdate = async (updateItem: PatientUpdate) => {
+    const reqId = ++editUpdateReqIdRef.current;
+    setEditingUpdate(updateItem);
+    setEditingUpdatePatientDetails(null);
+    setEditUpdateType(updateItem.update_type || 'Status Update');
+    setEditUpdateSeverity(updateItem.severity || 'NORMAL');
+    setEditUpdateMessage(updateItem.message || '');
+
+    if (!updateItem?.update_id && !updateItem?.patient_id) return;
+
+    setLoadingEditUpdate(true);
+    try {
+      const [updateRes, patientRes] = await Promise.allSettled([
+        updateItem?.update_id
+          ? getPatientUpdateByIdApi(updateItem.update_id, updateItem.patient_id)
+          : Promise.resolve(null),
+        updateItem?.patient_id
+          ? getPatientByIdApi(updateItem.patient_id)
+          : Promise.resolve(null),
+      ]);
+
+      if (editUpdateReqIdRef.current !== reqId) return;
+
+      if (updateRes.status === 'fulfilled' && updateRes.value) {
+        const res = updateRes.value;
+        const raw = res?.data && !Array.isArray(res.data) ? res.data : null;
+        if (raw && (raw.update_id || raw.id || raw.message !== undefined)) {
+          const refreshed = applyPatientUpdateOverride(
+            normalizePatientUpdate(raw, Number(updateItem.patient_id))
+          );
+          setEditingUpdate(refreshed);
+          setEditUpdateType(refreshed.update_type || 'Status Update');
+          setEditUpdateSeverity(refreshed.severity || 'NORMAL');
+          setEditUpdateMessage(refreshed.message || '');
+          setPatientUpdates(prev =>
+            prev.map(it =>
+              String(it.update_id ?? it.id) === String(refreshed.update_id ?? refreshed.id)
+                ? refreshed
+                : it
+            )
+          );
+        }
+      }
+
+      if (patientRes.status === 'fulfilled' && patientRes.value) {
+        const details = extractPatientDetailsFromApi(patientRes.value);
+        if (details) {
+          setEditingUpdatePatientDetails(details);
+        }
+      }
+    } catch (err) {
+      console.warn('Error loading patient update & patient details for edit:', err);
+    } finally {
+      if (editUpdateReqIdRef.current === reqId) {
+        setLoadingEditUpdate(false);
+      }
+    }
+  };
+
+  // 4c. Save Edited Patient Record Update
+  const handleSavePatientUpdateEdit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editingUpdate) return;
+    if (!editUpdateMessage.trim()) {
+      toast.error('Clinical update message cannot be empty.');
+      return;
+    }
+
+    setIsSavingUpdateEdit(true);
+    const updateId = editingUpdate.update_id ?? editingUpdate.id ?? 1;
+    const pId = Number(editingUpdate.patient_id) || parsePatientNumericId(updateTabPatientId, updateTabPatient?.dbId);
+    const trimmedMessage = editUpdateMessage.trim();
+
+    try {
+      const res: any = await updatePatientUpdateApi(updateId, {
+        patient_id: pId,
+        update_type: editUpdateType,
+        severity: editUpdateSeverity,
+        message: trimmedMessage,
+      });
+
+      const updatedRecord: PatientUpdate = {
+        ...editingUpdate,
+        update_type: editUpdateType,
+        severity: editUpdateSeverity,
+        message: trimmedMessage,
+      };
+
+      if (res?.localFallback) {
+        savePatientUpdateEditOverride(updateId, {
+          update_type: editUpdateType,
+          severity: editUpdateSeverity,
+          message: trimmedMessage,
+        });
+        setPatientUpdates(prev =>
+          prev.map(it =>
+            String(it.update_id ?? it.id) === String(updateId) ? updatedRecord : it
+          )
+        );
+        if (selectedUpdateDetail && String(selectedUpdateDetail.update_id ?? selectedUpdateDetail.id) === String(updateId)) {
+          setSelectedUpdateDetail(updatedRecord);
+        }
+        toast.success('Patient update saved successfully!');
+      } else {
+        deletePatientUpdateEditOverride(updateId);
+        await fetchPatientUpdates(pId, false);
+        if (selectedUpdateDetail && String(selectedUpdateDetail.update_id ?? selectedUpdateDetail.id) === String(updateId)) {
+          setSelectedUpdateDetail(updatedRecord);
+        }
+        toast.success('Patient update updated successfully!');
+      }
+
+      setEditingUpdate(null);
+    } catch (err: any) {
+      console.error('Failed to update patient clinical update:', err);
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to update patient record update.');
+    } finally {
+      setIsSavingUpdateEdit(false);
+    }
+  };
+
+  const resolveAppointmentDoctorLabel = useCallback(
+    (apptId?: number | null, fallbackPatDoctor?: string): string => {
+      if (apptId) {
+        const appt = appointmentsByIdMap.get(Number(apptId));
+        if (appt) {
+          const fromAppt = getDoctorFromAppointment(appt, doctorsMap);
+          if (fromAppt) return fromAppt;
+        }
+        return '—';
+      }
+      const cleanPatDoc = formatDoctorNameClean(fallbackPatDoctor);
+      return cleanPatDoc || '—';
+    },
+    [appointmentsByIdMap, doctorsMap]
+  );
+
+  // 4d. View single Emergency Alert via GET /api/v1/nurse/emergency-alerts/{alert_id}
   const handleInspectEmergencyAlert = async (alertItem: EmergencyAlertRecord) => {
     setSelectedAlertDetail(alertItem);
+    if (alertItem?.nurse_id) {
+      fetchNurseDetailsByIds([alertItem.nurse_id]);
+    }
     if (!alertItem?.id) return;
     setLoadingAlertDetail(true);
     try {
       const res = await getNurseEmergencyAlertByIdApi(alertItem.id);
       const raw = res?.data && !Array.isArray(res.data) ? res.data : res;
+      let resolvedAlert = alertItem;
       if (raw && (raw.id || raw.emergency_type || raw.message)) {
-        setSelectedAlertDetail(normalizeEmergencyAlert(raw));
+        resolvedAlert = normalizeEmergencyAlert(raw);
+        setSelectedAlertDetail(resolvedAlert);
+        if (resolvedAlert.nurse_id) {
+          fetchNurseDetailsByIds([resolvedAlert.nurse_id]);
+        }
+      }
+
+      if (resolvedAlert.appointment_id && !appointmentsByIdMap.has(Number(resolvedAlert.appointment_id))) {
+        try {
+          const apptRes = await getAppointmentByIdApi(resolvedAlert.appointment_id);
+          const rawAppt = (apptRes as any)?.data ?? apptRes;
+          if (rawAppt && Number(rawAppt.id) > 0) {
+            setAppointmentsByIdMap(prev => {
+              const next = new Map(prev);
+              next.set(Number(rawAppt.id), rawAppt);
+              return next;
+            });
+          }
+        } catch {
+          // Ignore appointment lookup error
+        }
       }
     } catch (err) {
       console.warn('Error fetching emergency alert detail by ID:', err);
@@ -579,15 +1404,156 @@ export function NurseCommunicationPage() {
     }
   };
 
-  // Sync updates when selected patient changes
+  const syncEditAlertTypeFields = (rawType?: string) => {
+    const trimmed = String(rawType || '').trim();
+    if (!trimmed) {
+      setEditAlertType(ABNORMAL_ACTIVITIES[0]);
+      setEditCustomAlertType('');
+      return;
+    }
+    if (trimmed === 'Other') {
+      setEditAlertType('Other');
+      setEditCustomAlertType('');
+      return;
+    }
+    if (ABNORMAL_ACTIVITIES.includes(trimmed)) {
+      setEditAlertType(trimmed);
+      setEditCustomAlertType('');
+      return;
+    }
+    setEditAlertType('Other');
+    setEditCustomAlertType(trimmed);
+  };
+
+  // 4e. Open Edit Emergency Alert modal & sync latest server record via GET /api/v1/nurse/emergency-alerts/{alert_id}
+  const handleOpenEditEmergencyAlert = async (alertItem: EmergencyAlertRecord) => {
+    setEditingAlert(alertItem);
+    syncEditAlertTypeFields(alertItem.emergency_type);
+    setEditAlertAppointmentId(alertItem.appointment_id ? String(alertItem.appointment_id) : '');
+    setEditAlertMessage(alertItem.message || '');
+    setEditAlertAppointments(allAppointmentsByPatient.get(Number(alertItem.patient_id)) || []);
+    if (alertItem?.nurse_id) {
+      fetchNurseDetailsByIds([alertItem.nurse_id]);
+    }
+
+    if (!alertItem?.id && !alertItem?.patient_id) return;
+    setLoadingEditAlert(true);
+    try {
+      const [alertRes, apptsList] = await Promise.all([
+        alertItem?.id ? getNurseEmergencyAlertByIdApi(alertItem.id).catch(() => null) : Promise.resolve(null),
+        alertItem?.patient_id ? fetchAppointmentsForPatient(Number(alertItem.patient_id)).catch(() => []) : Promise.resolve([]),
+      ]);
+
+      if (Array.isArray(apptsList) && apptsList.length > 0) {
+        setEditAlertAppointments(apptsList);
+      }
+
+      if (alertRes) {
+        const raw = (alertRes as any)?.data && !Array.isArray((alertRes as any).data) ? (alertRes as any).data : alertRes;
+        if (raw && (raw.id || raw.emergency_type || raw.message)) {
+          const fresh = normalizeEmergencyAlert(raw);
+          setEditingAlert(fresh);
+          syncEditAlertTypeFields(fresh.emergency_type);
+          setEditAlertAppointmentId(fresh.appointment_id ? String(fresh.appointment_id) : '');
+          setEditAlertMessage(fresh.message || '');
+          if (fresh.nurse_id) {
+            fetchNurseDetailsByIds([fresh.nurse_id]);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Error loading emergency alert detail for edit:', err);
+    } finally {
+      setLoadingEditAlert(false);
+    }
+  };
+
+  // 4f. Save Edited Emergency Alert via Swagger PUT /api/v1/nurse/emergency-alerts/{alert_id}
+  const handleSaveEmergencyAlertEdit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editingAlert) return;
+    const resolvedEditType = editAlertType === 'Other' ? editCustomAlertType.trim() : editAlertType;
+    if (!resolvedEditType) {
+      toast.error('Please specify details for the Other emergency alert type.');
+      return;
+    }
+    if (!editAlertMessage.trim()) {
+      toast.error('Emergency alert message cannot be empty.');
+      return;
+    }
+
+    setIsSavingAlertEdit(true);
+    const rawAppt = editAlertAppointmentId.trim();
+    const parsedAppt = rawAppt ? parseInt(rawAppt.replace(/\D/g, ''), 10) : NaN;
+    const appointmentIdToSend = Number.isFinite(parsedAppt) && parsedAppt > 0 ? parsedAppt : null;
+
+    try {
+      const res: any = await updateNurseEmergencyAlertApi(editingAlert.id, {
+        emergency_type: resolvedEditType,
+        message: editAlertMessage.trim(),
+        appointment_id: appointmentIdToSend,
+      });
+
+      const rawUpdated = res?.data && !Array.isArray(res.data) ? res.data : res;
+      const updatedRecord: EmergencyAlertRecord =
+        rawUpdated && (rawUpdated.id || rawUpdated.message)
+          ? normalizeEmergencyAlert(rawUpdated)
+          : {
+              ...editingAlert,
+              emergency_type: resolvedEditType,
+              message: editAlertMessage.trim(),
+              appointment_id: appointmentIdToSend,
+            };
+
+      if (selectedAlertDetail && selectedAlertDetail.id === editingAlert.id) {
+        setSelectedAlertDetail(updatedRecord);
+      }
+
+      setEditingAlert(null);
+      await fetchEmergencyAlerts(false);
+      toast.success(`Emergency Alert #${editingAlert.id} updated successfully!`);
+    } catch (err: any) {
+      console.error('Failed to update emergency alert:', err);
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to update emergency alert.');
+    } finally {
+      setIsSavingAlertEdit(false);
+    }
+  };
+
+  // 4g. Delete Emergency Alert via Swagger DELETE /api/v1/nurse/emergency-alerts/{alert_id}
+  const handleConfirmDeleteEmergencyAlert = async () => {
+    if (!deletingAlert || isDeletingAlert) return;
+
+    setIsDeletingAlert(true);
+    const alertId = deletingAlert.id;
+    try {
+      await deleteNurseEmergencyAlertApi(alertId);
+
+      if (selectedAlertDetail && selectedAlertDetail.id === alertId) {
+        setSelectedAlertDetail(null);
+      }
+      if (editingAlert && editingAlert.id === alertId) {
+        setEditingAlert(null);
+      }
+
+      setDeletingAlert(null);
+      await fetchEmergencyAlerts(false);
+      toast.success(`Emergency Alert #${alertId} deleted successfully!`);
+    } catch (err: any) {
+      console.error('Failed to delete emergency alert:', err);
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to delete emergency alert.');
+    } finally {
+      setIsDeletingAlert(false);
+    }
+  };
+
+  // Sync updates when Patient Updates Tab patient changes
   useEffect(() => {
-    if (selectedPatient) {
-      const cleanId = typeof selectedPatient === 'number'
-        ? selectedPatient
-        : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
+    if (updateTabPatientId) {
+      const cleanId = parsePatientNumericId(updateTabPatientId, updateTabPatient?.dbId);
       fetchPatientUpdates(cleanId, false);
     }
-  }, [selectedPatient, activePatient?.dbId, fetchPatientUpdates]);
+  }, [updateTabPatientId, updateTabPatient?.dbId, fetchPatientUpdates]);
 
   // Load emergency alerts on mount and when switching to the emergency-alerts tab
   useEffect(() => {
@@ -603,14 +1569,34 @@ export function NurseCommunicationPage() {
   // Global refresh
   const handleFullRefresh = async () => {
     setRefreshing(true);
-    const cleanId = typeof selectedPatient === 'number'
-      ? selectedPatient
-      : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
+    const cleanId = parsePatientNumericId(updateTabPatientId, updateTabPatient?.dbId);
+    const cleanEmergencyPatId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
     await Promise.allSettled([
       fetchPatientUpdates(cleanId, activeTab === 'patient-updates'),
       fetchEmergencyAlerts(activeTab === 'emergency-alerts'),
+      ...(cleanEmergencyPatId ? [fetchAppointmentsForPatient(cleanEmergencyPatId, true).then(setPatientAppointments)] : []),
     ]);
     setRefreshing(false);
+  };
+
+  const handleOpenClinicalUpdateModal = () => {
+    setModalUpdatePatientId(updateTabPatientId || (patients[0]?.id ?? ''));
+    setShowClinicalUpdateModal(true);
+  };
+
+  const handleOpenEmergencyAlertModal = () => {
+    setSelectedAppointmentId('');
+    setAbnormalActivity(ABNORMAL_ACTIVITIES[0]);
+    setCustomEmergencyType('');
+    setEmergencyNotes('');
+    setShowEmergencyAlertModal(true);
+    const targetPatId = emergencyTabPatientId || patients[0]?.id;
+    if (targetPatId) {
+      const cleanId = parsePatientNumericId(targetPatId, emergencyTabPatient?.dbId);
+      void fetchAppointmentsForPatient(cleanId, true).then(appts => {
+        setPatientAppointments(appts);
+      });
+    }
   };
 
   // 5. Submit New Patient Update via POST /api/v1/nurse/patient-updates
@@ -621,9 +1607,8 @@ export function NurseCommunicationPage() {
       return;
     }
 
-    const cleanId = typeof selectedPatient === 'number'
-      ? selectedPatient
-      : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
+    const targetPatId = modalUpdatePatientId || updateTabPatientId;
+    const cleanId = parsePatientNumericId(targetPatId, modalUpdatePatient?.dbId);
     setIsSendingUpdate(true);
 
     try {
@@ -636,12 +1621,15 @@ export function NurseCommunicationPage() {
 
       await createPatientUpdateApi(payload);
 
-      toast.success(`Patient update recorded for ${activePatient?.name || `Patient #${cleanId}`}!`);
+      toast.success(`Patient update recorded for ${modalUpdatePatient?.name || `Patient #${cleanId}`}!`);
       setUpdateText('');
       setShowClinicalUpdateModal(false);
 
-      // Refresh list from backend
-      await fetchPatientUpdates(cleanId, false);
+      if (String(cleanId) !== String(updateTabPatientId)) {
+        setUpdateTabPatientId(String(cleanId));
+      } else {
+        await fetchPatientUpdates(cleanId, false);
+      }
     } catch (err: any) {
       console.error('Failed to submit patient update:', err);
       toast.error(err?.response?.data?.detail || err?.message || 'Failed to submit patient update to server.');
@@ -653,9 +1641,7 @@ export function NurseCommunicationPage() {
   // 6. Send Message / Physician Team Communication via POST /api/v1/nurse/patient-updates
   const handleSendPhysicianMessage = async () => {
     if (!physicianMessage.trim()) return;
-    const cleanId = typeof selectedPatient === 'number'
-      ? selectedPatient
-      : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
+    const cleanId = parsePatientNumericId(updateTabPatientId, updateTabPatient?.dbId);
     setIsSendingMsg(true);
 
     try {
@@ -679,34 +1665,60 @@ export function NurseCommunicationPage() {
   // 7. Transmit Emergency Alert to Relevant Doctor via Swagger POST /api/v1/nurse/emergency-alert
   const handleEmergencyAlert = async (e?: React.FormEvent, overrideType?: string) => {
     if (e) e.preventDefault();
-    const cleanId = typeof selectedPatient === 'number'
-      ? selectedPatient
-      : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
-    const typeToSend = overrideType || abnormalActivity || 'Critical Vitals Spike';
-    const docName = targetDoctorName;
-    const apptId = targetAppointmentId;
-    const patName = activePatient?.name || `Patient #${cleanId}`;
-    const roomName = activePatient?.room || 'Inpatient Bed';
-    const nurseName = currentUser?.name || 'Staff Nurse';
+    if (!overrideType && abnormalActivity === 'Other' && !customEmergencyType.trim()) {
+      toast.error('Please specify details for the Other emergency alert type.');
+      return;
+    }
+    const cleanId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
+    const numericApptId = resolvedSelectedAppointmentNumericId;
+    if (!numericApptId) {
+      toast.error('Please select a valid Appointment ID to broadcast this alert to the relevant doctor.');
+      return;
+    }
+    if (selectedEmergencyAppointment) {
+      const apptPatId = Number(
+        selectedEmergencyAppointment.patient_id ??
+          selectedEmergencyAppointment.patientId ??
+          selectedEmergencyAppointment.patient?.id
+      );
+      if (Number.isFinite(apptPatId) && apptPatId > 0 && apptPatId !== Number(cleanId)) {
+        toast.error('Selected Appointment ID does not belong to the selected patient.');
+        return;
+      }
+    }
+    const typeToSend = overrideType
+      ? overrideType
+      : abnormalActivity === 'Other'
+      ? customEmergencyType.trim()
+      : abnormalActivity || 'Critical Vitals Spike';
+    const docName = targetDoctorName || 'Attending Physician';
+    const apptSnippet = ` [Appt: #${numericApptId}]`;
+    const patName = emergencyTabPatient?.name || `Patient #${cleanId}`;
+    const roomName = emergencyTabPatient?.room || 'Inpatient Bed';
+    const nurseName = resolveNurseInfo(nurseId).name || currentUser?.name || 'Staff Nurse';
 
-    const fullMessage = `[URGENT ATTN: ${docName}] [Appt: ${apptId}] Emergency Alert for ${patName} (${roomName}): ${typeToSend}. ${emergencyNotes.trim() ? `Observations: ${emergencyNotes.trim()}.` : 'Immediate bedside evaluation urgently requested.'} (Reported by: ${nurseName})`;
+    const fullMessage = `[URGENT ATTN: ${docName}]${apptSnippet} Emergency Alert for ${patName} (${roomName}): ${typeToSend}. ${emergencyNotes.trim() ? `Observations: ${emergencyNotes.trim()}.` : 'Immediate bedside evaluation urgently requested.'} (Reported by: ${nurseName})`;
 
     setIsSendingAlert(true);
     try {
       await createEmergencyAlertApi({
         patient_id: cleanId,
+        appointment_id: numericApptId,
         emergency_type: typeToSend,
         message: fullMessage,
-        appointment_id: selectedAppointmentId ? Number(String(selectedAppointmentId).replace(/\D/g, '')) || undefined : undefined,
         doctor_name: docName,
       });
 
       localEmergencyAlert(`🚨 Emergency Alert dispatched to ${docName} (${patName})`);
       toast.success(`Emergency alert transmitted directly to ${docName} for ${patName}!`);
       setEmergencyNotes('');
+      setCustomEmergencyType('');
+      setSelectedAppointmentId('');
+      setAbnormalActivity(ABNORMAL_ACTIVITIES[0]);
+      setShowEmergencyAlertModal(false);
 
       // Refetch emergency alerts table from GET /api/v1/nurse/emergency-alerts
-      await fetchEmergencyAlerts(true);
+      await fetchEmergencyAlerts(false);
     } catch (err: any) {
       console.error('Failed to dispatch emergency alert:', err);
       toast.error(err?.response?.data?.detail || err?.message || 'Failed to dispatch emergency alert.');
@@ -738,9 +1750,9 @@ export function NurseCommunicationPage() {
 
   // Filtered emergency alerts table rows
   const filteredEmergencyAlerts = useMemo(() => {
-    const cleanSelectedId = typeof selectedPatient === 'number'
-      ? selectedPatient
-      : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 0;
+    const cleanSelectedId = emergencyTabPatientId
+      ? parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId)
+      : (emergencyTabPatient?.dbId || 0);
 
     return emergencyAlerts.filter(a => {
       const matchPatient =
@@ -748,19 +1760,23 @@ export function NurseCommunicationPage() {
         !cleanSelectedId ||
         Number(a.patient_id) === Number(cleanSelectedId);
 
-      const patName = patientMap.get(Number(a.patient_id))?.name || '';
+      const patInfo = patientMap.get(Number(a.patient_id));
+      const patName = patInfo?.name || '';
+      const rowDoctor = resolveAppointmentDoctorLabel(a.appointment_id, patInfo?.doctor);
       const q = alertSearchQuery.trim().toLowerCase();
       const matchQuery =
         !q ||
         String(a.id || '').toLowerCase().includes(q) ||
+        String(a.appointment_id || '').toLowerCase().includes(q) ||
         String(a.patient_id || '').toLowerCase().includes(q) ||
         patName.toLowerCase().includes(q) ||
+        rowDoctor.toLowerCase().includes(q) ||
         String(a.emergency_type || '').toLowerCase().includes(q) ||
         String(a.message || '').toLowerCase().includes(q);
 
       return matchPatient && matchQuery;
     });
-  }, [emergencyAlerts, alertPatientScope, selectedPatient, activePatient?.dbId, patientMap, alertSearchQuery]);
+  }, [emergencyAlerts, alertPatientScope, emergencyTabPatientId, emergencyTabPatient?.dbId, patientMap, alertSearchQuery, resolveAppointmentDoctorLabel]);
 
   return (
     <AppThemeProvider>
@@ -780,56 +1796,6 @@ export function NurseCommunicationPage() {
             />
           }
         />
-
-        {/* Selected Patient Banner & Quick Switcher */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xs border border-cyan-200/80 dark:border-slate-800 bg-gradient-to-r from-cyan-50/70 via-blue-50/40 to-white dark:from-slate-900 dark:via-cyan-950/30 dark:to-slate-900">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="h-12 w-12 rounded-2xl bg-cyan-100 dark:bg-cyan-950/80 border border-cyan-300 dark:border-cyan-800 flex items-center justify-center text-cyan-700 dark:text-cyan-300 shadow-2xs shrink-0">
-                <User size={24} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-300 bg-cyan-100/80 dark:bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-200 dark:border-cyan-800">
-                    Active Patient
-                  </span>
-                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-600 text-white dark:bg-cyan-900/90 dark:text-cyan-200 shadow-2xs">
-                    ID: #{activePatient?.dbId || selectedPatient || '—'}
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
-                  {activePatient?.name || 'Select Inpatient'}
-                </h3>
-                <p className="text-xs text-neutral-600 dark:text-slate-300 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
-                  <span>{activePatient?.room || 'Inpatient Ward'}</span>
-                  <span className="text-neutral-400 dark:text-slate-500">•</span>
-                  <span>Attending: <strong className="text-cyan-800 dark:text-cyan-300 font-semibold">{targetDoctorName}</strong></span>
-                  <span className="text-neutral-400 dark:text-slate-500">•</span>
-                  <span>Appt ID: <strong className="font-mono text-cyan-700 dark:text-cyan-300 bg-cyan-100/70 dark:bg-cyan-950/70 px-1.5 py-0.5 rounded border border-cyan-200 dark:border-cyan-800 font-bold">{targetAppointmentId}</strong></span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <div className="w-full sm:w-72">
-                <label className="block text-[10px] uppercase font-bold text-neutral-600 dark:text-slate-300 mb-1 tracking-wider">
-                  Switch Patient
-                </label>
-                <select
-                  className="w-full rounded-xl bg-white dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs cursor-pointer font-medium"
-                  value={selectedPatient}
-                  onChange={e => setSelectedPatient(e.target.value)}
-                >
-                  {patients.map(p => (
-                    <option key={p.id} value={p.id} className="text-neutral-900 dark:text-white bg-white dark:bg-slate-800">
-                      {p.name} (Patient #{p.dbId}) — {p.room}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* Tabular Navigation Buttons */}
         <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-neutral-200 dark:border-slate-800 shadow-xs">
@@ -857,7 +1823,10 @@ export function NurseCommunicationPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('emergency-alerts')}
+            onClick={() => {
+              setActiveTab('emergency-alerts');
+              void fetchEmergencyAlerts(false);
+            }}
             className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === 'emergency-alerts'
                 ? 'bg-rose-600 text-white shadow-sm'
@@ -881,6 +1850,58 @@ export function NurseCommunicationPage() {
         {/* TAB 1: PATIENT RECORD UPDATES (GET & POST /api/v1/nurse/patient-updates) */}
         {activeTab === 'patient-updates' && (
           <div className="space-y-5">
+            {/* Patient Record Updates Tab — Dedicated Select Patient Banner */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xs border border-cyan-200/80 dark:border-slate-800 bg-gradient-to-r from-cyan-50/70 via-blue-50/40 to-white dark:from-slate-900 dark:via-cyan-950/30 dark:to-slate-900">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-cyan-100 dark:bg-cyan-950/80 border border-cyan-300 dark:border-cyan-800 flex items-center justify-center text-cyan-700 dark:text-cyan-300 shadow-2xs shrink-0">
+                    <User size={24} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-300 bg-cyan-100/80 dark:bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-200 dark:border-cyan-800">
+                        Active Patient
+                      </span>
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-600 text-white dark:bg-cyan-900/90 dark:text-cyan-200 shadow-2xs">
+                        ID: #{updateTabPatient?.dbId || updateTabPatientId || '—'}
+                      </span>
+                    </div>
+                    <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
+                      {updateTabPatient?.name || 'Select Inpatient'}
+                    </h3>
+                    <p className="text-xs text-neutral-600 dark:text-slate-300 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span>{updateTabPatient?.room || 'Inpatient Ward'}</span>
+                      <span className="text-neutral-400 dark:text-slate-500">•</span>
+                      <span>
+                        Attending:{' '}
+                        <strong className="text-cyan-800 dark:text-cyan-300 font-semibold">
+                          {updateTabPatient?.doctor || 'Physician Team'}
+                        </strong>
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="w-full sm:w-72">
+                  <label className="block text-[10px] uppercase font-bold text-neutral-600 dark:text-slate-300 mb-1 tracking-wider">
+                    Select Patient
+                  </label>
+                  <select
+                    className="w-full rounded-xl bg-white dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs cursor-pointer font-medium"
+                    value={updateTabPatientId}
+                    onChange={e => setUpdateTabPatientId(e.target.value)}
+                    disabled={loadingPatients}
+                  >
+                    {patients.map(p => (
+                      <option key={p.id} value={p.id} className="text-neutral-900 dark:text-white bg-white dark:bg-slate-800">
+                        {p.name} (Patient #{p.dbId}) — {p.room}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
             {/* Quick Physician Handoff & Record Update Bar */}
             <div className="bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -892,7 +1913,11 @@ export function NurseCommunicationPage() {
                     </h4>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-slate-400">
-                    Transmit non-emergency handoff note or query for <strong className="text-neutral-700 dark:text-slate-200">{activePatient?.name || `Patient #${selectedPatient}`}</strong> to {activePatient?.doctor || 'Physician Team'}:
+                    Transmit non-emergency handoff note or query for{' '}
+                    <strong className="text-neutral-700 dark:text-slate-200">
+                      {updateTabPatient?.name || `Patient #${updateTabPatientId}`}
+                    </strong>{' '}
+                    to {updateTabPatient?.doctor || 'Physician Team'}:
                   </p>
                 </div>
 
@@ -931,14 +1956,18 @@ export function NurseCommunicationPage() {
                     </span>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5">
-                    Clinical status updates for <span className="font-semibold text-neutral-700 dark:text-slate-200">{activePatient?.name || `Patient #${selectedPatient}`}</span> (ID: #{activePatient?.dbId || selectedPatient})
+                    Clinical status updates for{' '}
+                    <span className="font-semibold text-neutral-700 dark:text-slate-200">
+                      {updateTabPatient?.name || `Patient #${updateTabPatientId}`}
+                    </span>{' '}
+                    (ID: #{updateTabPatient?.dbId || updateTabPatientId})
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
-                    onClick={() => setShowClinicalUpdateModal(true)}
+                    onClick={handleOpenClinicalUpdateModal}
                     className="h-8 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
                   >
                     <PlusCircle size={13} />
@@ -948,9 +1977,7 @@ export function NurseCommunicationPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      const cleanId = typeof selectedPatient === 'number'
-                        ? selectedPatient
-                        : parseInt(String(selectedPatient).replace(/\D/g, ''), 10) || activePatient?.dbId || 1;
+                      const cleanId = parsePatientNumericId(updateTabPatientId, updateTabPatient?.dbId);
                       fetchPatientUpdates(cleanId, true);
                     }}
                     disabled={loadingUpdates}
@@ -1013,11 +2040,11 @@ export function NurseCommunicationPage() {
                   <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
                     {searchQuery || severityFilter !== 'ALL'
                       ? 'No updates match the selected filter criteria. Try clearing search or severity filter.'
-                      : `No clinical updates have been logged yet for ${activePatient?.name || 'this patient'}.`}
+                      : `No clinical updates have been logged yet for ${updateTabPatient?.name || 'this patient'}.`}
                   </p>
                   <Button
                     size="sm"
-                    onClick={() => setShowClinicalUpdateModal(true)}
+                    onClick={handleOpenClinicalUpdateModal}
                     className="mt-2 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <PlusCircle size={13} />
@@ -1036,6 +2063,7 @@ export function NurseCommunicationPage() {
                         <th className="py-3 px-4">Clinical Update Message</th>
                         <th className="py-3 px-4">Recorded By</th>
                         <th className="py-3 px-4">Created At</th>
+                        <th className="py-3 px-4 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200 dark:divide-slate-800 text-xs">
@@ -1056,7 +2084,7 @@ export function NurseCommunicationPage() {
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               <div className="font-semibold text-neutral-900 dark:text-slate-100">
-                                {patInfo?.name || activePatient?.name || `Patient #${u.patient_id}`}
+                                {patInfo?.name || updateTabPatient?.name || `Patient #${u.patient_id}`}
                               </div>
                               <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
                                 ID: #{u.patient_id}
@@ -1104,6 +2132,30 @@ export function NurseCommunicationPage() {
                                   })
                                 : '—'}
                             </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleViewPatientUpdate(u)}
+                                  className="h-7 w-7 p-0 border-neutral-200 dark:border-slate-700 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-neutral-700 dark:text-slate-200 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                                  title="View Update Details"
+                                  aria-label="View Update Details"
+                                >
+                                  <Eye size={14} />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleOpenEditPatientUpdate(u)}
+                                  className="h-7 w-7 p-0 border-neutral-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-neutral-700 dark:text-slate-200 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                                  title="Edit Patient Update"
+                                  aria-label="Edit Patient Update"
+                                >
+                                  <Pencil size={14} />
+                                </Button>
+                              </div>
+                            </td>
                           </tr>
                         );
                       })}
@@ -1115,143 +2167,64 @@ export function NurseCommunicationPage() {
           </div>
         )}
 
-        {/* TAB 2: EMERGENCY ALERTS (GET /api/v1/nurse/emergency-alerts, GET /api/v1/nurse/emergency-alerts/{alert_id}, POST /api/v1/nurse/emergency-alert) */}
+        {/* TAB 2: EMERGENCY ALERTS (GET /api/v1/nurse/emergency-alerts, GET /api/v1/nurse/emergency-alerts/{alert_id}, PUT /api/v1/nurse/emergency-alerts/{alert_id}, POST /api/v1/nurse/emergency-alert) */}
         {activeTab === 'emergency-alerts' && (
           <div className="space-y-6">
-            {/* Dispatch Emergency Alert Card */}
-            <div className="bg-rose-50/80 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 shadow-xs">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-rose-200/70 dark:border-rose-900/50">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                    <ShieldAlert size={20} className="animate-pulse" />
+            {/* Emergency Alerts Tab — Dedicated Select Patient Banner */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xs border border-rose-200/80 dark:border-rose-900/50 bg-gradient-to-r from-rose-50/70 via-red-50/30 to-white dark:from-slate-900 dark:via-rose-950/25 dark:to-slate-900">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-rose-100 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 flex items-center justify-center text-rose-700 dark:text-rose-300 shadow-2xs shrink-0">
+                    <ShieldAlert size={24} />
                   </div>
                   <div>
-                    <h4 className="font-bold text-sm sm:text-base text-rose-950 dark:text-rose-200 flex items-center gap-2">
-                      Emergency Alert to Doctor
-                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200">
-                        STAT Urgent
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-950/80 px-2 py-0.5 rounded-md border border-rose-200 dark:border-rose-800">
+                        Emergency Patient
                       </span>
-                    </h4>
-                    <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
-                      Dispatch an immediate emergency alert for <strong className="font-semibold">{activePatient?.name || `Patient #${selectedPatient}`}</strong> to attending physician ({targetDoctorName} • Appt: {targetAppointmentId})
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-600 text-white dark:bg-rose-900/90 dark:text-rose-200 shadow-2xs">
+                        ID: #{emergencyTabPatient?.dbId || emergencyTabPatientId || '—'}
+                      </span>
+                    </div>
+                    <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
+                      {emergencyTabPatient?.name || 'Select Inpatient'}
+                    </h3>
+                    <p className="text-xs text-neutral-600 dark:text-slate-300 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span>{emergencyTabPatient?.room || 'Inpatient Ward'}</span>
+                      <span className="text-neutral-400 dark:text-slate-500">•</span>
+                      <span>
+                        Attending:{' '}
+                        <strong className="text-rose-700 dark:text-rose-300 font-semibold">{bannerDoctorName}</strong>
+                      </span>
+                      <span className="text-neutral-400 dark:text-slate-500">•</span>
+                      <span>
+                        Appt ID:{' '}
+                        <strong className="font-mono text-cyan-700 dark:text-cyan-300 bg-cyan-100/70 dark:bg-cyan-950/70 px-1.5 py-0.5 rounded border border-cyan-200 dark:border-cyan-800 font-bold">
+                          {targetAppointmentId}
+                        </strong>
+                      </span>
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2.5 text-xs bg-white/95 dark:bg-slate-900/95 border border-rose-200 dark:border-rose-900/60 rounded-xl px-3.5 py-2 shadow-2xs">
-                    <div className="flex items-center gap-1.5">
-                      <Stethoscope size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
-                      <span className="text-neutral-600 dark:text-slate-400 font-medium">Target Physician:</span>
-                      <strong className="text-neutral-900 dark:text-slate-100 font-bold">{targetDoctorName}</strong>
-                    </div>
-                    <div className="h-4 w-px bg-rose-200 dark:bg-rose-900/60 hidden sm:block" />
-                    <div className="flex items-center gap-1.5">
-                      <Calendar size={13} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
-                      <span className="text-neutral-600 dark:text-slate-400 font-medium">Appointment ID:</span>
-                      <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/70 px-2 py-0.5 rounded border border-cyan-200 dark:border-cyan-800">
-                        {targetAppointmentId}
-                      </span>
-                    </div>
-                  </div>
-
-                  {patientAppointments.length > 1 && (
-                    <select
-                      value={selectedAppointmentId}
-                      onChange={e => setSelectedAppointmentId(e.target.value)}
-                      title="Select tracking appointment"
-                      className="rounded-xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 px-2.5 py-2 text-xs text-neutral-800 dark:text-slate-200 font-medium cursor-pointer shadow-2xs"
-                    >
-                      {patientAppointments.map(a => (
-                        <option key={a.id} value={a.id}>
-                          Appt #{a.id} — {a.doctor_name || targetDoctorName}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                <div className="w-full sm:w-72">
+                  <label className="block text-[10px] uppercase font-bold text-neutral-600 dark:text-slate-300 mb-1 tracking-wider">
+                    Select Patient
+                  </label>
+                  <select
+                    className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-xs cursor-pointer font-medium"
+                    value={emergencyTabPatientId}
+                    onChange={e => setEmergencyTabPatientId(e.target.value)}
+                    disabled={loadingPatients}
+                  >
+                    {patients.map(p => (
+                      <option key={p.id} value={p.id} className="text-neutral-900 dark:text-white bg-white dark:bg-slate-800">
+                        {p.name} (Patient #{p.dbId}) — {p.room}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-
-              <form onSubmit={handleEmergencyAlert} className="pt-4 space-y-3.5">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div className="lg:col-span-5 space-y-2.5">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
-                        Observed Abnormal Activity / Emergency Type *
-                      </label>
-                      <select
-                        className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
-                        value={abnormalActivity}
-                        onChange={e => setAbnormalActivity(e.target.value)}
-                      >
-                        {ABNORMAL_ACTIVITIES.map(act => (
-                          <option key={act} value={act} className="dark:bg-slate-800">
-                            {act}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Quick Preset Emergency Tags */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {['Critical Vitals', 'SpO2 Desaturation', 'Chest Pain', 'Altered Sensorium', 'Post-Op Bleed', 'Code Blue'].map(chip => (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => {
-                            const match = ABNORMAL_ACTIVITIES.find(a => a.toLowerCase().includes(chip.toLowerCase())) || chip;
-                            setAbnormalActivity(match);
-                          }}
-                          className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
-                            abnormalActivity.toLowerCase().includes(chip.toLowerCase())
-                              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
-                              : 'bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-slate-700 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
-                          }`}
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-7 flex flex-col justify-between space-y-2.5">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
-                        Bedside Observations & Acute Findings
-                      </label>
-                      <textarea
-                        rows={2}
-                        placeholder="e.g., SpO2 plunged to 82%, BP 80/50, patient unresponsive. Immediate bedside physician evaluation requested..."
-                        value={emergencyNotes}
-                        onChange={e => setEmergencyNotes(e.target.value)}
-                        className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900/60 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none placeholder-rose-300 dark:placeholder-rose-700/60"
-                      />
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row gap-2 justify-end">
-                      <Button
-                        type="submit"
-                        disabled={isSendingAlert}
-                        className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        {isSendingAlert ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
-                        <span>Broadcast Alert to {activePatient?.doctor ? `Dr. ${activePatient.doctor.replace(/^Dr\.\s*/i, '')}` : 'Doctor'}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={e => handleEmergencyAlert(e, 'Code Blue / Cardiac Arrest')}
-                        disabled={isSendingAlert}
-                        className="border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 font-bold text-xs rounded-xl px-3.5 cursor-pointer shrink-0"
-                        title="Immediate Code Blue Rapid Response"
-                      >
-                        <Zap size={13} className="text-rose-600 dark:text-rose-400 mr-1" />
-                        Code Blue
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </form>
             </div>
 
             {/* Emergency Alerts Table Card */}
@@ -1272,8 +2245,22 @@ export function NurseCommunicationPage() {
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
+                    onClick={handleOpenEmergencyAlertModal}
+                    className="h-8 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
+                  >
+                    <ShieldAlert size={13} />
+                    <span>Emergency Alert</span>
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="outline"
-                    onClick={() => fetchEmergencyAlerts(true)}
+                    onClick={() => {
+                      void fetchEmergencyAlerts(true);
+                      if (emergencyTabPatientId) {
+                        const cleanId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
+                        void fetchAppointmentsForPatient(cleanId, true).then(setPatientAppointments);
+                      }
+                    }}
                     disabled={loadingEmergencyAlerts}
                     className="h-8 text-xs font-semibold border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 flex items-center gap-1.5 cursor-pointer"
                   >
@@ -1288,7 +2275,7 @@ export function NurseCommunicationPage() {
                 <div className="relative flex-1 max-w-md">
                   <Search size={14} className="absolute left-3 top-2.5 text-neutral-400 dark:text-slate-500" />
                   <Input
-                    placeholder="Search emergency alerts by ID, patient, type, or message..."
+                    placeholder="Search emergency alerts by Alert ID, Appt ID, patient, doctor, type, or message..."
                     value={alertSearchQuery}
                     onChange={e => setAlertSearchQuery(e.target.value)}
                     className="pl-8 text-xs h-8 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
@@ -1316,7 +2303,7 @@ export function NurseCommunicationPage() {
                         : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    Selected Patient (#{activePatient?.dbId || selectedPatient})
+                    Selected Patient (#{emergencyTabPatient?.dbId || emergencyTabPatientId})
                   </button>
                 </div>
               </div>
@@ -1338,6 +2325,14 @@ export function NurseCommunicationPage() {
                       ? 'No emergency alerts match the current filter criteria.'
                       : 'No emergency alerts have been broadcast yet.'}
                   </p>
+                  <Button
+                    size="sm"
+                    onClick={handleOpenEmergencyAlertModal}
+                    className="mt-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <ShieldAlert size={13} />
+                    <span>Emergency Alert</span>
+                  </Button>
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-800">
@@ -1345,17 +2340,21 @@ export function NurseCommunicationPage() {
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
                         <th className="py-3 px-4">Alert ID</th>
+                        <th className="py-3 px-4">Appointment ID</th>
                         <th className="py-3 px-4">Patient</th>
-                        <th className="py-3 px-4">Nurse ID</th>
+                        <th className="py-3 px-4">Nurse</th>
                         <th className="py-3 px-4">Emergency Type</th>
                         <th className="py-3 px-4">Alert Message</th>
                         <th className="py-3 px-4">Created At</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200 dark:divide-slate-800 text-xs">
                       {filteredEmergencyAlerts.map((alertItem, idx) => {
                         const patInfo = patientMap.get(Number(alertItem.patient_id));
+                        const displayAppt = alertItem.appointment_id;
+                        const rowDoctor = resolveAppointmentDoctorLabel(displayAppt, patInfo?.doctor);
+                        const nurseInfo = resolveNurseInfo(alertItem.nurse_id, alertItem.message);
                         return (
                           <tr
                             key={`${alertItem.id || idx}-${idx}`}
@@ -1365,26 +2364,41 @@ export function NurseCommunicationPage() {
                               #{alertItem.id}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
+                              {displayAppt ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800">
+                                  Appt #{displayAppt}
+                                </span>
+                              ) : (
+                                <span className="font-mono text-neutral-400 dark:text-slate-500">—</span>
+                              )}
+                              <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-1 mt-1">
+                                <Stethoscope size={10} className="text-rose-500 shrink-0" />
+                                <span>{rowDoctor}</span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
                               <div className="font-semibold text-neutral-900 dark:text-slate-100">
                                 {patInfo?.name || `Patient #${alertItem.patient_id}`}
                               </div>
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <span className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
-                                  ID: #{alertItem.patient_id}
-                                </span>
-                                {patInfo?.appointmentId && (
-                                  <span className="text-[10px] font-mono font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 px-1.5 rounded border border-cyan-200 dark:border-cyan-800">
-                                    Appt #{patInfo.appointmentId}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-                                <Stethoscope size={10} className="text-rose-500 shrink-0" />
-                                <span>{patInfo?.doctor || targetDoctorName}</span>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono mt-0.5">
+                                ID: #{alertItem.patient_id}
                               </div>
                             </td>
-                            <td className="py-3 px-4 font-mono text-neutral-600 dark:text-slate-300 whitespace-nowrap">
-                              #{alertItem.nurse_id || nurseId}
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              {nurseInfo.name ? (
+                                <div>
+                                  <div className="font-semibold text-neutral-900 dark:text-slate-100">
+                                    {nurseInfo.name}
+                                  </div>
+                                  <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
+                                    ID: #{nurseInfo.id}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="font-mono text-neutral-600 dark:text-slate-300">
+                                  #{nurseInfo.id}
+                                </span>
+                              )}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
@@ -1409,15 +2423,38 @@ export function NurseCommunicationPage() {
                                 : '—'}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleInspectEmergencyAlert(alertItem)}
-                                className="h-7 px-2.5 text-[11px] font-semibold border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-neutral-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Eye size={12} />
-                                <span>View</span>
-                              </Button>
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleInspectEmergencyAlert(alertItem)}
+                                  className="h-7 w-7 p-0 border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-neutral-700 dark:text-slate-200 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                                  title="View Emergency Alert Details"
+                                  aria-label="View Emergency Alert Details"
+                                >
+                                  <Eye size={14} />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleOpenEditEmergencyAlert(alertItem)}
+                                  className="h-7 w-7 p-0 border-neutral-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-neutral-700 dark:text-slate-200 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                                  title="Edit Emergency Alert"
+                                  aria-label="Edit Emergency Alert"
+                                >
+                                  <Pencil size={14} />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setDeletingAlert(alertItem)}
+                                  className="h-7 w-7 p-0 border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                                  title="Delete Emergency Alert"
+                                  aria-label="Delete Emergency Alert"
+                                >
+                                  <Trash2 size={14} />
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1430,6 +2467,290 @@ export function NurseCommunicationPage() {
           </div>
         )}
 
+        {/* Patient Record Update Detail Modal */}
+        {selectedUpdateDetail && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => setSelectedUpdateDetail(null)}
+            />
+            <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border border-cyan-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-cyan-50/60 dark:bg-cyan-950/30">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center shadow-2xs">
+                    <Activity size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white flex items-center gap-2">
+                      Patient Update #{selectedUpdateDetail.update_id}
+                      {loadingUpdateDetail && <Loader2 size={13} className="animate-spin text-cyan-600" />}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400">
+                      Patient Record Update Details
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUpdateDetail(null)}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4 text-xs">
+                <div className="grid grid-cols-2 gap-3 bg-neutral-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-neutral-200/80 dark:border-slate-800">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Update ID</span>
+                    <span className="font-mono font-bold text-sm text-cyan-600 dark:text-cyan-400">
+                      #{selectedUpdateDetail.update_id}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Patient</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {viewingUpdatePatientDetails?.name || patientMap.get(Number(selectedUpdateDetail.patient_id))?.name || updateTabPatient?.name || `Patient #${selectedUpdateDetail.patient_id}`} (ID: #{selectedUpdateDetail.patient_id})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Ward / Room</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {viewingUpdatePatientDetails?.room || patientMap.get(Number(selectedUpdateDetail.patient_id))?.room || updateTabPatient?.room || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Recorded By</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {selectedUpdateDetail.nurse_name || 'Staff Nurse'}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Created At</span>
+                    <span className="font-mono text-neutral-700 dark:text-slate-300">
+                      {selectedUpdateDetail.created_at
+                        ? new Date(selectedUpdateDetail.created_at).toLocaleString()
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-slate-400 block mb-1">
+                      Update Type
+                    </span>
+                    <span className="inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold bg-neutral-100 dark:bg-slate-800 text-neutral-800 dark:text-slate-200 border border-neutral-200 dark:border-slate-700">
+                      {selectedUpdateDetail.update_type || 'Status Update'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-slate-400 block mb-1">
+                      Severity
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold uppercase ${
+                        selectedUpdateDetail.severity === 'CRITICAL'
+                          ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800'
+                          : selectedUpdateDetail.severity === 'WARNING'
+                          ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-800'
+                          : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800'
+                      }`}
+                    >
+                      {selectedUpdateDetail.severity || 'NORMAL'}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-slate-400 block mb-1">
+                    Clinical Update Message
+                  </span>
+                  <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                    {selectedUpdateDetail.message || '—'}
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const target = selectedUpdateDetail;
+                      setSelectedUpdateDetail(null);
+                      handleOpenEditPatientUpdate(target);
+                    }}
+                    className="h-8 px-3.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil size={12} />
+                    <span>Edit</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedUpdateDetail(null)}
+                    className="h-8 px-4 text-xs font-semibold rounded-xl cursor-pointer"
+                  >
+                    Close
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Patient Record Update Modal */}
+        {editingUpdate && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => !isSavingUpdateEdit && setEditingUpdate(null)}
+            />
+            <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 border border-cyan-200 dark:border-cyan-800 flex items-center justify-center text-cyan-700 dark:text-cyan-300 shadow-2xs">
+                    <Pencil size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white flex items-center gap-2">
+                      Edit Patient Clinical Update #{editingUpdate.update_id}
+                      {loadingEditUpdate && <Loader2 size={13} className="animate-spin text-cyan-600" />}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400">
+                      {editingUpdatePatientDetails?.name || patientMap.get(Number(editingUpdate.patient_id))?.name || updateTabPatient?.name || `Patient #${editingUpdate.patient_id}`} (ID: #{editingUpdate.patient_id})
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSavingUpdateEdit}
+                  onClick={() => setEditingUpdate(null)}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSavePatientUpdateEdit} className="p-4 sm:p-5 space-y-3.5">
+                <div className="grid grid-cols-2 gap-3 bg-neutral-50 dark:bg-slate-800/60 p-3 rounded-xl border border-neutral-200/80 dark:border-slate-800 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Patient</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {editingUpdatePatientDetails?.name || patientMap.get(Number(editingUpdate.patient_id))?.name || updateTabPatient?.name || `Patient #${editingUpdate.patient_id}`} (ID: #{editingUpdate.patient_id})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Ward / Room</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {editingUpdatePatientDetails?.room || patientMap.get(Number(editingUpdate.patient_id))?.room || updateTabPatient?.room || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Recorded By</span>
+                    <span className="font-semibold text-neutral-900 dark:text-slate-100">
+                      {editingUpdate.nurse_name || 'Staff Nurse'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Created At</span>
+                    <span className="font-mono text-neutral-700 dark:text-slate-300">
+                      {editingUpdate.created_at
+                        ? new Date(editingUpdate.created_at).toLocaleString([], {
+                            year: 'numeric',
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                      Severity *
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
+                      value={editUpdateSeverity}
+                      onChange={e => setEditUpdateSeverity(e.target.value as any)}
+                    >
+                      <option value="NORMAL" className="dark:bg-slate-800">Normal / Routine</option>
+                      <option value="WARNING" className="dark:bg-slate-800">Warning / Elevated</option>
+                      <option value="CRITICAL" className="dark:bg-slate-800">Critical / Urgent</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                      Update Type *
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
+                      value={editUpdateType}
+                      onChange={e => setEditUpdateType(e.target.value)}
+                    >
+                      {![
+                        'Status Update',
+                        'Clinical Observation',
+                        'Doctor Communication',
+                        'Medication Observation',
+                        'Post-Op Check',
+                      ].includes(editUpdateType) && editUpdateType && (
+                        <option value={editUpdateType} className="dark:bg-slate-800">
+                          {editUpdateType}
+                        </option>
+                      )}
+                      <option value="Status Update" className="dark:bg-slate-800">Status Update</option>
+                      <option value="Clinical Observation" className="dark:bg-slate-800">Clinical Observation</option>
+                      <option value="Doctor Communication" className="dark:bg-slate-800">Doctor Communication</option>
+                      <option value="Medication Observation" className="dark:bg-slate-800">Medication Note</option>
+                      <option value="Post-Op Check" className="dark:bg-slate-800">Post-Op Check</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                    Clinical Update Message *
+                  </label>
+                  <textarea
+                    rows={4}
+                    placeholder="Patient status update for doctor..."
+                    value={editUpdateMessage}
+                    onChange={e => setEditUpdateMessage(e.target.value)}
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none placeholder-neutral-400 dark:placeholder-slate-500"
+                  />
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isSavingUpdateEdit}
+                    onClick={() => setEditingUpdate(null)}
+                    className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="h-9 flex-1 sm:flex-initial px-4 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={loadingEditUpdate || isSavingUpdateEdit || !editUpdateMessage.trim()}
+                  >
+                    {isSavingUpdateEdit ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={13} />}
+                    <span>Save Changes</span>
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         {/* Emergency Alert Detail Modal (GET /api/v1/nurse/emergency-alerts/{alert_id}) */}
         {selectedAlertDetail && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -1437,7 +2758,7 @@ export function NurseCommunicationPage() {
               className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
               onClick={() => setSelectedAlertDetail(null)}
             />
-            <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+            <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border border-rose-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
               <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-rose-50/60 dark:bg-rose-950/30">
                 <div className="flex items-center gap-2.5">
                   <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-2xs">
@@ -1478,18 +2799,40 @@ export function NurseCommunicationPage() {
                     <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Target Physician</span>
                     <span className="font-semibold text-neutral-900 dark:text-slate-100 flex items-center gap-1">
                       <Stethoscope size={11} className="text-rose-500 shrink-0" />
-                      {patientMap.get(Number(selectedAlertDetail.patient_id))?.doctor || targetDoctorName}
+                      {resolveAppointmentDoctorLabel(
+                        selectedAlertDetail.appointment_id,
+                        patientMap.get(Number(selectedAlertDetail.patient_id))?.doctor
+                      )}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Appointment ID</span>
                     <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
-                      {patientMap.get(Number(selectedAlertDetail.patient_id))?.appointmentId ? `#${patientMap.get(Number(selectedAlertDetail.patient_id))?.appointmentId}` : targetAppointmentId}
+                      {selectedAlertDetail.appointment_id
+                        ? `#${selectedAlertDetail.appointment_id}`
+                        : 'Not Linked'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Nurse ID</span>
-                    <span className="font-mono font-semibold text-neutral-800 dark:text-slate-200">#{selectedAlertDetail.nurse_id}</span>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Nurse</span>
+                    <span className="font-semibold text-neutral-800 dark:text-slate-200">
+                      {(() => {
+                        const nurseInfo = resolveNurseInfo(
+                          selectedAlertDetail.nurse_id,
+                          selectedAlertDetail.message
+                        );
+                        return nurseInfo.name ? (
+                          <span>
+                            {nurseInfo.name}{' '}
+                            <span className="font-mono text-[11px] text-neutral-500 dark:text-slate-400">
+                              (ID: #{selectedAlertDetail.nurse_id})
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="font-mono">#{selectedAlertDetail.nurse_id}</span>
+                        );
+                      })()}
+                    </span>
                   </div>
                   <div>
                     <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Created At</span>
@@ -1520,7 +2863,20 @@ export function NurseCommunicationPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 flex justify-end border-t border-neutral-100 dark:border-slate-800">
+                <div className="pt-2 flex justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const target = selectedAlertDetail;
+                      setSelectedAlertDetail(null);
+                      handleOpenEditEmergencyAlert(target);
+                    }}
+                    className="h-8 px-3.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil size={12} />
+                    <span>Edit</span>
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -1528,6 +2884,470 @@ export function NurseCommunicationPage() {
                     className="h-8 px-4 text-xs font-semibold rounded-xl cursor-pointer"
                   >
                     Close
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Emergency Alert Modal (PUT /api/v1/nurse/emergency-alerts/{alert_id}) */}
+        {editingAlert && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => !isSavingAlertEdit && setEditingAlert(null)}
+            />
+            <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border border-rose-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-rose-50/60 dark:bg-rose-950/30">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-2xs">
+                    <Pencil size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white flex items-center gap-2">
+                      Edit Emergency Alert #{editingAlert.id}
+                      {loadingEditAlert && <Loader2 size={13} className="animate-spin text-rose-600" />}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400">
+                      {patientMap.get(Number(editingAlert.patient_id))?.name || `Patient #${editingAlert.patient_id}`} (ID: #{editingAlert.patient_id})
+                      {(() => {
+                        const nurseInfo = resolveNurseInfo(editingAlert.nurse_id, editingAlert.message);
+                        return nurseInfo.name
+                          ? ` • Nurse: ${nurseInfo.name} (#${editingAlert.nurse_id})`
+                          : ` • Nurse #${editingAlert.nurse_id}`;
+                      })()}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSavingAlertEdit}
+                  onClick={() => setEditingAlert(null)}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEmergencyAlertEdit} className="p-4 sm:p-5 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                      Emergency Alert Type *
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer font-medium"
+                      value={editAlertType}
+                      onChange={e => {
+                        setEditAlertType(e.target.value);
+                        if (e.target.value !== 'Other') setEditCustomAlertType('');
+                      }}
+                    >
+                      {!ABNORMAL_ACTIVITIES.includes(editAlertType) && editAlertType && (
+                        <option value={editAlertType} className="dark:bg-slate-800">
+                          {editAlertType}
+                        </option>
+                      )}
+                      {ABNORMAL_ACTIVITIES.map(act => (
+                        <option key={act} value={act} className="dark:bg-slate-800">
+                          {act}
+                        </option>
+                      ))}
+                    </select>
+                    {editAlertType === 'Other' && (
+                      <div className="mt-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                          Specify Other Emergency Details *
+                        </label>
+                        <Input
+                          value={editCustomAlertType}
+                          onChange={e => setEditCustomAlertType(e.target.value)}
+                          placeholder="e.g., Acute Seizure, Severe Hypoglycemia, IV Extravasation..."
+                          required
+                          className="text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl placeholder-neutral-400 dark:placeholder-slate-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                      Select Appointment (Optional)
+                    </label>
+                    <select
+                      className="w-full h-9 rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer font-medium"
+                      value={editAlertAppointmentId}
+                      onChange={e => setEditAlertAppointmentId(e.target.value)}
+                    >
+                      <option value="" className="dark:bg-slate-800">Select Appt</option>
+                      {editAlertAppointmentId &&
+                        !editAlertAppointments.some(
+                          a => String(a.id ?? a.appointment_number) === String(editAlertAppointmentId)
+                        ) && (
+                          <option value={editAlertAppointmentId}>
+                            Appt #{editAlertAppointmentId}
+                          </option>
+                        )}
+                      {editAlertAppointments.map((a, idx) => {
+                        const optId = String(a.id ?? a.appointment_number ?? '');
+                        if (!optId) return null;
+                        const apptDocName =
+                          a.doctor_name ||
+                          (a.doctor_id ? doctorsMap.get(String(a.doctor_id))?.name : '') ||
+                          patientMap.get(Number(editingAlert.patient_id))?.doctor ||
+                          'Attending Physician';
+                        const formattedDoc = /^dr\.?\s/i.test(apptDocName) || apptDocName === 'Attending Physician'
+                          ? apptDocName
+                          : `Dr. ${apptDocName}`;
+                        return (
+                          <option key={`${optId}-${idx}`} value={optId} className="dark:bg-slate-800">
+                            Appt #{optId} — {formattedDoc}
+                            {a.appointment_date ? ` (${a.appointment_date})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-slate-400 mb-1">
+                    Emergency Alert Message *
+                  </label>
+                  <textarea
+                    rows={4}
+                    placeholder="Enter updated emergency alert details..."
+                    value={editAlertMessage}
+                    onChange={e => setEditAlertMessage(e.target.value)}
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none placeholder-neutral-400 dark:placeholder-slate-500"
+                  />
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isSavingAlertEdit}
+                    onClick={() => setEditingAlert(null)}
+                    className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="h-9 flex-1 sm:flex-initial px-4 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSavingAlertEdit || !editAlertMessage.trim() || (editAlertType === 'Other' && !editCustomAlertType.trim())}
+                  >
+                    {isSavingAlertEdit ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={13} />}
+                    <span>Save Changes</span>
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Emergency Alert Modal Form (POST /api/v1/nurse/emergency-alert) */}
+        {showEmergencyAlertModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              className="fixed inset-0 bg-neutral-900/65 dark:bg-black/80 backdrop-blur-xs transition-opacity"
+              onClick={() => !isSendingAlert && setShowEmergencyAlertModal(false)}
+            />
+            <div className="relative w-full max-w-2xl my-auto bg-white dark:bg-slate-900 border-2 border-rose-500/80 dark:border-rose-700 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              {/* Modal Header */}
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-rose-200 dark:border-rose-900/60 bg-rose-50/90 dark:bg-rose-950/40">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                    <ShieldAlert size={20} className="animate-pulse" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm sm:text-base text-rose-950 dark:text-rose-100 flex items-center gap-2">
+                      Emergency Alert to Doctor
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200">
+                        STAT Urgent
+                      </span>
+                    </h4>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSendingAlert}
+                  onClick={() => setShowEmergencyAlertModal(false)}
+                  className="p-1.5 rounded-lg text-rose-500 hover:text-rose-800 dark:hover:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <form onSubmit={handleEmergencyAlert} className="p-4 sm:p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                      Select Patient *
+                    </label>
+                    <select
+                      className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer font-medium"
+                      value={emergencyTabPatientId}
+                      onChange={e => {
+                        setEmergencyTabPatientId(e.target.value);
+                        setSelectedAppointmentId('');
+                      }}
+                      disabled={loadingPatients}
+                    >
+                      {patients.map(p => (
+                        <option key={p.id} value={p.id} className="dark:bg-slate-800 text-neutral-900 dark:text-slate-100">
+                          {p.name} (Patient #{p.dbId}) — {p.room}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs bg-rose-50/60 dark:bg-slate-800/80 border border-rose-200 dark:border-rose-900/60 rounded-xl px-3.5 py-2">
+                    <div className="flex items-center gap-1.5">
+                      <Stethoscope size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span className="text-neutral-600 dark:text-slate-400 font-medium">Target:</span>
+                      <strong className="text-neutral-900 dark:text-slate-100 font-bold">{targetDoctorName || 'Select Appointment'}</strong>
+                    </div>
+                    <div className="h-3.5 w-px bg-rose-200 dark:bg-rose-900/60" />
+                    <div className="flex items-center gap-1.5">
+                      <Calendar size={13} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
+                      <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300">
+                        {targetAppointmentId}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                    Select Appointment *
+                  </label>
+                  <select
+                    required={patientAppointments.length > 0}
+                    value={selectedAppointmentId}
+                    onChange={e => setSelectedAppointmentId(e.target.value)}
+                    title="Select appointment"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
+                  >
+                    <option value="" className="dark:bg-slate-800">Select Appt</option>
+                    {patientAppointments.map((a, idx) => {
+                      const optVal = String(a.id ?? a.appointment_number ?? '');
+                      if (!optVal) return null;
+                      const optDoc = getDoctorFromAppointment(a, doctorsMap) || 'Attending Physician';
+                      return (
+                        <option key={`${optVal}-${idx}`} value={optVal} className="dark:bg-slate-800">
+                          Appt #{optVal} — {optDoc}
+                          {a.appointment_date ? ` (${a.appointment_date})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {patientAppointments.length === 0 && (
+                    <Input
+                      type="number"
+                      min="1"
+                      placeholder="Enter Appointment ID..."
+                      value={selectedAppointmentId}
+                      onChange={e => setSelectedAppointmentId(e.target.value)}
+                      required
+                      className="mt-2 text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-rose-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl font-mono"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                    Emergency Alert Type *
+                  </label>
+                  <select
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
+                    value={abnormalActivity}
+                    onChange={e => {
+                      setAbnormalActivity(e.target.value);
+                      if (e.target.value !== 'Other') setCustomEmergencyType('');
+                    }}
+                  >
+                    {ABNORMAL_ACTIVITIES.map(act => (
+                      <option key={act} value={act} className="dark:bg-slate-800">
+                        {act}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Quick Preset Emergency Tags */}
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {['Critical Vitals', 'SpO2 Desaturation', 'Chest Pain', 'Altered Sensorium', 'Post-Op Bleed', 'Code Blue', 'Other'].map(chip => {
+                      const isActiveChip =
+                        chip === 'Other'
+                          ? abnormalActivity === 'Other'
+                          : abnormalActivity.toLowerCase().includes(chip.toLowerCase());
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            if (chip === 'Other') {
+                              setAbnormalActivity('Other');
+                            } else {
+                              const match = ABNORMAL_ACTIVITIES.find(a => a.toLowerCase().includes(chip.toLowerCase())) || chip;
+                              setAbnormalActivity(match);
+                              setCustomEmergencyType('');
+                            }
+                          }}
+                          className={`text-[10px] px-2 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
+                            isActiveChip
+                              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                              : 'bg-neutral-50 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-slate-700 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
+                          }`}
+                        >
+                          {chip}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {abnormalActivity === 'Other' && (
+                    <div className="mt-2.5">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                        Specify Other Emergency Details *
+                      </label>
+                      <Input
+                        value={customEmergencyType}
+                        onChange={e => setCustomEmergencyType(e.target.value)}
+                        placeholder="e.g., Acute Seizure, Severe Hypoglycemia, IV Extravasation..."
+                        required
+                        className="text-xs h-9 bg-neutral-50 dark:bg-slate-800 border-rose-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl placeholder-neutral-400 dark:placeholder-slate-500"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-900 dark:text-rose-200 mb-1">
+                    Bedside Observations & Acute Findings
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="e.g., SpO2 plunged to 82%, BP 80/50, patient unresponsive. Immediate bedside physician evaluation requested..."
+                    value={emergencyNotes}
+                    onChange={e => setEmergencyNotes(e.target.value)}
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 p-2.5 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none placeholder-neutral-400 dark:placeholder-slate-500"
+                  />
+                </div>
+
+                <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isSendingAlert}
+                    onClick={() => setShowEmergencyAlertModal(false)}
+                    className="h-9 px-4 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={e => handleEmergencyAlert(e, 'Code Blue / Cardiac Arrest')}
+                    disabled={isSendingAlert}
+                    className="h-9 border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 font-bold text-xs rounded-xl px-3.5 cursor-pointer shrink-0 flex items-center justify-center gap-1"
+                    title="Immediate Code Blue Rapid Response"
+                  >
+                    <Zap size={13} className="text-rose-600 dark:text-rose-400" />
+                    <span>Code Blue</span>
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isSendingAlert}
+                    className="h-9 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {isSendingAlert ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
+                    <span>{targetDoctorName ? `Broadcast Alert to ${targetDoctorName}` : 'Broadcast Alert'}</span>
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Delete Emergency Alert Confirmation Modal (DELETE /api/v1/nurse/emergency-alerts/{alert_id}) */}
+        {deletingAlert && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div
+              className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => !isDeletingAlert && setDeletingAlert(null)}
+            />
+            <div className="relative w-full max-w-md my-auto bg-white dark:bg-slate-900 border border-rose-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-rose-50/60 dark:bg-rose-950/30">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-2xs">
+                    <Trash2 size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white">
+                      Delete Emergency Alert #{deletingAlert.id}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400">
+                      This action cannot be undone
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeletingAlert}
+                  onClick={() => setDeletingAlert(null)}
+                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4 text-xs">
+                <p className="text-neutral-700 dark:text-slate-300 leading-relaxed">
+                  Are you sure you want to permanently delete emergency alert{' '}
+                  <strong className="font-mono text-rose-600 dark:text-rose-400">#{deletingAlert.id}</strong>{' '}
+                  for{' '}
+                  <strong className="text-neutral-900 dark:text-white">
+                    {patientMap.get(Number(deletingAlert.patient_id))?.name || `Patient #${deletingAlert.patient_id}`}
+                  </strong>
+                  ?
+                </p>
+
+                <div className="p-3 rounded-xl bg-neutral-50 dark:bg-slate-800/70 border border-neutral-200 dark:border-slate-700 space-y-1">
+                  <span className="inline-flex items-center gap-1 font-bold text-[11px] text-rose-700 dark:text-rose-300">
+                    <ShieldAlert size={12} />
+                    {deletingAlert.emergency_type}
+                  </span>
+                  <p className="text-neutral-600 dark:text-slate-300 line-clamp-2 break-words">
+                    {deletingAlert.message || '—'}
+                  </p>
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2 border-t border-neutral-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isDeletingAlert}
+                    onClick={() => setDeletingAlert(null)}
+                    className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={isDeletingAlert}
+                    onClick={handleConfirmDeleteEmergencyAlert}
+                    className="h-9 px-4 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {isDeletingAlert ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={13} />}
+                    <span>Delete Alert</span>
                   </Button>
                 </div>
               </div>
@@ -1545,7 +3365,7 @@ export function NurseCommunicationPage() {
             />
 
             {/* Modal Dialog Content */}
-            <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+            <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
               {/* Modal Header */}
               <div className="flex items-center justify-between p-4 sm:p-5 border-b border-neutral-100 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40">
                 <div className="flex items-center gap-2.5">
@@ -1579,8 +3399,8 @@ export function NurseCommunicationPage() {
                   </label>
                   <select
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer font-medium"
-                    value={selectedPatient}
-                    onChange={e => setSelectedPatient(e.target.value)}
+                    value={modalUpdatePatientId || updateTabPatientId}
+                    onChange={e => setModalUpdatePatientId(e.target.value)}
                     disabled={loadingPatients}
                   >
                     {patients.map(p => (

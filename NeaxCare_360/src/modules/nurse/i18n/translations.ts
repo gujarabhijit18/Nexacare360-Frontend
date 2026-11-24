@@ -243,6 +243,7 @@ export interface NurseTranslations {
     thLatestVitals: string;
     thOptionRecord: string;
     thDutyNurse: string;
+    thClinicalNotes: string;
     thActions: string;
     btnUpdate: string;
     btnDelete: string;
@@ -526,7 +527,7 @@ export const englishTranslations: NurseTranslations = {
     pageSubtitle: 'View prescribed medicines, active schedules, administer doses through the table, and track logs',
     recordNewPrescription: 'Record New Prescription',
     totalPrescriptions: 'TOTAL PRESCRIPTIONS',
-    totalPrescriptionsHint: 'Active prescription records',
+    totalPrescriptionsHint: 'Prescription records',
     givenToday: 'GIVEN TODAY',
     givenTodayHint: 'Doses administered today',
     pendingDue: 'PENDING / DUE DOSES',
@@ -534,7 +535,7 @@ export const englishTranslations: NurseTranslations = {
     missedDoses: 'MISSED DOSES',
     missedDosesHint: 'Missed/delayed doses',
     tabSchedule: 'Active Medication Schedule',
-    tabPrescriptions: 'Active Prescriptions',
+    tabPrescriptions: 'Prescription',
     tabInactivePrescriptions: 'Inactive Prescriptions',
     searchPlaceholder: 'Search patient, medicine, IDs...',
     filterAll: 'All',
@@ -606,6 +607,7 @@ export const englishTranslations: NurseTranslations = {
     thLatestVitals: 'Latest Vitals',
     thOptionRecord: 'Actions',
     thDutyNurse: 'Duty Nurse',
+    thClinicalNotes: 'Clinical Notes',
     thActions: 'Actions',
     btnUpdate: 'Update',
     btnDelete: 'Delete',
@@ -889,7 +891,7 @@ export const hindiTranslations: NurseTranslations = {
     missedDoses: 'छूटी हुई खुराक',
     missedDosesHint: 'छूटी या विलंबित खुराक',
     tabSchedule: 'सक्रिय दवा शेड्यूल',
-    tabPrescriptions: 'सक्रिय प्रिस्क्रिप्शन्स',
+    tabPrescriptions: 'प्रिस्क्रिप्शन',
     tabInactivePrescriptions: 'निष्क्रिय प्रिस्क्रिप्शन',
     searchPlaceholder: 'रोगी, दवा, आईडी खोजें...',
     filterAll: 'सभी',
@@ -961,6 +963,7 @@ export const hindiTranslations: NurseTranslations = {
     thLatestVitals: 'नवीनतम वाइटल्स',
     thOptionRecord: 'कार्रवाई (Actions)',
     thDutyNurse: 'ड्यूटी नर्स',
+    thClinicalNotes: 'क्लिनिकल नोट्स',
     thActions: 'कार्रवाई (Actions)',
     btnUpdate: 'अपडेट करें',
     btnDelete: 'हटाएं',
@@ -1244,7 +1247,7 @@ export const marathiTranslations: NurseTranslations = {
     missedDoses: 'चुकलेले डोस',
     missedDosesHint: 'चुकलेले किंवा उशिराचे डोस',
     tabSchedule: 'सक्रिय औषध वेळापत्रक',
-    tabPrescriptions: 'सक्रिय प्रिस्क्रिप्शन्स',
+    tabPrescriptions: 'प्रिस्क्रिप्शन',
     tabInactivePrescriptions: 'निष्क्रिय प्रिस्क्रिप्शन',
     searchPlaceholder: 'रुग्ण, औषध, आयडी शोधा...',
     filterAll: 'सर्व',
@@ -1316,6 +1319,7 @@ export const marathiTranslations: NurseTranslations = {
     thLatestVitals: 'नवीनतम व्हायटल्स',
     thOptionRecord: 'कृती (Actions)',
     thDutyNurse: 'ड्युटी परिचारिका',
+    thClinicalNotes: 'क्लिनिकल नोंदी',
     thActions: 'कृती (Actions)',
     btnUpdate: 'अपडेट करा',
     btnDelete: 'हटवा',

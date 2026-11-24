@@ -2421,6 +2421,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (hasApiAccessToken() && !isApiOffline && realIntId > 0) {
       try {
         const updatePayload = mapFrontendMedicineToPayload(updatedMed, true);
+        delete updatePayload.expiry_date;
         await updatePharmacyMedicineApi(realIntId, updatePayload);
         clearApiCache('/pharmacy/medicines');
         clearApiCache('/pharmacy/inventory/overview');
@@ -3312,7 +3313,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
     const targetId = resolvePurchaseNumericId(rawStr, existing);
 
-    if (hasApiAccessToken() && !isApiOffline && targetId) {
+    if (hasApiAccessToken() && targetId) {
       try {
         const res = await getPurchaseByIdApi(targetId);
         const data = ((res as any)?.data?.data ?? (res as any)?.data ?? res) as any;
@@ -3521,7 +3522,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
     localStorage.removeItem(`purchase_details_${rawStr}`);
 
-    if (hasApiAccessToken() && !isApiOffline && targetId) {
+    if (hasApiAccessToken() && targetId) {
       setLoading(true);
       try {
         await deletePurchaseApi(targetId);

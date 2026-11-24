@@ -1302,12 +1302,6 @@ export function PharmacyDashboardPage() {
               <p className="text-xs text-neutral-500 dark:text-neutral-400">Live distribution breakdown &amp; health progress from backend summary API</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              API Live Data
-            </span>
-          </div>
         </div>
 
         {/* Status Mix Grid */}
