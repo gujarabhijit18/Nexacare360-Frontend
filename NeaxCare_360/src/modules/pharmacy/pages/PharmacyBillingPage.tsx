@@ -1322,11 +1322,21 @@ export function PharmacyBillingPage() {
                   setValidationError('Discount percentage must be between 0% and 100%.');
                   return;
                 }
+                const zeroPriceItem = items.find((i) => Number(i.unitPrice) <= 0 || Number(i.quantity) < 1);
+                if (zeroPriceItem) {
+                  setValidationError(
+                    `Medicine '${zeroPriceItem.medicineName || 'Selected item'}' must have a unit price greater than 0 and quantity of at least 1.`
+                  );
+                  return;
+                }
                 setValidationError(null);
 
                 (async () => {
                   try {
-                    const discountVal = (subtotal * Number(discountPercent)) / 100;
+                    const discountPctVal = Number(discountPercent || 0);
+                    const taxPctVal = Number(taxPercent || 0);
+                    const discountVal = Number(((subtotal * discountPctVal) / 100).toFixed(2));
+                    const taxVal = Number(((subtotal * taxPctVal) / 100).toFixed(2));
 
                     await addInvoice(
                       {
@@ -1336,18 +1346,21 @@ export function PharmacyBillingPage() {
                         paymentMethod,
                         paymentStatus,
                         discount: discountVal,
-                        discountPercent: Number(discountPercent),
-                        taxPercent: Number(taxPercent),
+                        discountPercent: discountPctVal,
+                        taxPercent: taxPctVal,
+                        taxAmount: taxVal,
                       },
-                      items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),
+                      items.map((i) => {
+                        const med = medicines.find((m) => String(m.id) === String(i.medicineId));
+                        return {
+                          medicineId: i.medicineId,
+                          quantity: i.quantity,
+                          unitPrice: i.unitPrice,
+                          batchNumber: med?.batchNumber || (med as any)?.batch_number,
+                        };
+                      }),
                       selectedPrescriptionId || undefined
                     );
-
-                    
-
-                    if (loadAllData) {
-                      await loadAllData();
-                    }
 
                     toast.success('Invoice created successfully!');
                     setShowPreview(true);
@@ -1358,7 +1371,9 @@ export function PharmacyBillingPage() {
                     setDiscountPercent(0);
                   } catch (err: any) {
                     console.error('Failed to generate invoice:', err);
-                    setValidationError(getApiErrorMessage(err) || 'Failed to create invoice. Please check details.');
+                    const errMsg = getApiErrorMessage(err) || 'Failed to create invoice. Please check details.';
+                    setValidationError(errMsg);
+                    toast.error(errMsg);
                   }
                 })();
               }}
