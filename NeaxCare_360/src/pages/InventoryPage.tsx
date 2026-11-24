@@ -310,6 +310,13 @@ const LIST_PAGE_SIZE = 20;
 const SEARCH_INPUT_CLASS =
   'h-10 w-full rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] pl-10 pr-3 text-sm text-neutral-800 dark:text-white shadow-xs outline-none transition-all placeholder:text-neutral-400 dark:text-neutral-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10';
 
+const LIST_TABLE_CLASS =
+  'w-full border-separate border-spacing-x-4 border-spacing-y-0 text-left text-xs text-neutral-600 dark:text-neutral-300';
+const LIST_TH_CLASS =
+  'py-3 px-4 text-[10px] uppercase tracking-wide text-neutral-400 dark:text-neutral-500 font-bold whitespace-nowrap border-b border-neutral-200 dark:border-white/10';
+const LIST_TD_CLASS =
+  'py-4 px-4 align-middle overflow-hidden border-b border-neutral-100 dark:border-white/5';
+
 function getListSerialNumber(index: number, currentPage: number, pageSize = LIST_PAGE_SIZE): number {
   return (currentPage - 1) * pageSize + index + 1;
 }
@@ -383,7 +390,7 @@ function StatusToggle({
       onClick={onToggle}
       disabled={disabled}
       title={active ? t('inventoryPage.status.markAsInactive', 'Mark as Inactive') : t('inventoryPage.status.markAsActive', 'Mark as Active')}
-      className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      className="inline-flex items-center gap-2 whitespace-nowrap align-middle cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <span
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${active ? 'bg-emerald-600' : 'bg-neutral-300'
@@ -3139,31 +3146,31 @@ export const InventoryPage: React.FC = () => {
             {/* Catalog Grid/Table */}
             <div className="p-2.5 sm:p-4 rounded-xl border bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 shadow-sm min-w-0 overflow-hidden">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full table-fixed min-w-[900px] text-left text-xs text-neutral-600 dark:text-neutral-300">
+                <table className={`${LIST_TABLE_CLASS} min-w-[1180px]`}>
                   <thead>
-                    <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold select-none">
-                      <th className="py-2.5 px-2.5 w-12 text-center">{t('inventoryPage.items.table.srNo', 'Sr No')}</th>
-                      <th onClick={() => handleSort('name')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
+                    <tr className="select-none">
+                      <th className={`${LIST_TH_CLASS} min-w-[56px] text-center`}>{t('inventoryPage.items.table.srNo', 'Sr No')}</th>
+                      <th onClick={() => handleSort('name')} className={`${LIST_TH_CLASS} min-w-[180px] cursor-pointer hover:text-indigo-600`}>
                         {t('inventoryPage.items.table.itemName', 'Item Name')} {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('category')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('category')} className={`${LIST_TH_CLASS} min-w-[150px] cursor-pointer hover:text-indigo-600`}>
                         {t('inventoryPage.items.table.category', 'Category')} {sortBy === 'category' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('quantity')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('quantity')} className={`${LIST_TH_CLASS} min-w-[110px] cursor-pointer hover:text-indigo-600`}>
                         {t('inventoryPage.items.table.inStock', 'In Stock')} {sortBy === 'quantity' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('reorder_level')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('reorder_level')} className={`${LIST_TH_CLASS} min-w-[110px] cursor-pointer hover:text-indigo-600`}>
                         {t('inventoryPage.items.table.minTarget', 'Min Target')} {sortBy === 'reorder_level' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('unit_cost')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('unit_cost')} className={`${LIST_TH_CLASS} min-w-[110px] cursor-pointer hover:text-indigo-600`}>
                         {t('inventoryPage.items.table.pricePerUnit', 'Price/Unit')} {sortBy === 'unit_cost' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.items.table.supplierPartner', 'Supplier Partner')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.items.table.status', 'Status')}</th>
-                      <th className="py-2.5 px-2.5 text-right">{t('inventoryPage.items.table.actions', 'Actions')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[170px]`}>{t('inventoryPage.items.table.supplierPartner', 'Supplier Partner')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[130px]`}>{t('inventoryPage.items.table.status', 'Status')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[130px] text-right`}>{t('inventoryPage.items.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-100">
+                  <tbody>
                     {items.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
@@ -3174,31 +3181,31 @@ export const InventoryPage: React.FC = () => {
                       </tr>
                     ) : (
                       items.map((item, idx) => (
-                        <tr key={item.id} className="hover:bg-neutral-50 hover:dark:bg-white/5 dark:bg-white/5 transition-colors">
-                          <td className="py-2.5 px-2.5 text-center font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
+                        <tr key={item.id} className="hover:bg-neutral-50 hover:dark:bg-white/5 transition-colors">
+                          <td className={`${LIST_TD_CLASS} text-center font-mono text-neutral-500 dark:text-neutral-400`}>
                             {getListSerialNumber(idx, page)}
                           </td>
-                          <td className="py-2.5 px-2.5 font-bold text-neutral-800 dark:text-white whitespace-normal break-words">
+                          <td className={`${LIST_TD_CLASS} font-bold text-neutral-800 dark:text-white whitespace-normal break-words`}>
                             {item.name}
                           </td>
-                          <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-300">
-                            <ExpandableText text={item.category} maxLength={22} />
+                          <td className={`${LIST_TD_CLASS} text-neutral-600 dark:text-neutral-300`}>
+                            <ExpandableText text={item.category} maxLength={22} className="text-xs" />
                           </td>
-                          <td className="py-2.5 px-2.5 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
-                          <td className="py-2.5 px-2.5 font-mono text-neutral-600 dark:text-neutral-300">{item.minRequired}</td>
-                          <td className="py-2.5 px-2.5 font-mono text-neutral-600 dark:text-neutral-300">₹{item.pricePerUnit.toFixed(2)}</td>
-                          <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-300">
-                            <ExpandableText text={item.supplier} maxLength={22} />
+                          <td className={`${LIST_TD_CLASS} font-mono font-semibold text-indigo-600`}>{item.quantity} {item.unit}</td>
+                          <td className={`${LIST_TD_CLASS} font-mono text-neutral-600 dark:text-neutral-300`}>{item.minRequired}</td>
+                          <td className={`${LIST_TD_CLASS} font-mono text-neutral-600 dark:text-neutral-300`}>₹{item.pricePerUnit.toFixed(2)}</td>
+                          <td className={`${LIST_TD_CLASS} text-neutral-600 dark:text-neutral-300`}>
+                            <ExpandableText text={item.supplier} maxLength={22} className="text-xs" />
                           </td>
-                          <td className="py-2.5 px-2.5">
+                          <td className={LIST_TD_CLASS}>
                             <StatusToggle
                               active={item.is_active !== false}
                               disabled={statusTogglingKey === `item:${item.id}`}
                               onToggle={() => handleToggleItemStatus(item)}
                             />
                           </td>
-                          <td className="py-2.5 px-2.5 text-right">
-                            <div className="flex justify-end gap-1.5">
+                          <td className={`${LIST_TD_CLASS} text-right`}>
+                            <div className="inline-flex items-center justify-end gap-2">
                               <ViewActionButton
                                 onClick={() => openViewItem(item)}
                                 title={t('inventoryPage.items.table.viewItem', 'View Item Details')}
@@ -3269,18 +3276,18 @@ export const InventoryPage: React.FC = () => {
             {/* Warehouse Table list */}
             <div className="p-3 sm:p-6 rounded-2xl border bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 shadow-sm min-w-0 overflow-hidden">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full min-w-[640px] text-left text-xs text-neutral-600 dark:text-neutral-300">
+                <table className={`${LIST_TABLE_CLASS} min-w-[860px]`}>
                   <thead>
-                    <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold">
-                      <th className="py-3 px-4 w-14 text-center">{t('inventoryPage.warehouses.table.srNo', 'Sr No')}</th>
-                      <th className="py-3 px-4">{t('inventoryPage.warehouses.table.name', 'Warehouse Name')}</th>
-                      <th className="py-3 px-4">{t('inventoryPage.warehouses.table.location', 'Location')}</th>
-                      <th className="py-3 px-4">{t('inventoryPage.warehouses.table.capacity', 'Capacity')}</th>
-                      <th className="py-3 px-4 text-center">{t('inventoryPage.warehouses.table.status', 'Status')}</th>
-                      <th className="py-3 px-4 text-right">{t('inventoryPage.warehouses.table.actions', 'Actions')}</th>
+                    <tr>
+                      <th className={`${LIST_TH_CLASS} min-w-[56px] text-center`}>{t('inventoryPage.warehouses.table.srNo', 'Sr No')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[200px]`}>{t('inventoryPage.warehouses.table.name', 'Warehouse Name')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[200px]`}>{t('inventoryPage.warehouses.table.location', 'Location')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[130px]`}>{t('inventoryPage.warehouses.table.capacity', 'Capacity')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[140px] text-center`}>{t('inventoryPage.warehouses.table.status', 'Status')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[140px] text-right`}>{t('inventoryPage.warehouses.table.actions', 'Actions')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-100">
+                  <tbody>
                     {warehouses.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
@@ -3291,24 +3298,24 @@ export const InventoryPage: React.FC = () => {
                       </tr>
                     ) : (
                       warehouses.map((wh, idx) => (
-                        <tr key={wh.id} className="hover:bg-neutral-50 hover:dark:bg-white/5 dark:bg-white/5 transition-colors">
-                          <td className="py-3.5 px-4 text-center font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
+                        <tr key={wh.id} className="hover:bg-neutral-50 hover:dark:bg-white/5 transition-colors">
+                          <td className={`${LIST_TD_CLASS} text-center font-mono text-neutral-500 dark:text-neutral-400`}>
                             {getListSerialNumber(idx, whPage)}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-neutral-800 dark:text-white">
-                            <div>
-                              <ExpandableText text={wh.name} maxLength={28} />
-                              <span className="text-[9px] text-neutral-400 dark:text-neutral-500 block font-mono">ID: {wh.id}</span>
+                          <td className={`${LIST_TD_CLASS} font-bold text-neutral-800 dark:text-white`}>
+                            <div className="min-w-0">
+                              <ExpandableText text={wh.name} maxLength={28} className="text-xs" />
+                              <span className="text-[9px] text-neutral-400 dark:text-neutral-500 block font-mono mt-0.5">ID: {wh.id}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-neutral-600 dark:text-neutral-300">
-                            <ExpandableText text={wh.location || 'N/A'} maxLength={32} />
+                          <td className={`${LIST_TD_CLASS} text-neutral-600 dark:text-neutral-300`}>
+                            <ExpandableText text={wh.location || 'N/A'} maxLength={32} className="text-xs" />
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-semibold text-neutral-800 dark:text-white">
+                          <td className={`${LIST_TD_CLASS} font-mono font-semibold text-neutral-800 dark:text-white`}>
                             {(wh.capacity ?? 1000).toLocaleString('en-IN')} {t('inventoryPage.warehouses.slots', 'slots')}
                           </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="inline-flex justify-center">
+                          <td className={`${LIST_TD_CLASS} text-center`}>
+                            <div className="inline-flex items-center justify-center">
                               <StatusToggle
                                 active={wh.is_active !== false}
                                 disabled={statusTogglingKey === `warehouse:${wh.id}`}
@@ -3316,8 +3323,8 @@ export const InventoryPage: React.FC = () => {
                               />
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex justify-end gap-1.5">
+                          <td className={`${LIST_TD_CLASS} text-right`}>
+                            <div className="inline-flex items-center justify-end gap-2">
                               <ViewActionButton
                                 onClick={() => openViewWarehouse(wh.id!)}
                                 title={t('inventoryPage.warehouses.table.view', 'View Warehouse')}
@@ -3388,24 +3395,24 @@ export const InventoryPage: React.FC = () => {
             {/* Vendor Table list */}
             <div className="p-3 sm:p-5 rounded-2xl border bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden min-w-0">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full min-w-[960px] text-left text-xs text-neutral-600 dark:text-neutral-300">
+                <table className={`${LIST_TABLE_CLASS} min-w-[1620px]`}>
                   <thead>
-                    <tr className="border-b border-neutral-200 dark:border-white/10 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold whitespace-nowrap">
-                      <th className="py-2.5 px-2 w-10 text-center">{t('inventoryPage.vendors.table.srNo', 'Sr No')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.name', 'Vendor Partner')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.typeAndService', 'Type & Service')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.personName', 'Person Name')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.contactInfo', 'Contact Info')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.gstNumber', 'GST Number')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.logisticsDepot', 'Logistics Depot')}</th>
-                      <th className="py-2.5 px-2.5">{t('inventoryPage.vendors.table.timeline', 'Timeline')}</th>
-                      <th className="py-2.5 px-2 text-center">{t('inventoryPage.vendors.table.status', 'Status')}</th>
+                    <tr>
+                      <th className={`${LIST_TH_CLASS} min-w-[56px] text-center`}>{t('inventoryPage.vendors.table.srNo', 'Sr No')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[180px]`}>{t('inventoryPage.vendors.table.name', 'Vendor Partner')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[140px]`}>{t('inventoryPage.vendors.table.typeAndService', 'Type & Service')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[170px]`}>{t('inventoryPage.vendors.table.personName', 'Person Name')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[220px]`}>{t('inventoryPage.vendors.table.contactInfo', 'Contact Info')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[150px]`}>{t('inventoryPage.vendors.table.gstNumber', 'GST Number')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[180px]`}>{t('inventoryPage.vendors.table.logisticsDepot', 'Logistics Depot')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[160px]`}>{t('inventoryPage.vendors.table.timeline', 'Timeline')}</th>
+                      <th className={`${LIST_TH_CLASS} min-w-[140px] text-center`}>{t('inventoryPage.vendors.table.status', 'Status')}</th>
                       {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
-                        <th className="py-2.5 px-2.5 text-right">{t('inventoryPage.vendors.table.actions', 'Actions')}</th>
+                        <th className={`${LIST_TH_CLASS} min-w-[140px] text-right`}>{t('inventoryPage.vendors.table.actions', 'Actions')}</th>
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-100">
+                  <tbody>
                     {vendors.length === 0 ? (
                       <tr>
                         <td colSpan={hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-neutral-400 dark:text-neutral-500 font-semibold">
@@ -3416,55 +3423,59 @@ export const InventoryPage: React.FC = () => {
                       </tr>
                     ) : (
                       vendors.map((vendor, idx) => (
-                        <tr key={vendor.id} className="hover:bg-neutral-50 hover:dark:bg-white/5 dark:bg-white/5 transition-colors">
-                          <td className="py-2.5 px-2 text-center font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 text-[11px]">
+                        <tr key={vendor.id} className="hover:bg-neutral-50 hover:dark:bg-white/5 transition-colors">
+                          <td className={`${LIST_TD_CLASS} text-center font-mono text-neutral-500 dark:text-neutral-400 text-[11px]`}>
                             {getListSerialNumber(idx, vendPage, 10)}
                           </td>
-                          <td className="py-2.5 px-2.5 font-bold text-neutral-800 dark:text-white">
-                            <ExpandableText text={vendor.name} maxLength={18} />
+                          <td className={`${LIST_TD_CLASS} font-bold text-neutral-800 dark:text-white`}>
+                            <ExpandableText text={vendor.name} maxLength={24} className="text-xs" />
                           </td>
-                          <td className="py-2.5 px-2.5">
-                            <div className="space-y-0.5">
-                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border
+                          <td className={LIST_TD_CLASS}>
+                            <div className="flex flex-col gap-1.5 min-w-0">
+                              <span className={`inline-flex w-fit items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border
                                 ${vendor.vendor_type === 'inventory' ? 'bg-blue-50 border-blue-100 text-blue-600' : 'bg-amber-50 border-amber-100 text-amber-600'}`}>
                                 {vendor.vendor_type}
                               </span>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium">
-                                <ExpandableText text={vendor.service_type || 'N/A'} maxLength={16} />
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium min-w-0">
+                                <ExpandableText text={vendor.service_type || 'N/A'} maxLength={20} className="text-[10px]" />
                               </div>
                             </div>
                           </td>
-                          <td className="py-2.5 px-2.5 text-neutral-600 dark:text-neutral-300 font-semibold">
-                            <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={16} />
+                          <td className={`${LIST_TD_CLASS} text-neutral-700 dark:text-neutral-300 font-semibold`}>
+                            <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={22} className="text-xs" />
                           </td>
-                          <td className="py-2.5 px-2.5">
-                            <div className="space-y-0.5 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-mono text-[10px]">
+                          <td className={LIST_TD_CLASS}>
+                            <div className="flex flex-col gap-1.5 text-neutral-500 dark:text-neutral-400 font-mono text-[10px] min-w-0">
                               {vendor.email && (
-                                <div className="flex items-center gap-1 text-indigo-600">
-                                  <Mail size={10} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
-                                  <ExpandableText text={vendor.email} maxLength={16} />
+                                <div className="flex items-center gap-2 min-w-0 text-indigo-600">
+                                  <Mail size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                                  <ExpandableText text={vendor.email} maxLength={24} className="text-[11px] min-w-0" />
                                 </div>
                               )}
                               {vendor.phone && (
-                                <div className="flex items-center gap-1 text-neutral-600 dark:text-neutral-300 break-all">
-                                  <Phone size={10} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
-                                  {vendor.phone}
+                                <div className="flex items-center gap-2 min-w-0 text-neutral-600 dark:text-neutral-300">
+                                  <Phone size={12} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                                  <span className="truncate">{vendor.phone}</span>
                                 </div>
                               )}
                             </div>
                           </td>
-                          <td className="py-2.5 px-2.5 font-mono text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 whitespace-nowrap">{vendor.gst_number || 'N/A'}</td>
-                          <td className="py-2.5 px-2.5 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 max-w-[150px]" title={vendor.address}>
-                            <ExpandableText text={vendor.address || 'N/A'} maxLength={18} />
+                          <td className={`${LIST_TD_CLASS} font-mono text-[11px] text-neutral-500 dark:text-neutral-400`}>
+                            <span className="block truncate" title={vendor.gst_number || 'N/A'}>{vendor.gst_number || 'N/A'}</span>
                           </td>
-                          <td className="py-2.5 px-2.5 text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 space-y-0.5 font-mono whitespace-nowrap">
-                            <div>{t('inventoryPage.vendors.registered', { date: vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A', defaultValue: `Registered: ${vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}` })}</div>
-                            {vendor.updated_at && (
-                              <div className="text-neutral-400 dark:text-neutral-500">{t('inventoryPage.vendors.updated', { date: new Date(vendor.updated_at).toLocaleDateString(), defaultValue: `Updated: ${new Date(vendor.updated_at).toLocaleDateString()}` })}</div>
-                            )}
+                          <td className={`${LIST_TD_CLASS} text-neutral-500 dark:text-neutral-400`} title={vendor.address}>
+                            <ExpandableText text={vendor.address || 'N/A'} maxLength={24} className="text-xs" />
                           </td>
-                          <td className="py-2.5 px-2 text-center">
-                            <div className="inline-flex justify-center">
+                          <td className={`${LIST_TD_CLASS} text-[11px] text-neutral-500 dark:text-neutral-400 font-mono`}>
+                            <div className="flex flex-col gap-1 leading-relaxed">
+                              <div className="truncate">{t('inventoryPage.vendors.registered', { date: vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A', defaultValue: `Registered: ${vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}` })}</div>
+                              {vendor.updated_at && (
+                                <div className="truncate text-neutral-400 dark:text-neutral-500">{t('inventoryPage.vendors.updated', { date: new Date(vendor.updated_at).toLocaleDateString(), defaultValue: `Updated: ${new Date(vendor.updated_at).toLocaleDateString()}` })}</div>
+                              )}
+                            </div>
+                          </td>
+                          <td className={`${LIST_TD_CLASS} text-center`}>
+                            <div className="inline-flex items-center justify-center">
                               <StatusToggle
                                 active={vendor.is_active !== false}
                                 disabled={statusTogglingKey === `vendor:${vendor.id}`}
@@ -3473,8 +3484,8 @@ export const InventoryPage: React.FC = () => {
                             </div>
                           </td>
                           {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
-                            <td className="py-2.5 px-2.5 text-right">
-                              <div className="flex justify-end gap-1.5">
+                            <td className={`${LIST_TD_CLASS} text-right`}>
+                              <div className="inline-flex items-center justify-end gap-2.5">
                                 {hasVendorPermission('read') && (
                                   <ViewActionButton
                                     onClick={() => openViewVendor(vendor.id!)}
@@ -3485,7 +3496,7 @@ export const InventoryPage: React.FC = () => {
                                 {hasVendorPermission('update') && (
                                   <button
                                     onClick={() => openEditVendor(vendor.id!)}
-                                    className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 hover:dark:bg-white/10 dark:bg-white/10 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-800 dark:text-white transition-all cursor-pointer"
+                                    className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 hover:dark:bg-white/10 dark:bg-white/10 text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-white transition-all cursor-pointer"
                                     title={t('inventoryPage.vendors.table.edit', 'Edit Vendor Details')}
                                   >
                                     <Edit size={12} />
