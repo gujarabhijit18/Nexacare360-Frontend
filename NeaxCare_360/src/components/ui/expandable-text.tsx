@@ -44,7 +44,7 @@ function closePopover(id?: string) {
 }
 
 const DEFAULT_BUTTON_CLASS =
-  'ml-1 inline-flex shrink-0 items-center text-sm font-semibold text-[#6366F1] dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 focus-visible:ring-offset-1 rounded select-none cursor-pointer';
+  'inline-flex shrink-0 items-center text-inherit text-xs leading-snug font-semibold text-[#6366F1] dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 focus-visible:ring-offset-1 rounded select-none cursor-pointer';
 
 export const ExpandableText: React.FC<ExpandableTextProps> = ({
   text,
@@ -171,9 +171,9 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
   return (
     <>
       <span
-        className={cn('inline-flex min-w-0 max-w-full items-center', className)}
+        className={cn('flex min-w-0 w-full max-w-full items-baseline gap-1 overflow-hidden text-sm leading-snug', className)}
       >
-        <span className="min-w-0 truncate text-sm leading-snug" title={str}>
+        <span className="min-w-0 truncate leading-snug" title={str}>
           {collapsedText}
         </span>
         <button ref={anchorRef} type="button" onClick={handleOpen} className={buttonClassName} aria-expanded={isOpen}>

@@ -23,8 +23,18 @@ import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { listPatientsApi, listAppointmentsApi } from '@/api/api';
+import {
+  sendTemplateEmailApi,
+  sendMediaEmailApi,
+  sendEmailReminderApi,
+  broadcastEmailApi,
+  sendDirectEmailApi,
+  listEmailMessagesApi,
+  type EmailMessage,
+} from '@/api/email';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 type EmailStatus = 'Sent' | 'Delivered' | 'Opened' | 'Failed' | 'Pending' | 'Cancelled';
@@ -45,7 +55,6 @@ type EmailReminder = {
 
 type TemplateLang = 'en' | 'hi' | 'mr';
 
-const STORAGE_KEY = 'nexa.emailReminders';
 const SETTINGS_KEY = 'nexa.emailReminderSettings';
 
 const EMAIL_TEMPLATES: Record<
@@ -177,8 +186,50 @@ function appointmentTime(appt?: any) {
   return appt?.appointment_time || appt?.time || 'the scheduled time';
 }
 
-function fillPlaceholders(text: string, values: Record<string, string>) {
-  return text.replace(/\{(name|doctor|date|time|clinic)\}/g, (_, key) => values[key] || `{${key}}`);
+function stripHtml(html?: string | null) {
+  if (!html) return '';
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function mapUiStatus(status?: string): EmailStatus {
+  const value = (status || '').toUpperCase();
+  if (value === 'DELIVERED') return 'Delivered';
+  if (value === 'SENT') return 'Sent';
+  if (value === 'FAILED' || value === 'SKIPPED') return 'Failed';
+  if (value === 'PENDING' || value === 'QUEUED') return 'Pending';
+  if (value === 'CANCELLED') return 'Cancelled';
+  return 'Pending';
+}
+
+function mapEmailType(msg: EmailMessage) {
+  const messageType = (msg.message_type || '').toUpperCase();
+  const sourceType = (msg.source_type || '').toUpperCase();
+  if (['PDF', 'IMAGE', 'ATTACHMENT'].includes(messageType)) return 'Media';
+  if (sourceType === 'CAMPAIGN') return 'Broadcast';
+  if (sourceType === 'APPOINTMENT') return 'Appointment';
+  if (sourceType === 'DISCHARGE') return 'Follow-up';
+  if (messageType === 'TEMPLATE') return 'Appointment';
+  return msg.message_type || 'General';
+}
+
+function mapMediaType(uiType: string): 'PDF' | 'IMAGE' | 'ATTACHMENT' {
+  if (uiType === 'Image') return 'IMAGE';
+  if (uiType === 'Document') return 'ATTACHMENT';
+  return 'PDF';
+}
+
+function mapApiMessage(msg: EmailMessage): EmailReminder {
+  return {
+    id: msg.id,
+    email: msg.recipient_email,
+    subject: msg.subject,
+    content: msg.body_text || stripHtml(msg.body_html) || msg.failure_reason || '',
+    email_type: mapEmailType(msg),
+    delivery_status: mapUiStatus(msg.status),
+    created_at: msg.created_at,
+    scheduled_at: msg.sent_at || undefined,
+    appointment_label: msg.appointment_id ? `Appointment #${msg.appointment_id}` : undefined,
+  };
 }
 
 function statusClass(status: EmailStatus) {
@@ -190,17 +241,6 @@ function statusClass(status: EmailStatus) {
   return 'bg-orange-50 text-orange-700';
 }
 
-function loadStoredEmails(): EmailReminder[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 export function AIEmailReminderPage() {
   const { toast } = useToast();
 
@@ -209,7 +249,7 @@ export function AIEmailReminderPage() {
 
   const [patients, setPatients] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
-  const [emails, setEmails] = useState<EmailReminder[]>(() => loadStoredEmails());
+  const [emails, setEmails] = useState<EmailReminder[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
 
   const [page, setPage] = useState(1);
@@ -274,10 +314,6 @@ export function AIEmailReminderPage() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(emails));
-  }, [emails]);
-
-  useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ templateLang }));
   }, [templateLang]);
 
@@ -299,8 +335,17 @@ export function AIEmailReminderPage() {
   const fetchEmails = useCallback(async () => {
     setLoadingEmails(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      setEmails(loadStoredEmails());
+      const res = await listEmailMessagesApi({ page: 1, size: 100 });
+      let items: EmailMessage[] = [];
+      if (Array.isArray(res?.data)) {
+        items = res.data;
+      } else if (res?.data?.items) {
+        items = res.data.items;
+      }
+      setEmails(items.map(mapApiMessage));
+    } catch (err) {
+      console.error('Failed to fetch emails', err);
+      showApiError(err, 'Failed to load email queue.');
     } finally {
       setLoadingEmails(false);
     }
@@ -310,19 +355,9 @@ export function AIEmailReminderPage() {
     fetchPatients();
   }, [fetchPatients]);
 
-  const pushQueuedEmail = (item: Omit<EmailReminder, 'id' | 'created_at' | 'delivery_status'> & {
-    delivery_status?: EmailStatus;
-    created_at?: string;
-  }) => {
-    const newEmail: EmailReminder = {
-      id: Date.now() + Math.floor(Math.random() * 1000),
-      created_at: new Date().toISOString(),
-      delivery_status: item.delivery_status || 'Sent',
-      ...item,
-    };
-    setEmails((prev) => [newEmail, ...prev]);
-    return newEmail;
-  };
+  useEffect(() => {
+    fetchEmails();
+  }, [fetchEmails]);
 
   const applyTemplate = (template: (typeof templates)[number]) => {
     setTplLanguage(templateLang);
@@ -359,11 +394,11 @@ export function AIEmailReminderPage() {
 
   const handleSendTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tplEmail.trim() || !tplName.trim()) {
-      toast.error('Email address and template name are required.');
+    if (!tplPatientId || !tplName.trim()) {
+      toast.error('Select a patient and template.');
       return;
     }
-    if (!isValidEmail(tplEmail)) {
+    if (tplEmail.trim() && !isValidEmail(tplEmail)) {
       toast.error('Enter a valid email address.');
       return;
     }
@@ -373,25 +408,25 @@ export function AIEmailReminderPage() {
       tplVariables.forEach((item) => {
         if (item.key.trim()) varsObj[item.key.trim()] = item.value;
       });
-      const selectedTpl =
-        tplLangTemplates.find((t) => t.id === tplName || t.name === tplName) ||
-        tplLangTemplates[0];
-      const patientObj = patients.find((p) => String(p.id) === tplPatientId);
-      pushQueuedEmail({
-        email: tplEmail.trim(),
-        subject: fillPlaceholders(selectedTpl?.subject || `Template: ${tplName}`, varsObj),
-        content: fillPlaceholders(selectedTpl?.preview || `Sent template ${tplName}`, varsObj),
-        email_type: selectedTpl?.type || 'Appointment',
-        patient_name: patientName(patientObj),
+      const res = await sendTemplateEmailApi({
+        patient_ids: [Number(tplPatientId)],
+        template_name: tplName.trim(),
+        language: tplLanguage,
+        variables: varsObj,
       });
-      toast.success('Template email sent successfully!');
-      setTplPatientId('');
-      setTplEmail('');
-      setTplVariables([
-        { key: 'name', value: '' },
-        { key: 'date', value: '' },
-        { key: 'time', value: '' },
-      ]);
+      if (res?.success !== false) {
+        toast.success(res?.message || 'Template email sent successfully!');
+        setTplPatientId('');
+        setTplEmail('');
+        setTplVariables([
+          { key: 'name', value: '' },
+          { key: 'date', value: '' },
+          { key: 'time', value: '' },
+        ]);
+        fetchEmails();
+      }
+    } catch (err) {
+      showApiError(err, 'Failed to send template email.');
     } finally {
       setSubmittingTpl(false);
     }
@@ -409,30 +444,33 @@ export function AIEmailReminderPage() {
 
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mediaEmail.trim() || !mediaUrl.trim()) {
-      toast.error('Email and media URL are required.');
+    if (!mediaPatientId || !mediaUrl.trim()) {
+      toast.error('Select a patient and enter a media URL.');
       return;
     }
-    if (!isValidEmail(mediaEmail)) {
+    if (mediaEmail.trim() && !isValidEmail(mediaEmail)) {
       toast.error('Enter a valid email address.');
       return;
     }
     setSubmittingMedia(true);
     try {
-      const patientObj = patients.find((p) => String(p.id) === mediaPatientId);
       const caption = mediaCaption.trim() || `Please find the attached ${mediaType.toLowerCase()}.`;
-      pushQueuedEmail({
-        email: mediaEmail.trim(),
-        subject: `${mediaType} from ${fromName}`,
-        content: `${caption}\n\nAttachment (${mediaType}): ${mediaUrl.trim()}`,
-        email_type: 'Media',
-        patient_name: patientName(patientObj),
+      const res = await sendMediaEmailApi({
+        patient_ids: [Number(mediaPatientId)],
+        media_url: mediaUrl.trim(),
+        message_type: mapMediaType(mediaType),
+        caption,
       });
-      toast.success('Media email sent successfully!');
-      setMediaPatientId('');
-      setMediaEmail('');
-      setMediaUrl('');
-      setMediaCaption('');
+      if (res?.success !== false) {
+        toast.success(res?.message || 'Media email sent successfully!');
+        setMediaPatientId('');
+        setMediaEmail('');
+        setMediaUrl('');
+        setMediaCaption('');
+        fetchEmails();
+      }
+    } catch (err) {
+      showApiError(err, 'Failed to send media email.');
     } finally {
       setSubmittingMedia(false);
     }
@@ -463,11 +501,11 @@ export function AIEmailReminderPage() {
 
   const handleSendReminder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!remPatientId || !remApptId || !remEmail.trim()) {
-      toast.error('Patient, appointment, and email are required.');
+    if (!remPatientId || !remApptId) {
+      toast.error('Patient and appointment are required.');
       return;
     }
-    if (!isValidEmail(remEmail)) {
+    if (remEmail.trim() && !isValidEmail(remEmail)) {
       toast.error('Enter a valid email address.');
       return;
     }
@@ -475,27 +513,29 @@ export function AIEmailReminderPage() {
     try {
       const patientObj = patients.find((p) => String(p.id) === remPatientId);
       const appt = patientAppointments.find((a) => String(a.id) === remApptId);
-      const reminderTpl = EMAIL_TEMPLATES.en.find((t) => t.id === 'EMLT-1');
-      const values = {
-        name: patientName(patientObj),
-        doctor: appointmentDoctor(appt),
-        date: appointmentDate(appt),
-        time: appointmentTime(appt),
-        clinic: fromName,
-      };
-      pushQueuedEmail({
-        email: remEmail.trim(),
-        subject: fillPlaceholders(reminderTpl?.subject || 'Appointment reminder', values),
-        content: fillPlaceholders(reminderTpl?.preview || 'Your appointment reminder.', values),
-        email_type: 'Appointment',
-        patient_name: patientName(patientObj),
-        appointment_label: `${appointmentDate(appt)} at ${appointmentTime(appt)}`,
+      const notes = [
+        `Appointment #${remApptId}`,
+        appointmentDate(appt) ? `date ${appointmentDate(appt)}` : '',
+        appointmentTime(appt) ? `at ${appointmentTime(appt)}` : '',
+        appointmentDoctor(appt) ? `with ${appointmentDoctor(appt)}` : '',
+        patientName(patientObj) ? `patient ${patientName(patientObj)}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      const res = await sendEmailReminderApi({
+        patient_ids: [Number(remPatientId)],
+        custom_notes: notes,
       });
-      toast.success('Appointment reminder emailed successfully!');
-      setRemPatientId('');
-      setRemApptId('');
-      setRemEmail('');
-      setPatientAppointments([]);
+      if (res?.success !== false) {
+        toast.success(res?.message || 'Appointment reminder emailed successfully!');
+        setRemPatientId('');
+        setRemApptId('');
+        setRemEmail('');
+        setPatientAppointments([]);
+        fetchEmails();
+      }
+    } catch (err) {
+      showApiError(err, 'Failed to send reminder email.');
     } finally {
       setSubmittingRem(false);
     }
@@ -532,55 +572,49 @@ export function AIEmailReminderPage() {
     setShowCampConfirm(false);
     try {
       const isLater = Boolean(campSchedule);
-      const broadcastTpl = EMAIL_TEMPLATES.en.find((t) => t.id === 'EMLT-4');
-      const body = campContent.trim() || broadcastTpl?.preview || campName;
-      const subjectLine = campTemplate.trim()
-        ? `${campName} — ${campTemplate}`
-        : broadcastTpl?.subject.replace('{clinic}', fromName) || campName;
-      campEmails.forEach((emailAddr, idx) => {
-        const newEmail: EmailReminder = {
-          id: Date.now() + idx,
-          email: emailAddr,
-          subject: fillPlaceholders(subjectLine, { name: 'Patient', doctor: '', date: '', time: '', clinic: fromName }),
-          content: fillPlaceholders(body, { name: 'Patient', doctor: '', date: '', time: '', clinic: fromName }),
-          email_type: 'Broadcast',
-          delivery_status: isLater ? 'Pending' : 'Sent',
-          created_at: new Date().toISOString(),
-          scheduled_at: isLater ? new Date(campSchedule).toISOString() : undefined,
-        };
-        setEmails((prev) => [newEmail, ...prev]);
+      const res = await broadcastEmailApi({
+        campaign_name: campName.trim(),
+        emails: campEmails,
+        message_content: campContent.trim() || undefined,
+        template_name: campTemplate.trim() || 'EMLT-4',
+        scheduled_at: isLater ? new Date(campSchedule).toISOString() : undefined,
       });
-      toast.success(isLater ? 'Broadcast campaign scheduled.' : 'Broadcast campaign sent successfully!');
-      setCampName('');
-      setCampContent('');
-      setCampTemplate('');
-      setCampEmails([]);
-      setCampSchedule('');
+      if (res?.success !== false) {
+        toast.success(res?.message || (isLater ? 'Broadcast campaign scheduled.' : 'Broadcast campaign sent successfully!'));
+        setCampName('');
+        setCampContent('');
+        setCampTemplate('');
+        setCampEmails([]);
+        setCampSchedule('');
+        fetchEmails();
+      }
+    } catch (err) {
+      showApiError(err, 'Failed to launch email broadcast.');
     } finally {
       setSubmittingCamp(false);
     }
   };
 
-  const handleResend = (item: EmailReminder) => {
-    const resent: EmailReminder = {
-      ...item,
-      id: Date.now(),
-      delivery_status: 'Sent',
-      created_at: new Date().toISOString(),
-      scheduled_at: undefined,
-    };
-    setEmails((prev) => [resent, ...prev]);
-    toast.success('Email resent.');
+  const handleResend = async (item: EmailReminder) => {
+    try {
+      const res = await sendDirectEmailApi({
+        to_email: item.email,
+        subject: item.subject,
+        body_html: `<p>${item.content}</p>`,
+        body_text: item.content,
+      });
+      if (res?.success !== false) {
+        toast.success(res?.message || 'Email resent.');
+        setSelectedEmail(null);
+        fetchEmails();
+      }
+    } catch (err) {
+      showApiError(err, 'Failed to resend email.');
+    }
   };
 
-  const handleCancel = (item: EmailReminder) => {
-    setEmails((prev) =>
-      prev.map((email) =>
-        email.id === item.id ? { ...email, delivery_status: 'Cancelled' as const } : email
-      )
-    );
-    if (selectedEmail?.id === item.id) setSelectedEmail(null);
-    toast.success('Scheduled email cancelled.');
+  const handleCancel = (_item: EmailReminder) => {
+    toast.error('Cancel is not available on the email API yet.');
   };
 
   const filteredEmails = useMemo(() => {

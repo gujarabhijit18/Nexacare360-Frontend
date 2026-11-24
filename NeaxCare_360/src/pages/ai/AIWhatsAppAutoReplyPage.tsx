@@ -521,7 +521,7 @@ export function AIWhatsAppAutoReplyPage() {
     try {
       const payload = {
         campaign_name: campName.trim(),
-        message_content: campContent.trim() || undefined,
+        message_content: campContent.trim() || campName.trim(),
         template_name: campTemplate.trim() || undefined,
         phone_numbers: campPhones,
         scheduled_at: campSchedule ? new Date(campSchedule).toISOString() : undefined
