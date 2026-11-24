@@ -1,0 +1,142 @@
+import api, { getApiErrorMessage } from "./api";
+
+const handleRequest = async (requestFn: () => Promise<any>) => {
+  try {
+    const response = await requestFn();
+    return response.data;
+  } catch (error: any) {
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
+
+export type EmailMediaType = "TEXT" | "HTML" | "TEMPLATE" | "PDF" | "IMAGE" | "ATTACHMENT";
+
+export interface EmailMessage {
+  id: number;
+  hospital_id?: number | null;
+  batch_id?: string | null;
+  campaign_id?: number | null;
+  patient_id?: number | null;
+  appointment_id?: number | null;
+  recipient_email: string;
+  subject: string;
+  body_html: string;
+  body_text?: string | null;
+  media_url?: string | null;
+  message_type: string;
+  source_type: string;
+  status: string;
+  failure_reason?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+}
+
+export interface EmailBatchResponse {
+  batch_id: string;
+  is_async: boolean;
+  total_patients: number;
+  sent_count: number;
+  failed_count: number;
+  skipped_count: number;
+  results: unknown[];
+  message: string;
+}
+
+export interface BroadcastEmailResponse {
+  campaign_id: number;
+  campaign_name: string;
+  status?: string;
+  scheduled_at?: string | null;
+  total_recipients: number;
+  message?: string;
+}
+
+export interface SendTemplateEmailPayload {
+  patient_ids: number[];
+  template_name: string;
+  language?: string;
+  variables?: Record<string, string>;
+}
+
+export interface SendMediaEmailPayload {
+  patient_ids: number[];
+  media_url: string;
+  message_type?: EmailMediaType;
+  caption?: string | null;
+}
+
+export interface SendEmailReminderPayload {
+  patient_ids: number[];
+  custom_notes?: string | null;
+  force_async?: boolean;
+}
+
+export interface BroadcastEmailPayload {
+  campaign_name: string;
+  emails: string[];
+  message_content?: string | null;
+  template_name?: string | null;
+  scheduled_at?: string | null;
+}
+
+export interface SendDirectEmailPayload {
+  to_email: string;
+  subject: string;
+  body_html: string;
+  body_text?: string | null;
+}
+
+export interface ListEmailMessagesParams {
+  page?: number;
+  size?: number;
+  status?: string;
+  patient_id?: number;
+  source_type?: string;
+  search?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
+export const sendTemplateEmailApi = (
+  payload: SendTemplateEmailPayload
+): Promise<{ success: boolean; message?: string; data?: EmailBatchResponse }> =>
+  handleRequest(() => api.post("/email/send-template", payload));
+
+export const sendMediaEmailApi = (
+  payload: SendMediaEmailPayload
+): Promise<{ success: boolean; message?: string; data?: EmailBatchResponse }> =>
+  handleRequest(() => api.post("/email/send-media", payload));
+
+export const sendEmailReminderApi = (
+  payload: SendEmailReminderPayload
+): Promise<{ success: boolean; message?: string; data?: EmailBatchResponse }> =>
+  handleRequest(() => api.post("/email/send-reminder", payload));
+
+export const broadcastEmailApi = (
+  payload: BroadcastEmailPayload
+): Promise<{ success: boolean; message?: string; data?: BroadcastEmailResponse }> =>
+  handleRequest(() => api.post("/email/broadcast", payload));
+
+export const sendDirectEmailApi = (
+  payload: SendDirectEmailPayload
+): Promise<{ success: boolean; message?: string; data?: EmailMessage }> =>
+  handleRequest(() => api.post("/email/send-message", payload));
+
+export const listEmailMessagesApi = (
+  params: ListEmailMessagesParams
+): Promise<{
+  success: boolean;
+  data: {
+    items: EmailMessage[];
+    total: number;
+    page: number;
+    size: number;
+    pages: number;
+  } | EmailMessage[];
+}> => handleRequest(() => api.get("/email/messages", { params }));
+
+export const getEmailMessageApi = (
+  messageId: number | string
+): Promise<{ success: boolean; data: EmailMessage }> =>
+  handleRequest(() => api.get(`/email/messages/${messageId}`));
