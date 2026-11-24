@@ -1271,8 +1271,9 @@ export interface PaginatedPharmacyPrescriptions {
 
 export interface PharmacyInvoiceItem {
   medicine_id: number;
-  quantity: number;
-  unit_price: number;
+  quantity?: number;
+  unit_price?: number | null;
+  batch_number?: string | null;
 }
 
 export interface PharmacyInvoice {
@@ -1311,10 +1312,19 @@ export interface PharmacyInvoice {
 }
 
 export interface CreatePharmacyInvoicePayload {
-  patient_id: number;
-  prescription_id?: number;
+  patient_id?: number | null;
+  prescription_id?: number | null;
+  payment_mode?: string | null;
+  payment_status?: 'paid' | 'pending' | 'cancelled';
   discount_amount?: number;
-  items: PharmacyInvoiceItem[];
+  discount_percentage?: number;
+  tax_percentage?: number;
+  tax_amount?: number;
+  items?: PharmacyInvoiceItem[];
+}
+
+export interface UpdatePharmacyInvoicePayload extends CreatePharmacyInvoicePayload {
+  status?: string | null;
 }
 
 export interface PaginatedPharmacyInvoices {
@@ -1454,6 +1464,9 @@ export declare const createInvoiceApi: (
 export declare const listInvoicesApi: (params?: {
   page?: number;
   size?: number;
+  status?: string;
+  patient_name?: string;
+  date?: string;
 }) => Promise<ApiResponse<PaginatedPharmacyInvoices>>;
 
 export declare const getInvoiceByIdApi: (
@@ -1462,7 +1475,7 @@ export declare const getInvoiceByIdApi: (
 
 export declare const updateInvoiceApi: (
   id: number | string,
-  payload: Partial<PharmacyInvoice>
+  payload: UpdatePharmacyInvoicePayload | Partial<PharmacyInvoice>
 ) => Promise<ApiResponse<PharmacyInvoice>>;
 
 export declare const deleteInvoiceApi: (
