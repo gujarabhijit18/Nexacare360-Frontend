@@ -101,6 +101,9 @@ export interface EmergencyAlertRecord {
   appointment_id?: number | null;
   emergency_type: string;
   message: string;
+  status: 'Pending' | 'Acknowledged';
+  acknowledged_at?: string | null;
+  doctor_name?: string | null;
   created_at: string;
 }
 
@@ -182,6 +185,12 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
 const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
   const rawAppt = item?.appointment_id ?? item?.appointmentId ?? item?.appointment?.id;
   const parsedAppt = rawAppt !== undefined && rawAppt !== null && rawAppt !== '' ? Number(rawAppt) : null;
+  const rawStatus = String(item?.status || item?.alert_status || '').trim().toLowerCase();
+  const isAcknowledged =
+    Boolean(item?.is_acknowledged || item?.acknowledged || item?.acknowledged_at) ||
+    rawStatus.includes('ack') ||
+    rawStatus === 'resolved';
+
   return {
     id: Number(item?.id ?? item?.alert_id ?? 0),
     patient_id: Number(item?.patient_id ?? item?.patientId ?? 0),
@@ -189,6 +198,9 @@ const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
     appointment_id: parsedAppt !== null && Number.isFinite(parsedAppt) && parsedAppt > 0 ? parsedAppt : null,
     emergency_type: String(item?.emergency_type || item?.emergencyType || item?.type || 'Emergency Alert'),
     message: String(item?.message || item?.notes || item?.description || ''),
+    status: isAcknowledged ? 'Acknowledged' : 'Pending',
+    acknowledged_at: item?.acknowledged_at || null,
+    doctor_name: item?.doctor_name || item?.doctorName || null,
     created_at: String(item?.created_at || item?.createdAt || item?.timestamp || ''),
   };
 };
@@ -394,6 +406,7 @@ export function NurseCommunicationPage() {
   // Filter & Search states for Emergency Alerts table
   const [alertSearchQuery, setAlertSearchQuery] = useState('');
   const [alertPatientScope, setAlertPatientScope] = useState<'ALL' | 'SELECTED'>('ALL');
+  const [alertStatusFilter, setAlertStatusFilter] = useState<'ALL' | 'Pending' | 'Acknowledged'>('ALL');
   const [selectedAlertDetail, setSelectedAlertDetail] = useState<EmergencyAlertRecord | null>(null);
   const [loadingAlertDetail, setLoadingAlertDetail] = useState(false);
 
@@ -466,6 +479,8 @@ export function NurseCommunicationPage() {
   const fetchedNurseIdsRef = useRef<Set<number>>(new Set());
   // Appointments lookup caches from backend API
   const [allAppointmentsByPatient, setAllAppointmentsByPatient] = useState<Map<number, any[]>>(new Map());
+  const allAppointmentsByPatientRef = useRef(allAppointmentsByPatient);
+  allAppointmentsByPatientRef.current = allAppointmentsByPatient;
   const [appointmentsByIdMap, setAppointmentsByIdMap] = useState<Map<number, any>>(new Map());
   const appointmentsByIdRef = useRef(appointmentsByIdMap);
   appointmentsByIdRef.current = appointmentsByIdMap;
@@ -994,7 +1009,7 @@ export function NurseCommunicationPage() {
       if (!patientNumericId || patientNumericId <= 0) return [];
       const cachedList = forceRefresh
         ? []
-        : (allAppointmentsByPatient.get(patientNumericId) || []).filter((a: any) => {
+        : (allAppointmentsByPatientRef.current.get(patientNumericId) || []).filter((a: any) => {
             const pId = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id);
             return !pId || pId === Number(patientNumericId);
           });
@@ -1078,21 +1093,18 @@ export function NurseCommunicationPage() {
 
       return merged;
     },
-    [allAppointmentsByPatient, hydrateDoctorsForList]
+    [hydrateDoctorsForList]
   );
 
   // Sync Emergency Tab selected patient live appointments
   useEffect(() => {
     let isCancelled = false;
     async function loadSelectedPatientAppointments() {
-      if (!emergencyTabPatientId) return;
+      if (activeTab !== 'emergency-alerts' || !emergencyTabPatientId) return;
       const cleanId = parsePatientNumericId(emergencyTabPatientId, emergencyTabPatient?.dbId);
 
       try {
-        const [mergedAppts] = await Promise.all([
-          fetchAppointmentsForPatient(cleanId, true),
-          getPatientByIdApi(cleanId).catch(() => null),
-        ]);
+        const mergedAppts = await fetchAppointmentsForPatient(cleanId, true);
 
         if (isCancelled) return;
 
@@ -1111,7 +1123,7 @@ export function NurseCommunicationPage() {
     return () => {
       isCancelled = true;
     };
-  }, [emergencyTabPatientId, emergencyTabPatient?.dbId, fetchAppointmentsForPatient]);
+  }, [activeTab, emergencyTabPatientId, emergencyTabPatient?.dbId, fetchAppointmentsForPatient]);
 
   const selectedEmergencyAppointment = useMemo(() => {
     if (!selectedAppointmentId || patientAppointments.length === 0) return null;
@@ -1762,7 +1774,8 @@ export function NurseCommunicationPage() {
 
       const patInfo = patientMap.get(Number(a.patient_id));
       const patName = patInfo?.name || '';
-      const rowDoctor = resolveAppointmentDoctorLabel(a.appointment_id, patInfo?.doctor);
+      const rowDoctor = formatDoctorNameClean(a.doctor_name) || resolveAppointmentDoctorLabel(a.appointment_id, patInfo?.doctor);
+      const matchStatus = alertStatusFilter === 'ALL' || a.status === alertStatusFilter;
       const q = alertSearchQuery.trim().toLowerCase();
       const matchQuery =
         !q ||
@@ -1771,12 +1784,13 @@ export function NurseCommunicationPage() {
         String(a.patient_id || '').toLowerCase().includes(q) ||
         patName.toLowerCase().includes(q) ||
         rowDoctor.toLowerCase().includes(q) ||
+        String(a.status || '').toLowerCase().includes(q) ||
         String(a.emergency_type || '').toLowerCase().includes(q) ||
         String(a.message || '').toLowerCase().includes(q);
 
-      return matchPatient && matchQuery;
+      return matchPatient && matchStatus && matchQuery;
     });
-  }, [emergencyAlerts, alertPatientScope, emergencyTabPatientId, emergencyTabPatient?.dbId, patientMap, alertSearchQuery, resolveAppointmentDoctorLabel]);
+  }, [emergencyAlerts, alertPatientScope, alertStatusFilter, emergencyTabPatientId, emergencyTabPatient?.dbId, patientMap, alertSearchQuery, resolveAppointmentDoctorLabel]);
 
   return (
     <AppThemeProvider>
@@ -1823,10 +1837,7 @@ export function NurseCommunicationPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('emergency-alerts');
-              void fetchEmergencyAlerts(false);
-            }}
+            onClick={() => setActiveTab('emergency-alerts')}
             className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === 'emergency-alerts'
                 ? 'bg-rose-600 text-white shadow-sm'
@@ -2282,7 +2293,17 @@ export function NurseCommunicationPage() {
                   />
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <select
+                    value={alertStatusFilter}
+                    onChange={e => setAlertStatusFilter(e.target.value as 'ALL' | 'Pending' | 'Acknowledged')}
+                    className="h-7 px-2.5 rounded-lg text-[10px] font-bold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-rose-500 cursor-pointer"
+                    aria-label="Filter emergency alerts by status"
+                  >
+                    <option value="ALL">All Status</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Acknowledged">Acknowledged</option>
+                  </select>
                   <button
                     type="button"
                     onClick={() => setAlertPatientScope('ALL')}
@@ -2321,7 +2342,7 @@ export function NurseCommunicationPage() {
                   <ShieldAlert size={32} className="text-neutral-300 dark:text-slate-600" />
                   <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">No Emergency Alerts Found</p>
                   <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
-                    {alertSearchQuery || alertPatientScope === 'SELECTED'
+                    {alertSearchQuery || alertPatientScope === 'SELECTED' || alertStatusFilter !== 'ALL'
                       ? 'No emergency alerts match the current filter criteria.'
                       : 'No emergency alerts have been broadcast yet.'}
                   </p>
@@ -2340,10 +2361,12 @@ export function NurseCommunicationPage() {
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
                         <th className="py-3 px-4">Alert ID</th>
-                        <th className="py-3 px-4">Appointment ID</th>
+                        <th className="py-3 px-4">Appt ID</th>
                         <th className="py-3 px-4">Patient</th>
+                        <th className="py-3 px-4">Doctor Name</th>
                         <th className="py-3 px-4">Nurse</th>
                         <th className="py-3 px-4">Emergency Type</th>
+                        <th className="py-3 px-4">Status</th>
                         <th className="py-3 px-4">Alert Message</th>
                         <th className="py-3 px-4">Created At</th>
                         <th className="py-3 px-4 text-right">Action</th>
@@ -2353,8 +2376,9 @@ export function NurseCommunicationPage() {
                       {filteredEmergencyAlerts.map((alertItem, idx) => {
                         const patInfo = patientMap.get(Number(alertItem.patient_id));
                         const displayAppt = alertItem.appointment_id;
-                        const rowDoctor = resolveAppointmentDoctorLabel(displayAppt, patInfo?.doctor);
+                        const rowDoctor = formatDoctorNameClean(alertItem.doctor_name) || resolveAppointmentDoctorLabel(displayAppt, patInfo?.doctor);
                         const nurseInfo = resolveNurseInfo(alertItem.nurse_id, alertItem.message);
+                        const isAcknowledged = alertItem.status === 'Acknowledged';
                         return (
                           <tr
                             key={`${alertItem.id || idx}-${idx}`}
@@ -2371,10 +2395,6 @@ export function NurseCommunicationPage() {
                               ) : (
                                 <span className="font-mono text-neutral-400 dark:text-slate-500">—</span>
                               )}
-                              <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-1 mt-1">
-                                <Stethoscope size={10} className="text-rose-500 shrink-0" />
-                                <span>{rowDoctor}</span>
-                              </div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               <div className="font-semibold text-neutral-900 dark:text-slate-100">
@@ -2382,6 +2402,12 @@ export function NurseCommunicationPage() {
                               </div>
                               <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono mt-0.5">
                                 ID: #{alertItem.patient_id}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5 text-neutral-800 dark:text-slate-200 font-semibold">
+                                <Stethoscope size={12} className="text-rose-500 shrink-0" />
+                                <span>{rowDoctor || '—'}</span>
                               </div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
@@ -2405,6 +2431,19 @@ export function NurseCommunicationPage() {
                                 <ShieldAlert size={10} />
                                 {alertItem.emergency_type}
                               </span>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              {isAcknowledged ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                  <ShieldCheck size={11} />
+                                  Acknowledged
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                  Pending
+                                </span>
+                              )}
                             </td>
                             <td className="py-3 px-4 text-neutral-700 dark:text-slate-200 max-w-md">
                               <p className="line-clamp-2 break-words leading-relaxed">
@@ -2790,19 +2829,41 @@ export function NurseCommunicationPage() {
                     <span className="font-mono font-bold text-sm text-rose-600 dark:text-rose-400">#{selectedAlertDetail.id}</span>
                   </div>
                   <div>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Alert Status</span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      {selectedAlertDetail.status === 'Acknowledged' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                          <ShieldCheck size={11} />
+                          Acknowledged
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                          Pending
+                        </span>
+                      )}
+                      {selectedAlertDetail.acknowledged_at && (
+                        <span className="text-[10px] font-mono text-neutral-500 dark:text-slate-400">
+                          {new Date(selectedAlertDetail.acknowledged_at).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
                     <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Patient</span>
                     <span className="font-semibold text-neutral-900 dark:text-slate-100">
                       {patientMap.get(Number(selectedAlertDetail.patient_id))?.name || `Patient #${selectedAlertDetail.patient_id}`} (ID: #{selectedAlertDetail.patient_id})
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Target Physician</span>
+                    <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Doctor Name</span>
                     <span className="font-semibold text-neutral-900 dark:text-slate-100 flex items-center gap-1">
                       <Stethoscope size={11} className="text-rose-500 shrink-0" />
-                      {resolveAppointmentDoctorLabel(
-                        selectedAlertDetail.appointment_id,
-                        patientMap.get(Number(selectedAlertDetail.patient_id))?.doctor
-                      )}
+                      {formatDoctorNameClean(selectedAlertDetail.doctor_name) ||
+                        resolveAppointmentDoctorLabel(
+                          selectedAlertDetail.appointment_id,
+                          patientMap.get(Number(selectedAlertDetail.patient_id))?.doctor
+                        )}
                     </span>
                   </div>
                   <div>
