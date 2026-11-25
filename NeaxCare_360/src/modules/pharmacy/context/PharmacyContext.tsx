@@ -109,7 +109,7 @@ interface PharmacyContextType {
   // Invoice/Billing Actions
   addInvoice: (
     invoice: Omit<Invoice, 'id' | 'date'>,
-    items: { medicineId: string; quantity: number; unitPrice?: number }[],
+    items: { medicineId: string; quantity: number; unitPrice?: number; batchNumber?: string }[],
     prescriptionId?: string
   ) => Promise<void>;
   updateInvoice: (id: string, invoice: Partial<Invoice>, items?: InvoiceItem[]) => Promise<void>;
@@ -2450,11 +2450,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Billing & Payments
   const addInvoice = async (
     invoice: Omit<Invoice, 'id' | 'date'>,
-    items: { medicineId: string; quantity: number; unitPrice?: number }[],
+    items: { medicineId: string; quantity: number; unitPrice?: number; batchNumber?: string }[],
     prescriptionId?: string
   ) => {
     const paymentStatusVal = invoice.paymentStatus || 'Paid';
-    const statusApiVal = String(paymentStatusVal).toLowerCase();
 
     if (!hasApiAccessToken() || isApiOffline) {
       const newInvoiceId = `INV-${5600 + invoices.length + 1}`;
@@ -2480,59 +2479,81 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
-      let realPatientId: number = 1;
+      let realPatientId: number | null = null;
 
-      // 1. Try matching patient by name in loaded patients list
-      const matchedPat = patients.find((p: any) => {
-        if (!p) return false;
-        const nameInObj = String(p.name || `${p.first_name || ''} ${p.last_name || ''}`).toLowerCase().trim();
-        const target = invoice.patientName.toLowerCase().replace(/\s*\(?#\d+\)?/g, '').trim();
-        return nameInObj === target || nameInObj.includes(target) || target.includes(nameInObj);
-      });
-
-      if (matchedPat && (matchedPat.id || matchedPat.patient_id)) {
-        const parsedId = Number(String(matchedPat.id || matchedPat.patient_id).replace(/\D/g, ''));
-        if (!isNaN(parsedId) && parsedId > 0) {
-          realPatientId = parsedId;
+      // 1. Parse explicit selected patient ID from "(#<id>)" or "#<id>" first
+      const explicitPatMatch =
+        String(invoice.patientName || '').match(/\(#(\d+)\)/) ||
+        String(invoice.patientName || '').match(/#(\d+)/);
+      if (explicitPatMatch) {
+        const parsedExplicit = Number(explicitPatMatch[1]);
+        if (Number.isInteger(parsedExplicit) && parsedExplicit > 0) {
+          realPatientId = parsedExplicit;
         }
       }
 
-      // 2. If no name match, extract numeric ID from patientName string (e.g. "Patient #43")
-      if (realPatientId === 1) {
-        const matchNum = invoice.patientName.match(/#(\d+)/) || invoice.patientName.match(/(\d+)/);
-        if (matchNum) {
-          const parsed = Number(matchNum[1]);
-          if (!isNaN(parsed) && parsed > 0) {
-            realPatientId = parsed;
+      // 2. Fallback to numeric invoice.patientId if provided
+      if (realPatientId === null && invoice.patientId !== undefined && invoice.patientId !== null) {
+        const parsedPropId = Number(String(invoice.patientId).replace(/\D/g, ''));
+        if (Number.isInteger(parsedPropId) && parsedPropId > 0) {
+          realPatientId = parsedPropId;
+        }
+      }
+
+      // 3. Fallback to matching patient name in loaded patients list (exact match first, then substring)
+      if (realPatientId === null) {
+        const target = String(invoice.patientName || '')
+          .toLowerCase()
+          .replace(/\s*\(?#\d+\)?/g, '')
+          .trim();
+        if (target) {
+          const getPatName = (p: any) =>
+            String(p?.name || `${p?.first_name || ''} ${p?.last_name || ''}`).toLowerCase().trim();
+          const matchedPat =
+            patients.find((p: any) => p && getPatName(p) === target) ||
+            patients.find((p: any) => {
+              if (!p) return false;
+              const nameInObj = getPatName(p);
+              return Boolean(nameInObj) && (nameInObj.includes(target) || target.includes(nameInObj));
+            });
+
+          if (matchedPat && (matchedPat.id || matchedPat.patient_id)) {
+            const parsedId = Number(String(matchedPat.id || matchedPat.patient_id).replace(/\D/g, ''));
+            if (Number.isInteger(parsedId) && parsedId > 0) {
+              realPatientId = parsedId;
+            }
           }
         }
       }
 
-      // 3. Fall back to first loaded patient's numeric ID if valid
-      if (realPatientId === 1 && patients.length > 0 && (patients[0].id || patients[0].patient_id)) {
-        const parsedFirst = Number(String(patients[0].id || patients[0].patient_id).replace(/\D/g, ''));
-        if (!isNaN(parsedFirst) && parsedFirst > 0) {
-          realPatientId = parsedFirst;
-        }
-      }
-
-      let validPrescriptionId: number | undefined = undefined;
+      // Resolve only genuine numeric prescription DB IDs (< 100,000,000), never date digits from RX-YYYYMMDD...
+      let validPrescriptionId: number | null = null;
       if (prescriptionId) {
-        const presObj = prescriptions.find((p) => p.id === prescriptionId);
-        if (presObj && presObj.dbId) {
-          validPrescriptionId = presObj.dbId;
-        } else {
-          const matchPres = prescriptionId.match(/\d+/);
-          if (matchPres) {
-            validPrescriptionId = Number(matchPres[0]);
+        const presObj = prescriptions.find(
+          (p) =>
+            String(p.id) === String(prescriptionId) ||
+            String(p.dbId ?? '') === String(prescriptionId)
+        );
+        if (
+          presObj?.dbId !== undefined &&
+          presObj.dbId !== null &&
+          Number.isInteger(Number(presObj.dbId)) &&
+          Number(presObj.dbId) > 0 &&
+          Number(presObj.dbId) < 100000000
+        ) {
+          validPrescriptionId = Number(presObj.dbId);
+        } else if (/^\d+$/.test(String(prescriptionId).trim())) {
+          const directPresId = Number(String(prescriptionId).trim());
+          if (Number.isInteger(directPresId) && directPresId > 0 && directPresId < 100000000) {
+            validPrescriptionId = directPresId;
           }
         }
       }
 
       const subtotalVal = items.reduce((sum, it) => {
         const med = medicines.find((m) => m.id === it.medicineId);
-        const price = Number(it.unitPrice ?? med?.price ?? 50);
-        return sum + (price * Math.max(1, Math.floor(it.quantity || 1)));
+        const price = Number(it.unitPrice ?? med?.price ?? 0);
+        return sum + (Number.isFinite(price) ? price : 0) * Math.max(1, Math.floor(it.quantity || 1));
       }, 0);
 
       const rawTaxPercent = Number(
@@ -2551,18 +2572,22 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
       const discountPercentVal = Math.min(100, Math.max(0, isNaN(rawDiscountPercent) ? 0 : rawDiscountPercent));
 
-      const discountAmountVal = Number(
-        invoice.discount !== undefined && invoice.discount !== null
-          ? invoice.discount
-          : (subtotalVal * discountPercentVal) / 100
+      const discountAmountVal = Math.max(
+        0,
+        Number(
+          invoice.discount !== undefined && invoice.discount !== null
+            ? invoice.discount
+            : (subtotalVal * discountPercentVal) / 100
+        ) || 0
       );
 
-      const taxAmountVal = (subtotalVal * taxPercentVal) / 100;
-
-      const computedTotalVal = Number(
-        invoice.totalAmount !== undefined && invoice.totalAmount !== null
-          ? invoice.totalAmount
-          : Math.max(0, subtotalVal + taxAmountVal - discountAmountVal)
+      const taxAmountVal = Math.max(
+        0,
+        Number(
+          invoice.taxAmount !== undefined && invoice.taxAmount !== null
+            ? invoice.taxAmount
+            : (subtotalVal * taxPercentVal) / 100
+        ) || 0
       );
 
       const paymentModeVal = invoice.paymentMethod || 'Cash';
@@ -2570,10 +2595,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const cleanItems = items
         .map((it) => {
           let realMedId: number | undefined = undefined;
-          const med = medicines.find((m) =>
-            String(m.id) === String(it.medicineId) ||
-            String(m.id).replace(/\D/g, '') === String(it.medicineId) ||
-            m.name.toLowerCase().trim() === String((it as any).medicineName || '').toLowerCase().trim()
+          const med = medicines.find(
+            (m) =>
+              String(m.id) === String(it.medicineId) ||
+              String(m.id).replace(/\D/g, '') === String(it.medicineId) ||
+              m.name.toLowerCase().trim() === String((it as any).medicineName || '').toLowerCase().trim()
           );
           if (med) {
             const mNum = Number(String(med.id).replace(/\D/g, ''));
@@ -2585,115 +2611,54 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           if (!realMedId || realMedId <= 0) return null;
 
-          const price = Number(it.unitPrice ?? med?.price ?? 50);
+          const price = Number(it.unitPrice ?? med?.price ?? 0);
           const qty = Math.max(1, Math.floor(it.quantity || 1));
+          const batchNum = it.batchNumber || med?.batchNumber || (med as any)?.batch_number;
           return {
             medicine_id: realMedId,
             quantity: qty,
-            unit_price: isNaN(price) ? 50 : price,
+            ...(Number.isFinite(price) && price > 0 ? { unit_price: Number(price.toFixed(2)) } : {}),
+            ...(batchNum && String(batchNum).trim() !== '' ? { batch_number: String(batchNum).trim() } : {}),
           };
         })
         .filter((item): item is NonNullable<typeof item> => item !== null);
 
-      const statusApiVal = String(paymentStatusVal).toLowerCase() === 'paid' ? 'paid' : String(paymentStatusVal).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+      const rawStatusLower = String(paymentStatusVal).trim().toLowerCase();
+      const paymentStatusApiVal: 'paid' | 'pending' | 'cancelled' =
+        rawStatusLower === 'paid' || rawStatusLower === 'completed'
+          ? 'paid'
+          : rawStatusLower === 'cancelled' || rawStatusLower === 'canceled'
+            ? 'cancelled'
+            : 'pending';
 
-      const payload: any = {
+      // Strict Swagger PharmacyInvoiceCreate payload
+      const payload = {
         patient_id: realPatientId,
+        prescription_id: validPrescriptionId,
         payment_mode: paymentModeVal,
-        payment_method: paymentModeVal,
-        subtotal: subtotalVal,
-        discount_percentage: discountPercentVal,
-        discount_amount: discountAmountVal,
-        tax_percentage: taxPercentVal,
-        tax_amount: taxAmountVal,
-        gst_amount: taxAmountVal,
-        total_amount: computedTotalVal,
-        paid_amount: computedTotalVal,
-        status: statusApiVal,
-        payment_status: statusApiVal,
+        payment_status: paymentStatusApiVal,
+        discount_amount: Number(discountAmountVal.toFixed(2)),
+        discount_percentage: Number(discountPercentVal.toFixed(2)),
+        tax_percentage: Number(taxPercentVal.toFixed(2)),
+        tax_amount: Number(taxAmountVal.toFixed(2)),
         items: cleanItems,
       };
 
-      if (validPrescriptionId && validPrescriptionId > 0) {
-        payload.prescription_id = validPrescriptionId;
-      }
-
-      console.log("Pharmacy invoice create payload:", payload);
-
-      let res: any = null;
-      if (hasApiAccessToken()) {
-        try {
-          res = await createInvoiceApi(payload as any);
-        } catch (err: any) {
-          console.warn("First invoice create attempt failed:", err);
-          if (payload.prescription_id) {
-            const retryPayload1 = { ...payload };
-            delete retryPayload1.prescription_id;
-            try {
-              res = await createInvoiceApi(retryPayload1 as any);
-            } catch (retryErr) {
-              console.warn("Clean retry without prescription_id also failed, using local simulation.");
-            }
-          }
-        }
-      }
-
-      if (res && (res.data || res.id)) {
-        const newInvoiceData = res.data ?? res;
+      const res: any = await createInvoiceApi(payload);
+      const newInvoiceData = res?.data ?? res;
+      if (newInvoiceData && typeof newInvoiceData === 'object') {
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines, patients);
-        addAddedItem('pharmacy_added_invoices', mappedNewInvoice);
-        setInvoices((prev) => [mappedNewInvoice, ...prev.filter(i => i.id !== mappedNewInvoice.id)]);
-      } else {
-        const newInvoiceId = `PHR-${Date.now()}`;
-        const today = new Date().toISOString().split('T')[0];
-
-        items.forEach((item) => {
-          const med = medicines.find((m) => m.id === item.medicineId);
-          if (med) {
-            addStockMovement(item.medicineId, 'Stock Out', item.quantity, `Sale - ${newInvoiceId}`);
-          }
-        });
-
-        const newInvoice: Invoice = {
-          ...invoice,
-          id: newInvoiceId,
-          date: today,
-          paymentStatus: paymentStatusVal,
-        };
-
-        addAddedItem('pharmacy_added_invoices', newInvoice);
-        setInvoices((prev) => [newInvoice, ...prev.filter(i => i.id !== newInvoiceId)]);
+        setInvoices((prev) => [mappedNewInvoice, ...prev.filter((i) => i.id !== mappedNewInvoice.id)]);
       }
 
-      // Refetch API data after generating invoice so GET endpoints hit Network Tab
       clearApiCache('/pharmacy/invoices');
       clearApiCache('/pharmacy/medicines');
+      clearApiCache('/pharmacy/reports');
       try {
         await loadAllData();
       } catch (refetchErr) {
         console.warn('Refetch after generate invoice failed:', refetchErr);
       }
-    } catch (err) {
-      console.warn('API create invoice failed, falling back to local simulation:', err);
-      const newInvoiceId = `PHR-${Date.now()}`;
-      const today = new Date().toISOString().split('T')[0];
-
-      items.forEach((item) => {
-        const med = medicines.find((m) => m.id === item.medicineId);
-        if (med) {
-          addStockMovement(item.medicineId, 'Stock Out', item.quantity, `Sale - ${newInvoiceId}`);
-        }
-      });
-
-      const newInvoice: Invoice = {
-        ...invoice,
-        id: newInvoiceId,
-        date: today,
-        paymentStatus: 'Paid',
-      };
-
-      addAddedItem('pharmacy_added_invoices', newInvoice);
-      setInvoices((prev) => [newInvoice, ...prev.filter(i => i.id !== newInvoiceId)]);
     } finally {
       setLoading(false);
     }
@@ -2704,12 +2669,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const itemsSource = items && items.length > 0 ? items : (invObj?.items || []);
 
     const targetPatientName = updatedFields.patientName || invObj?.patientName || '';
-    let realPatientId = 1;
-    const matchPatient = targetPatientName.match(/#([A-Za-z0-9-]+)/);
-    const rawPatientId = matchPatient ? matchPatient[1] : (invObj?.patientId || (patients.length > 0 ? patients[0].id : '1'));
-    const numPId = Number(String(rawPatientId).replace(/\D/g, ''));
-    if (!isNaN(numPId) && numPId > 0) {
-      realPatientId = numPId >= 1000 ? numPId - 1000 : numPId;
+    let realPatientId: number | null = null;
+    const matchPatient = targetPatientName.match(/\(#(\d+)\)/) || targetPatientName.match(/#([A-Za-z0-9-]+)/);
+    const rawPatientId = matchPatient ? matchPatient[1] : (invObj?.patientId ?? null);
+    if (rawPatientId !== null && rawPatientId !== undefined) {
+      const numPId = Number(String(rawPatientId).replace(/\D/g, ''));
+      if (Number.isInteger(numPId) && numPId > 0) {
+        realPatientId = numPId;
+      }
     }
 
     const itemsPayload = itemsSource
@@ -2723,12 +2690,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const rawMedId = med ? med.id : it.medicineId;
         const medId = Number(String(rawMedId).replace(/\D/g, ''));
         if (isNaN(medId) || medId <= 0) return null;
-        const price = Number(it.unitPrice ?? med?.price ?? 50);
+        const price = Number(it.unitPrice ?? med?.price ?? 0);
         const qty = Math.max(1, Math.floor(it.quantity || 1));
+        const batchNum = it.batchNumber || med?.batchNumber || (med as any)?.batch_number;
         return {
           medicine_id: medId,
           quantity: qty,
-          unit_price: isNaN(price) ? 50 : price,
+          ...(Number.isFinite(price) && price > 0 ? { unit_price: Number(price.toFixed(2)) } : {}),
+          ...(batchNum && String(batchNum).trim() !== '' ? { batch_number: String(batchNum).trim() } : {}),
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -2753,7 +2722,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const paymentMethodVal = updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash';
     const paymentStatusVal = updatedFields.paymentStatus || invObj?.paymentStatus || 'Paid';
-    const statusApiVal = String(paymentStatusVal).toLowerCase() === 'paid' ? 'paid' : String(paymentStatusVal).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+    const statusApiVal: 'paid' | 'pending' | 'cancelled' =
+      String(paymentStatusVal).toLowerCase() === 'paid'
+        ? 'paid'
+        : String(paymentStatusVal).toLowerCase() === 'cancelled'
+          ? 'cancelled'
+          : 'pending';
 
     const todayStr = new Date().toISOString().split('T')[0];
     const medicinesStr = itemsSource.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
@@ -2811,40 +2785,55 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (hasApiAccessToken() && !isApiOffline) {
       setLoading(true);
       try {
-        const payload: any = {
+        let validUpdatePrescriptionId: number | null = null;
+        if (invObj?.prescriptionId) {
+          const presObj = prescriptions.find(
+            (p) =>
+              String(p.id) === String(invObj.prescriptionId) ||
+              String(p.dbId ?? '') === String(invObj.prescriptionId)
+          );
+          if (
+            presObj?.dbId !== undefined &&
+            presObj.dbId !== null &&
+            Number(presObj.dbId) > 0 &&
+            Number(presObj.dbId) < 100000000
+          ) {
+            validUpdatePrescriptionId = Number(presObj.dbId);
+          } else if (/^\d+$/.test(String(invObj.prescriptionId).trim())) {
+            const directPresId = Number(String(invObj.prescriptionId).trim());
+            if (directPresId > 0 && directPresId < 100000000) {
+              validUpdatePrescriptionId = directPresId;
+            }
+          }
+        }
+
+        // Strict Swagger PharmacyInvoiceUpdate payload
+        const payload = {
           patient_id: realPatientId,
-          prescription_id: invObj?.prescriptionId ? Number(String(invObj.prescriptionId).replace(/\D/g, '')) : undefined,
+          prescription_id: validUpdatePrescriptionId,
           payment_mode: paymentMethodVal,
-          payment_method: paymentMethodVal,
-          subtotal: subtotalVal,
-          discount_amount: discountAmountVal,
-          discount_percentage: discountPercentVal,
-          tax_percentage: taxPercentVal,
-          tax_amount: taxAmountVal,
-          gst_amount: taxAmountVal,
-          total_amount: computedTotalVal,
-          paid_amount: computedTotalVal,
-          status: statusApiVal,
           payment_status: statusApiVal,
+          discount_amount: Number(discountAmountVal.toFixed(2)),
+          discount_percentage: Number(discountPercentVal.toFixed(2)),
+          tax_percentage: Number(taxPercentVal.toFixed(2)),
+          tax_amount: Number(taxAmountVal.toFixed(2)),
+          status: statusApiVal,
           items: itemsPayload,
         };
 
         let res: any = null;
         if (targetApiId) {
-          console.log(`Executing PUT /api/v1/pharmacy/invoices/${targetApiId} payload:`, payload);
           try {
-            res = await updateInvoiceApi(targetApiId as any, payload);
+            res = await updateInvoiceApi(targetApiId, payload);
           } catch (putErr: any) {
             if (putErr?.status === 404 || putErr?.response?.status === 404) {
-              console.warn(`Invoice ${targetApiId} not found on backend via PUT, attempting creation via POST`);
-              res = await createInvoiceApi(payload as any);
+              res = await createInvoiceApi(payload);
             } else {
               throw putErr;
             }
           }
         } else {
-          console.log('Executing POST /api/v1/pharmacy/invoices for unsaved/local invoice payload:', payload);
-          res = await createInvoiceApi(payload as any);
+          res = await createInvoiceApi(payload);
         }
 
         clearApiCache('/pharmacy/invoices');
@@ -2857,7 +2846,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       } catch (err: any) {
         console.warn('API update invoice failed, invoice state preserved locally:', err);
-        // If it's a network/offline/404 issue, keep local updatedInv and do not crash
         if (err?.status === 404 || err?.response?.status === 404 || isApiOffline) {
           setStorageOverride('pharmacy_updated_invoices', updatedInv);
         } else {

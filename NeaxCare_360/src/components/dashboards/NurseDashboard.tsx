@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Users,
   Bell,
@@ -415,7 +415,10 @@ export function NurseDashboard() {
     fetchAllDashboardData(false);
   }, [fetchAllDashboardData]);
 
-  const assignedPatients = patients.filter(p => p.status !== 'Discharged');
+  const assignedPatients = useMemo(
+    () => patients.filter(p => p.status !== 'Discharged'),
+    [patients]
+  );
 
   // Dynamic values using live API responses from GET /api/v1/nurse/dashboard
   const assignedCount = dashboardData?.assigned_patients ?? (liveAssignedPatients.length > 0 ? liveAssignedPatients.length : assignedPatients.length);
@@ -428,9 +431,13 @@ export function NurseDashboard() {
   const totalBedsCount = Math.max(1, bedSummary?.total_beds ?? (occupiedBedsCount + availableBedsCount || 1));
 
   // 1. Assigned Patients Data Preparation (prioritizing dashboardData.assigned_patients_list from GET /api/v1/nurse/dashboard)
-  const rawAssigned = Array.isArray(dashboardData?.assigned_patients_list)
-    ? dashboardData.assigned_patients_list
-    : (liveAssignedPatients.length > 0 ? liveAssignedPatients : null);
+  const rawAssigned = useMemo(
+    () =>
+      Array.isArray(dashboardData?.assigned_patients_list)
+        ? dashboardData.assigned_patients_list
+        : (liveAssignedPatients.length > 0 ? liveAssignedPatients : null),
+    [dashboardData?.assigned_patients_list, liveAssignedPatients]
+  );
 
   // Hospital doctors directory for dynamic attending doctor resolution
   const allHospitalDoctors = useMemo(() => {
@@ -653,6 +660,17 @@ export function NurseDashboard() {
     );
   }, [displayPatients, codeBluePatientId]);
 
+  const allAppointmentsRef = useRef<any[]>(allAppointments);
+  allAppointmentsRef.current = allAppointments;
+
+  const selectedCodeBluePatientRef = useRef<DashboardPatient | null>(selectedCodeBluePatient);
+  selectedCodeBluePatientRef.current = selectedCodeBluePatient;
+
+  const selectedCodeBluePatientDbId = selectedCodeBluePatient?.dbId ?? 0;
+  const selectedCodeBluePatientKey = selectedCodeBluePatient
+    ? `${selectedCodeBluePatient.id}:${selectedCodeBluePatient.dbId}`
+    : '';
+
   const getAppointmentOptionKey = useCallback((appt: any): string => {
     return String(appt?.id ?? appt?.appointment_number ?? '');
   }, []);
@@ -675,17 +693,18 @@ export function NurseDashboard() {
 
   // Populate & fetch appointments for the selected Code Blue patient
   useEffect(() => {
-    if (!showCodeBlueModal || !selectedCodeBluePatient) {
+    const targetPatient = selectedCodeBluePatientRef.current;
+    if (!showCodeBlueModal || !targetPatient) {
       setCodeBluePatientAppointments([]);
       setCodeBlueAppointmentId('');
       setLoadingCodeBlueAppointments(false);
       return;
     }
 
-    const pDbIdStr = String(selectedCodeBluePatient.dbId || '');
-    const pIdStr = String(selectedCodeBluePatient.id || '');
-    const pCodeStr = String(selectedCodeBluePatient.code || '').trim().toLowerCase();
-    const pNameStr = String(selectedCodeBluePatient.name || '').trim().toLowerCase();
+    const pDbIdStr = String(targetPatient.dbId || '');
+    const pIdStr = String(targetPatient.id || '');
+    const pCodeStr = String(targetPatient.code || '').trim().toLowerCase();
+    const pNameStr = String(targetPatient.name || '').trim().toLowerCase();
 
     const matchesSelectedPatient = (a: any) => {
       const aPId = String(a?.patient_id ?? a?.patientId ?? a?.patient?.id ?? '');
@@ -717,7 +736,10 @@ export function NurseDashboard() {
       });
     };
 
-    const cachedMatches = mergeAndSortAppointments(allAppointments.filter(matchesSelectedPatient), []);
+    const cachedMatches = mergeAndSortAppointments(
+      allAppointmentsRef.current.filter(matchesSelectedPatient),
+      []
+    );
     setCodeBluePatientAppointments(cachedMatches);
     setCodeBlueAppointmentId(prev => {
       if (prev && cachedMatches.some(a => getAppointmentOptionKey(a) === String(prev))) {
@@ -726,13 +748,25 @@ export function NurseDashboard() {
       return cachedMatches.length > 0 ? getAppointmentOptionKey(cachedMatches[0]) : '';
     });
 
+    if (selectedCodeBluePatientDbId <= 0) {
+      setLoadingCodeBlueAppointments(false);
+      return;
+    }
+
     let cancelled = false;
+    const isRateLimitError = (err: any) => {
+      const status = err?.response?.status ?? err?.status;
+      const message = String(err?.message ?? err?.response?.data?.detail ?? '');
+      return status === 429 || /429|too many requests/i.test(message);
+    };
+
     const loadPatientAppts = async () => {
       setLoadingCodeBlueAppointments(true);
       try {
         let fetchedItems: any[] = [];
+        let rateLimited = false;
         try {
-          const res = await getPatientAppointmentsApi(selectedCodeBluePatient.dbId);
+          const res = await getPatientAppointmentsApi(selectedCodeBluePatientDbId);
           const raw: any = (res as any)?.data ?? res;
           fetchedItems = Array.isArray(raw?.items)
             ? raw.items
@@ -741,14 +775,15 @@ export function NurseDashboard() {
             : Array.isArray(raw)
             ? raw
             : [];
-        } catch {
+        } catch (err) {
+          rateLimited = isRateLimitError(err);
           fetchedItems = [];
         }
 
-        if (fetchedItems.length === 0) {
+        if (!cancelled && !rateLimited && fetchedItems.length === 0) {
           try {
             const listRes = await listAppointmentsApi({
-              patient_id: selectedCodeBluePatient.dbId,
+              patient_id: selectedCodeBluePatientDbId,
               page: 1,
               size: 100,
             });
@@ -785,7 +820,7 @@ export function NurseDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [showCodeBlueModal, selectedCodeBluePatient, allAppointments, getAppointmentOptionKey]);
+  }, [showCodeBlueModal, selectedCodeBluePatientKey, selectedCodeBluePatientDbId, getAppointmentOptionKey]);
 
   const selectedCodeBlueAppointment = useMemo(() => {
     if (!codeBlueAppointmentId || codeBluePatientAppointments.length === 0) return null;
@@ -972,11 +1007,29 @@ export function NurseDashboard() {
     return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
   };
 
-  // Open Emergency Code Blue Modal
+  // Open / Close Emergency Code Blue Modal
+  const handleCloseCodeBlueModal = useCallback(() => {
+    if (isSendingEmergencyAlert) return;
+    setShowCodeBlueModal(false);
+    setLoadingCodeBlueAppointments(false);
+  }, [isSendingEmergencyAlert]);
+
+  useEffect(() => {
+    if (!showCodeBlueModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleCloseCodeBlueModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCodeBlueModal, handleCloseCodeBlueModal]);
+
   const handleOpenCodeBlueModal = () => {
     setCodeBluePatientId('');
     setCodeBlueAppointmentId('');
     setCodeBluePatientAppointments([]);
+    setLoadingCodeBlueAppointments(false);
     setCodeBlueEmergencyType(CODE_BLUE_EMERGENCY_TYPES[0]);
     setCodeBlueNotes('');
     setShowCodeBlueModal(true);
@@ -1908,11 +1961,14 @@ export function NurseDashboard() {
 
       {/* Emergency Code Blue — Patient & Appointment Selection Modal */}
       {showCodeBlueModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div
+          data-overlay-scrollable
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+        >
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-neutral-900/70 dark:bg-black/80 backdrop-blur-xs transition-opacity"
-            onClick={() => !isSendingEmergencyAlert && setShowCodeBlueModal(false)}
+            onClick={handleCloseCodeBlueModal}
           />
 
           {/* Modal Dialog */}
@@ -1935,7 +1991,7 @@ export function NurseDashboard() {
               <button
                 type="button"
                 disabled={isSendingEmergencyAlert}
-                onClick={() => setShowCodeBlueModal(false)}
+                onClick={handleCloseCodeBlueModal}
                 className="p-1.5 rounded-lg text-rose-500 hover:text-rose-800 dark:hover:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
                 title="Close"
               >
@@ -1985,7 +2041,7 @@ export function NurseDashboard() {
                 </label>
                 <select
                   value={codeBlueAppointmentId}
-                  disabled={!selectedCodeBluePatient || loadingCodeBlueAppointments}
+                  disabled={!selectedCodeBluePatient || (loadingCodeBlueAppointments && codeBluePatientAppointments.length === 0)}
                   onChange={e => setCodeBlueAppointmentId(e.target.value)}
                   className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2.5 text-xs sm:text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
@@ -2110,7 +2166,7 @@ export function NurseDashboard() {
                   type="button"
                   variant="outline"
                   disabled={isSendingEmergencyAlert}
-                  onClick={() => setShowCodeBlueModal(false)}
+                  onClick={handleCloseCodeBlueModal}
                   className="h-9 px-4 text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Cancel
