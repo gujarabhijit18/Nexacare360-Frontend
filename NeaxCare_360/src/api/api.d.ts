@@ -127,6 +127,8 @@ export interface Patient {
   medical_history?: string | null;
   chronic_disease?: string | null;
   diagnosis?: string | null;
+  weight?: number | null;
+  blood_pressure?: string | null;
   preferred_language?: string | null;
   insurance_provider?: string | null;
   insurance_number?: string | null;
@@ -219,6 +221,8 @@ export interface CreatePatientPayload {
   medical_history?: string;
   chronic_disease?: string;
   diagnosis?: string;
+  weight?: number | null;
+  blood_pressure?: string | null;
   preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
