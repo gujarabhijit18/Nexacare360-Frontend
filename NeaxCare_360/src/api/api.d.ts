@@ -1902,6 +1902,7 @@ export interface LabTest {
   category: string;
   department?: string;
   department_id?: number | null;
+  doctor_id?: number | null;
   description: string;
   price: number;
   sample_type: string;
@@ -1941,7 +1942,12 @@ export declare const deleteLabTestApi: (
 ) => Promise<ApiResponse<unknown>>;
 
 export declare const createLabTestApi: (
-  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & { is_active?: boolean }
+  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & {
+    is_active?: boolean;
+    department_id: number;
+    doctor_id: number;
+    test_code?: string;
+  }
 ) => Promise<ApiResponse<LabTest>>;
 
 export interface LabOrder {
