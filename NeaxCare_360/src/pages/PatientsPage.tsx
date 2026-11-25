@@ -1267,7 +1267,7 @@ export function PatientsPage() {
     type: 'create' | 'update' | 'delete';
     patientInfo: PatientApi | null;
   } | null>(null);
-  const [patientPrintPending, setPatientPrintPending] = useState<(PatientApi & {
+  const [patientPrintPending, setPatientPrintPending] = useState<(Omit<PatientApi, 'weight'> & {
     weight?: string;
     blood_pressure?: string;
   }) | null>(null);
@@ -2270,6 +2270,8 @@ export function PatientsPage() {
     medical_history?: string | null;
     chronic_disease?: string | null;
     diagnosis?: string | null;
+    weight?: string | number | null;
+    blood_pressure?: string | null;
     preferred_language?: string | null;
     insurance_provider?: string | null;
     insurance_number?: string | null;
@@ -2297,6 +2299,13 @@ export function PatientsPage() {
     appendOptionalField(formData, 'allergies', source.allergies);
     appendOptionalField(formData, 'medical_history', source.medical_history);
     appendOptionalField(formData, 'chronic_disease', source.chronic_disease);
+    if (source.weight !== undefined && source.weight !== null && String(source.weight).trim() !== '') {
+      const parsedWeight = Number(source.weight);
+      if (!Number.isNaN(parsedWeight)) {
+        appendOptionalField(formData, 'weight', parsedWeight);
+      }
+    }
+    appendOptionalField(formData, 'blood_pressure', source.blood_pressure);
     appendOptionalField(formData, 'preferred_language', source.preferred_language);
     appendOptionalField(formData, 'insurance_provider', source.insurance_provider);
     appendOptionalField(formData, 'insurance_number', source.insurance_number);
@@ -2331,6 +2340,8 @@ export function PatientsPage() {
       medical_history: medicalHistory,
       chronic_disease: chronicDisease,
       diagnosis,
+      weight,
+      blood_pressure: bloodPressure,
       preferred_language: preferredLanguage,
       patient_code: existing?.patient_code,
       condition_status: existing?.condition_status,
