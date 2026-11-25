@@ -42,6 +42,16 @@ const isScanOrRay = (type: string) => {
   return t.includes('x-ray') || t.includes('x ray') || t.includes('mri') || t.includes('ct scan');
 };
 
+const extractListItems = (res: any): any[] => {
+  if (!res) return [];
+  const nested = res.data;
+  if (Array.isArray(nested?.items)) return nested.items;
+  if (Array.isArray(nested?.data?.items)) return nested.data.items;
+  if (Array.isArray(nested)) return nested;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+};
+
 export function LabSampleCollectionPage() {
   const { t } = useTranslation();
   const { patients } = useApp();
@@ -228,41 +238,49 @@ export function LabSampleCollectionPage() {
     }
   };
 
-  // Direct API Samples & Orders state
+  // Direct API Samples & Orders state — table is sourced from GET /lab/samples only
   const [liveApiSamples, setLiveApiSamples] = useState<any[]>([]);
   const [liveApiOrders, setLiveApiOrders] = useState<any[]>([]);
   const [samplesError, setSamplesError] = useState<string | null>(null);
+  const [isFetchingSamples, setIsFetchingSamples] = useState(false);
+  const [liveSamplesLoaded, setLiveSamplesLoaded] = useState(false);
 
   const fetchLiveSamples = async () => {
-    if (hasApiAccessToken()) {
-      setSamplesError(null);
-      try {
-        const [samplesRes, ordersRes] = await Promise.all([
-          listLabSamplesApi({ page: 1, size: 500 }),
-          listLabOrdersApi({ page: 1, size: 500 }).catch(() => null)
-        ]);
-        const sampleItems = (samplesRes as any)?.data?.items ?? (Array.isArray((samplesRes as any)?.data) ? (samplesRes as any).data : []);
-        setLiveApiSamples(Array.isArray(sampleItems) ? sampleItems : []);
-        const orderItems = (ordersRes as any)?.data?.items ?? (Array.isArray((ordersRes as any)?.data) ? (ordersRes as any).data : []);
-        setLiveApiOrders(Array.isArray(orderItems) ? orderItems : []);
-      } catch (err) {
-        console.error('Failed to fetch live samples and orders:', err);
-        setLiveApiSamples([]);
-        setLiveApiOrders([]);
-        setSamplesError((err as any)?.message || 'Failed to load samples from the server.');
-      }
+    if (!hasApiAccessToken()) {
+      setLiveApiSamples([]);
+      setLiveApiOrders([]);
+      setLiveSamplesLoaded(true);
+      return;
+    }
+    setSamplesError(null);
+    setIsFetchingSamples(true);
+    try {
+      const [samplesRes, ordersRes] = await Promise.all([
+        listLabSamplesApi({ page: 1, size: 500 }),
+        listLabOrdersApi({ page: 1, size: 500 }).catch(() => null)
+      ]);
+      setLiveApiSamples(extractListItems(samplesRes));
+      setLiveApiOrders(extractListItems(ordersRes));
+    } catch (err) {
+      console.error('Failed to fetch live samples and orders:', err);
+      setLiveApiSamples([]);
+      setLiveApiOrders([]);
+      setSamplesError((err as any)?.message || 'Failed to load samples from the server.');
+    } finally {
+      setLiveSamplesLoaded(true);
+      setIsFetchingSamples(false);
     }
   };
 
   useEffect(() => {
     const initLoad = async () => {
-      if (hasApiAccessToken()) {
-        try {
+      try {
+        if (hasApiAccessToken()) {
           await refreshOrders();
-          await fetchLiveSamples();
-        } catch (err) {
-          console.error('Failed to load initial samples:', err);
         }
+        await fetchLiveSamples();
+      } catch (err) {
+        console.error('Failed to load initial samples:', err);
       }
     };
     initLoad();
@@ -517,11 +535,11 @@ Status      : ${sample.status}
     }
   };
 
-  // Process live samples or context samples
+  // Process GET /api/v1/lab/samples only — do not invent rows from lab orders or local fallbacks
   const activeSamplesList = useMemo(() => {
-    const sampleItems = liveApiSamples.length > 0 ? liveApiSamples : samples;
+    const sampleItems = liveSamplesLoaded ? liveApiSamples : samples;
 
-    const mappedExistingSamples = sampleItems.map((item: any) => {
+    return sampleItems.map((item: any) => {
       const matched = samples.find(s => String(s.dbId) === String(item.id) || s.id === item.sample_code || s.id === item.id);
       if (matched && matched.patientName && !matched.patientName.includes('#')) {
         return {
@@ -625,61 +643,7 @@ Status      : ${sample.status}
         isPendingOrder: false,
       };
     });
-
-    // 2. Add pending test orders that don't have sample collection recorded yet
-    const extraOrdersList = testOrders.length > 0 ? testOrders : liveApiOrders;
-    extraOrdersList.forEach((order: any) => {
-      const orderDbId = order.dbId || order.id;
-      const orderNumStr = order.id || `ORD-${orderDbId}`;
-
-      const sampleExists = mappedExistingSamples.some(
-        (s: any) => Number(s.testOrderId) === Number(orderDbId) || s.orderId === orderNumStr || s.orderId === `ORD-${orderDbId}`
-      );
-
-      if (!sampleExists) {
-        let pName = order.patientName || order.patient_name || '';
-        if (!pName || pName.includes('#')) {
-          const pId = order.patientId || order.patient_id;
-          const foundP = patients.find(p => String(p.id) === String(pId) || String(p.dbId) === String(pId));
-          if (foundP) {
-            pName = `${(foundP as any).first_name || ''} ${(foundP as any).last_name || ''}`.trim() || foundP.name;
-          }
-        }
-        if (!pName) pName = `Patient #${order.patientId || order.patient_id || orderDbId}`;
-
-        let sType = 'Blood';
-        const tType = String(order.testType || order.lab_test?.test_name || '').toLowerCase();
-        if (tType.includes('urine')) sType = 'Urine';
-        else if (tType.includes('stool')) sType = 'Stool';
-        else if (tType.includes('saliva')) sType = 'Saliva';
-        else if (tType.includes('sputum')) sType = 'Sputum';
-        else if (tType.includes('tissue') || tType.includes('biopsy')) sType = 'Tissue';
-        else if (tType.includes('x-ray') || tType.includes('xray')) sType = 'X-Ray';
-        else if (tType.includes('mri')) sType = 'MRI';
-        else if (tType.includes('ct')) sType = 'CT Scan';
-
-        mappedExistingSamples.push({
-          id: `SAM-${orderDbId}`,
-          dbId: orderDbId,
-          orderId: orderNumStr,
-          testOrderId: orderDbId,
-          patientName: pName,
-          sampleType: sType,
-          collectionDate: '',
-          collectionTime: '',
-          collectedBy: '—',
-          quantity: isScanOrRay(sType) ? '1 Scan' : '5 mL',
-          condition: 'Good',
-          status: 'Pending Collection',
-          notes: '',
-          hasRealSample: false,
-          isPendingOrder: true,
-        });
-      }
-    });
-
-    return mappedExistingSamples;
-  }, [liveApiSamples, liveApiOrders, samples, testOrders, patients]);
+  }, [liveApiSamples, liveApiOrders, liveSamplesLoaded, samples, testOrders, patients]);
 
   const filteredSamples = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -726,7 +690,7 @@ Status      : ${sample.status}
               message="Failed to load samples"
               onRetry={() => { void Promise.all([refreshOrders(), fetchLiveSamples()]); }}
             />
-          ) : (loading && collectedSamplesWithSerialNumber.length === 0) ? (
+          ) : ((loading || isFetchingSamples) && collectedSamplesWithSerialNumber.length === 0) ? (
             <TableLoadingSkeleton rows={5} columns={7} />
           ) : collectedSamplesWithSerialNumber.length === 0 ? (
             <EmptyDataState
