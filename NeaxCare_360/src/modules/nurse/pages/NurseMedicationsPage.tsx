@@ -54,6 +54,7 @@ import {
   listInventoryItemsApi,
   getMedicineByIdApi,
   parseNurseId,
+  clearApiCache,
 } from '@/api/api';
 import { 
   useApiQuery, 
@@ -208,6 +209,144 @@ const toLocalDateTimeInputValue = (dateInput?: string | Date): string => {
   return `${validDate.getFullYear()}-${pad(validDate.getMonth() + 1)}-${pad(validDate.getDate())}T${pad(validDate.getHours())}:${pad(validDate.getMinutes())}`;
 };
 
+// Helper to format meal_timing enum/strings cleanly for display and search
+const formatMealTiming = (raw?: string | null): string => {
+  const val = String(raw || '').trim();
+  if (!val) return '—';
+  const normalized = val.toLowerCase().replace(/[\s-]+/g, '_');
+  const map: Record<string, string> = {
+    before_food: 'Before Food',
+    before_meal: 'Before Food',
+    before_meals: 'Before Food',
+    after_food: 'After Food',
+    after_meal: 'After Food',
+    after_meals: 'After Food',
+    with_food: 'With Food',
+    with_meal: 'With Food',
+    with_meals: 'With Food',
+    empty_stomach: 'Empty Stomach',
+    anytime: 'Anytime',
+  };
+  if (map[normalized]) return map[normalized];
+  return val
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+};
+
+const parseLocalDateOnly = (raw?: string | null): Date | null => {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]);
+    const d = Number(isoMatch[3]);
+    const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 0, 0, 0, 0);
+};
+
+const formatLocalIsoDate = (dt: Date): string => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+};
+
+const formatDisplayDate = (raw?: string | null, includeYear = true): string => {
+  if (!raw) return '—';
+  const dt = parseLocalDateOnly(raw);
+  if (!dt) return String(raw);
+  return dt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  });
+};
+
+const computePrescriptionDurationInfo = (
+  startDateRaw?: string | null,
+  durationValueRaw?: string | number | null,
+  durationUnitRaw?: string | null,
+  endDateRaw?: string | null
+) => {
+  const startDt = parseLocalDateOnly(startDateRaw);
+  const rawDurNum = parseInt(String(durationValueRaw ?? '').replace(/\D/g, ''), 10);
+  const unitLower = String(durationUnitRaw || 'days').trim().toLowerCase();
+  const unitMultiplier = unitLower.includes('week') ? 7 : unitLower.includes('month') ? 30 : 1;
+  const durationDaysFromValue = Number.isFinite(rawDurNum) && rawDurNum > 0 ? rawDurNum * unitMultiplier : 0;
+
+  let endDt: Date | null = null;
+  if (startDt && durationDaysFromValue > 0) {
+    endDt = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + durationDaysFromValue, 0, 0, 0, 0);
+  } else {
+    endDt = parseLocalDateOnly(endDateRaw);
+  }
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const MS_PER_DAY = 86400000;
+
+  const computedDays =
+    durationDaysFromValue > 0
+      ? durationDaysFromValue
+      : startDt && endDt && endDt.getTime() >= startDt.getTime()
+      ? Math.max(1, Math.round((endDt.getTime() - startDt.getTime()) / MS_PER_DAY))
+      : 0;
+  const totalDays = Math.max(1, computedDays);
+  const validRange = Boolean(startDt && endDt && endDt.getTime() >= startDt.getTime());
+
+  const isCompleted = Boolean(endDt && today.getTime() > endDt.getTime());
+  const isEndsToday = Boolean(endDt && today.getTime() === endDt.getTime());
+  const isUpcoming = Boolean(startDt && today.getTime() < startDt.getTime());
+
+  const rawRemainingDays = endDt ? Math.round((endDt.getTime() - today.getTime()) / MS_PER_DAY) : 0;
+  const remainingDays = Math.max(0, rawRemainingDays);
+
+  let elapsedDays = 0;
+  if (isCompleted) {
+    elapsedDays = totalDays;
+  } else if (startDt && today.getTime() >= startDt.getTime()) {
+    elapsedDays = Math.min(totalDays, Math.max(0, Math.round((today.getTime() - startDt.getTime()) / MS_PER_DAY)));
+  }
+
+  const progressPct = isCompleted
+    ? 100
+    : isUpcoming
+    ? 0
+    : Math.min(100, Math.max(0, Math.round((elapsedDays / totalDays) * 100)));
+
+  const displayUnit = unitLower.includes('week')
+    ? rawDurNum === 1 ? 'Week' : 'Weeks'
+    : unitLower.includes('month')
+    ? rawDurNum === 1 ? 'Month' : 'Months'
+    : totalDays === 1 ? 'Day' : 'Days';
+  const durationLabel =
+    Number.isFinite(rawDurNum) && rawDurNum > 0
+      ? `${rawDurNum} ${displayUnit}`
+      : computedDays > 0
+      ? `${computedDays} ${computedDays === 1 ? 'Day' : 'Days'}`
+      : '7 Days';
+
+  return {
+    startDate: startDt,
+    endDate: endDt,
+    startIso: startDt ? formatLocalIsoDate(startDt) : String(startDateRaw || ''),
+    endIso: endDt ? formatLocalIsoDate(endDt) : String(endDateRaw || ''),
+    validRange,
+    totalDays,
+    elapsedDays,
+    remainingDays,
+    progressPct,
+    isCompleted,
+    isEndsToday,
+    isUpcoming,
+    durationLabel,
+  };
+};
+
 export function NurseMedicationsPage() {
   const { currentUser, currentNurseId, patients: contextPatients } = useApp();
   const { toast } = useToast();
@@ -303,10 +442,13 @@ export function NurseMedicationsPage() {
   const [activeTab, setActiveTab] = useState<'schedule' | 'ehr'>('schedule');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
+  const [doctorFilter, setDoctorFilter] = useState<string>('All');
+  const [discoveredDoctors, setDiscoveredDoctors] = useState<DoctorOption[]>([]);
   const [prescriptionStatusFilter, setPrescriptionStatusFilter] = useState<'All' | 'Active' | 'Completed'>('All');
   const [schedulePage, setSchedulePage] = useState(1);
   const [prescriptionPage, setPrescriptionPage] = useState(1);
   const pageSize = 20;
+  const fetchSeqRef = useRef<number>(0);
 
   // Modals
   const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
@@ -569,12 +711,18 @@ export function NurseMedicationsPage() {
     const seen = new Set<number>();
 
     backendDoctors.forEach(d => {
-      const numId = Number(d.id || d.dbId);
+      const numId = Number(d.id || d.dbId || d.doctor_id);
       if (numId && !seen.has(numId)) {
         seen.add(numId);
+        const fullName = d.full_name || d.doctor_name || d.user?.full_name || d.user?.name;
+        const resolvedName = d.first_name
+          ? `Dr. ${d.first_name} ${d.last_name || ''}`.trim()
+          : fullName
+          ? (String(fullName).trim().toLowerCase().startsWith('dr.') ? String(fullName).trim() : `Dr. ${String(fullName).trim()}`)
+          : (d.name?.startsWith('Dr.') ? d.name : `Dr. ${d.name || 'Staff'}`);
         list.push({
           id: numId,
-          name: d.first_name ? `Dr. ${d.first_name} ${d.last_name || ''}`.trim() : (d.name?.startsWith('Dr.') ? d.name : `Dr. ${d.name || 'Staff'}`),
+          name: resolvedName,
           specialization: d.specialization || d.department_name || 'General Medicine',
         });
       }
@@ -582,6 +730,17 @@ export function NurseMedicationsPage() {
 
     return list;
   }, [backendDoctors]);
+
+  const doctorFilterOptions: DoctorOption[] = useMemo(() => {
+    const merged = new Map<number, DoctorOption>();
+    doctorOptions.forEach(d => merged.set(d.id, d));
+    discoveredDoctors.forEach(d => {
+      if (d.id > 0 && !merged.has(d.id)) {
+        merged.set(d.id, d);
+      }
+    });
+    return Array.from(merged.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [doctorOptions, discoveredDoctors]);
 
   // Fast map of medicine ID to name strictly from backend medicines inventory
   const medicinesMap = useMemo(() => {
@@ -850,8 +1009,14 @@ export function NurseMedicationsPage() {
           source: p.source || 'doctor',
           nurse_prescription_id: p.nurse_prescription_id ?? (p.source === 'nurse' ? prescId : null),
           is_multi_item: isMultiItem,
-          doctor_id: p.doctor_id,
-          doctor_name: p.doctor_name,
+          doctor_id: matchingLog?.doctor_id ?? p.doctor_id,
+          doctor_name:
+            matchingLog?.doctor_name ||
+            p.doctor_name ||
+            ((matchingLog?.doctor_id ?? p.doctor_id)
+              ? doctorOptions.find(d => d.id === Number(matchingLog?.doctor_id ?? p.doctor_id))?.name
+              : '') ||
+            '—',
           start_date: p.start_date,
           end_date: p.end_date,
           time_of_day: p.time_of_day,
@@ -876,25 +1041,41 @@ export function NurseMedicationsPage() {
           is_assigned: Boolean(p.is_assigned),
           log_id: matchingLog?.id || matchingLog?.log_id,
           special_instructions: p.special_instructions,
-          meal_timing: p.meal_timing,
+          meal_timing: matchingLog?.meal_timing || p.meal_timing || '',
         });
       });
     });
 
     return schedules;
-  }, [patientOptions, patientMap, currentUser, resolvePatientNameFromRecord, isPlaceholderPatientName, medicinesMap, getCleanMedicineName]);
+  }, [patientOptions, patientMap, doctorOptions, currentUser, resolvePatientNameFromRecord, isPlaceholderPatientName, medicinesMap, getCleanMedicineName]);
 
-  // Main fetch function strictly retrieving all records from the backend
+  // Main fetch function strictly retrieving all records from the backend (including Swagger doctor_id filter)
   const fetchPrescriptionsAndSchedules = useCallback(async () => {
+    const reqId = ++fetchSeqRef.current;
     setLoading(true);
     try {
+      clearApiCache('/pharmacy/prescriptions');
+      clearApiCache('/prescriptions');
+      clearApiCache('/nurses/prescriptions');
+      clearApiCache('/nurses/medication-logs');
+
+      const doctorPrescParams: Record<string, any> = { page: 1, size: 200 };
+      const selectedDoctorIdNum = doctorFilter !== 'All' ? Number(doctorFilter) : NaN;
+      if (Number.isInteger(selectedDoctorIdNum) && selectedDoctorIdNum > 0) {
+        doctorPrescParams.doctor_id = selectedDoctorIdNum;
+      }
+
       const [nursePatRes, nursePrescRes, doctorPrescRes, schedRes, medLogsRes] = await Promise.allSettled([
         listNursePatientsApi(effectiveNurseId, { page: 1, size: 200 }),
         listNursePrescriptionsApi(),
-        listPrescriptionsApi({ page: 1, size: 200 }),
+        listPrescriptionsApi(doctorPrescParams),
         listNurseMedicationSchedulesApi(),
         listNurseMedicationLogsApi(),
       ]);
+
+      if (reqId !== fetchSeqRef.current) return;
+
+      const collectedDoctors = new Map<number, DoctorOption>();
 
       const assignedPatientIds = new Set<string>();
       const assignedPatientCodes = new Set<string>();
@@ -1174,8 +1355,28 @@ export function NurseMedicationsPage() {
               rawItemPrescLower === 'inactive' ||
               rawItemPrescLower === 'cancelled';
 
+            const rawStartInput =
+              item.start_date ||
+              item.startDate ||
+              p.start_date ||
+              p.startDate ||
+              matchedNurseEntry?.start_date ||
+              p.created_at;
+            const parsedStartDt = parseLocalDateOnly(rawStartInput) || new Date();
+            const startDate = formatLocalIsoDate(parsedStartDt);
+
+            const durationVal = String(item.duration_days ?? p.duration_value ?? p.duration ?? matchedNurseEntry?.duration_value ?? '7');
+            const durationUnit = String(item.duration_unit || p.duration_unit || matchedNurseEntry?.duration_unit || 'Days');
+            const durationInfo = computePrescriptionDurationInfo(
+              startDate,
+              durationVal,
+              durationUnit,
+              item.end_date || p.end_date || matchedNurseEntry?.end_date
+            );
+            const endDate = durationInfo.endIso || startDate;
+
             const normalizedPrescStatus: 'Active' | 'Completed' =
-              itemMarkedInactive ? 'Completed' : 'Active';
+              itemMarkedInactive || durationInfo.isCompleted ? 'Completed' : 'Active';
 
             const inactive_reason =
               p.inactive_reason ||
@@ -1187,16 +1388,6 @@ export function NurseMedicationsPage() {
               normalizedPrescStatus === 'Completed'
                 ? (rawItemPrescLower.includes('stop') || rawItemPrescLower.includes('discontinu') ? 'Stopped by Doctor' : 'Completed Dosage')
                 : 'Active';
-
-            const startDate = p.created_at
-              ? new Date(p.created_at).toISOString().split('T')[0]
-              : (p.start_date || new Date().toISOString().split('T')[0]);
-
-            const durationVal = String(item.duration_days || p.duration_value || p.duration || '7');
-            const durationDaysNum = parseInt(durationVal, 10) || 7;
-            const endDate = item.duration_days
-              ? new Date(new Date(startDate).getTime() + (durationDaysNum * 86400000)).toISOString().split('T')[0]
-              : (p.end_date || new Date(new Date(startDate).getTime() + 7 * 86400000).toISOString().split('T')[0]);
 
             const rawTimeOfDay = item.time_of_day || p.time_of_day;
             const timeOfDayArr = Array.isArray(rawTimeOfDay) && rawTimeOfDay.length > 0
@@ -1222,7 +1413,7 @@ export function NurseMedicationsPage() {
               frequency: item.frequency || p.frequency || 'Once Daily',
               start_date: startDate,
               end_date: endDate,
-              meal_timing: item.meal_timing || p.meal_timing || 'after_food',
+              meal_timing: item.meal_timing || p.meal_timing || matchedNurseEntry?.meal_timing || 'after_food',
               time_of_day: timeOfDayArr.length > 0 ? timeOfDayArr : ['Morning'],
               times: p.times || { Morning: '08:00 AM' },
               duration_value: durationVal,
@@ -1396,8 +1587,19 @@ export function NurseMedicationsPage() {
                  rawStatusLower.includes('discontinu') ||
                  rawStatusLower.includes('complet'));
 
+            const rawNurseStartDt = parseLocalDateOnly(p.start_date || p.startDate || p.created_at) || new Date();
+            const nurseStartDate = formatLocalIsoDate(rawNurseStartDt);
+            const nurseDurationVal = String(p.duration_value ?? p.duration_days ?? p.duration ?? '7');
+            const nurseDurationUnit = String(p.duration_unit || 'Days');
+            const nurseDurationInfo = computePrescriptionDurationInfo(
+              nurseStartDate,
+              nurseDurationVal,
+              nurseDurationUnit,
+              p.end_date || p.endDate
+            );
+
             const normalizedPrescStatus: 'Active' | 'Completed' =
-              isExplicitInactive ? 'Completed' : 'Active';
+              isExplicitInactive || nurseDurationInfo.isCompleted ? 'Completed' : 'Active';
 
             const inactive_reason =
               p.inactive_reason ||
@@ -1427,13 +1629,13 @@ export function NurseMedicationsPage() {
               medicine_name: medName,
               dosage: p.dosage || 'Standard dose',
               frequency: p.frequency || 'Once Daily',
-              start_date: p.start_date || new Date().toISOString().split('T')[0],
-              end_date: p.end_date || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+              start_date: nurseDurationInfo.startIso || nurseStartDate,
+              end_date: nurseDurationInfo.endIso || nurseStartDate,
               meal_timing: p.meal_timing || 'after_food',
               time_of_day: Array.isArray(p.time_of_day) && p.time_of_day.length > 0 ? p.time_of_day : ['Morning'],
               times: p.times || { Morning: '08:00 AM' },
-              duration_value: p.duration_value || '7',
-              duration_unit: p.duration_unit || 'Days',
+              duration_value: nurseDurationVal,
+              duration_unit: nurseDurationUnit,
               special_instructions: p.special_instructions || '',
               logs: (() => {
                 const localLogs = getStoredMedLogsForMedication(medCode, id, true);
@@ -1466,6 +1668,24 @@ export function NurseMedicationsPage() {
 
       resolvedNursePrescIdsRef.current = freshResolvedIds;
       setMedications(parsedPrescriptions);
+
+      parsedPrescriptions.forEach(rec => {
+        const dId = Number(rec.doctor_id);
+        const dName = String(rec.doctor_name || '').trim();
+        if (Number.isInteger(dId) && dId > 0 && dName && dName !== 'Physician' && !collectedDoctors.has(dId)) {
+          collectedDoctors.set(dId, { id: dId, name: dName });
+        }
+      });
+      if (collectedDoctors.size > 0) {
+        setDiscoveredDoctors(prev => {
+          const next = new Map<number, DoctorOption>();
+          prev.forEach(d => next.set(d.id, d));
+          collectedDoctors.forEach((d, id) => {
+            if (!next.has(id)) next.set(id, d);
+          });
+          return Array.from(next.values());
+        });
+      }
 
       // On-demand fetch any missing medicines by ID to resolve real medicine names
       const missingMedIds = Array.from(
@@ -1543,21 +1763,33 @@ export function NurseMedicationsPage() {
         }).catch(() => {});
       }
 
+      if (reqId !== fetchSeqRef.current) return;
       const rawApiSchedules = schedRes.status === 'fulfilled' ? unwrapList(schedRes.value) : [];
       setApiSchedules(rawApiSchedules);
     } catch (err) {
+      if (reqId !== fetchSeqRef.current) return;
       console.error('Failed to load medication/prescription data from backend API:', err);
       setMedications([]);
     } finally {
-      setLoading(false);
+      if (reqId === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [effectiveNurseId, unwrapList, patientOptions, patientMap, doctorOptions, medicinesMap, resolvePatientNameFromRecord, isPlaceholderPatientName, isPatientActive, assignedPatients, contextPatients, currentUser, isIdLike]);
+  }, [effectiveNurseId, doctorFilter, unwrapList, patientOptions, patientMap, doctorOptions, medicinesMap, resolvePatientNameFromRecord, isPlaceholderPatientName, isPatientActive, assignedPatients, contextPatients, currentUser, isIdLike]);
 
   useEffect(() => {
     fetchPrescriptionsAndSchedules();
   }, [fetchPrescriptionsAndSchedules]);
 
   const isPrescriptionInactive = useCallback((m: any) => {
+    const durationInfo = computePrescriptionDurationInfo(
+      m.start_date,
+      m.duration_value,
+      m.duration_unit,
+      m.end_date
+    );
+    if (durationInfo.isCompleted) return true;
+
     const explicitPrescSt = String(m.prescription_status || '').toLowerCase().trim();
     if (explicitPrescSt === 'active' && m.is_active !== false) return false;
     if (
@@ -1626,18 +1858,71 @@ export function NurseMedicationsPage() {
     return scheduled.getTime() <= Date.now() ? 'Due' : 'Upcoming';
   }, []);
 
+  // Derive medication administration log status (Given / Missed / Due) for a prescription row
+  const getPrescriptionLogStatus = useCallback(
+    (row: any): 'Given' | 'Missed' | 'Due' => {
+      const isActiveLog = (l: any) =>
+        Boolean(l) &&
+        !l.cancelled_at &&
+        !l.is_deleted &&
+        !['cancelled', 'canceled', 'deleted'].includes(String(l.status || '').trim().toLowerCase());
+
+      const directLogs = Array.isArray(row?.logs) ? row.logs.filter(isActiveLog) : [];
+      const matchingScheduleLogs = (apiSchedules || []).filter((s: any) => {
+        if (!isActiveLog(s)) return false;
+        if (s.medication_id && row?.medication_id && String(s.medication_id) === String(row.medication_id)) return true;
+        if (
+          row?.nurse_prescription_id &&
+          String(s.prescription_db_id || s.prescription_id) === String(row.nurse_prescription_id)
+        ) {
+          return true;
+        }
+        if (
+          !row?.is_multi_item &&
+          row?.id !== undefined &&
+          String(s.prescription_db_id || s.prescription_id) === String(row.id)
+        ) {
+          return true;
+        }
+        return false;
+      });
+
+      const combinedLogs = [...directLogs, ...matchingScheduleLogs];
+      if (combinedLogs.length === 0) return 'Due';
+
+      combinedLogs.sort((a: any, b: any) => {
+        const tA = new Date(a.timestamp || a.administered_at || a.administered_time || a.created_at || 0).getTime();
+        const tB = new Date(b.timestamp || b.administered_at || b.administered_time || b.created_at || 0).getTime();
+        return (Number.isFinite(tB) ? tB : 0) - (Number.isFinite(tA) ? tA : 0);
+      });
+
+      const latestStatus = String(combinedLogs[0]?.status || '').trim().toLowerCase();
+      if (latestStatus === 'administered' || latestStatus === 'given') return 'Given';
+      if (latestStatus === 'missed') return 'Missed';
+      return 'Due';
+    },
+    [apiSchedules]
+  );
+
   // Filter schedules strictly for nurse's active patients
   const filteredSchedules = enrichedMeds.filter(m => {
     const medName = getCleanMedicineName(m);
+    const q = search.toLowerCase();
     const matchSearch =
-      m.patientName.toLowerCase().includes(search.toLowerCase()) ||
-      medName.toLowerCase().includes(search.toLowerCase()) ||
-      m.medication_id.toLowerCase().includes(search.toLowerCase()) ||
-      m.admin_id.toLowerCase().includes(search.toLowerCase()) ||
-      (m.frequency || '').toLowerCase().includes(search.toLowerCase());
+      m.patientName.toLowerCase().includes(q) ||
+      medName.toLowerCase().includes(q) ||
+      m.medication_id.toLowerCase().includes(q) ||
+      m.admin_id.toLowerCase().includes(q) ||
+      String(m.doctor_name || '').toLowerCase().includes(q) ||
+      formatMealTiming(m.meal_timing).toLowerCase().includes(q) ||
+      String(m.start_date || '').toLowerCase().includes(q) ||
+      formatDisplayDate(m.start_date).toLowerCase().includes(q) ||
+      (m.frequency || '').toLowerCase().includes(q);
 
     const matchFilter = filter === 'All' || getDoseDisplayStatus(m) === filter;
-    return matchSearch && matchFilter;
+    const matchDoctor =
+      doctorFilter === 'All' || String(m.doctor_id ?? '') === String(doctorFilter);
+    return matchSearch && matchFilter && matchDoctor;
   });
 
   // Filter all prescriptions (Active + Completed) strictly for nurse's assigned patients
@@ -1646,6 +1931,7 @@ export function NurseMedicationsPage() {
     return scopedMedications.filter(m => {
       const medName = getCleanMedicineName(m);
       const displayStatus = getPrescriptionDisplayStatus(m);
+      const logStatus = getPrescriptionLogStatus(m);
       const matchSearch =
         !q ||
         m.patient_name.toLowerCase().includes(q) ||
@@ -1654,14 +1940,21 @@ export function NurseMedicationsPage() {
         String(m.prescription_number || '').toLowerCase().includes(q) ||
         String(m.patient_id).toLowerCase().includes(q) ||
         String(m.doctor_name || '').toLowerCase().includes(q) ||
+        formatMealTiming(m.meal_timing).toLowerCase().includes(q) ||
+        String(m.start_date || '').toLowerCase().includes(q) ||
+        formatDisplayDate(m.start_date).toLowerCase().includes(q) ||
+        logStatus.toLowerCase().includes(q) ||
         displayStatus.toLowerCase().includes(q);
 
       const matchStatus =
         prescriptionStatusFilter === 'All' || displayStatus === prescriptionStatusFilter;
 
-      return matchSearch && matchStatus;
+      const matchDoctor =
+        doctorFilter === 'All' || String(m.doctor_id ?? '') === String(doctorFilter);
+
+      return matchSearch && matchStatus && matchDoctor;
     });
-  }, [scopedMedications, search, prescriptionStatusFilter, getCleanMedicineName, getPrescriptionDisplayStatus]);
+  }, [scopedMedications, search, prescriptionStatusFilter, doctorFilter, getCleanMedicineName, getPrescriptionDisplayStatus, getPrescriptionLogStatus]);
 
   const scheduleTotalPages = Math.max(1, Math.ceil(filteredSchedules.length / pageSize));
   const prescriptionTotalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / pageSize));
@@ -1678,7 +1971,7 @@ export function NurseMedicationsPage() {
   useEffect(() => {
     setSchedulePage(1);
     setPrescriptionPage(1);
-  }, [search, filter, prescriptionStatusFilter, activeTab]);
+  }, [search, filter, doctorFilter, prescriptionStatusFilter, activeTab]);
 
   useEffect(() => {
     if (schedulePage > scheduleTotalPages) {
@@ -1708,8 +2001,17 @@ export function NurseMedicationsPage() {
           rawFreshPrescSt.includes('complet') ||
           rawFreshPrescSt.includes('stop') ||
           rawFreshPrescSt.includes('discontinu');
-        const resolvedPrescStatus: 'Active' | 'Completed' =
-          fresh.prescription_status ? (freshIsCompleted ? 'Completed' : 'Active') : getPrescriptionDisplayStatus(row);
+        const durInfo = computePrescriptionDurationInfo(
+          fresh.start_date || row.start_date,
+          fresh.duration_value ?? row.duration_value,
+          fresh.duration_unit ?? row.duration_unit,
+          fresh.end_date || row.end_date
+        );
+        const resolvedPrescStatus: 'Active' | 'Completed' = durInfo.isCompleted
+          ? 'Completed'
+          : fresh.prescription_status
+            ? (freshIsCompleted ? 'Completed' : 'Active')
+            : getPrescriptionDisplayStatus({ ...row, ...fresh, start_date: durInfo.startIso, end_date: durInfo.endIso });
 
         setSelectedMedDetail((prev: any) => {
           if (!prev || (String(prev.id) !== String(row.id) && String(prev.medication_id) !== String(row.medication_id))) {
@@ -2483,73 +2785,118 @@ export function NurseMedicationsPage() {
             </div>
           </div>
 
-          {activeTab === 'schedule' && (
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <label
-                htmlFor="medication-status-filter"
+                htmlFor="medication-doctor-filter"
                 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
               >
-                Status
+                Doctor
               </label>
               <select
-                id="medication-status-filter"
-                value={filter}
-                onChange={e => setFilter(e.target.value)}
-                className="w-full sm:w-44 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                id="medication-doctor-filter"
+                value={doctorFilter}
+                onChange={e => setDoctorFilter(e.target.value)}
+                className="w-full sm:w-48 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                aria-label="Filter by Doctor"
               >
-                <option value="All">All</option>
-                <option value="Upcoming">Upcoming</option>
-                <option value="Due">Due</option>
-                <option value="Given">Given</option>
-                <option value="Missed">Missed</option>
+                <option value="All">All Doctors</option>
+                {doctorFilterOptions.map(doc => (
+                  <option key={doc.id} value={String(doc.id)}>
+                    {doc.name}
+                  </option>
+                ))}
               </select>
             </div>
-          )}
 
-          {activeTab === 'ehr' && (
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <label
-                htmlFor="prescription-status-filter"
-                className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
+            {activeTab === 'schedule' && (
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <label
+                  htmlFor="medication-status-filter"
+                  className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
+                >
+                  Status
+                </label>
+                <select
+                  id="medication-status-filter"
+                  value={filter}
+                  onChange={e => setFilter(e.target.value)}
+                  className="w-full sm:w-40 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                >
+                  <option value="All">All</option>
+                  <option value="Upcoming">Upcoming</option>
+                  <option value="Due">Due</option>
+                  <option value="Given">Given</option>
+                  <option value="Missed">Missed</option>
+                </select>
+              </div>
+            )}
+
+            {activeTab === 'ehr' && (
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <label
+                  htmlFor="prescription-status-filter"
+                  className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
+                >
+                  Prescription Status
+                </label>
+                <select
+                  id="prescription-status-filter"
+                  value={prescriptionStatusFilter}
+                  onChange={e => setPrescriptionStatusFilter(e.target.value as 'All' | 'Active' | 'Completed')}
+                  className="w-full sm:w-40 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                >
+                  <option value="All">All</option>
+                  <option value="Active">Active</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+            )}
+
+            {(doctorFilter !== 'All' ||
+              search.trim() !== '' ||
+              (activeTab === 'schedule' ? filter !== 'All' : prescriptionStatusFilter !== 'All')) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDoctorFilter('All');
+                  setSearch('');
+                  setFilter('All');
+                  setPrescriptionStatusFilter('All');
+                }}
+                className="px-3 py-2 bg-neutral-100 dark:bg-slate-800 hover:bg-neutral-200 dark:hover:bg-slate-700 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-700 dark:text-slate-200 transition cursor-pointer"
               >
-                Prescription Status
-              </label>
-              <select
-                id="prescription-status-filter"
-                value={prescriptionStatusFilter}
-                onChange={e => setPrescriptionStatusFilter(e.target.value as 'All' | 'Active' | 'Completed')}
-                className="w-full sm:w-44 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-              >
-                <option value="All">All</option>
-                <option value="Active">Active</option>
-                <option value="Completed">Completed</option>
-              </select>
-            </div>
-          )}
+                Reset
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Main Tables */}
         {activeTab === 'schedule' ? (
           <>
             <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[720px] table-auto text-left text-xs">
+              <table className="w-full min-w-[1080px] table-auto text-left text-xs">
                 <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
                   <tr>
                     <th className="py-3.5 px-4 text-center w-16">Sr. No.</th>
                     <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
+                    <th className="py-3.5 px-4">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
                     <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
                     <th className="py-3.5 px-4">{nt.medications.thFrequency || 'FREQUENCY'}</th>
                     <th className="py-3.5 px-4 text-center">{t('nurse.medications.thSessionOfDay', 'Session of Day')}</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
                     <th className="py-3.5 px-4">{nt.medications.thGivenBy}</th>
                     <th className="py-3.5 px-4">{nt.medications.thGivenTime}</th>
-                    <th className="py-3.5 px-4 text-center">{nt.medications.thStatus}</th>
+                    <th className="py-3.5 px-4 text-center">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
                     <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                   {filteredSchedules.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center">
+                      <td colSpan={12} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
@@ -2563,6 +2910,7 @@ export function NurseMedicationsPage() {
                     </tr>
                   ) : (
                     paginatedSchedules.map((row, idx) => {
+                      const formattedMealTiming = formatMealTiming(row.meal_timing);
                       return (
                       <tr key={row.id} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
                         <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
@@ -2577,6 +2925,11 @@ export function NurseMedicationsPage() {
                           <div className="text-[10px] text-neutral-400 dark:text-slate-500">
                             {row.room}{row.patient_id && !isNaN(Number(row.patient_id)) ? ` · ID: ${row.patient_id}` : ''}
                           </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="font-medium text-neutral-800 dark:text-slate-200">
+                            {row.doctor_name || '—'}
+                          </span>
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5">
@@ -2605,6 +2958,18 @@ export function NurseMedicationsPage() {
                           <span className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-bold text-[11px]">
                             {row.time_of_day_slot || 'Morning'}
                           </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          {formattedMealTiming !== '—' ? (
+                            <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
+                              {formattedMealTiming}
+                            </span>
+                          ) : (
+                            <span className="text-neutral-400 dark:text-slate-500">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
+                          {formatDisplayDate(row.start_date)}
                         </td>
                         <td className="py-3.5 px-4 text-neutral-600 dark:text-slate-300">
                           {row.nurse_name !== '—' ? (
@@ -2711,17 +3076,22 @@ export function NurseMedicationsPage() {
         ) : (
           <>
             <div key="ehr-table" className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[1040px] table-auto text-left text-xs">
+              <table className="w-full min-w-[1360px] table-auto text-left text-xs">
                 <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="py-3.5 px-4 text-center w-16">Sr. No.</th>
                     <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
                     <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
                     <th className="py-3.5 px-4">{t('nurse.medications.schedule', 'Schedule')}</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
+                    <th className="py-3.5 px-4 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
                     <th className="py-3.5 px-4">{t('nurse.medications.duration', 'Duration')}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.prescribedBy', 'Prescribed By')}</th>
+                    <th className="py-3.5 px-4">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
                     <th className="py-3.5 px-4 text-center whitespace-nowrap">
                       {t('nurse.medications.thPrescriptionStatus', 'Prescription Status')}
+                    </th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">
+                      {t('nurse.medications.thLogStatus', 'Log Status')}
                     </th>
                     <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
                   </tr>
@@ -2729,7 +3099,7 @@ export function NurseMedicationsPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                   {filteredPrescriptions.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center">
+                      <td colSpan={11} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                           <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
                           <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
@@ -2750,22 +3120,13 @@ export function NurseMedicationsPage() {
                       const freq = formatFrequencyDetails(row.frequency);
                       const slots: string[] = Array.isArray(row.time_of_day) ? row.time_of_day : [];
                       const prescDisplayStatus = getPrescriptionDisplayStatus(row);
-
-                      const startTs = new Date(row.start_date).getTime();
-                      const endTs = new Date(row.end_date).getTime();
-                      const validRange = !isNaN(startTs) && !isNaN(endTs) && endTs >= startTs;
-                      const totalDays = validRange ? Math.max(1, Math.round((endTs - startTs) / 86400000)) : 0;
-                      const elapsedDays = validRange
-                        ? Math.min(totalDays, Math.max(0, Math.round((Date.now() - startTs) / 86400000)))
-                        : 0;
-                      const remainingDays = validRange ? Math.max(0, totalDays - elapsedDays) : 0;
-                      const progressPct = validRange ? Math.round((elapsedDays / totalDays) * 100) : 0;
-                      const fmtDate = (d: string) => {
-                        const dt = new Date(d);
-                        return isNaN(dt.getTime())
-                          ? (d || '—')
-                          : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-                      };
+                      const durationInfo = computePrescriptionDurationInfo(
+                        row.start_date,
+                        row.duration_value,
+                        row.duration_unit,
+                        row.end_date
+                      );
+                      const isDurationCompleted = durationInfo.isCompleted || prescDisplayStatus === 'Completed';
 
                       return (
                         <tr
@@ -2824,22 +3185,59 @@ export function NurseMedicationsPage() {
                             </div>
                           </td>
 
+                          {/* Meal Timing */}
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            {formatMealTiming(row.meal_timing) !== '—' ? (
+                              <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
+                                {formatMealTiming(row.meal_timing)}
+                              </span>
+                            ) : (
+                              <span className="text-neutral-400 dark:text-slate-500">—</span>
+                            )}
+                          </td>
+
+                          {/* Start Date */}
+                          <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
+                            {formatDisplayDate(durationInfo.startIso || row.start_date)}
+                          </td>
+
                           {/* Duration */}
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-1 text-[11px] font-medium text-neutral-700 dark:text-slate-300 whitespace-nowrap">
                               <Clock size={11} className="text-neutral-400 dark:text-slate-500" />
-                              {fmtDate(row.start_date)} → {fmtDate(row.end_date)}
+                              <span>{durationInfo.durationLabel}</span>
+                              <span className="text-neutral-400 dark:text-slate-500 font-mono text-[10px]">
+                                ({formatDisplayDate(durationInfo.startIso || row.start_date, false)} → {formatDisplayDate(durationInfo.endIso || row.end_date, false)})
+                              </span>
                             </div>
-                            {validRange && (
+                            {durationInfo.validRange && (
                               <>
                                 <div className="mt-1.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-slate-800 overflow-hidden">
                                   <div
-                                    className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-teal-500"
-                                    style={{ width: `${progressPct}%` }}
+                                    className={cn(
+                                      'h-full rounded-full',
+                                      isDurationCompleted
+                                        ? 'bg-gradient-to-r from-sky-500 to-emerald-500'
+                                        : 'bg-gradient-to-r from-cyan-500 to-teal-500'
+                                    )}
+                                    style={{ width: `${isDurationCompleted ? 100 : durationInfo.progressPct}%` }}
                                   />
                                 </div>
-                                <div className="mt-1 text-[10px] text-neutral-400 dark:text-slate-500">
-                                  {remainingDays > 0 ? `${remainingDays} day${remainingDays === 1 ? '' : 's'} left` : 'Ends today'}
+                                <div
+                                  className={cn(
+                                    'mt-1 text-[10px]',
+                                    isDurationCompleted
+                                      ? 'font-bold text-sky-600 dark:text-sky-400'
+                                      : 'text-neutral-400 dark:text-slate-500'
+                                  )}
+                                >
+                                  {isDurationCompleted
+                                    ? 'Completed'
+                                    : durationInfo.isEndsToday
+                                    ? 'Ends today'
+                                    : durationInfo.isUpcoming
+                                    ? `Starts ${formatDisplayDate(durationInfo.startIso || row.start_date, false)}`
+                                    : `${durationInfo.remainingDays} day${durationInfo.remainingDays === 1 ? '' : 's'} left`}
                                 </div>
                               </>
                             )}
@@ -2865,6 +3263,26 @@ export function NurseMedicationsPage() {
                                 Completed
                               </span>
                             )}
+                          </td>
+
+                          {/* Log Status (Given / Missed / Due) */}
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            {(() => {
+                              const logStatus = getPrescriptionLogStatus(row);
+                              return logStatus === 'Given' ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300">
+                                  Given
+                                </span>
+                              ) : logStatus === 'Missed' ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300">
+                                  Missed
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-orange-50 dark:bg-orange-950/50 border-orange-200 dark:border-orange-800/80 text-orange-700 dark:text-orange-300">
+                                  Due
+                                </span>
+                              );
+                            })()}
                           </td>
 
                           {/* Actions */}
@@ -3121,6 +3539,12 @@ export function NurseMedicationsPage() {
                       badgeActive={getPrescriptionDisplayStatus(selectedMedDetail) === 'Active'}
                     />
                     <DetailViewField
+                      label="Log Status"
+                      value={getPrescriptionLogStatus(selectedMedDetail)}
+                      variant="badge"
+                      badgeActive={getPrescriptionLogStatus(selectedMedDetail) === 'Given'}
+                    />
+                    <DetailViewField
                       label="Patient Name"
                       value={
                         (patientMap[String(selectedMedDetail.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(selectedMedDetail.patient_id)].name))
@@ -3154,7 +3578,7 @@ export function NurseMedicationsPage() {
                     <DetailViewField label="End Date" value={selectedMedDetail.end_date} variant="mono" />
                     <DetailViewField
                       label="Meal Timing"
-                      value={selectedMedDetail.meal_timing?.replace('_', ' ')}
+                      value={formatMealTiming(selectedMedDetail.meal_timing)}
                     />
                     <DetailViewField label="Duration" value={`${selectedMedDetail.duration_value || '7'} ${selectedMedDetail.duration_unit || 'Days'}`} />
                   </DetailViewGrid>
@@ -3251,11 +3675,24 @@ export function NurseMedicationsPage() {
                       fullWidth
                     />
                     <DetailViewField
+                      label="Doctor Name"
+                      value={selectedLogDetail.doctor_name || '—'}
+                    />
+                    <DetailViewField
                       label="Medicine Name"
                       value={getCleanMedicineName(selectedLogDetail)}
                     />
                     <DetailViewField label="Dosage" value={selectedLogDetail.dosage} />
                     <DetailViewField label="Session of Day" value={selectedLogDetail.time_of_day_slot || selectedLogDetail.scheduledTime} />
+                    <DetailViewField
+                      label="Meal Timing"
+                      value={formatMealTiming(selectedLogDetail.meal_timing)}
+                    />
+                    <DetailViewField
+                      label="Start Date"
+                      value={formatDisplayDate(selectedLogDetail.start_date)}
+                      variant="mono"
+                    />
                     <DetailViewField
                       label="Status"
                       value={getDoseDisplayStatus(selectedLogDetail)}

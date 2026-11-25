@@ -1,0 +1,273 @@
+export type ReceptionPaymentStatus =
+  | 'Pending'
+  | 'Paid'
+  | 'Partial'
+  | 'Cancelled'
+  | 'Overdue'
+  | 'Refunded';
+
+export interface BillStatusCandidate {
+  paymentStatus?: string;
+  status?: string;
+  payment_status?: string;
+  paidAmount?: number;
+  paid_amount?: number;
+  totalAmount?: number;
+  total_amount?: number;
+  balanceAmount?: number;
+  balance_amount?: number;
+  refundAmount?: number;
+  refund_amount?: number;
+  refund?: number;
+  dueDate?: string;
+  due_date?: string;
+  due_at?: string;
+}
+
+export function getLocalTodayDateStr(referenceDate: Date = new Date()): string {
+  return `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}-${String(referenceDate.getDate()).padStart(2, '0')}`;
+}
+
+export function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
+  const s = String(raw ?? 'Pending').toLowerCase().trim();
+  if (s === 'paid' || s === 'completed' || s === 'success' || s === 'checked out' || s === 'checked-out') return 'Paid';
+  if (s === 'partial' || s === 'partially paid' || s === 'partially_paid' || s === 'partially') return 'Partial';
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
+  if (s === 'overdue' || s === 'expired') return 'Overdue';
+  if (s === 'refunded' || s === 'refund') return 'Refunded';
+  if (s === 'unpaid' || s === 'due' || s === 'pending') return 'Pending';
+  return 'Pending';
+}
+
+export function getEffectiveReceptionBillStatus(
+  bill: BillStatusCandidate,
+  referenceDate: Date = new Date()
+): ReceptionPaymentStatus {
+  const normalizedRaw = normalizePaymentStatus(
+    String(bill.paymentStatus ?? bill.payment_status ?? bill.status ?? 'Pending')
+  );
+  if (normalizedRaw === 'Cancelled') return 'Cancelled';
+
+  const totalAmount = Math.max(0, Number(bill.totalAmount ?? bill.total_amount ?? 0));
+  const rawPaid = bill.paidAmount ?? bill.paid_amount;
+  const paidAmount =
+    rawPaid !== undefined && rawPaid !== null && !Number.isNaN(Number(rawPaid))
+      ? Math.max(0, Number(rawPaid))
+      : normalizedRaw === 'Paid'
+      ? totalAmount
+      : 0;
+  const rawBalance = bill.balanceAmount ?? bill.balance_amount;
+  const balanceAmount =
+    rawBalance !== undefined && rawBalance !== null && !Number.isNaN(Number(rawBalance))
+      ? Math.max(0, Number(rawBalance))
+      : normalizedRaw === 'Paid'
+      ? 0
+      : Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+  const refundAmt = Number(bill.refundAmount ?? bill.refund_amount ?? bill.refund ?? 0);
+  const rawDueDate = bill.dueDate ?? bill.due_date ?? bill.due_at;
+  const dueDateStr = rawDueDate ? String(rawDueDate).split('T')[0].trim() : '';
+  const localTodayStr = getLocalTodayDateStr(referenceDate);
+
+  if (normalizedRaw === 'Refunded' || (refundAmt > 0 && paidAmount > 0 && refundAmt >= paidAmount)) {
+    return 'Refunded';
+  }
+  if ((paidAmount >= totalAmount && totalAmount > 0 && balanceAmount <= 0) || (normalizedRaw === 'Paid' && balanceAmount <= 0)) {
+    return 'Paid';
+  }
+  if ((paidAmount > 0 && balanceAmount > 0) || normalizedRaw === 'Partial') {
+    return 'Partial';
+  }
+  if ((/^\d{4}-\d{2}-\d{2}$/.test(dueDateStr) && dueDateStr < localTodayStr && balanceAmount > 0) || normalizedRaw === 'Overdue') {
+    return 'Overdue';
+  }
+  return 'Pending';
+}
+
+export function matchesReceptionStatusFilter(
+  bill: BillStatusCandidate,
+  statusFilter: string,
+  referenceDate: Date = new Date()
+): boolean {
+  const rawFilter = String(statusFilter ?? '').trim().toLowerCase();
+  if (!rawFilter || rawFilter === 'all' || rawFilter === 'all status') {
+    return true;
+  }
+  const effectiveStatus = getEffectiveReceptionBillStatus(bill, referenceDate);
+  return effectiveStatus.toLowerCase() === normalizePaymentStatus(rawFilter).toLowerCase();
+}
+
+export function isDeletedBillRecord(bill: unknown): boolean {
+  if (!bill || typeof bill !== 'object') return false;
+  const rec = bill as Record<string, unknown>;
+  const patient = rec.patient as Record<string, unknown> | undefined;
+  const appointment = rec.appointment as Record<string, unknown> | undefined;
+  return Boolean(
+    rec.is_deleted ||
+      rec.deleted ||
+      String(rec.status ?? '').toLowerCase().trim() === 'deleted' ||
+      patient?.is_deleted ||
+      patient?.deleted ||
+      rec.patient_is_deleted ||
+      appointment?.is_deleted ||
+      appointment?.deleted
+  );
+}
+
+export function isPharmacyBill(rawItem: unknown): boolean {
+  if (!rawItem || typeof rawItem !== 'object') return false;
+  const outer = rawItem as Record<string, unknown>;
+  const item =
+    outer.data && typeof outer.data === 'object' && !Array.isArray(outer.data)
+      ? (outer.data as Record<string, unknown>)
+      : outer;
+
+  if (
+    item.is_pharmacy === true ||
+    item.isPharmacy === true ||
+    item.is_pharmacy_bill === true ||
+    item.isPharmacyBill === true
+  ) {
+    return true;
+  }
+
+  const explicitBillType = String(item.bill_type ?? item.billType ?? '').toLowerCase().trim();
+  const explicitSource = `${String(item.source ?? '')} ${String(item.source_type ?? '')} ${String(item.sourceType ?? '')} ${String(item.department ?? '')} ${String(item.department_name ?? '')}`
+    .toLowerCase()
+    .trim();
+
+  if (explicitBillType === 'pharmacy') {
+    return true;
+  }
+  if (
+    (explicitBillType === 'consultation' || explicitBillType === 'ipd') &&
+    !explicitSource.includes('pharmacy') &&
+    !explicitSource.includes('pharma')
+  ) {
+    return false;
+  }
+
+  // Structured source / department / creator role markers
+  if (
+    explicitSource.includes('pharmacy') ||
+    explicitSource.includes('pharma') ||
+    explicitSource.includes('dispense')
+  ) {
+    return true;
+  }
+
+  const role = `${String(item.created_by_role ?? '')} ${String(item.createdByRole ?? '')} ${String(item.created_by ?? '')} ${String(item.createdBy ?? '')}`
+    .toLowerCase()
+    .trim();
+  if (role.includes('pharmacist') || role.includes('pharmacy') || role.includes('pharma')) {
+    return true;
+  }
+
+  const rawType = `${String(item.record_type ?? '')} ${String(item.recordType ?? '')} ${explicitBillType} ${String(item.type ?? '')} ${String(item.category ?? '')} ${String(item.invoice_type ?? '')} ${String(item.invoiceType ?? '')}`
+    .toLowerCase()
+    .trim();
+  if (
+    rawType.includes('pharmacy') ||
+    rawType.includes('dispense') ||
+    rawType === 'pharmacy_item'
+  ) {
+    return true;
+  }
+
+  // Structured pharmacy/prescription/dispense bill or invoice prefixes
+  const billNum = `${String(item.bill_number ?? '')} ${String(item.billNumber ?? '')} ${String(item.bill_no ?? '')} ${String(item.billNo ?? '')} ${String(item.invoice_number ?? '')} ${String(item.invoiceNumber ?? '')} ${String(item.billId ?? '')} ${String(item.bill_id ?? '')}`.trim();
+  if (
+    /(?:^|\s)(PHR|RX|PHARM|DISP)-/i.test(billNum) ||
+    /-(PHR|RX|PHARM|DISP)(?:$|\s)/i.test(billNum)
+  ) {
+    return true;
+  }
+
+  // Structured header pharmacy foreign keys
+  if (
+    item.prescription_id != null ||
+    item.prescriptionId != null ||
+    item.dispense_id != null ||
+    item.dispenseId != null ||
+    item.medicine_id != null ||
+    item.medicineId != null ||
+    item.drug_id != null ||
+    item.drugId != null
+  ) {
+    return true;
+  }
+
+  // Structured line-item pharmacy markers (item_type or pharmacy foreign keys)
+  let rawItems: unknown =
+    item.items ??
+    item.bill_items ??
+    item.invoice_items ??
+    item.itemsList ??
+    item.line_items ??
+    item.lineItems ??
+    item.components ??
+    item.details ??
+    item.bill_details ??
+    item.billDetails ??
+    item.lines;
+
+  if (typeof rawItems === 'string') {
+    try {
+      rawItems = JSON.parse(rawItems);
+    } catch {
+      rawItems = [];
+    }
+  }
+
+  const items = Array.isArray(rawItems) ? (rawItems as Record<string, unknown>[]) : [];
+  if (items.length > 0) {
+    const hasPharmacyItem = items.some((it) => {
+      if (!it || typeof it !== 'object') return false;
+      const itType = String(it.item_type ?? it.itemType ?? it.type ?? it.category ?? '')
+        .toLowerCase()
+        .trim();
+      return (
+        itType === 'pharmacy_item' ||
+        itType === 'pharmacy' ||
+        itType === 'pharmacy_sale' ||
+        itType === 'dispense' ||
+        it.medicine_id != null ||
+        it.medicineId != null ||
+        it.prescription_id != null ||
+        it.prescriptionId != null ||
+        it.drug_id != null ||
+        it.drugId != null ||
+        it.dispense_id != null ||
+        it.dispenseId != null ||
+        it.batch_no != null ||
+        it.batchNo != null ||
+        it.expiry_date != null ||
+        it.expiryDate != null
+      );
+    });
+    if (hasPharmacyItem) {
+      return true;
+    }
+  }
+
+  let rawCharges: unknown = item.additionalCharges ?? item.charges ?? item.additional_charges;
+  if (typeof rawCharges === 'string') {
+    try {
+      rawCharges = JSON.parse(rawCharges);
+    } catch {
+      rawCharges = [];
+    }
+  }
+  const additionalCharges = Array.isArray(rawCharges) ? (rawCharges as Record<string, unknown>[]) : [];
+  if (additionalCharges.length > 0) {
+    const hasPharmacyCharge = additionalCharges.some((it) => {
+      if (!it || typeof it !== 'object') return false;
+      const type = String(it.type ?? it.category ?? it.item_type ?? '').toLowerCase().trim();
+      return type === 'pharmacy' || type === 'pharmacy_item' || type === 'pharmacy_sale';
+    });
+    if (hasPharmacyCharge) {
+      return true;
+    }
+  }
+
+  return false;
+}

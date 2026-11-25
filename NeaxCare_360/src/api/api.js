@@ -3393,12 +3393,37 @@ export const createPrescriptionApi = async (payload) =>
 
 export const listPrescriptionsApi = async (params = {}) =>
   handleApiRequest(async () => {
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) cleanParams.size = Number(params.size);
+    const statusVal = params.status !== undefined && params.status !== null ? String(params.status).trim() : "";
+    if (statusVal && statusVal.toLowerCase() !== "all") cleanParams.status = statusVal;
+    const rawDocId = params.doctor_id ?? params.doctorId;
+    if (rawDocId !== undefined && rawDocId !== null && String(rawDocId).trim() !== "" && String(rawDocId).toLowerCase() !== "all") {
+      const docNum = Number(rawDocId);
+      if (Number.isInteger(docNum) && docNum > 0) cleanParams.doctor_id = docNum;
+    }
+    const rawPatId = params.patient_id ?? params.patientId;
+    if (rawPatId !== undefined && rawPatId !== null && String(rawPatId).trim() !== "" && String(rawPatId).toLowerCase() !== "all") {
+      const patNum = Number(rawPatId);
+      if (Number.isInteger(patNum) && patNum > 0) cleanParams.patient_id = patNum;
+    }
+    const rawApptId = params.appointment_id ?? params.appointmentId;
+    if (rawApptId !== undefined && rawApptId !== null && String(rawApptId).trim() !== "") {
+      const apptNum = Number(rawApptId);
+      if (Number.isInteger(apptNum) && apptNum > 0) cleanParams.appointment_id = apptNum;
+    }
+    if (params.date) cleanParams.date = String(params.date).trim();
+    if (params.start_date) cleanParams.start_date = String(params.start_date).trim();
+    if (params.end_date) cleanParams.end_date = String(params.end_date).trim();
+
+    const requestConfig = { params: cleanParams, headers: { "Cache-Control": "no-cache" } };
     try {
-      return await api.get("/pharmacy/prescriptions", { params });
+      return await api.get("/pharmacy/prescriptions", requestConfig);
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 500) {
         try {
-          return await api.get("/prescriptions", { params });
+          return await api.get("/prescriptions", requestConfig);
         } catch (err2) {
           return { success: true, data: { items: [], total: 0 } };
         }
@@ -5452,7 +5477,10 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
 export const getPatientVitalApi = async (vitalId) =>
   handleApiRequest(async () => {
     const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
-    return await api.get(`/nurses/patient-vitals/${vId}`);
+    clearApiCache(`/nurses/patient-vitals/${vId}`);
+    return await api.get(`/nurses/patient-vitals/${vId}`, {
+      headers: { "Cache-Control": "no-cache" },
+    });
   });
 
 // PUT /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Update Patient Vital - PatientVitalUpdate)
@@ -5502,7 +5530,18 @@ export const updatePatientVitalApi = async (vitalId, payload = {}) =>
 export const listPatientVitalsApi = async (patientId, params = {}) =>
   handleApiRequest(async () => {
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
-    return await api.get(`/nurses/patients/${pId}/vitals`, { params });
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) cleanParams.size = Number(params.size);
+    const genderVal = params.gender !== undefined && params.gender !== null ? String(params.gender).trim() : "";
+    if (genderVal && genderVal.toLowerCase() !== "all") cleanParams.gender = genderVal;
+    const rawBloodGroup = params.blood_group ?? params.bloodGroup;
+    const bloodGroupVal = rawBloodGroup !== undefined && rawBloodGroup !== null ? String(rawBloodGroup).trim() : "";
+    if (bloodGroupVal && bloodGroupVal.toLowerCase() !== "all") cleanParams.blood_group = bloodGroupVal;
+    return await api.get(`/nurses/patients/${pId}/vitals`, {
+      params: cleanParams,
+      headers: { "Cache-Control": "no-cache" },
+    });
   });
 
 // DELETE /api/v1/nurses/patient-vitals/{vital_id}
@@ -6889,7 +6928,24 @@ export const listNurseMedicationSchedulesApi = async () =>
   handleApiRequest(() => api.get("/nurses/medication-schedules"));
 
 export const listNurseMedicationLogsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/nurses/medication-logs", { params }));
+  handleApiRequest(() => {
+    const cleanParams = {};
+    if (params.prescription_id !== undefined && params.prescription_id !== null && String(params.prescription_id).trim() !== "") {
+      cleanParams.prescription_id = Number(params.prescription_id);
+    }
+    if (params.patient_id !== undefined && params.patient_id !== null && String(params.patient_id).trim() !== "") {
+      cleanParams.patient_id = Number(params.patient_id);
+    }
+    if (params.nurse_id !== undefined && params.nurse_id !== null && String(params.nurse_id).trim() !== "") {
+      cleanParams.nurse_id = Number(params.nurse_id);
+    }
+    const statusVal = params.status !== undefined && params.status !== null ? String(params.status).trim() : "";
+    if (statusVal && statusVal.toLowerCase() !== "all") cleanParams.status = statusVal;
+    return api.get("/nurses/medication-logs", {
+      params: cleanParams,
+      headers: { "Cache-Control": "no-cache" },
+    });
+  });
 
 // PHARMACY REPORTS APIs
 const sanitizePharmacyPeriodParams = (params = {}) => {

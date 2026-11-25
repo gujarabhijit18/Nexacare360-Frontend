@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
-import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RotateCcw, Search, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Search, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -30,8 +30,11 @@ import {
   fetchDailyCollectionReport,
   fetchReceptionBills,
   generateBillSummary,
+  getEffectiveReceptionBillStatus,
+  isDeletedBillRecord,
   isPharmacyBill,
   isToday,
+  matchesReceptionStatusFilter,
   normalizePaymentStatus,
   saveStoredLocalBill,
   sendBillToBillingDepartment,
@@ -166,13 +169,32 @@ export function ReceptionBillingPage() {
 
   const loadPatients = useCallback(async () => {
     try {
-      const res: any = await listPatientsApi({ page: 1, size: 1000 });
+      const res: any = await listPatientsApi({ page: 1, size: 100 });
       const rawObj = res?.data ?? res;
-      const items = Array.isArray(rawObj)
+      let items = Array.isArray(rawObj)
         ? rawObj
         : (Array.isArray(rawObj?.items)
           ? rawObj.items
           : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+      const totalPages = Number(rawObj?.pages) || 1;
+      if (totalPages > 1) {
+        const more = await Promise.allSettled(
+          Array.from({ length: Math.min(totalPages - 1, 20) }, (_, i) =>
+            listPatientsApi({ page: i + 2, size: 100 })
+          )
+        );
+        more.forEach((mRes) => {
+          if (mRes.status !== 'fulfilled' || !mRes.value) return;
+          const mRaw = (mRes.value as any)?.data ?? mRes.value;
+          const mItems = Array.isArray(mRaw)
+            ? mRaw
+            : (Array.isArray(mRaw?.items)
+              ? mRaw.items
+              : (Array.isArray(mRaw?.data) ? mRaw.data : []));
+          items = [...items, ...mItems];
+        });
+      }
 
       if (items.length > 0) {
         const activeList: any[] = [];
@@ -215,7 +237,9 @@ export function ReceptionBillingPage() {
     const targetStatus = stateStatus || paramStatus;
 
     if (targetStatus) {
-      const matched = PAYMENT_FILTERS.find((f) => f.toLowerCase() === targetStatus.toLowerCase());
+      const normalized = normalizePaymentStatus(targetStatus);
+      const matched = PAYMENT_FILTERS.find((f) => f.toLowerCase() === normalized.toLowerCase()) ||
+        (String(targetStatus).toLowerCase() === 'all' ? 'All' : undefined);
       if (matched) {
         setStatusFilter(matched);
       }
@@ -261,6 +285,12 @@ export function ReceptionBillingPage() {
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const bulkFileInputRef = useRef<HTMLInputElement>(null);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
+  const billingTableSectionRef = useRef<HTMLDivElement>(null);
+
+  const handlePendingCardClick = useCallback(() => {
+    setStatusFilter((prev) => (prev === 'Pending' ? 'All' : 'Pending'));
+    billingTableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -1303,72 +1333,8 @@ export function ReceptionBillingPage() {
   }, [allActivePatients, appointments, deletedPatientIds]);
 
   const isBillForExistingPatient = useCallback((b: ReceptionBill): boolean => {
-    // 1. Explicit deletion flags on bill or nested patient/appointment
-    if (b.is_deleted || (b as any).deleted || String((b as any).status || '').toLowerCase() === 'deleted') {
-      return false;
-    }
-    if ((b as any).patient?.is_deleted || (b as any).patient_is_deleted || (b as any).appointment?.is_deleted) {
-      return false;
-    }
-
-    const bPid = String(b.patientId || (b as any).patient_id || '').trim().toLowerCase();
-    const bPidDigits = bPid.replace(/\D/g, '');
-    const bName = String(b.patientName || (b as any).patient_name || '').trim().toLowerCase();
-    const bApptId = String(b.appointmentId || (b as any).appointment_id || '').trim();
-
-    // 2. Exclude if patient ID or digits are in deleted patient IDs
-    if (bPid && deletedPatientIds.has(bPid)) return false;
-    if (bPidDigits && deletedPatientIds.has(bPidDigits)) return false;
-
-    // 2.1 Always display today's generated bills or reception-created bills in the billing table
-    const rawDate = b.createdAt || b.billDate || (b as any).created_at || (b as any).bill_date || (b as any).date;
-    const isTodayBill =
-      isToday(rawDate) ||
-      isToday(b.createdAt) ||
-      isToday((b as any).created_at) ||
-      isToday(b.billDate) ||
-      (b.createdAt && b.createdAt.split('T')[0] === getTodayDateStr()) ||
-      ((b as any).billDate && String((b as any).billDate).split('T')[0] === getTodayDateStr());
-    const isReceptionBill = (b.source ?? '').toLowerCase() === 'reception' ||
-                            (b.createdBy ?? '').toLowerCase() === 'reception' ||
-                            (b.department ?? '').toLowerCase() === 'reception' ||
-                            (b.billId ?? '').startsWith('REC-') ||
-                            (b.billNumber ?? '').startsWith('REC-');
-
-    if (isTodayBill || isReceptionBill) {
-      return true;
-    }
-
-    // 3. Match against existing active patient registry
-    if (activePatientRegistry.idSet.size > 0 || activePatientRegistry.nameSet.size > 0) {
-      const matchById = Boolean(bPid && (activePatientRegistry.idSet.has(bPid) || activePatientRegistry.codeSet.has(bPid)));
-      const matchByDigits = Boolean(bPidDigits && activePatientRegistry.digitSet.has(bPidDigits));
-      const matchByName = Boolean(bName && bName !== 'unknown patient' && !bName.startsWith('patient #') && activePatientRegistry.nameSet.has(bName));
-
-      let matchByAppt = false;
-      if (bApptId) {
-        const cleanApptId = bApptId.replace(/\D/g, '');
-        const matchedAppt: any = appointments.find((a: any) => {
-          const aIdStr = String(a.id || a.appointmentId || '').trim();
-          const aClean = aIdStr.replace(/\D/g, '');
-          return aIdStr === bApptId || (cleanApptId && aClean === cleanApptId);
-        });
-
-        if (matchedAppt && !matchedAppt.is_deleted && matchedAppt.status !== 'Cancelled') {
-          const aPid = String(matchedAppt.patientId || matchedAppt.patient_id || '').trim().toLowerCase();
-          const aPidDigits = aPid.replace(/\D/g, '');
-          if (!deletedPatientIds.has(aPid) && !deletedPatientIds.has(aPidDigits)) {
-            matchByAppt = true;
-          }
-        }
-      }
-
-      return matchById || matchByDigits || matchByName || matchByAppt;
-    }
-
-    // Fallback if patient registry is still loading
-    return bName !== 'unknown patient' && !bName.startsWith('patient #');
-  }, [deletedPatientIds, activePatientRegistry, appointments]);
+    return !isDeletedBillRecord(b);
+  }, []);
 
   const patientOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
@@ -1503,9 +1469,6 @@ export function ReceptionBillingPage() {
         if (creatorFilter && creatorFilter !== 'All' && creatorFilter !== 'All Bills') {
           queryParams.bill_type = creatorFilter.toLowerCase();
         }
-        if (statusFilter && statusFilter !== 'All' && statusFilter !== 'All Status') {
-          queryParams.status = statusFilter.toLowerCase();
-        }
         if (debouncedSearch.trim()) {
           queryParams.q = debouncedSearch.trim();
         }
@@ -1519,7 +1482,7 @@ export function ReceptionBillingPage() {
         setLoading(false);
       }
     },
-    [dateFilter, startDate, endDate, creatorFilter, statusFilter, debouncedSearch]
+    [dateFilter, startDate, endDate, creatorFilter, debouncedSearch]
   );
 
   useEffect(() => {
@@ -1664,54 +1627,7 @@ export function ReceptionBillingPage() {
           (b.doctorName ?? '').toLowerCase().includes(search.toLowerCase()) ||
           (b.paymentMode ?? '').toLowerCase().includes(search.toLowerCase());
 
-        const rawStatus = (b.paymentStatus || '').toLowerCase().trim();
-        const filterLower = statusFilter.toLowerCase().trim();
-        const paid = Number(b.paidAmount || 0);
-        const total = Number(b.totalAmount || 0);
-        const bal = Number(b.balanceAmount !== undefined && b.balanceAmount !== null ? b.balanceAmount : Math.max(0, total - paid));
-
-        let matchesStatus = true;
-        if (filterLower !== 'all') {
-          if (filterLower === 'paid') {
-            matchesStatus =
-              rawStatus === 'paid' ||
-              rawStatus === 'completed' ||
-              rawStatus === 'success' ||
-              (paid >= total && total > 0 && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
-          } else if (filterLower === 'partial') {
-            matchesStatus =
-              rawStatus === 'partial' ||
-              rawStatus === 'partially paid' ||
-              rawStatus === 'partially_paid' ||
-              (paid > 0 && paid < total && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
-          } else if (filterLower === 'overdue') {
-            const dueDateStr = (b.dueDate || '').split('T')[0];
-            const todayStr = getTodayDateStr();
-            matchesStatus =
-              rawStatus === 'overdue' ||
-              (Boolean(dueDateStr && dueDateStr < todayStr) && bal > 0 && rawStatus !== 'paid' && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
-          } else if (filterLower === 'cancelled') {
-            matchesStatus =
-              rawStatus === 'cancelled' ||
-              rawStatus === 'canceled';
-          } else if (filterLower === 'refunded') {
-            matchesStatus =
-              rawStatus === 'refunded' ||
-              rawStatus === 'refund' ||
-              Boolean((b as any).refundAmount && Number((b as any).refundAmount) > 0) ||
-              Boolean((b as any).refund_amount && Number((b as any).refund_amount) > 0);
-          } else if (filterLower === 'pending') {
-            const dueDateStr = (b.dueDate || '').split('T')[0];
-            const todayStr = getTodayDateStr();
-            const isOverdue = Boolean(dueDateStr && dueDateStr < todayStr) && bal > 0;
-            matchesStatus =
-              (rawStatus === 'pending' || rawStatus === 'unpaid' || rawStatus === 'due') &&
-              !isOverdue &&
-              paid === 0;
-          } else {
-            matchesStatus = rawStatus === filterLower;
-          }
-        }
+        const matchesStatus = matchesReceptionStatusFilter(b, statusFilter);
 
         let matchesDate = true;
         if (dateFilter !== 'All') {
@@ -1875,28 +1791,7 @@ export function ReceptionBillingPage() {
         const isPharmacy = isPharmacyBill(b) || b.is_pharmacy;
         if (isPharmacy) return false;
 
-        const isReception = (
-          (b.createdBy ?? '').toLowerCase() === 'reception' ||
-          (b.source ?? '').toLowerCase() === 'reception' ||
-          (b.department ?? '').toLowerCase() === 'reception' ||
-          ((b as any).type ?? '').toLowerCase() === 'consultation' ||
-          ((b as any).billType ?? '').toLowerCase() === 'consultation' ||
-          (b.billId ?? '').startsWith('B-') ||
-          (b.billNumber ?? '').startsWith('B-') ||
-          (b.billId ?? '').startsWith('REC-') ||
-          (b.billNumber ?? '').startsWith('REC-') ||
-          (b.notes ?? '').toLowerCase().includes('reception') ||
-          (b.notes ?? '').toLowerCase().includes('appointment') ||
-          (b.notes ?? '').toLowerCase().includes('consultation') ||
-          isToday(b.createdAt || b.billDate || (b as any).created_at) ||
-          Boolean(b.appointmentId) ||
-          (b.consultationFee !== undefined && b.consultationFee >= 0)
-        );
-
-        // Strictly show bills generated by reception only
-        const matchesCreator = isReception && !isPharmacy;
-
-        return matchesSearch && matchesStatus && matchesDate && matchesCreator;
+        return matchesSearch && matchesStatus && matchesDate;
       })
       .sort((a, b) => {
         const da = a.createdAt ? new Date(a.createdAt).getTime() : (a.billDate ? new Date(a.billDate).getTime() : 0);
@@ -2603,7 +2498,7 @@ export function ReceptionBillingPage() {
           'Total Amount (Rs)': b.totalAmount ?? 0,
           'Paid Amount (Rs)': b.paidAmount ?? 0,
           'Balance Amount (Rs)': b.balanceAmount ?? 0,
-          'Payment Status': b.paymentStatus || 'Pending',
+          'Payment Status': getEffectiveReceptionBillStatus(b),
           'Payment Mode': b.paymentMode || 'Cash',
           'Department': 'Reception',
           'Created By': 'Reception',
@@ -2849,7 +2744,8 @@ export function ReceptionBillingPage() {
                       const bal = (b.paymentStatus === 'Paid' || b.paymentStatus === 'Cancelled')
                         ? 0
                         : (b.balanceAmount !== undefined && b.balanceAmount !== null ? Math.max(0, b.balanceAmount) : Math.max(0, b.totalAmount - paid));
-                      const status = (b.paymentStatus || 'Pending').toLowerCase();
+                      const effectiveStatus = getEffectiveReceptionBillStatus(b);
+                      const status = effectiveStatus.toLowerCase();
                       const badgeClass = status === 'paid' ? 'badge-paid' : status === 'partial' ? 'badge-partial' : status === 'cancelled' ? 'badge-cancelled' : status === 'overdue' ? 'badge-overdue' : status === 'refunded' ? 'badge-refunded' : 'badge-pending';
                       return `
                         <tr>
@@ -2865,7 +2761,7 @@ export function ReceptionBillingPage() {
                           <td class="text-right font-mono"><strong>Rs. ${(b.totalAmount ?? 0).toLocaleString('en-IN')}</strong></td>
                           <td class="text-right font-mono" style="color:#15803d; font-weight:700;">Rs. ${paid.toLocaleString('en-IN')}</td>
                           <td class="text-right font-mono" style="color:${bal > 0 ? '#b45309' : '#64748b'}; font-weight:700;">Rs. ${bal.toLocaleString('en-IN')}</td>
-                          <td><span class="badge ${badgeClass}">${b.paymentStatus || 'Pending'}</span></td>
+                          <td><span class="badge ${badgeClass}">${effectiveStatus}</span></td>
                           <td>${b.paymentMode || 'Cash'}</td>
                         </tr>
                       `;
@@ -2927,7 +2823,7 @@ export function ReceptionBillingPage() {
             b.totalAmount ?? 0,
             b.paidAmount ?? 0,
             b.balanceAmount ?? 0,
-            `"${String(b.paymentStatus || 'Pending').replace(/"/g, '""')}"`,
+            `"${String(getEffectiveReceptionBillStatus(b)).replace(/"/g, '""')}"`,
             `"${String(b.paymentMode || 'Cash').replace(/"/g, '""')}"`,
             `"Reception"`,
             `"Reception"`,
@@ -3028,36 +2924,6 @@ export function ReceptionBillingPage() {
             </p>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
-          <div className="inline-flex items-center gap-2 bg-neutral-50 hover:bg-neutral-100/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 rounded-xl px-3 py-1.5 shadow-2xs transition-all">
-            <Calendar size={13} className="text-indigo-500 shrink-0" />
-            <label htmlFor="daily-report-date-picker" className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
-              {t('receptionBilling.dailyReport.reportDate', 'Report Date:')}
-            </label>
-            <input
-              id="daily-report-date-picker"
-              type="date"
-              value={dailyReportDate}
-              onChange={(e) => {
-                if (e.target.value) {
-                  setDailyReportDate(e.target.value);
-                }
-              }}
-              className="bg-transparent border-none text-xs font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer"
-            />
-          </div>
-          {dailyReportDate !== getTodayDateStr() && (
-            <button
-              type="button"
-              onClick={() => setDailyReportDate(getTodayDateStr())}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30 px-3 py-1.5 rounded-xl shadow-2xs transition-all cursor-pointer active:scale-95"
-            >
-              <RotateCcw size={12} />
-              {t('receptionBilling.dailyReport.resetToday', 'Today')}
-            </button>
-          )}
-        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -3075,6 +2941,18 @@ export function ReceptionBillingPage() {
           icon={Clock}
           color="amber"
           showAlertDot={reportPendingPayments > 0}
+          role="button"
+          tabIndex={0}
+          aria-pressed={statusFilter === 'Pending'}
+          onClick={handlePendingCardClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handlePendingCardClick();
+            }
+          }}
+          aria-label={t('receptionBilling.stats.filterPendingTooltip', 'Click to filter pending bills')}
+          className={`cursor-pointer transition-all hover:scale-[1.01] hover:border-amber-300 dark:hover:border-amber-500/40 ${statusFilter === 'Pending' ? 'ring-2 ring-amber-400/70 dark:ring-amber-500/60' : ''}`}
         />
         <StatCard
           title={isTodayReport ? t('receptionBilling.stats.todayPaid', "Today's Paid Bills") : `${t('receptionBilling.stats.todayPaid', 'Paid Bills')} (${formattedReportDate})`}
@@ -3092,7 +2970,7 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl shadow-xs min-w-0 overflow-hidden">
+      <div ref={billingTableSectionRef} className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl shadow-xs min-w-0 overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 w-full min-w-0">
           {/* Search Input */}
           <div className="relative shrink-0 w-[12rem] sm:w-[14rem] md:w-[16rem] lg:flex-1 lg:min-w-[10rem] lg:max-w-[18rem]">
@@ -3326,15 +3204,7 @@ export function ReceptionBillingPage() {
               {
                 key: 'status',
                 header: t('receptionBilling.table.status', 'Payment Status'),
-                render: (row) => {
-                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null)
-                    ? row.paidAmount
-                    : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
-                  const effectiveStatus = (row.paymentStatus !== 'Cancelled' && row.paymentStatus !== 'Refunded') && (paid >= row.totalAmount && row.totalAmount > 0 && (row.balanceAmount == null || row.balanceAmount <= 0))
-                    ? 'Paid'
-                    : row.paymentStatus;
-                  return <StatusBadge status={effectiveStatus} />;
-                },
+                render: (row) => <StatusBadge status={getEffectiveReceptionBillStatus(row)} />,
               },
               {
                 key: 'actions',
