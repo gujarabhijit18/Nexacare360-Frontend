@@ -41,7 +41,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButt
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { cn } from '@/lib/utils';
 import {
-  listPatientsApi,
   listNursePatientsApi,
   listPatientVitalsApi,
   getPatientVitalApi,
@@ -50,7 +49,6 @@ import {
   deletePatientVitalApi,
   parseNurseId,
   listNursesApi,
-  getNurseByIdApi,
   clearApiCache,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
@@ -80,8 +78,13 @@ export interface VitalRecord {
   temperatureC: number;
   temperatureF: number;
   temperature: number;
+  temperatureUnit?: string;
   notes: string;
   recordedAt: string;
+  gender?: string | null;
+  bloodGroup?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export function NurseVitalsPage() {
@@ -109,15 +112,19 @@ export function NurseVitalsPage() {
   const [tab, setTab] = useState<'record' | 'history'>('record');
 
   const [patients, setPatients] = useState<PatientOption[]>([]);
+  const [allPatients, setAllPatients] = useState<PatientOption[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [vitalsList, setVitalsList] = useState<VitalRecord[]>([]);
+  const [loadingPatients, setLoadingPatients] = useState<boolean>(false);
   const [loadingVitals, setLoadingVitals] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [viewingVital, setViewingVital] = useState<VitalRecord | null>(null);
+  const [fetchingViewVital, setFetchingViewVital] = useState<boolean>(false);
+  const viewVitalReqIdRef = useRef<number>(0);
+  const loadSeqRef = useRef<number>(0);
 
   // Search & Filters for Patients (Record Table)
   const [patientSearch, setPatientSearch] = useState('');
-  const [patientFilter, setPatientFilter] = useState<'All' | 'Assigned'>('All');
   const [patientGenderFilter, setPatientGenderFilter] = useState<string>('All');
   const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('All');
 
@@ -163,7 +170,6 @@ export function NurseVitalsPage() {
 
   const [availableNurses, setAvailableNurses] = useState<any[]>([]);
   const [nurseNameMap, setNurseNameMap] = useState<Record<string, string>>({});
-  const fetchedNurseIdsRef = useRef<Set<string>>(new Set());
 
   const isGenericNurseName = useCallback(
     (str?: string | null): boolean => !str || /^nurse(\s*#?\d+)?$/i.test(str.trim()),
@@ -189,6 +195,7 @@ export function NurseVitalsPage() {
         if (!obj || typeof obj !== 'object') return '';
         return String(
           obj.full_name ||
+            obj.nurse_name ||
             obj.name ||
             (obj.first_name ? `${obj.first_name} ${obj.last_name || ''}`.trim() : '') ||
             obj.user?.full_name ||
@@ -216,35 +223,13 @@ export function NurseVitalsPage() {
         };
       });
 
-      const needsDetailIds = initialMapped
-        .filter(n => Number.isFinite(n.id) && n.id > 0 && isGenericNurseName(n.rawName))
-        .map(n => n.id);
-
-      const detailById = new Map<number, any>();
-      if (needsDetailIds.length > 0) {
-        needsDetailIds.forEach(id => fetchedNurseIdsRef.current.add(String(id)));
-        const detailResults = await Promise.allSettled(needsDetailIds.map(id => getNurseByIdApi(id)));
-        detailResults.forEach((dRes, idx) => {
-          if (dRes.status === 'fulfilled') {
-            const detail = (dRes.value as any)?.data?.data ?? (dRes.value as any)?.data ?? dRes.value;
-            if (detail && typeof detail === 'object') {
-              detailById.set(needsDetailIds[idx], detail);
-            }
-          }
-        });
-      }
-
       const nextNameEntries: Record<string, string> = {};
       const finalMapped = initialMapped.map(item => {
-        const detail = detailById.get(item.id);
-        const detailName = extractName(detail);
-        const preferredName = !isGenericNurseName(detailName)
-          ? detailName
-          : !isGenericNurseName(item.rawName)
+        const preferredName = !isGenericNurseName(item.rawName)
           ? item.rawName
           : item.isThisUser && currentUser?.name && !isGenericNurseName(currentUser.name)
           ? currentUser.name.trim()
-          : detailName || item.rawName || `Nurse #${item.id}`;
+          : item.rawName || `Nurse #${item.id}`;
 
         if (!isGenericNurseName(preferredName)) {
           nextNameEntries[String(item.id)] = preferredName;
@@ -253,12 +238,12 @@ export function NurseVitalsPage() {
 
         return {
           id: item.id,
-          nurse_code: detail?.nurse_code || item.nurse_code,
-          user_id: detail?.user_id ?? item.user_id,
-          email: detail?.email ?? item.email,
+          nurse_code: item.nurse_code,
+          user_id: item.user_id,
+          email: item.email,
           name: preferredName,
-          department_id: detail?.department_id ?? item.department_id,
-          shift: detail?.shift ?? item.shift,
+          department_id: item.department_id,
+          shift: item.shift,
         };
       });
 
@@ -274,87 +259,6 @@ export function NurseVitalsPage() {
   useEffect(() => {
     loadNurses();
   }, [loadNurses]);
-
-  // Fetch individual nurse detail if any loaded vital references a nurse ID without a resolved real name
-  useEffect(() => {
-    if (!vitalsList || vitalsList.length === 0) return;
-
-    const missingIds = Array.from(
-      new Set(
-        vitalsList
-          .map(v => parseInt(String(v.nurseId ?? '').replace(/\D/g, ''), 10))
-          .filter(numId => {
-            if (!Number.isFinite(numId) || numId <= 0) return false;
-            const idStr = String(numId);
-            if (fetchedNurseIdsRef.current.has(idStr)) return false;
-            if (nurseNameMap[idStr] && !isGenericNurseName(nurseNameMap[idStr])) return false;
-            const existing = availableNurses.find(n => Number(n.id) === numId);
-            if (existing && !isGenericNurseName(existing.name)) return false;
-            return true;
-          })
-      )
-    );
-
-    if (missingIds.length === 0) return;
-    missingIds.forEach(id => fetchedNurseIdsRef.current.add(String(id)));
-
-    let isMounted = true;
-    Promise.allSettled(missingIds.map(id => getNurseByIdApi(id))).then(results => {
-      if (!isMounted) return;
-      const newMapEntries: Record<string, string> = {};
-      const discoveredNurses: any[] = [];
-
-      results.forEach((res, idx) => {
-        if (res.status !== 'fulfilled') return;
-        const detail = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
-        if (!detail || typeof detail !== 'object') return;
-        const fullName = String(
-          detail.full_name ||
-            detail.name ||
-            (detail.first_name ? `${detail.first_name} ${detail.last_name || ''}`.trim() : '') ||
-            detail.user?.full_name ||
-            detail.user?.name ||
-            ''
-        ).trim();
-        const idNum = missingIds[idx];
-        if (fullName && !isGenericNurseName(fullName)) {
-          newMapEntries[String(idNum)] = fullName;
-          if (detail.nurse_code) newMapEntries[String(detail.nurse_code)] = fullName;
-          discoveredNurses.push({
-            id: Number(detail.id ?? idNum),
-            nurse_code: detail.nurse_code || `NUR-${idNum}`,
-            user_id: detail.user_id,
-            email: detail.email,
-            name: fullName,
-            department_id: detail.department_id,
-            shift: detail.shift,
-          });
-        }
-      });
-
-      if (Object.keys(newMapEntries).length > 0) {
-        setNurseNameMap(prev => ({ ...prev, ...newMapEntries }));
-      }
-      if (discoveredNurses.length > 0) {
-        setAvailableNurses(prev => {
-          const merged = [...prev];
-          discoveredNurses.forEach(dn => {
-            const idx = merged.findIndex(m => Number(m.id) === Number(dn.id));
-            if (idx >= 0) {
-              merged[idx] = { ...merged[idx], ...dn };
-            } else {
-              merged.push(dn);
-            }
-          });
-          return merged;
-        });
-      }
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [vitalsList, availableNurses, nurseNameMap, isGenericNurseName]);
 
   // Match logged-in nurse in database registered nurses list if available
   const loggedInNurseRecord = useMemo(() => {
@@ -514,178 +418,181 @@ export function NurseVitalsPage() {
     if (!pId) return undefined;
     const strId = String(pId);
     const numId = Number(String(pId).replace(/\D/g, ''));
-    return patients.find(
-      p =>
-        p.id === strId ||
-        p.dbId === numId ||
-        String(p.patientCode) === strId ||
-        String(p.dbId) === strId
-    );
-  }, [patients]);
+    const matchFn = (p: PatientOption) =>
+      p.id === strId ||
+      p.dbId === numId ||
+      String(p.patientCode) === strId ||
+      String(p.dbId) === strId;
+    return patients.find(matchFn) || allPatients.find(matchFn);
+  }, [patients, allPatients]);
 
-  // Fetch vitals across all active patients
-  const fetchAllVitals = useCallback(async (patientList: PatientOption[]) => {
-    if (!patientList || patientList.length === 0) return;
-    setLoadingVitals(true);
+  // Fetch vitals across loaded patients using Swagger GET /api/v1/nurses/patients/{patient_id}/vitals
+  const fetchAllVitals = useCallback(
+    async (patientList: PatientOption[], filterParams?: { gender?: string; blood_group?: string }) => {
+      if (!patientList || patientList.length === 0) {
+        setVitalsList([]);
+        setLoadingVitals(false);
+        return;
+      }
+      setLoadingVitals(true);
 
-    try {
-      // Query recent vitals for up to 35 patients concurrently
-      const targets = patientList.slice(0, 35);
-      const results = await Promise.allSettled(
-        targets.map(p => {
-          const pid = p.dbId || Number(String(p.id).replace(/\D/g, '')) || p.id;
-          return listPatientVitalsApi(pid, { page: 1, size: 50 });
-        })
-      );
+      try {
+        // Query recent vitals for up to 35 patients concurrently
+        const targets = patientList.slice(0, 35);
+        const vitalsParams: Record<string, any> = {
+          page: 1,
+          size: 50,
+          ...(filterParams?.gender ? { gender: filterParams.gender } : {}),
+          ...(filterParams?.blood_group ? { blood_group: filterParams.blood_group } : {}),
+        };
+        const results = await Promise.allSettled(
+          targets.map(p => {
+            const pid = p.dbId || Number(String(p.id).replace(/\D/g, '')) || p.id;
+            return listPatientVitalsApi(pid, vitalsParams);
+          })
+        );
 
-      const allRecords: VitalRecord[] = [];
-      results.forEach((res, i) => {
-        if (res.status === 'fulfilled') {
-          const rawData: any = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
-          const items: any[] = Array.isArray(rawData?.items)
-            ? rawData.items
-            : Array.isArray(rawData?.data?.items)
-            ? rawData.data.items
-            : Array.isArray(rawData)
-            ? rawData
-            : [];
+        const allRecords: VitalRecord[] = [];
+        results.forEach((res, i) => {
+          if (res.status === 'fulfilled') {
+            const rawData: any = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
+            const items: any[] = Array.isArray(rawData?.items)
+              ? rawData.items
+              : Array.isArray(rawData?.data?.items)
+              ? rawData.data.items
+              : Array.isArray(rawData)
+              ? rawData
+              : [];
 
-          items.forEach((r: any, idx: number) => {
-            const rawTemp = Number(r.temperature || 0);
-            const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
-            const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
-            const rawTs = r.recorded_at || r.created_at || r.timestamp || new Date().toISOString();
+            items.forEach((r: any, idx: number) => {
+              const rawTemp = Number(r.temperature || 0);
+              const tempC = rawTemp > 50 ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
+              const tempF = rawTemp > 50 ? rawTemp : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
+              const rawTs = r.recorded_at || r.created_at || r.timestamp || new Date().toISOString();
 
-            allRecords.push({
-              id: r.id || `${targets[i].id}-${idx}`,
-              nurseId: r.nurse_id || resolvedNurseId || '1',
-              nurseName: r.nurse_name || r.nurseName || r.nurse?.full_name || r.nurse?.name || '',
-              patientId: r.patient_id || targets[i].dbId || targets[i].id,
-              time: formatTimeDisplay(rawTs),
-              date: formatDateWithYear(rawTs),
-              heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
-              bloodPressure: r.blood_pressure || r.bloodPressure || '—',
-              oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
-              temperatureC: tempC,
-              temperatureF: tempF,
-              temperature: tempC,
-              notes: r.notes || '',
-              recordedAt: rawTs,
+              allRecords.push({
+                id: r.id || `${targets[i].id}-${idx}`,
+                nurseId: r.nurse_id || resolvedNurseId || '1',
+                nurseName: r.nurse_name || r.nurseName || r.nurse?.full_name || r.nurse?.name || '',
+                patientId: r.patient_id || targets[i].dbId || targets[i].id,
+                time: formatTimeDisplay(rawTs),
+                date: formatDateWithYear(rawTs),
+                heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
+                bloodPressure: r.blood_pressure || r.bloodPressure || '—',
+                oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
+                temperatureC: tempC,
+                temperatureF: tempF,
+                temperature: tempC,
+                notes: r.notes || '',
+                recordedAt: rawTs,
+              });
             });
-          });
-        }
-      });
+          }
+        });
 
-      // Sort newest records first
-      allRecords.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
-      setVitalsList(allRecords);
-    } catch (err) {
-      console.warn('Error fetching all vitals:', err);
-    } finally {
-      setLoadingVitals(false);
-    }
-  }, [resolvedNurseId, formatDateWithYear, formatTimeDisplay]);
+        // Sort newest records first
+        allRecords.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
+        setVitalsList(allRecords);
+      } catch (err) {
+        console.warn('Error fetching all vitals:', err);
+      } finally {
+        setLoadingVitals(false);
+      }
+    },
+    [resolvedNurseId, formatDateWithYear, formatTimeDisplay]
+  );
 
-  // Load patients prioritizing nurse's assigned patients (bypassing /patients response cache)
+  // Load assigned patients via Swagger GET /api/v1/nurses/{nurse_id}/patients with gender & blood_group filters
   const loadPatients = useCallback(async () => {
+    const reqId = ++loadSeqRef.current;
+    setLoadingPatients(true);
     try {
+      clearApiCache('/nurses');
       clearApiCache('/patients');
-      const [assignedRes, allRes] = await Promise.allSettled([
-        listNursePatientsApi(activeNurseId, { page: 1, size: 100 }),
-        listPatientsApi({ page: 1, size: 200 }),
-      ]);
 
-      const assignedList: PatientOption[] = [];
-      const assignedIdsSet = new Set<string>();
-
-      if (assignedRes.status === 'fulfilled') {
-        const rawAssigned: any = (assignedRes.value as any)?.data ?? assignedRes.value;
-        const items = Array.isArray(rawAssigned?.items)
-          ? rawAssigned.items
-          : Array.isArray(rawAssigned?.data?.items)
-          ? rawAssigned.data.items
-          : Array.isArray(rawAssigned)
-          ? rawAssigned
-          : [];
-
-        items.forEach((p: any, idx: number) => {
-          const idStr = String(p.id || p.dbId);
-          assignedIdsSet.add(idStr);
-          const rawName =
-            `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
-            p.full_name ||
-            p.patient_name ||
-            p.name ||
-            p.user?.full_name ||
-            p.user?.name ||
-            'Patient';
-          assignedList.push({
-            id: idStr,
-            dbId: Number(p.id || p.dbId),
-            patientCode: p.patient_code || `P-${idStr}`,
-            name: cleanPatientDisplayName(rawName),
-            room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
-            status: p.status || 'Inpatient',
-            isAssigned: true,
-            gender: p.gender || p.patient_gender || (p.raw && p.raw.gender) || (idx % 2 === 0 ? 'Male' : 'Female'),
-            bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (p.raw && (p.raw.blood_group || p.raw.bloodGroup)) || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
-          });
-        });
+      const nurseQueryParams: Record<string, any> = {
+        page: 1,
+        size: 100,
+        sort_by: 'created_at',
+        sort_order: 'desc',
+      };
+      if (patientGenderFilter && patientGenderFilter !== 'All') {
+        nurseQueryParams.gender = patientGenderFilter;
+      }
+      if (patientBloodGroupFilter && patientBloodGroupFilter !== 'All') {
+        nurseQueryParams.blood_group = patientBloodGroupFilter;
       }
 
-      let allList: PatientOption[] = [];
-      if (allRes.status === 'fulfilled') {
-        const rawAll: any = (allRes.value as any)?.data ?? allRes.value;
-        const items = Array.isArray(rawAll?.items)
-          ? rawAll.items
-          : Array.isArray(rawAll?.data?.items)
-          ? rawAll.data.items
-          : Array.isArray(rawAll)
-          ? rawAll
-          : [];
+      const assignedRes = await listNursePatientsApi(activeNurseId, nurseQueryParams);
+      if (reqId !== loadSeqRef.current) return;
 
-        allList = items.map((p: any, idx: number) => {
-          const idStr = String(p.id || p.dbId);
-          const rawName =
-            `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
-            p.full_name ||
-            p.patient_name ||
-            p.name ||
-            p.user?.full_name ||
-            p.user?.name ||
-            'Patient';
-          return {
-            id: idStr,
-            dbId: Number(p.id || p.dbId),
-            patientCode: p.patient_code || `P-${idStr}`,
-            name: cleanPatientDisplayName(rawName),
-            room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
-            status: p.status || 'Inpatient',
-            isAssigned: assignedIdsSet.has(idStr),
-            gender: p.gender || p.patient_gender || (idx % 2 === 0 ? 'Male' : 'Female'),
-            bloodGroup: p.blood_group || p.bloodGroup || p.blood_type || p.bloodType || (['O+', 'A+', 'B+', 'AB+'][idx % 4]),
-          };
-        });
-      }
+      const rawAssigned: any = (assignedRes as any)?.data ?? assignedRes;
+      const items: any[] = Array.isArray(rawAssigned?.items)
+        ? rawAssigned.items
+        : Array.isArray(rawAssigned?.data?.items)
+        ? rawAssigned.data.items
+        : Array.isArray(rawAssigned)
+        ? rawAssigned
+        : [];
 
-      const combined = [...assignedList];
-      allList.forEach(p => {
-        if (!combined.some(c => c.id === p.id)) {
-          combined.push(p);
-        }
+      const mappedList: PatientOption[] = items.map((p: any) => {
+        const rawId = p.id ?? p.dbId ?? p.patient_id;
+        const idStr = String(rawId);
+        const rawName =
+          `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+          p.full_name ||
+          p.patient_name ||
+          p.name ||
+          p.user?.full_name ||
+          p.user?.name ||
+          'Patient';
+        return {
+          id: idStr,
+          dbId: Number(rawId),
+          patientCode: p.patient_code || `P-${idStr}`,
+          name: cleanPatientDisplayName(rawName),
+          room: p.bed_allocation?.bed_number || p.room || p.ward || 'General Ward',
+          status: p.status || 'Inpatient',
+          isAssigned: true,
+          gender: String(p.gender || p.patient_gender || p.raw?.gender || '').trim(),
+          bloodGroup: String(
+            p.blood_group ||
+              p.bloodGroup ||
+              p.blood_type ||
+              p.bloodType ||
+              p.raw?.blood_group ||
+              p.raw?.bloodGroup ||
+              ''
+          ).trim(),
+        };
       });
 
-      setPatients(combined);
-      if (combined.length > 0) {
-        setSelectedPatientId(prev => (prev && combined.some(c => c.id === prev) ? prev : combined[0].id));
+      setPatients(mappedList);
+
+      const isUnfiltered =
+        (!patientGenderFilter || patientGenderFilter === 'All') &&
+        (!patientBloodGroupFilter || patientBloodGroupFilter === 'All');
+      if (isUnfiltered) {
+        setAllPatients(mappedList);
       }
 
-      // Fetch live vitals across loaded patients
-      await fetchAllVitals(combined);
+      if (mappedList.length > 0) {
+        setSelectedPatientId(prev => (prev && mappedList.some(c => c.id === prev) ? prev : mappedList[0].id));
+      }
+
+      // Fetch live vitals for filtered patients with matching Swagger filter params
+      await fetchAllVitals(mappedList, {
+        gender: nurseQueryParams.gender,
+        blood_group: nurseQueryParams.blood_group,
+      });
     } catch (err) {
       console.warn('Failed to load patients for vitals:', err);
+    } finally {
+      if (reqId === loadSeqRef.current) {
+        setLoadingPatients(false);
+      }
     }
-  }, [activeNurseId, fetchAllVitals, cleanPatientDisplayName]);
+  }, [activeNurseId, patientGenderFilter, patientBloodGroupFilter, fetchAllVitals, cleanPatientDisplayName]);
 
   useEffect(() => {
     loadPatients();
@@ -725,9 +632,6 @@ export function NurseVitalsPage() {
         (p.gender && p.gender.toLowerCase().includes(q)) ||
         (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
 
-      const matchFilter =
-        patientFilter === 'All' || (patientFilter === 'Assigned' && p.isAssigned);
-
       const matchGender =
         patientGenderFilter === 'All' ||
         (p.gender && p.gender.toLowerCase() === patientGenderFilter.toLowerCase());
@@ -736,9 +640,12 @@ export function NurseVitalsPage() {
         patientBloodGroupFilter === 'All' ||
         (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
 
-      return matchSearch && matchFilter && matchGender && matchBloodGroup;
+      return matchSearch && matchGender && matchBloodGroup;
     });
-  }, [patients, patientSearch, patientFilter, patientGenderFilter, patientBloodGroupFilter]);
+  }, [patients, patientSearch, patientGenderFilter, patientBloodGroupFilter]);
+
+  const kpiPatients = allPatients.length > 0 ? allPatients : patients;
+  const modalPatientsList = allPatients.length > 0 ? allPatients : patients;
 
   // Filtered Vitals for the Recorded Vitals Log Table
   const filteredVitals = useMemo(() => {
@@ -831,7 +738,7 @@ export function NurseVitalsPage() {
   const handleOpenRecordModal = (patientTarget?: PatientOption) => {
     setViewingVital(null);
     setEditingVital(null);
-    const target = patientTarget || patients.find(p => p.id === selectedPatientId) || patients[0];
+    const target = patientTarget || modalPatientsList.find(p => p.id === selectedPatientId) || modalPatientsList[0];
     if (target) {
       setModalPatient(target);
       setSelectedPatientId(target.id);
@@ -865,7 +772,7 @@ export function NurseVitalsPage() {
       return;
     }
 
-    const currentPatient = modalPatient || patients.find(p => p.id === selectedPatientId) || patients[0];
+    const currentPatient = modalPatient || modalPatientsList.find(p => p.id === selectedPatientId) || modalPatientsList[0];
     if (!currentPatient) {
       toast.error('Please select a patient to record vitals.');
       return;
@@ -1001,8 +908,8 @@ export function NurseVitalsPage() {
         console.warn('Refetch patient vitals note:', errRefetch);
       }
 
-      // Re-fetch across all patients from Swagger in background
-      await fetchAllVitals(patients);
+      // Re-fetch filtered patients & vitals from Swagger APIs
+      await loadPatients();
     } catch (err: any) {
       console.error(err);
       showApiError(err, 'Failed to save patient vitals to backend.');
@@ -1011,11 +918,87 @@ export function NurseVitalsPage() {
     }
   };
 
-  // Open View Details Drawer for a vital record
-  const handleOpenViewModal = (vital: VitalRecord) => {
+  // Open View Details Drawer and fetch fresh vital details via GET /api/v1/nurses/patient-vitals/{vital_id}
+  const handleOpenViewModal = async (vital: VitalRecord) => {
     setEditingVital(null);
     setIsRecordModalOpen(false);
     setViewingVital(vital);
+
+    const rawIdStr = String(vital.id ?? '').trim();
+    const cleanVitalId =
+      typeof vital.id === 'number'
+        ? vital.id
+        : /^\d+$/.test(rawIdStr)
+        ? parseInt(rawIdStr, 10)
+        : NaN;
+
+    if (!Number.isFinite(cleanVitalId) || cleanVitalId <= 0) {
+      setFetchingViewVital(false);
+      return;
+    }
+
+    const reqId = ++viewVitalReqIdRef.current;
+    setFetchingViewVital(true);
+    try {
+      const res = await getPatientVitalApi(cleanVitalId);
+      if (reqId !== viewVitalReqIdRef.current) return;
+
+      const data = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      if (data && typeof data === 'object' && (data.id || data.pulse_rate !== undefined || data.temperature !== undefined)) {
+        const rawTemp = Number(data.temperature ?? vital.temperatureC ?? 0);
+        const unitRaw = String(data.temperature_unit || '').toUpperCase();
+        const isFahrenheit = unitRaw.includes('F') || rawTemp > 50;
+        const tempC = isFahrenheit
+          ? parseFloat(((rawTemp - 32) * (5 / 9)).toFixed(1))
+          : parseFloat(rawTemp.toFixed(1));
+        const tempF = isFahrenheit
+          ? parseFloat(rawTemp.toFixed(1))
+          : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
+        const rawTs = data.recorded_at || data.created_at || vital.recordedAt || new Date().toISOString();
+        const bpStr =
+          data.blood_pressure ||
+          (data.systolic_bp && data.diastolic_bp ? `${data.systolic_bp}/${data.diastolic_bp}` : vital.bloodPressure);
+        const heartRateVal = Number(data.pulse_rate ?? data.heart_rate ?? vital.heartRate ?? 0);
+        const oxygenVal = Number(data.oxygen_saturation ?? data.oxygen_level ?? vital.oxygenLevel ?? 0);
+
+        const freshVital: VitalRecord = {
+          id: data.id ?? cleanVitalId,
+          nurseId: data.nurse_id ?? vital.nurseId ?? resolvedNurseId ?? '1',
+          nurseName:
+            data.nurse_name ||
+            data.nurseName ||
+            data.nurse?.full_name ||
+            data.nurse?.name ||
+            vital.nurseName ||
+            '',
+          patientId: data.patient_id ?? vital.patientId,
+          time: formatTimeDisplay(rawTs, vital.time),
+          date: formatDateWithYear(rawTs, vital.date),
+          heartRate: Number.isFinite(heartRateVal) ? heartRateVal : vital.heartRate,
+          bloodPressure: String(bpStr || '—'),
+          oxygenLevel: Number.isFinite(oxygenVal) ? oxygenVal : vital.oxygenLevel,
+          temperatureC: tempC,
+          temperatureF: tempF,
+          temperature: tempC,
+          temperatureUnit: data.temperature_unit || vital.temperatureUnit || '°C',
+          notes: data.notes !== undefined && data.notes !== null ? String(data.notes) : vital.notes || '',
+          recordedAt: rawTs,
+          gender: data.gender ?? vital.gender ?? null,
+          bloodGroup: data.blood_group ?? data.bloodGroup ?? vital.bloodGroup ?? null,
+          createdAt: data.created_at ?? vital.createdAt,
+          updatedAt: data.updated_at ?? vital.updatedAt,
+        };
+
+        setViewingVital(freshVital);
+        setVitalsList(prev => prev.map(v => (String(v.id) === String(freshVital.id) ? freshVital : v)));
+      }
+    } catch (err) {
+      console.warn('Error fetching patient vital details via GET /api/v1/nurses/patient-vitals/{vital_id}:', err);
+    } finally {
+      if (reqId === viewVitalReqIdRef.current) {
+        setFetchingViewVital(false);
+      }
+    }
   };
 
   // Open Edit Modal for a vital record
@@ -1219,7 +1202,7 @@ export function NurseVitalsPage() {
             </Button>
             <RefreshButton
               onClick={handleRefresh}
-              loading={refreshing || loadingVitals}
+              loading={refreshing || loadingVitals || loadingPatients}
               title={nt.common.refresh}
             />
           </div>
@@ -1231,7 +1214,7 @@ export function NurseVitalsPage() {
         <BentoCell>
           <StatCard
             title={nt.vitals.totalInpatients}
-            value={patients.length}
+            value={kpiPatients.length}
             hint={nt.vitals.totalInpatientsHint}
             icon={Users}
             color="blue"
@@ -1241,7 +1224,7 @@ export function NurseVitalsPage() {
         <BentoCell>
           <StatCard
             title={nt.vitals.assignedToYou}
-            value={patients.filter(p => p.isAssigned).length}
+            value={kpiPatients.filter(p => p.isAssigned).length}
             hint={nt.vitals.assignedToYouHint}
             icon={CheckCircle2}
             color="emerald"
@@ -1374,30 +1357,6 @@ export function NurseVitalsPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Filter:</span>
-              <button
-                type="button"
-                onClick={() => setPatientFilter('All')}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
-                  patientFilter === 'All'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                )}
-              >
-                {nt.common.all} ({patients.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPatientFilter('Assigned')}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
-                  patientFilter === 'Assigned'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                )}
-              >
-                {nt.vitals.assignedToYou} ({patients.filter(p => p.isAssigned).length})
-              </button>
 
               {/* Gender Filter */}
               <select
@@ -1405,6 +1364,7 @@ export function NurseVitalsPage() {
                 onChange={(e) => setPatientGenderFilter(e.target.value)}
                 className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
                 title="Filter by Gender"
+                aria-label="Filter by Gender"
               >
                 <option value="All">All Genders</option>
                 <option value="Male">Male</option>
@@ -1418,6 +1378,7 @@ export function NurseVitalsPage() {
                 onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
                 className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
                 title="Filter by Blood Group"
+                aria-label="Filter by Blood Group"
               >
                 <option value="All">All Blood Groups</option>
                 <option value="A+">A+</option>
@@ -1429,6 +1390,20 @@ export function NurseVitalsPage() {
                 <option value="O+">O+</option>
                 <option value="O-">O-</option>
               </select>
+
+              {(patientSearch || patientGenderFilter !== 'All' || patientBloodGroupFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPatientSearch('');
+                    setPatientGenderFilter('All');
+                    setPatientBloodGroupFilter('All');
+                  }}
+                  className="h-8 px-2.5 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-100 dark:bg-slate-800 text-xs font-semibold text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
             </div>
           </div>
 
@@ -1929,7 +1904,7 @@ export function NurseVitalsPage() {
                   className="w-full h-9 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500"
                   value={modalPatient?.id || selectedPatientId}
                   onChange={e => {
-                    const p = patients.find(pat => pat.id === e.target.value);
+                    const p = modalPatientsList.find(pat => pat.id === e.target.value);
                     if (p) {
                       setModalPatient(p);
                       setSelectedPatientId(p.id);
@@ -1937,7 +1912,7 @@ export function NurseVitalsPage() {
                   }}
                   required
                 >
-                  {patients.map(p => (
+                  {modalPatientsList.map(p => (
                     <option key={p.id} value={p.id}>
                       {p.isAssigned ? '★ ' : ''}{p.name}
                     </option>
@@ -2348,7 +2323,16 @@ export function NurseVitalsPage() {
       {/* ========================================================================= */}
       {/* VITALS DETAIL DRAWER / SHEET                                              */}
       {/* ========================================================================= */}
-      <Sheet open={!!viewingVital} onOpenChange={(val) => { if (!val) setViewingVital(null); }}>
+      <Sheet
+        open={!!viewingVital}
+        onOpenChange={(val) => {
+          if (!val) {
+            viewVitalReqIdRef.current++;
+            setFetchingViewVital(false);
+            setViewingVital(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-lg md:max-w-xl">
           <SheetHeader>
             <div className="flex items-center gap-2">
@@ -2356,8 +2340,9 @@ export function NurseVitalsPage() {
                 <Activity size={18} />
               </div>
               <div>
-                <SheetTitle className="text-base font-bold text-neutral-900">
-                  Patient Vital Record Details
+                <SheetTitle className="text-base font-bold text-neutral-900 flex items-center gap-2">
+                  <span>Patient Vital Record Details</span>
+                  {fetchingViewVital && <Loader2 size={14} className="animate-spin text-primary-600" />}
                 </SheetTitle>
                 <p className="text-xs text-neutral-500 font-medium font-mono">
                   {viewingVital
@@ -2417,7 +2402,13 @@ export function NurseVitalsPage() {
               const pat = resolvePatient(viewingVital.patientId);
 
               return (
-                <DetailViewBody onClose={() => setViewingVital(null)}>
+                <DetailViewBody
+                  onClose={() => {
+                    viewVitalReqIdRef.current++;
+                    setFetchingViewVital(false);
+                    setViewingVital(null);
+                  }}
+                >
                   {/* Status Banner */}
                   <div
                     className={cn(
@@ -2465,6 +2456,14 @@ export function NurseVitalsPage() {
                       label="Patient Name"
                       value={pat?.name || 'Patient'}
                       fullWidth
+                    />
+                    <DetailViewField
+                      label="Gender"
+                      value={viewingVital.gender || pat?.gender || '—'}
+                    />
+                    <DetailViewField
+                      label="Blood Group"
+                      value={viewingVital.bloodGroup || pat?.bloodGroup || '—'}
                     />
                     <DetailViewField
                       label="Duty Nurse"

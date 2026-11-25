@@ -82,6 +82,7 @@ export interface ReceptionBill {
   createdBy?: string;
   source?: string;
   department?: string;
+  billType?: string;
   notes?: string;
   dueDate?: string;
   billDate?: string;
