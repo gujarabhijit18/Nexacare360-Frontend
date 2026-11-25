@@ -13,6 +13,8 @@ export type TaskPriority = 'High' | 'Medium' | 'Low';
 
 export interface NurseTask {
   id: string;
+  title?: string;
+  patientId?: number | string;
   patientName: string;
   room: string;
   type: TaskType;
@@ -20,6 +22,7 @@ export interface NurseTask {
   scheduledTime: string;
   dueDate?: string;
   createdAt?: string;
+  updatedAt?: string;
   status: TaskStatus;
   notes?: string;
 }

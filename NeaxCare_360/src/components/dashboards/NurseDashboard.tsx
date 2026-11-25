@@ -45,6 +45,8 @@ import {
   listNursesApi,
   listStaffApi,
   listDoctorsApi,
+  listAppointmentsApi,
+  getPatientAppointmentsApi,
   createEmergencyAlertApi,
   parseNurseId,
   type NurseDashboardResponse,
@@ -133,6 +135,7 @@ export function NurseDashboard() {
   const [liveRecentActivities, setLiveRecentActivities] = useState<any[]>([]);
   const [liveShifts, setLiveShifts] = useState<any[]>([]);
   const [liveDoctors, setLiveDoctors] = useState<any[]>([]);
+  const [liveAppointments, setLiveAppointments] = useState<any[]>([]);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -148,12 +151,14 @@ export function NurseDashboard() {
   const [medStatusFilter] = useState<'all' | 'due_soon' | 'scheduled'>('all');
   const [activitySearch, setActivitySearch] = useState('');
 
-  // Emergency Code Blue Re-confirmation & Patient Selection Modal states
+  // Emergency Code Blue Modal states
   const [showCodeBlueModal, setShowCodeBlueModal] = useState<boolean>(false);
   const [codeBluePatientId, setCodeBluePatientId] = useState<string>('');
+  const [codeBlueAppointmentId, setCodeBlueAppointmentId] = useState<string>('');
+  const [codeBluePatientAppointments, setCodeBluePatientAppointments] = useState<any[]>([]);
+  const [loadingCodeBlueAppointments, setLoadingCodeBlueAppointments] = useState<boolean>(false);
   const [codeBlueEmergencyType, setCodeBlueEmergencyType] = useState<string>(CODE_BLUE_EMERGENCY_TYPES[0]);
   const [codeBlueNotes, setCodeBlueNotes] = useState<string>('');
-  const [isCodeBlueConfirmed, setIsCodeBlueConfirmed] = useState<boolean>(false);
   const [isSendingEmergencyAlert, setIsSendingEmergencyAlert] = useState<boolean>(false);
 
   useOverlayScrollLock(showCodeBlueModal);
@@ -268,14 +273,15 @@ export function NurseDashboard() {
 
       const effectiveNurseId = await resolveActiveNurseId();
 
-      const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes, docRes] = await Promise.allSettled([
+      const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes, docRes, apptsRes] = await Promise.allSettled([
         getNurseDashboardApi(),
         getBedAnalyticsSummaryApi(),
         listNursePatientsApi(effectiveNurseId),
         listNurseMedicationSchedulesApi(),
         listNurseTasksApi(effectiveNurseId),
         listNurseShiftsApi(effectiveNurseId),
-        listDoctorsApi().catch(() => null),
+        listDoctorsApi({ page: 1, size: 1000 }).catch(() => null),
+        listAppointmentsApi({ page: 1, size: 1000 }).catch(() => null),
         refreshPatients ? refreshPatients() : Promise.resolve(),
         refreshAppointments ? refreshAppointments() : Promise.resolve(),
       ]);
@@ -359,6 +365,20 @@ export function NurseDashboard() {
         }
       }
 
+      if (apptsRes && apptsRes.status === 'fulfilled' && (apptsRes as any).value) {
+        const rawAppts: any = ((apptsRes as any).value as any)?.data?.data ?? ((apptsRes as any).value as any)?.data ?? (apptsRes as any).value;
+        const apptItems = Array.isArray(rawAppts?.items)
+          ? rawAppts.items
+          : Array.isArray(rawAppts?.data?.items)
+          ? rawAppts.data.items
+          : Array.isArray(rawAppts)
+          ? rawAppts
+          : [];
+        if (apptItems.length > 0) {
+          setLiveAppointments(apptItems);
+        }
+      }
+
       setLastRefreshedAt(new Date());
       saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.nurseDashboard, {
         dashboardData: dashRes.status === 'fulfilled' ? ((dashRes.value as any)?.data ?? dashRes.value) : null,
@@ -418,6 +438,59 @@ export function NurseDashboard() {
     return demoDoctors;
   }, [liveDoctors]);
 
+  // Combined live + context appointments deduplicated across sources
+  const allAppointments = useMemo(() => {
+    const combined = [...liveAppointments, ...(Array.isArray(appointments) ? appointments : [])];
+    const seen = new Set<string>();
+    const unique: any[] = [];
+    combined.forEach((a: any, idx: number) => {
+      if (!a) return;
+      const key = String(a.id ?? a.appointment_number ?? `idx-${idx}`);
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(a);
+      }
+    });
+    return unique;
+  }, [liveAppointments, appointments]);
+
+  const formatDoctorDisplayName = useCallback((rawName: unknown): string => {
+    if (typeof rawName !== 'string') return '';
+    const trimmed = rawName.trim();
+    if (!trimmed || trimmed === '—' || trimmed.toLowerCase() === 'dr. sarah smith') return '';
+    return /^dr\.?\s/i.test(trimmed) ? trimmed : `Dr. ${trimmed}`;
+  }, []);
+
+  const resolveAppointmentDoctorName = useCallback((appt: any): string => {
+    if (!appt) return '';
+    const directCandidates = [
+      appt.doctor_name,
+      appt.doctorName,
+      appt.attending_doctor_name,
+      appt.doctor?.name,
+      appt.doctor?.full_name,
+      appt.doctor?.first_name ? `${appt.doctor.first_name} ${appt.doctor.last_name || ''}`.trim() : '',
+      typeof appt.doctor === 'string' ? appt.doctor : '',
+    ];
+    for (const candidate of directCandidates) {
+      const formatted = formatDoctorDisplayName(candidate);
+      if (formatted) return formatted;
+    }
+
+    const docId = appt.doctor_id ?? appt.doctorId ?? appt.doctor?.id;
+    if (docId !== undefined && docId !== null && docId !== '' && allHospitalDoctors.length > 0) {
+      const found = allHospitalDoctors.find(
+        (d: any) => String(d.id) === String(docId) || String(d.doctor_id) === String(docId)
+      );
+      if (found) {
+        const name = found.name || found.full_name || `${found.first_name || ''} ${found.last_name || ''}`.trim();
+        const formatted = formatDoctorDisplayName(name);
+        if (formatted) return formatted;
+      }
+    }
+    return '';
+  }, [allHospitalDoctors, formatDoctorDisplayName]);
+
   const resolvePatientDoctor = useCallback((p: any, idx: number): string => {
     if (!p) return '—';
 
@@ -442,21 +515,20 @@ export function NurseDashboard() {
     ];
 
     for (const c of directCandidates) {
-      if (typeof c === 'string') {
-        const trimmed = c.trim();
-        if (trimmed && trimmed.toLowerCase() !== 'dr. sarah smith') {
-          return trimmed.startsWith('Dr.') ? trimmed : `Dr. ${trimmed}`;
-        }
-      }
+      const formatted = formatDoctorDisplayName(c);
+      if (formatted) return formatted;
     }
 
     // 2. Doctor ID lookup in hospital doctors
     const docId = p.doctor_id || p.doctorId || p.assigned_doctor_id || p.raw?.doctor_id;
     if (docId && allHospitalDoctors.length > 0) {
-      const found = allHospitalDoctors.find(d => String(d.id) === String(docId));
+      const found = allHospitalDoctors.find(
+        (d: any) => String(d.id) === String(docId) || String(d.doctor_id) === String(docId)
+      );
       if (found) {
-        const name = found.name || `${found.first_name || ''} ${found.last_name || ''}`.trim();
-        if (name) return name.startsWith('Dr.') ? name : `Dr. ${name}`;
+        const name = found.name || found.full_name || `${found.first_name || ''} ${found.last_name || ''}`.trim();
+        const formatted = formatDoctorDisplayName(name);
+        if (formatted) return formatted;
       }
     }
 
@@ -465,7 +537,7 @@ export function NurseDashboard() {
     const pCodeStr = String(p.patient_code || p.patientCode || p.code || '');
     const pNameStr = String(p.name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase();
 
-    const matchedAppt = appointments?.find((a: any) => {
+    const matchedAppt = allAppointments.find((a: any) => {
       const aPId = String(a.patient_id || a.patientId || a.patient?.id || '');
       const aPCode = String(a.patient_code || a.patientCode || '');
       const aPName = String(a.patient_name || a.patientName || a.patient?.name || '').trim().toLowerCase();
@@ -477,16 +549,8 @@ export function NurseDashboard() {
     });
 
     if (matchedAppt) {
-      const apptDoc =
-        (matchedAppt as any).doctor_name ||
-        (matchedAppt as any).doctorName ||
-        (matchedAppt as any).doctor?.name ||
-        (matchedAppt as any).doctor?.full_name ||
-        ((matchedAppt as any).doctor?.first_name ? `Dr. ${(matchedAppt as any).doctor.first_name} ${(matchedAppt as any).doctor.last_name || ''}`.trim() : '');
-      if (typeof apptDoc === 'string' && apptDoc.trim() && apptDoc.trim().toLowerCase() !== 'dr. sarah smith') {
-        const trimmed = apptDoc.trim();
-        return trimmed.startsWith('Dr.') ? trimmed : `Dr. ${trimmed}`;
-      }
+      const apptDoc = resolveAppointmentDoctorName(matchedAppt);
+      if (apptDoc) return apptDoc;
     }
 
     // 4. Distribute across available hospital doctors based on patient ID / index
@@ -494,13 +558,14 @@ export function NurseDashboard() {
       const numSeed = Math.abs(Number(String(p.patient_id || p.id || idx).replace(/\D/g, '')) || idx);
       const assignedDoc = allHospitalDoctors[numSeed % allHospitalDoctors.length];
       if (assignedDoc) {
-        const dName = assignedDoc.name || `${assignedDoc.first_name || ''} ${assignedDoc.last_name || ''}`.trim();
-        if (dName) return dName.startsWith('Dr.') ? dName : `Dr. ${dName}`;
+        const dName = assignedDoc.name || assignedDoc.full_name || `${assignedDoc.first_name || ''} ${assignedDoc.last_name || ''}`.trim();
+        const formatted = formatDoctorDisplayName(dName);
+        if (formatted) return formatted;
       }
     }
 
     return '—';
-  }, [allHospitalDoctors, appointments]);
+  }, [allHospitalDoctors, allAppointments, formatDoctorDisplayName, resolveAppointmentDoctorName]);
 
   const displayPatients: DashboardPatient[] = useMemo(() => {
     if (rawAssigned) {
@@ -578,7 +643,7 @@ export function NurseDashboard() {
     return patients[0];
   }, [activeDisplayPatient, patients]);
 
-  // Selected patient inside the Emergency Code Blue Confirmation Modal
+  // Selected patient inside the Emergency Code Blue Modal
   const selectedCodeBluePatient = useMemo(() => {
     if (!codeBluePatientId) return null;
     return (
@@ -587,6 +652,172 @@ export function NurseDashboard() {
       ) || null
     );
   }, [displayPatients, codeBluePatientId]);
+
+  const getAppointmentOptionKey = useCallback((appt: any): string => {
+    return String(appt?.id ?? appt?.appointment_number ?? '');
+  }, []);
+
+  const formatAppointmentOptionLabel = useCallback((appt: any): string => {
+    const codePart = appt?.appointment_number || (appt?.id ? `APT-#${appt.id}` : 'Appointment');
+    const dateTimePart = [appt?.appointment_date || appt?.date, appt?.appointment_time || appt?.time]
+      .filter(Boolean)
+      .join(' ');
+    const docPart = resolveAppointmentDoctorName(appt);
+    const statusPart = appt?.appointment_status || appt?.status;
+    return [
+      dateTimePart ? `${codePart} (${dateTimePart})` : codePart,
+      docPart,
+      statusPart,
+    ]
+      .filter(Boolean)
+      .join(' — ');
+  }, [resolveAppointmentDoctorName]);
+
+  // Populate & fetch appointments for the selected Code Blue patient
+  useEffect(() => {
+    if (!showCodeBlueModal || !selectedCodeBluePatient) {
+      setCodeBluePatientAppointments([]);
+      setCodeBlueAppointmentId('');
+      setLoadingCodeBlueAppointments(false);
+      return;
+    }
+
+    const pDbIdStr = String(selectedCodeBluePatient.dbId || '');
+    const pIdStr = String(selectedCodeBluePatient.id || '');
+    const pCodeStr = String(selectedCodeBluePatient.code || '').trim().toLowerCase();
+    const pNameStr = String(selectedCodeBluePatient.name || '').trim().toLowerCase();
+
+    const matchesSelectedPatient = (a: any) => {
+      const aPId = String(a?.patient_id ?? a?.patientId ?? a?.patient?.id ?? '');
+      const aPCode = String(a?.patient_code ?? a?.patientCode ?? '').trim().toLowerCase();
+      const aPName = String(a?.patient_name ?? a?.patientName ?? a?.patient?.name ?? '').trim().toLowerCase();
+      return (
+        (pDbIdStr && aPId === pDbIdStr) ||
+        (pIdStr && aPId === pIdStr) ||
+        (pCodeStr && aPCode && aPCode === pCodeStr) ||
+        (pNameStr && aPName && aPName === pNameStr)
+      );
+    };
+
+    const mergeAndSortAppointments = (primary: any[], secondary: any[]) => {
+      const map = new Map<string, any>();
+      [...secondary, ...primary].forEach((a: any, idx: number) => {
+        if (!a) return;
+        const key = getAppointmentOptionKey(a) || `idx-${idx}`;
+        map.set(key, a);
+      });
+      return Array.from(map.values()).sort((a: any, b: any) => {
+        const dA = String(a?.appointment_date || a?.date || a?.created_at || '');
+        const dB = String(b?.appointment_date || b?.date || b?.created_at || '');
+        if (dA !== dB) return dB.localeCompare(dA);
+        const tA = String(a?.appointment_time || a?.time || '');
+        const tB = String(b?.appointment_time || b?.time || '');
+        if (tA !== tB) return tB.localeCompare(tA);
+        return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+      });
+    };
+
+    const cachedMatches = mergeAndSortAppointments(allAppointments.filter(matchesSelectedPatient), []);
+    setCodeBluePatientAppointments(cachedMatches);
+    setCodeBlueAppointmentId(prev => {
+      if (prev && cachedMatches.some(a => getAppointmentOptionKey(a) === String(prev))) {
+        return prev;
+      }
+      return cachedMatches.length > 0 ? getAppointmentOptionKey(cachedMatches[0]) : '';
+    });
+
+    let cancelled = false;
+    const loadPatientAppts = async () => {
+      setLoadingCodeBlueAppointments(true);
+      try {
+        let fetchedItems: any[] = [];
+        try {
+          const res = await getPatientAppointmentsApi(selectedCodeBluePatient.dbId);
+          const raw: any = (res as any)?.data ?? res;
+          fetchedItems = Array.isArray(raw?.items)
+            ? raw.items
+            : Array.isArray(raw?.data?.items)
+            ? raw.data.items
+            : Array.isArray(raw)
+            ? raw
+            : [];
+        } catch {
+          fetchedItems = [];
+        }
+
+        if (fetchedItems.length === 0) {
+          try {
+            const listRes = await listAppointmentsApi({
+              patient_id: selectedCodeBluePatient.dbId,
+              page: 1,
+              size: 100,
+            });
+            const rawList: any = (listRes as any)?.data ?? listRes;
+            fetchedItems = Array.isArray(rawList?.items)
+              ? rawList.items
+              : Array.isArray(rawList?.data?.items)
+              ? rawList.data.items
+              : Array.isArray(rawList)
+              ? rawList
+              : [];
+          } catch {
+            fetchedItems = [];
+          }
+        }
+
+        if (cancelled) return;
+        const merged = mergeAndSortAppointments(fetchedItems, cachedMatches);
+        setCodeBluePatientAppointments(merged);
+        setCodeBlueAppointmentId(prev => {
+          if (prev && merged.some(a => getAppointmentOptionKey(a) === String(prev))) {
+            return prev;
+          }
+          return merged.length > 0 ? getAppointmentOptionKey(merged[0]) : '';
+        });
+      } finally {
+        if (!cancelled) {
+          setLoadingCodeBlueAppointments(false);
+        }
+      }
+    };
+
+    loadPatientAppts();
+    return () => {
+      cancelled = true;
+    };
+  }, [showCodeBlueModal, selectedCodeBluePatient, allAppointments, getAppointmentOptionKey]);
+
+  const selectedCodeBlueAppointment = useMemo(() => {
+    if (!codeBlueAppointmentId || codeBluePatientAppointments.length === 0) return null;
+    return (
+      codeBluePatientAppointments.find(
+        a => getAppointmentOptionKey(a) === String(codeBlueAppointmentId)
+      ) || null
+    );
+  }, [codeBlueAppointmentId, codeBluePatientAppointments, getAppointmentOptionKey]);
+
+  const isDoctorFromSelectedAppointment = useMemo(() => {
+    return Boolean(selectedCodeBlueAppointment && resolveAppointmentDoctorName(selectedCodeBlueAppointment));
+  }, [selectedCodeBlueAppointment, resolveAppointmentDoctorName]);
+
+  const resolvedCodeBlueDoctor = useMemo(() => {
+    if (selectedCodeBlueAppointment) {
+      const apptDoctor = resolveAppointmentDoctorName(selectedCodeBlueAppointment);
+      if (apptDoctor) return apptDoctor;
+    }
+    if (selectedCodeBluePatient?.doctor && selectedCodeBluePatient.doctor !== '—') {
+      return selectedCodeBluePatient.doctor;
+    }
+    return 'Attending Physician';
+  }, [selectedCodeBlueAppointment, selectedCodeBluePatient, resolveAppointmentDoctorName]);
+
+  const selectedCodeBlueAppointmentLabel = useMemo(() => {
+    if (!selectedCodeBlueAppointment) return '';
+    return (
+      selectedCodeBlueAppointment.appointment_number ||
+      (selectedCodeBlueAppointment.id ? `#${selectedCodeBlueAppointment.id}` : '')
+    );
+  }, [selectedCodeBlueAppointment]);
 
   // 2. Upcoming Medications Data Preparation (prioritizing dashboardData.upcoming_medications from GET /api/v1/nurse/dashboard)
   const upcomingMeds = useMemo(() => {
@@ -741,16 +972,17 @@ export function NurseDashboard() {
     return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
   };
 
-  // Open Emergency Code Blue Modal (requires fresh patient selection & re-confirmation)
+  // Open Emergency Code Blue Modal
   const handleOpenCodeBlueModal = () => {
     setCodeBluePatientId('');
+    setCodeBlueAppointmentId('');
+    setCodeBluePatientAppointments([]);
     setCodeBlueEmergencyType(CODE_BLUE_EMERGENCY_TYPES[0]);
     setCodeBlueNotes('');
-    setIsCodeBlueConfirmed(false);
     setShowCodeBlueModal(true);
   };
 
-  // 6. Transmit Emergency Code Blue Alert via Swagger API after patient selection & re-confirmation
+  // 6. Transmit Emergency Code Blue Alert via Swagger API
   const handleConfirmAndTriggerCodeBlue = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (isSendingEmergencyAlert) return;
@@ -760,30 +992,35 @@ export function NurseDashboard() {
       return;
     }
 
-    if (!isCodeBlueConfirmed) {
-      toast.error('Please check the re-confirmation box to verify the selected patient and attending doctor.');
-      return;
-    }
-
     setIsSendingEmergencyAlert(true);
 
     const cleanId = selectedCodeBluePatient.dbId;
     const patientName = selectedCodeBluePatient.name || `Patient #${cleanId}`;
     const roomName = selectedCodeBluePatient.room || activeShiftItem?.ward || 'ICU & General Inpatient Care';
-    const doctorName = selectedCodeBluePatient.doctor && selectedCodeBluePatient.doctor !== '—'
-      ? selectedCodeBluePatient.doctor
-      : 'Attending Physician';
+    const doctorName = resolvedCodeBlueDoctor;
     const nurseName = currentUser?.name || 'Staff Nurse';
     const emergencyType = codeBlueEmergencyType || 'Emergency Code Blue';
     const customNote = codeBlueNotes.trim()
       ? ` Clinical Observations: ${codeBlueNotes.trim()}.`
       : '';
-    const alertMessage = `[CODE BLUE - ATTN: ${doctorName}] ${emergencyType} triggered by ${nurseName} for ${patientName} (ID: #${cleanId}, ${roomName}).${customNote} Immediate resuscitation & bedside physician response requested.`;
+    const apptSnippet = selectedCodeBlueAppointmentLabel
+      ? ` [Appt: ${selectedCodeBlueAppointmentLabel}]`
+      : '';
+    const alertMessage = `[CODE BLUE - ATTN: ${doctorName}]${apptSnippet} ${emergencyType} triggered by ${nurseName} for ${patientName} (ID: #${cleanId}, ${roomName}).${customNote} Immediate resuscitation & bedside physician response requested.`;
+
+    const rawSelectedApptId = selectedCodeBlueAppointment?.id ?? codeBlueAppointmentId;
+    const parsedApptId = rawSelectedApptId
+      ? (typeof rawSelectedApptId === 'number'
+        ? rawSelectedApptId
+        : parseInt(String(rawSelectedApptId).replace(/\D/g, ''), 10))
+      : NaN;
+    const numericAppointmentId = Number.isFinite(parsedApptId) && parsedApptId > 0 ? parsedApptId : undefined;
 
     try {
       // 1. Dispatch emergency alert to backend Swagger endpoint (POST /api/v1/nurse/emergency-alert)
       await createEmergencyAlertApi({
         patient_id: cleanId,
+        ...(numericAppointmentId ? { appointment_id: numericAppointmentId } : {}),
         emergency_type: emergencyType,
         message: alertMessage,
       });
@@ -797,8 +1034,9 @@ export function NurseDashboard() {
 
       setShowCodeBlueModal(false);
       setCodeBluePatientId('');
+      setCodeBlueAppointmentId('');
+      setCodeBluePatientAppointments([]);
       setCodeBlueNotes('');
-      setIsCodeBlueConfirmed(false);
 
       // 3. Refresh dashboard live alerts & stats
       await fetchAllDashboardData(false);
@@ -844,7 +1082,7 @@ export function NurseDashboard() {
             disabled={isSendingEmergencyAlert}
             className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer transition-all active:scale-95 disabled:opacity-70"
             onClick={handleOpenCodeBlueModal}
-            title="Select Patient & Re-Confirm Emergency Code Blue Alert"
+            title="Select Patient & Broadcast Emergency Code Blue Alert"
           >
             {isSendingEmergencyAlert ? (
               <Loader2 size={14} className="animate-spin" />
@@ -1668,7 +1906,7 @@ export function NurseDashboard() {
         )}
       </div>
 
-      {/* Emergency Code Blue — Patient Selection & Re-Confirmation Modal */}
+      {/* Emergency Code Blue — Patient & Appointment Selection Modal */}
       {showCodeBlueModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           {/* Backdrop */}
@@ -1678,25 +1916,20 @@ export function NurseDashboard() {
           />
 
           {/* Modal Dialog */}
-          <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border-2 border-rose-500/80 dark:border-rose-600/80 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border-2 border-rose-500/80 dark:border-rose-600/80 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-4 sm:p-5 border-b border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-md shrink-0">
                   <ShieldAlert size={22} className="animate-pulse" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-extrabold text-sm sm:text-base text-rose-950 dark:text-rose-100">
-                      Emergency Code Blue Confirmation
-                    </h3>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white">
-                      STAT
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
-                    Select the patient and re-confirm before dispatching an emergency alert to the doctor
-                  </p>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-extrabold text-sm sm:text-base text-rose-950 dark:text-rose-100">
+                    Emergency Code Blue Confirmation
+                  </h3>
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white">
+                    STAT
+                  </span>
                 </div>
               </div>
               <button
@@ -1712,14 +1945,6 @@ export function NurseDashboard() {
 
             {/* Modal Body */}
             <form onSubmit={handleConfirmAndTriggerCodeBlue} className="p-4 sm:p-5 space-y-4">
-              {/* Caution Notice */}
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
-                <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold">Prevent Misleading Doctor Alerts:</span> Please explicitly select the patient experiencing the emergency and verify their attending physician before broadcasting Code Blue.
-                </div>
-              </div>
-
               {/* Step 1: Patient Selection (Required) */}
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 dark:text-slate-200 mb-1.5">
@@ -1730,7 +1955,7 @@ export function NurseDashboard() {
                   value={codeBluePatientId}
                   onChange={e => {
                     setCodeBluePatientId(e.target.value);
-                    setIsCodeBlueConfirmed(false);
+                    setCodeBlueAppointmentId('');
                   }}
                   className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2.5 text-xs sm:text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-semibold cursor-pointer"
                 >
@@ -1748,7 +1973,42 @@ export function NurseDashboard() {
                 )}
               </div>
 
-              {/* Selected Patient & Target Doctor Verification Card */}
+              {/* Step 2: Appointment Selection (updates Target Physician/Doctor Name) */}
+              <div>
+                <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-neutral-700 dark:text-slate-200 mb-1.5">
+                  <span>2. Select Appointment</span>
+                  {loadingCodeBlueAppointments && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium normal-case text-cyan-600 dark:text-cyan-400">
+                      <Loader2 size={11} className="animate-spin" /> Loading...
+                    </span>
+                  )}
+                </label>
+                <select
+                  value={codeBlueAppointmentId}
+                  disabled={!selectedCodeBluePatient || loadingCodeBlueAppointments}
+                  onChange={e => setCodeBlueAppointmentId(e.target.value)}
+                  className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2.5 text-xs sm:text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {!selectedCodeBluePatient ? (
+                    <option value="">-- Select Patient First --</option>
+                  ) : loadingCodeBlueAppointments && codeBluePatientAppointments.length === 0 ? (
+                    <option value="">Loading appointments...</option>
+                  ) : codeBluePatientAppointments.length === 0 ? (
+                    <option value="">-- No appointments found for this patient --</option>
+                  ) : (
+                    codeBluePatientAppointments.map((appt, idx) => {
+                      const key = getAppointmentOptionKey(appt);
+                      return (
+                        <option key={key || `appt-${idx}`} value={key}>
+                          {formatAppointmentOptionLabel(appt)}
+                        </option>
+                      );
+                    })
+                  )}
+                </select>
+              </div>
+
+              {/* Selected Patient & Target Physician Card */}
               {selectedCodeBluePatient && (
                 <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 space-y-2 text-xs">
                   <div className="flex items-center justify-between border-b border-rose-200/60 dark:border-rose-900/50 pb-2">
@@ -1772,26 +2032,50 @@ export function NurseDashboard() {
                         {selectedCodeBluePatient.room}
                       </strong>
                     </div>
-                    <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex items-center justify-between">
+                    {selectedCodeBlueAppointment && (
+                      <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-neutral-600 dark:text-slate-300 flex items-center gap-1.5">
+                          <Calendar size={13} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
+                          Selected Appointment:
+                        </span>
+                        <strong className="text-neutral-900 dark:text-white font-semibold text-right">
+                          {selectedCodeBlueAppointmentLabel}
+                          {(selectedCodeBlueAppointment.appointment_date || selectedCodeBlueAppointment.date)
+                            ? ` (${[
+                                selectedCodeBlueAppointment.appointment_date || selectedCodeBlueAppointment.date,
+                                selectedCodeBlueAppointment.appointment_time || selectedCodeBlueAppointment.time,
+                              ]
+                                .filter(Boolean)
+                                .join(' ')})`
+                            : ''}
+                        </strong>
+                      </div>
+                    )}
+                    <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-neutral-600 dark:text-slate-300 flex items-center gap-1.5">
-                        <Stethoscope size={13} className="text-rose-600 dark:text-rose-400" />
-                        Target Attending Doctor:
+                        <Stethoscope size={13} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                        Target Physician / Doctor:
                       </span>
-                      <strong className="text-rose-700 dark:text-rose-300 font-bold">
-                        {selectedCodeBluePatient.doctor && selectedCodeBluePatient.doctor !== '—'
-                          ? selectedCodeBluePatient.doctor
-                          : 'Attending Physician'}
-                      </strong>
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        <strong className="text-rose-700 dark:text-rose-300 font-bold">
+                          {resolvedCodeBlueDoctor}
+                        </strong>
+                        {isDoctorFromSelectedAppointment && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                            From Appointment
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Step 2: Emergency Type & Clinical Note */}
+              {/* Step 3: Emergency Type & Clinical Note */}
               <div className="space-y-3">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 dark:text-slate-200 mb-1">
-                    2. Emergency Condition Type <span className="text-rose-600">*</span>
+                    3. Emergency Condition Type <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={codeBlueEmergencyType}
@@ -1820,38 +2104,6 @@ export function NurseDashboard() {
                 </div>
               </div>
 
-              {/* Step 3: Explicit Re-Confirmation Checkbox */}
-              <label
-                className={cn(
-                  'flex items-start gap-2.5 p-3 rounded-xl border text-xs cursor-pointer transition-colors select-none',
-                  !selectedCodeBluePatient
-                    ? 'bg-neutral-100 dark:bg-slate-800/40 border-neutral-200 dark:border-slate-800 text-neutral-400 cursor-not-allowed'
-                    : isCodeBlueConfirmed
-                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 text-rose-950 dark:text-rose-100'
-                    : 'bg-neutral-50 dark:bg-slate-800/70 border-neutral-300 dark:border-slate-700 text-neutral-700 dark:text-slate-200'
-                )}
-              >
-                <input
-                  type="checkbox"
-                  disabled={!selectedCodeBluePatient}
-                  checked={isCodeBlueConfirmed}
-                  onChange={e => setIsCodeBlueConfirmed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:cursor-not-allowed"
-                />
-                <span className="leading-relaxed font-medium">
-                  I re-confirm that{' '}
-                  <strong className="font-bold underline">
-                    {selectedCodeBluePatient ? `${selectedCodeBluePatient.name} (#${selectedCodeBluePatient.dbId})` : 'the selected patient'}
-                  </strong>{' '}
-                  requires an immediate <strong>Emergency Code Blue</strong> alert to{' '}
-                  <strong className="font-bold">
-                    {selectedCodeBluePatient?.doctor && selectedCodeBluePatient.doctor !== '—'
-                      ? selectedCodeBluePatient.doctor
-                      : 'the Attending Doctor'}
-                  </strong>.
-                </span>
-              </label>
-
               {/* Modal Footer Buttons */}
               <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-neutral-200 dark:border-slate-800">
                 <Button
@@ -1866,7 +2118,7 @@ export function NurseDashboard() {
                 <Button
                   type="submit"
                   variant="destructive"
-                  disabled={!selectedCodeBluePatient || !isCodeBlueConfirmed || isSendingEmergencyAlert}
+                  disabled={!selectedCodeBluePatient || isSendingEmergencyAlert}
                   className="h-9 px-4 text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isSendingEmergencyAlert ? (

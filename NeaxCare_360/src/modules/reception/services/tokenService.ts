@@ -513,7 +513,20 @@ function mapQueueStatus(rawStatus?: string): TokenStatus {
   return 'Pending';
 }
 
-export async function fetchTokens(doctorId?: string, departmentId?: string, statusFilter?: string): Promise<QueueToken[]> {
+function mapTokenFilterToApiStatuses(statusFilter?: string): string[] {
+  const s = String(statusFilter || '').toLowerCase().trim();
+  if (!s || s === 'all') return [];
+  if (s === 'pending') return ['pending', 'scheduled'];
+  if (s === 'waiting') return ['waiting'];
+  if (s === 'confirmed') return ['confirmed'];
+  if (s === 'completed') return ['completed'];
+  if (s === 'cancelled' || s === 'canceled') return ['cancelled'];
+  if (s === 'checked in' || s === 'checked-in' || s === 'checked_in') return ['checked_in', 'checked-in'];
+  if (s === 'checked out' || s === 'checked-out' || s === 'checked_out') return ['checked_out', 'checked-out'];
+  return [s];
+}
+
+export async function fetchTokens(doctorId?: string, departmentId?: string, statusFilter?: string, search?: string): Promise<QueueToken[]> {
   let storedTokens: QueueToken[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -541,19 +554,34 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
 
   try {
     const deptsLookup = await fetchDepartmentsLookup();
-    const params: Record<string, any> = { page: 1, size: 1000 };
-    if (doctorId && doctorId !== 'All Doctors' && doctorId !== 'All') {
-      params.doctor_id = doctorId;
+    const baseParams: Record<string, any> = {};
+    const hasDoctorFilter = Boolean(doctorId && doctorId !== 'All Doctors' && doctorId !== 'All');
+    const hasDepartmentFilter = Boolean(departmentId && departmentId !== 'All Departments' && departmentId !== 'All');
+
+    if (hasDoctorFilter && doctorId) {
+      const cleanDoc = String(doctorId).replace(/^doc-/i, '').trim();
+      if (/^\d+$/.test(cleanDoc)) {
+        baseParams.doctor_id = Number(cleanDoc);
+      }
     }
-    if (departmentId && departmentId !== 'All Departments' && departmentId !== 'All') {
+    if (hasDepartmentFilter && departmentId) {
       let resolvedDeptId = departmentId;
       if (deptsLookup.byName[departmentId.toLowerCase()]) {
         resolvedDeptId = deptsLookup.byName[departmentId.toLowerCase()];
       }
-      params.department_id = resolvedDeptId;
+      if (/^\d+$/.test(String(resolvedDeptId).trim())) {
+        baseParams.department_id = Number(String(resolvedDeptId).trim());
+      }
     }
 
+    const searchTrimmed = (search || '').trim();
+    const apiStatuses = mapTokenFilterToApiStatuses(statusFilter);
+    const hasStatusFilter = apiStatuses.length > 0;
+    const hasSearchFilter = Boolean(searchTrimmed);
+    const hasAnyFilter = hasDoctorFilter || hasDepartmentFilter || hasStatusFilter || hasSearchFilter;
+
     clearApiCache('/appointments');
+    clearApiCache('/appointments/today');
 
     function unwrapArray(raw: any): any[] {
       if (!raw) return [];
@@ -568,6 +596,29 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
       if (Array.isArray(raw.appointments)) return raw.appointments;
       return [];
     }
+
+    const updateSummaryFromResponse = (todayRes: any) => {
+      if (!todayRes || typeof todayRes !== 'object') return;
+      const d = (todayRes as any).data || todayRes;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+      const total = typeof d.total === 'number' ? d.total : (typeof d.total_appointments === 'number' ? d.total_appointments : (typeof d.total_today_appointments === 'number' ? d.total_today_appointments : 0));
+      const pending = typeof d.pending === 'number' ? d.pending : 0;
+      const scheduled = typeof d.total_scheduled === 'number' ? d.total_scheduled : (typeof d.scheduled === 'number' ? d.scheduled : pending);
+      const waiting = typeof d.waiting === 'number' ? d.waiting : 0;
+      const completed = typeof d.completed === 'number' ? d.completed : 0;
+      const cancelled = typeof d.cancelled === 'number' ? d.cancelled : 0;
+      const checked_in = typeof d.checked_in === 'number' ? d.checked_in : 0;
+
+      latestTodaySummary = {
+        total,
+        scheduled: scheduled || pending,
+        pending,
+        waiting,
+        completed,
+        cancelled,
+        checked_in,
+      };
+    };
 
     const rawItems: any[] = [];
     const seenIds = new Set<string>();
@@ -586,66 +637,174 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     };
 
     const queueMetaMap: Record<string, { queue_status?: string; queue_token?: string; token_number?: any }> = {};
+    let queueRawItems: any[] = [];
+    let apiSucceeded = false;
+    let fromTodayEndpoint = false;
 
     try {
-      const [todayResResult, queueResResult] = await Promise.allSettled([
-        getTodayAppointmentsApi(),
-        getTodayQueueApi(),
-      ]);
+      if (!hasAnyFilter) {
+        const [todayResResult, queueResResult] = await Promise.allSettled([
+          getTodayAppointmentsApi(),
+          getTodayQueueApi(),
+        ]);
 
-      if (queueResResult.status === 'fulfilled' && queueResResult.value) {
-        const queueItems = unwrapArray(queueResResult.value);
-        queueItems.forEach((qIt: any) => {
-          const qId = String(qIt.id || qIt.appointment_id || qIt.appointmentId || '');
-          if (qId) {
-            queueMetaMap[qId] = {
-              queue_status: qIt.queue_status || qIt.token_status || qIt.status,
-              queue_token: qIt.queue_token || qIt.queueToken,
-              token_number: qIt.token_number || qIt.tokenNumber,
-            };
-          }
-        });
-      }
-
-      if (todayResResult.status === 'fulfilled' && todayResResult.value) {
-        const todayRes = todayResResult.value;
-        if (todayRes && typeof todayRes === 'object') {
-          const d = (todayRes as any).data || todayRes;
-          const total = typeof d.total === 'number' ? d.total : (typeof d.total_appointments === 'number' ? d.total_appointments : (typeof d.total_today_appointments === 'number' ? d.total_today_appointments : 0));
-          const pending = typeof d.pending === 'number' ? d.pending : 0;
-          const scheduled = typeof d.total_scheduled === 'number' ? d.total_scheduled : (typeof d.scheduled === 'number' ? d.scheduled : pending);
-          const waiting = typeof d.waiting === 'number' ? d.waiting : 0;
-          const completed = typeof d.completed === 'number' ? d.completed : 0;
-          const cancelled = typeof d.cancelled === 'number' ? d.cancelled : 0;
-          const checked_in = typeof d.checked_in === 'number' ? d.checked_in : 0;
-
-          latestTodaySummary = {
-            total,
-            scheduled: scheduled || pending,
-            pending,
-            waiting,
-            completed,
-            cancelled,
-            checked_in,
-          };
+        if (queueResResult.status === 'fulfilled' && queueResResult.value) {
+          queueRawItems = unwrapArray(queueResResult.value);
+          queueRawItems.forEach((qIt: any) => {
+            const qId = String(qIt.id || qIt.appointment_id || qIt.appointmentId || '');
+            if (qId) {
+              queueMetaMap[qId] = {
+                queue_status: qIt.queue_status || qIt.token_status || qIt.status,
+                queue_token: qIt.queue_token || qIt.queueToken,
+                token_number: qIt.token_number || qIt.tokenNumber,
+              };
+            }
+          });
         }
-        addItems(todayRes);
-      }
 
-      if (rawItems.length === 0) {
-        const listRes = await listAppointmentsApi(params);
-        addItems(listRes);
+        if (todayResResult.status === 'fulfilled' && todayResResult.value) {
+          apiSucceeded = true;
+          fromTodayEndpoint = true;
+          updateSummaryFromResponse(todayResResult.value);
+          addItems(todayResResult.value);
+        } else {
+          const listRes = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' });
+          apiSucceeded = true;
+          fromTodayEndpoint = true;
+          addItems(listRes);
+        }
+      } else {
+        const queuePromise = getTodayQueueApi();
+        const summaryPromise = !latestTodaySummary ? getTodayAppointmentsApi() : Promise.resolve(null);
+
+        let filterPromise: Promise<void>;
+        if (hasSearchFilter) {
+          fromTodayEndpoint = true;
+          const fetchSearchByStatus = async (statusVal?: string) => {
+            const qParams: Record<string, any> = {
+              page: 1,
+              size: 1000,
+              date_filter: 'today',
+              search: searchTrimmed,
+              ...baseParams,
+              ...(statusVal ? { status: statusVal } : {}),
+            };
+            const res = await listAppointmentsApi(qParams);
+            apiSucceeded = true;
+            addItems(res);
+            return unwrapArray(res).length;
+          };
+
+          if (statusFilter?.toLowerCase() === 'pending' && apiStatuses.length > 1) {
+            filterPromise = Promise.allSettled(apiStatuses.map((s) => fetchSearchByStatus(s))).then(() => undefined);
+          } else if (apiStatuses.length > 0) {
+            filterPromise = (async () => {
+              const firstLen = await fetchSearchByStatus(apiStatuses[0]);
+              if (firstLen === 0 && apiStatuses.length > 1) {
+                await fetchSearchByStatus(apiStatuses[1]);
+              }
+            })();
+          } else {
+            filterPromise = fetchSearchByStatus().then(() => undefined);
+          }
+        } else {
+          fromTodayEndpoint = true;
+          const fetchTodayByStatus = async (statusVal?: string) => {
+            const qParams: Record<string, any> = {
+              ...baseParams,
+              ...(statusVal ? { status: statusVal } : {}),
+            };
+            const res = await getTodayAppointmentsApi(qParams);
+            apiSucceeded = true;
+            addItems(res);
+            return unwrapArray(res).length;
+          };
+
+          if (!hasStatusFilter) {
+            filterPromise = fetchTodayByStatus().then(() => undefined);
+          } else if (statusFilter?.toLowerCase() === 'pending' && apiStatuses.length > 1) {
+            filterPromise = Promise.allSettled(apiStatuses.map((s) => fetchTodayByStatus(s))).then(() => undefined);
+          } else {
+            filterPromise = (async () => {
+              const firstLen = await fetchTodayByStatus(apiStatuses[0]);
+              if (firstLen === 0 && apiStatuses.length > 1) {
+                await fetchTodayByStatus(apiStatuses[1]);
+              }
+            })();
+          }
+        }
+
+        const [queueResResult, summaryResResult] = await Promise.allSettled([
+          queuePromise,
+          summaryPromise,
+          filterPromise,
+        ]);
+
+        if (summaryResResult.status === 'fulfilled' && summaryResResult.value) {
+          updateSummaryFromResponse(summaryResResult.value);
+        }
+
+        if (queueResResult.status === 'fulfilled' && queueResResult.value) {
+          queueRawItems = unwrapArray(queueResResult.value);
+          queueRawItems.forEach((qIt: any) => {
+            const qId = String(qIt.id || qIt.appointment_id || qIt.appointmentId || '');
+            if (qId) {
+              queueMetaMap[qId] = {
+                queue_status: qIt.queue_status || qIt.token_status || qIt.status,
+                queue_token: qIt.queue_token || qIt.queueToken,
+                token_number: qIt.token_number || qIt.tokenNumber,
+              };
+            }
+          });
+        }
+
+        if (statusFilter?.toLowerCase() === 'waiting' && queueRawItems.length > 0 && !hasSearchFilter) {
+          const waitingQueueMatches = queueRawItems.filter((qIt: any) => {
+            const qs = String(qIt.queue_status || qIt.token_status || qIt.status || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
+            const isQueueWaiting =
+              qs === 'waiting' ||
+              qs === 'called' ||
+              qs === 'calling' ||
+              qs === 'checked in' ||
+              qs === 'in consultation' ||
+              qs === 'in progress';
+            if (!isQueueWaiting) return false;
+            if (baseParams.doctor_id != null && Number(qIt.doctor_id || qIt.doctorId) !== baseParams.doctor_id) {
+              return false;
+            }
+            if (baseParams.department_id != null && Number(qIt.department_id || qIt.departmentId) !== baseParams.department_id) {
+              return false;
+            }
+            return true;
+          });
+          if (waitingQueueMatches.length > 0) {
+            addItems(waitingQueueMatches);
+          }
+        }
       }
     } catch (err) {
-      try {
-        const listRes = await listAppointmentsApi(params);
-        addItems(listRes);
-      } catch (e) {
-        console.warn('Error fetching appointments for tokens:', e);
+      if (!hasAnyFilter) {
+        try {
+          const listRes = await listAppointmentsApi({ page: 1, size: 1000, date_filter: 'today' });
+          apiSucceeded = true;
+          fromTodayEndpoint = true;
+          addItems(listRes);
+        } catch (e) {
+          console.warn('Error fetching appointments for tokens:', e);
+        }
+      } else {
+        console.warn('Error fetching filtered appointments for tokens:', err);
       }
     }
 
-    let items = rawItems;
+    if (apiSucceeded && rawItems.length === 0) {
+      if (!hasAnyFilter) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
+      }
+      return [];
+    }
+
+    const items = rawItems;
 
     if (Array.isArray(items) && items.length > 0) {
       const [{ lookup: patientsLookup, deletedPatientIds }, doctorsLookup] = await Promise.all([
@@ -703,17 +862,45 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const queueStatusLower = String(queueStatusRaw).toLowerCase().trim();
         const notesLower = String(notesRaw).toLowerCase().trim();
 
-        const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled' || queueStatusLower === 'cancelled' || queueStatusLower === 'canceled';
-        const isApptCheckedOut = apptStatusLower === 'checked-out' || apptStatusLower === 'checked_out' || apptStatusLower === 'checked out' || queueStatusLower === 'checked_out' || queueStatusLower === 'checked-out' || notesLower.includes('checked out') || notesLower.includes('visit_status:checked out') || isAppointmentCheckedOut(appt.id);
+        const backendCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled' || queueStatusLower === 'cancelled' || queueStatusLower === 'canceled';
+        const backendCompleted = apptStatusLower === 'completed' || apptStatusLower === 'done' || apptStatusLower === 'finished' || queueStatusLower === 'completed' || queueStatusLower === 'done' || queueStatusLower === 'finished';
+        const backendCheckedOut = apptStatusLower === 'checked-out' || apptStatusLower === 'checked_out' || apptStatusLower === 'checked out' || queueStatusLower === 'checked_out' || queueStatusLower === 'checked-out' || queueStatusLower === 'checked out' || Boolean((item as any).check_out_time || (item as any).checked_out_at) || notesLower.includes('checked out') || notesLower.includes('visit_status:checked out');
+        const backendInConsultation = apptStatusLower === 'in-progress' || apptStatusLower === 'in_progress' || apptStatusLower === 'in_consultation' || apptStatusLower === 'in consultation' || queueStatusLower === 'in_consultation' || queueStatusLower === 'in consultation' || queueStatusLower === 'in_progress' || queueStatusLower === 'in-progress';
+        const backendCheckedIn = apptStatusLower === 'checked-in' || apptStatusLower === 'checked_in' || apptStatusLower === 'checked in' || queueStatusLower === 'checked_in' || queueStatusLower === 'checked in' || queueStatusLower === 'checked-in' || Boolean((item as any).check_in_time || (item as any).checked_in_at);
+        const backendCalled = apptStatusLower === 'called' || queueStatusLower === 'called' || queueStatusLower === 'calling';
+        const backendConfirmed = apptStatusLower === 'confirmed' || apptStatusLower === 'confirm' || queueStatusLower === 'confirmed' || queueStatusLower === 'confirm';
+        const backendWaiting = apptStatusLower === 'waiting' || queueStatusLower === 'waiting' || queueStatusLower === 'queued';
+
+        const hasExplicitBackendStatus =
+          backendCancelled ||
+          backendCompleted ||
+          backendCheckedOut ||
+          backendInConsultation ||
+          backendCheckedIn ||
+          backendCalled ||
+          backendConfirmed ||
+          backendWaiting ||
+          apptStatusLower === 'pending' ||
+          apptStatusLower === 'scheduled';
+
+        const isApptCancelled = backendCancelled;
+        const isApptCheckedOut =
+          backendCheckedOut ||
+          (!backendCancelled && !backendCompleted && !hasExplicitBackendStatus && isAppointmentCheckedOut(appt.id)) ||
+          (!backendCancelled && !backendCompleted && isAppointmentCheckedOut(appt.id) && (apptStatusLower === 'confirmed' || apptStatusLower === 'checked-in' || apptStatusLower === 'checked_in'));
         if (isApptCheckedOut) {
           markAppointmentCheckedOut(appt.id);
         }
-        const isApptCompleted = isTokenCompletedForAppt(appt.id) || (!isApptCheckedOut && (queueStatusLower === 'completed' || apptStatusLower === 'completed' || apptStatusLower === 'done' || apptStatusLower === 'finished'));
-        const isApptConfirmed = apptStatusLower === 'confirmed' || apptStatusLower === 'confirm' || queueStatusLower === 'confirmed' || queueStatusLower === 'confirm';
-        const isApptInConsultation = apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation' || apptStatusLower === 'in consultation' || queueStatusLower === 'in_consultation' || queueStatusLower === 'in consultation';
-        const isApptCheckedIn = apptStatusLower === 'checked-in' || apptStatusLower === 'checked_in' || apptStatusLower === 'checked in' || queueStatusLower === 'checked_in' || queueStatusLower === 'checked in' || queueStatusLower === 'checked-in' || isPatientCheckedInForAppt(appt.id);
-        const isApptCalled = apptStatusLower === 'called' || queueStatusLower === 'called';
-        const isApptWaiting = apptStatusLower === 'waiting' || queueStatusLower === 'waiting';
+        const isApptCompleted =
+          backendCompleted ||
+          (!isApptCancelled && !isApptCheckedOut && isTokenCompletedForAppt(appt.id));
+        const isApptConfirmed = backendConfirmed;
+        const isApptInConsultation = backendInConsultation;
+        const isApptCheckedIn =
+          backendCheckedIn ||
+          (!isApptCancelled && !isApptCompleted && !isApptCheckedOut && !backendConfirmed && !backendWaiting && apptStatusLower !== 'pending' && apptStatusLower !== 'scheduled' && isPatientCheckedInForAppt(appt.id));
+        const isApptCalled = backendCalled;
+        const isApptWaiting = backendWaiting;
 
         let derivedApptStatus: TokenStatus = 'Pending';
         if (isApptCompleted) derivedApptStatus = 'Completed';
@@ -723,20 +910,17 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         else if (isApptInConsultation) derivedApptStatus = 'In Consultation';
         else if (isApptCalled) derivedApptStatus = 'Called';
         else if (isApptCheckedIn) derivedApptStatus = 'Checked In';
-        else if (isApptWaiting) derivedApptStatus = 'Pending';
+        else if (isApptWaiting) derivedApptStatus = 'Waiting';
         else if (apptStatusRaw) {
           const mapped = mapQueueStatus(apptStatusRaw);
-          derivedApptStatus = mapped === 'Waiting' ? 'Pending' : mapped;
-        }
-        if ((derivedApptStatus as string) === 'Waiting' || derivedApptStatus === 'Scheduled') {
-          derivedApptStatus = 'Pending';
+          derivedApptStatus = mapped === 'Scheduled' ? 'Pending' : mapped;
         }
 
         const createdAtStr = (item as any).createdAt || (item as any).created_at || (item as any).createdDate || (item as any).appointment_date || '';
         const apiQueueToken = queueMeta.queue_token || formatApiQueueToken(item);
         const derivedTokenStatus = formatTokenStatus(queueStatusRaw, Boolean(apiQueueToken || item.token_number || queueMeta.token_number), derivedApptStatus);
 
-        if (!isTodayTokenDate(appointmentDate, createdAtStr)) {
+        if (!hasSearchFilter && !fromTodayEndpoint && !isTodayTokenDate(appointmentDate, createdAtStr)) {
           return;
         }
 
@@ -748,8 +932,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           if (deptId) existing.departmentId = deptId;
           existing.doctorName = doctorName;
           existing.departmentName = departmentName;
-          existing.appointmentTime = existing.appointmentTime || appointmentTime;
-          existing.appointmentDate = existing.appointmentDate || appointmentDate;
+          existing.appointmentTime = appointmentTime || existing.appointmentTime;
+          existing.appointmentDate = appointmentDate || existing.appointmentDate;
           if (apiQueueToken) {
             existing.tokenNumber = apiQueueToken;
           }
@@ -803,7 +987,9 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
       });
 
       const deduplicated = ensureUniqueTokenNumbers(ensureDoctorSlotUniqueness(todayTokens));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
+      if (!hasAnyFilter) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
+      }
       return deduplicated;
     }
   } catch (err) {
@@ -849,6 +1035,15 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
 
   if (statusFilter && statusFilter !== 'All') {
     resultTokens = resultTokens.filter((t) => t.status.toLowerCase() === statusFilter.toLowerCase());
+  }
+
+  if (search && search.trim()) {
+    const q = search.trim().toLowerCase();
+    resultTokens = resultTokens.filter((t) =>
+      [t.tokenNumber, t.patientName, t.doctorName, t.departmentName, t.appointmentDate, t.appointmentTime, t.appointmentId]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
   }
 
   const finalStored = ensureUniqueTokenNumbers(resultTokens);

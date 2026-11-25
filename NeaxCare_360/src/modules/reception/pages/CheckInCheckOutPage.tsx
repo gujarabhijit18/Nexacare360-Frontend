@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppTheme } from '@/theme/AppTheme';
@@ -176,6 +176,7 @@ export function CheckInCheckOutPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [todaySummary, setTodaySummary] = useState<TodayVisitsSummary | null>(null);
+  const fetchIdRef = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -196,6 +197,7 @@ export function CheckInCheckOutPage() {
       const validStatuses: ('ALL' | VisitStatus)[] = [
         'ALL',
         'Scheduled',
+        'Confirmed',
         'Arrived',
         'Checked In',
         'In Consultation',
@@ -214,6 +216,7 @@ export function CheckInCheckOutPage() {
   }, [location.state, searchParams]);
 
   const loadVisits = useCallback(async (customStatus?: 'ALL' | VisitStatus, customSearch?: string) => {
+    const requestId = ++fetchIdRef.current;
     setLoading(true);
     setError(null);
     clearApiCache('/appointments');
@@ -226,15 +229,21 @@ export function CheckInCheckOutPage() {
         status: activeStatus,
         search: activeSearch,
       });
-      setTodayVisits(todayData);
+      if (requestId !== fetchIdRef.current) return;
+      if (activeStatus === 'ALL' && !activeSearch.trim()) {
+        setTodayVisits(todayData);
+      }
       if (summary) {
         setTodaySummary(summary);
       }
       setVisits(todayData);
     } catch (err) {
+      if (requestId !== fetchIdRef.current) return;
       setError(getApiErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (requestId === fetchIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [statusFilter, debouncedSearch]);
 
@@ -303,10 +312,8 @@ export function CheckInCheckOutPage() {
         s === 'checked_in' ||
         s === 'in consultation' ||
         s === 'in-progress' ||
-        s === 'in_consultation' ||
-        s === 'arrived' ||
-        s === 'confirmed' ||
-        s === 'waiting'
+        s === 'in_progress' ||
+        s === 'in_consultation'
       );
     };
 
@@ -372,10 +379,8 @@ export function CheckInCheckOutPage() {
             s === 'checked_in' ||
             s === 'in consultation' ||
             s === 'in-progress' ||
-            s === 'in_consultation' ||
-            s === 'arrived' ||
-            s === 'confirmed' ||
-            s === 'waiting'
+            s === 'in_progress' ||
+            s === 'in_consultation'
           );
           if (!isCheckedIn) {
             return false;
@@ -384,12 +389,16 @@ export function CheckInCheckOutPage() {
           if (s !== 'checked out' && s !== 'checked-out' && s !== 'checked_out') {
             return false;
           }
+        } else if (statusFilter === 'Confirmed') {
+          if (s !== 'confirmed' && s !== 'confirm') {
+            return false;
+          }
         } else if (statusFilter === 'Completed') {
           if (s !== 'completed') {
             return false;
           }
         } else if (statusFilter === 'Scheduled') {
-          if (s !== 'scheduled' && s !== 'pending') {
+          if (s !== 'scheduled' && s !== 'pending' && s !== 'arrived') {
             return false;
           }
         } else if (v.visitStatus !== statusFilter) {
@@ -683,7 +692,6 @@ export function CheckInCheckOutPage() {
         <div
           onClick={() => {
             setStatusFilter('ALL');
-            loadVisits('ALL', search);
           }}
           className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'ALL'
             ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
@@ -704,7 +712,6 @@ export function CheckInCheckOutPage() {
           onClick={() => {
             const nextStatus = statusFilter === 'Checked In' ? 'ALL' : 'Checked In';
             setStatusFilter(nextStatus);
-            loadVisits(nextStatus, search);
           }}
           className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Checked In'
             ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
@@ -725,7 +732,6 @@ export function CheckInCheckOutPage() {
           onClick={() => {
             const nextStatus = statusFilter === 'Checked Out' ? 'ALL' : 'Checked Out';
             setStatusFilter(nextStatus);
-            loadVisits(nextStatus, search);
           }}
           className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Checked Out'
             ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
@@ -756,14 +762,13 @@ export function CheckInCheckOutPage() {
               options: [
                 { value: 'ALL', label: t('checkInCheckOutPage.allStatus', 'All Status') },
                 { value: 'Scheduled', label: 'Scheduled' },
+                { value: 'Confirmed', label: 'Confirmed' },
                 { value: 'Checked In', label: 'Checked In' },
                 { value: 'Completed', label: 'Completed' },
                 { value: 'Checked Out', label: 'Checked Out' },
               ],
               onChange: (val) => {
-                const newStatus = val as 'ALL' | VisitStatus;
-                setStatusFilter(newStatus);
-                loadVisits(newStatus, search);
+                setStatusFilter(val as 'ALL' | VisitStatus);
               },
               className: 'w-auto min-w-[135px]',
             },
@@ -772,8 +777,8 @@ export function CheckInCheckOutPage() {
             search.trim() || statusFilter !== 'ALL'
               ? () => {
                   setSearch('');
+                  setDebouncedSearch('');
                   setStatusFilter('ALL');
-                  loadVisits('ALL', '');
                 }
               : undefined
           }

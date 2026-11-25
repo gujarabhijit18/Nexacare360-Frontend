@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppTheme } from '@/theme/AppTheme';
@@ -67,6 +67,15 @@ export function TokenQueuePage() {
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
   const [apiSummary, setApiSummary] = useState<TodayTokensSummary | null>(() => getLatestTodaySummary());
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const fetchIdRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     const incomingStatus = location.state?.statusFilter || location.state?.status || searchParams.get('status') || searchParams.get('statusFilter');
@@ -371,6 +380,8 @@ export function TokenQueuePage() {
     { value: 'Cancelled', label: t('tokenQueuePage.statuses.cancelled', 'Cancelled') },
   ], [t]);
 
+  const sourceTokens = useMemo(() => (allTokens.length > 0 ? allTokens : tokens), [allTokens, tokens]);
+
   const departmentOptions = useMemo(() => {
     const options: { value: string; label: string }[] = [
       { value: 'All Departments', label: t('tokenQueuePage.allDepartments', 'All Departments') }
@@ -412,7 +423,7 @@ export function TokenQueuePage() {
       if (d.specialization) doctorDeptNames.add(d.specialization.toLowerCase().trim());
     });
 
-    (tokens || []).forEach((t) => {
+    (sourceTokens || []).forEach((t) => {
       if (t.departmentId) doctorDeptIds.add(String(t.departmentId));
       if (t.departmentName) doctorDeptNames.add(t.departmentName.toLowerCase().trim());
     });
@@ -433,7 +444,7 @@ export function TokenQueuePage() {
       });
     } else {
       const set = new Map<string, { id: string; name: string }>();
-      (tokens || []).forEach((t) => {
+      (sourceTokens || []).forEach((t) => {
         const deptName = (t.departmentName || '').trim() || 'General Medicine';
         const id = t.departmentId ? String(t.departmentId) : deptName;
         if (!set.has(id)) {
@@ -446,7 +457,7 @@ export function TokenQueuePage() {
     }
 
     return options;
-  }, [departmentsList, doctorsList, doctorFilter, tokens, t]);
+  }, [departmentsList, doctorsList, doctorFilter, sourceTokens, t]);
 
   const doctorOptions = useMemo(() => {
     const options: { value: string; label: string }[] = [
@@ -484,7 +495,7 @@ export function TokenQueuePage() {
         }
 
         // 3. Match from active tokens if doctor and department appear together
-        const hasMatchingToken = (tokens || []).some((t) => {
+        const hasMatchingToken = (sourceTokens || []).some((t) => {
           const isSameDoc = (t.doctorId && String(t.doctorId) === String(d.id)) ||
             (t.doctorName && (t.doctorName.toLowerCase().includes(d.name.toLowerCase()) || d.name.toLowerCase().includes(t.doctorName.toLowerCase())));
           if (!isSameDoc) return false;
@@ -506,7 +517,7 @@ export function TokenQueuePage() {
       });
     } else if (departmentFilter === 'All Departments' || departmentFilter === 'All') {
       const set = new Map<string, { id: string; name: string }>();
-      (tokens || []).forEach((t) => {
+      (sourceTokens || []).forEach((t) => {
         let doc = (t.doctorName || '').trim();
         if (!doc || doc.toLowerCase().startsWith('doctor #') || doc === 'Unknown Doctor') {
           doc = 'Dr. Sarah Vance';
@@ -524,30 +535,45 @@ export function TokenQueuePage() {
     }
 
     return options;
-  }, [doctorsList, departmentFilter, departmentsList, tokens, t]);
+  }, [doctorsList, departmentFilter, departmentsList, sourceTokens, t]);
 
-  const loadTokens = useCallback(async (docId?: string, deptId?: string, status?: string) => {
+  const loadTokens = useCallback(async (docId?: string, deptId?: string, status?: string, searchQuery?: string) => {
+    const requestId = ++fetchIdRef.current;
     setLoading(true);
     setError(null);
     clearApiCache('/appointments');
+    clearApiCache('/appointments/today');
     try {
       const activeDoc = docId !== undefined ? docId : doctorFilter;
       const activeDept = deptId !== undefined ? deptId : departmentFilter;
       const activeStatus = status !== undefined ? status : statusFilter;
-      const data = await fetchTokens(activeDoc, activeDept, activeStatus);
+      const activeSearch = searchQuery !== undefined ? searchQuery : debouncedSearch;
+      const isUnfiltered =
+        (!activeDoc || activeDoc === 'All Doctors' || activeDoc === 'All') &&
+        (!activeDept || activeDept === 'All Departments' || activeDept === 'All') &&
+        (!activeStatus || activeStatus === 'All') &&
+        !activeSearch.trim();
+
+      const data = await fetchTokens(activeDoc, activeDept, activeStatus, activeSearch);
+      if (requestId !== fetchIdRef.current) return;
       setTokens(data);
-      setAllTokens(data);
+      if (isUnfiltered) {
+        setAllTokens(data);
+      }
       setApiSummary(getLatestTodaySummary());
     } catch (err) {
+      if (requestId !== fetchIdRef.current) return;
       setError(getApiErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (requestId === fetchIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [doctorFilter, departmentFilter, statusFilter]);
+  }, [doctorFilter, departmentFilter, statusFilter, debouncedSearch]);
 
   useEffect(() => {
-    loadTokens(doctorFilter, departmentFilter, statusFilter);
-  }, [doctorFilter, departmentFilter, statusFilter, loadTokens]);
+    loadTokens(doctorFilter, departmentFilter, statusFilter, debouncedSearch);
+  }, [doctorFilter, departmentFilter, statusFilter, debouncedSearch, loadTokens]);
 
   const handleRefresh = useCallback(async () => {
     clearQueueLookupCache();
@@ -729,10 +755,7 @@ export function TokenQueuePage() {
       s === 'calling' ||
       s === 'checked in' ||
       s === 'in consultation' ||
-      s === 'in progress' ||
-      s === 'confirmed' ||
-      s === 'confirm' ||
-      s === 'checked out'
+      s === 'in progress'
     ) {
       return 'Waiting';
     }
@@ -770,16 +793,23 @@ export function TokenQueuePage() {
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
-      const cat = getQueueTokenCategory(t.status);
-      const tokStatusLower = (t.status || '').toLowerCase().trim();
+      const tokStatusLower = String(t.status || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
+      const qStatusLower = String(t.queueStatus || t.tokenStatus || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
 
       const matchesStatus =
         statusFilter === 'All' ||
-        (statusFilter === 'Pending' && (cat === 'Pending' || tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked' || tokStatusLower === 'confirmed' || (cat !== 'Completed' && cat !== 'Cancelled'))) ||
-        (statusFilter === 'Waiting' && cat === 'Waiting') ||
-        (statusFilter === 'Cancelled' && cat === 'Cancelled') ||
-        (statusFilter === 'Completed' && cat === 'Completed') ||
+        (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
+        (statusFilter === 'Waiting' && (
+          tokStatusLower === 'waiting' ||
+          tokStatusLower === 'called' ||
+          tokStatusLower === 'checked in' ||
+          tokStatusLower === 'in consultation' ||
+          tokStatusLower === 'in progress' ||
+          (qStatusLower === 'waiting' && tokStatusLower !== 'completed' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'checked out')
+        )) ||
         (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
+        (statusFilter === 'Completed' && (tokStatusLower === 'completed' || tokStatusLower === 'done' || tokStatusLower === 'finished')) ||
+        (statusFilter === 'Cancelled' && (tokStatusLower === 'cancelled' || tokStatusLower === 'canceled' || tokStatusLower === 'no show')) ||
         t.status === statusFilter;
 
       const matchesDepartment =
@@ -885,6 +915,7 @@ export function TokenQueuePage() {
 
   const handleResetFilters = () => {
     setSearch('');
+    setDebouncedSearch('');
     setStatusFilter('All');
     setDepartmentFilter('All Departments');
     setDoctorFilter('All Doctors');
@@ -1477,7 +1508,7 @@ export function TokenQueuePage() {
                 className: 'min-w-[125px] whitespace-nowrap',
                 render: (row) => {
                   const rawAppt = row.appointmentStatus || row.status;
-                  const displayStatus = (rawAppt === 'Waiting' || rawAppt === 'Scheduled') ? 'Pending' : rawAppt;
+                  const displayStatus = rawAppt === 'Scheduled' ? 'Pending' : rawAppt;
                   return <TokenStatusBadge status={displayStatus} />;
                 },
               },

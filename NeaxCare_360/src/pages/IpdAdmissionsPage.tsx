@@ -17,6 +17,10 @@ import {
   getDoctorByIdApi,
   getAppointmentByIdApi,
   getPendingAdmissionsApi,
+  listNursePatientsApi,
+  listNursePatientStatusesApi,
+  listNursesApi,
+  parseNurseId,
   allocateBedApi,
   transferBedApi,
   clearApiCache,
@@ -598,6 +602,165 @@ function isDoctorUser(user: { role?: string; role_name?: string } | null | undef
   return role === 'doctor';
 }
 
+function isNurseUser(
+  user: { role?: string; role_name?: string } | null | undefined,
+  activeRole?: string
+): boolean {
+  return (
+    String(activeRole || '').toLowerCase() === 'nurse' ||
+    String(user?.role || '').toLowerCase() === 'nurse' ||
+    String(user?.role_name || '').toLowerCase() === 'nurse'
+  );
+}
+
+async function resolveLoggedInNurseId(
+  currentUser: any,
+  currentNurseId?: number | string | null
+): Promise<number | null> {
+  try {
+    const res = await listNursesApi({ page: 1, size: 100 });
+    const list = unwrapApiList(res);
+    if (list.length > 0) {
+      const userEmail = String(currentUser?.email || '').trim().toLowerCase();
+      const match = list.find((n: any) => {
+        if (!n) return false;
+        if (currentUser?.id != null && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) {
+          return true;
+        }
+        if (currentUser?.dbId != null && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) {
+          return true;
+        }
+        const candidateNurseIds = [
+          currentNurseId,
+          currentUser?.nurse_id,
+          currentUser?.nurseId,
+          currentUser?.userCode,
+        ].filter((v) => v != null && String(v).trim() !== '');
+        if (
+          candidateNurseIds.some(
+            (v) => String(n.id) === String(v) || String(n.nurse_code) === String(v)
+          )
+        ) {
+          return true;
+        }
+        if (userEmail && String(n.email || '').trim().toLowerCase() === userEmail) {
+          return true;
+        }
+        return false;
+      });
+      if (match?.id) {
+        const id = Number(match.id);
+        if (Number.isFinite(id) && id > 0) {
+          localStorage.setItem('nexacare_current_nurse_db_id', String(id));
+          return id;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not resolve nurse ID from listNursesApi:', err);
+  }
+
+  const fallbackId = parseNurseId(
+    currentNurseId ||
+      currentUser?.nurse_id ||
+      currentUser?.nurseId ||
+      localStorage.getItem('nexacare_current_nurse_db_id') ||
+      localStorage.getItem('nexacare_current_nurse_numeric_id') ||
+      currentUser?.userCode ||
+      currentUser?.dbId ||
+      currentUser?.id
+  );
+  return fallbackId && fallbackId > 0 ? fallbackId : null;
+}
+
+type AssignedPatientKeys = {
+  ids: Set<string>;
+  codes: Set<string>;
+  names: Set<string>;
+};
+
+async function fetchNurseAssignedPatientKeys(nurseId: number): Promise<AssignedPatientKeys> {
+  const ids = new Set<string>();
+  const codes = new Set<string>();
+  const names = new Set<string>();
+  const inactiveAssignmentStatuses = new Set([
+    'inactive',
+    'unassigned',
+    'removed',
+    'cancelled',
+    'canceled',
+    'discharged',
+    'completed',
+  ]);
+
+  const registerItem = (item: any) => {
+    if (!item || typeof item !== 'object') return;
+    const assignStatusLower = String(
+      item.assignment_status ?? item.assignmentStatus ?? ''
+    )
+      .trim()
+      .toLowerCase();
+    const patStatusLower = String(
+      item.patient_status ?? item.patientStatus ?? ''
+    )
+      .trim()
+      .toLowerCase();
+    if (inactiveAssignmentStatuses.has(assignStatusLower) || patStatusLower === 'discharged') {
+      return;
+    }
+
+    const pid = item.patient_id ?? item.patientId ?? item.dbId ?? item.id ?? item.patient?.id;
+    if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
+      ids.add(String(pid).trim());
+    }
+    const code = String(
+      item.patient_code || item.patientCode || item.patient?.patient_code || ''
+    )
+      .trim()
+      .toLowerCase();
+    if (code) {
+      codes.add(code);
+    }
+    const rawName =
+      `${item.first_name || ''} ${item.last_name || ''}`.trim() ||
+      item.full_name ||
+      item.patient_name ||
+      item.name ||
+      (item.patient
+        ? `${item.patient.first_name || ''} ${item.patient.last_name || ''}`.trim() ||
+          item.patient.full_name ||
+          item.patient.name
+        : '');
+    const normName = normalizePersonNameKey(rawName);
+    if (normName && !/^patient\s*#?\d*$/i.test(normName)) {
+      names.add(normName);
+    }
+  };
+
+  try {
+    const [statusesRes, patientsRes] = await Promise.allSettled([
+      listNursePatientStatusesApi(nurseId, {
+        page: 1,
+        size: 100,
+        sort_by: 'updated_at',
+        sort_order: 'desc',
+      }),
+      listNursePatientsApi(nurseId, { page: 1, size: 100 }),
+    ]);
+
+    if (statusesRes.status === 'fulfilled') {
+      unwrapApiList(statusesRes.value).forEach(registerItem);
+    }
+    if (patientsRes.status === 'fulfilled') {
+      unwrapApiList(patientsRes.value).forEach(registerItem);
+    }
+  } catch (err) {
+    console.warn('Failed to load nurse assigned patients:', err);
+  }
+
+  return { ids, codes, names };
+}
+
 function resolveLoggedInDoctorId(
   user: any,
   doctors: any[]
@@ -902,6 +1065,7 @@ async function hydrateDoctorLookups(
 interface AdmissionRecord {
   admissionId: string;
   admissionNumber?: string;
+  patientId?: string;
   bloodGroup?: string;
   patientName: string;
   uhid: string;
@@ -1161,8 +1325,9 @@ const WARD_BED_STRUCTURE: any[] = [];
 
 export function IpdAdmissionsPage() {
   const { t } = useTranslation();
-  const { currentUser, activeRole } = useApp();
+  const { currentUser, currentNurseId, activeRole } = useApp();
   const isDoctorView = isDoctorUser(currentUser) || String(activeRole || '').toLowerCase() === 'doctor';
+  const isNurseView = !isDoctorView && isNurseUser(currentUser, activeRole);
 
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>(INITIAL_ADMISSIONS);
   const [searchTerm, setSearchTerm] = useState('');
@@ -1198,9 +1363,19 @@ export function IpdAdmissionsPage() {
     setApiError(null);
     try {
       clearApiCache('/appointments');
-      const [floorsRes, doctorsRes] = await Promise.all([
+      const assignedKeysPromise: Promise<AssignedPatientKeys | null> = isNurseView
+        ? (async () => {
+            const nurseDbId = await resolveLoggedInNurseId(currentUser, currentNurseId);
+            return nurseDbId
+              ? fetchNurseAssignedPatientKeys(nurseDbId)
+              : { ids: new Set<string>(), codes: new Set<string>(), names: new Set<string>() };
+          })()
+        : Promise.resolve(null);
+
+      const [floorsRes, doctorsRes, assignedKeys] = await Promise.all([
         listFloorsApi(),
         listDoctorsApi({ page: 1, size: 1000 }),
+        assignedKeysPromise,
       ]);
       const floors: any[] = unwrapApiList(floorsRes);
       const doctorItems: any[] = unwrapApiList(doctorsRes);
@@ -1329,6 +1504,7 @@ export function IpdAdmissionsPage() {
         return {
           admissionId: String(mergedItem.id || bed.id || patientId || displayName),
           admissionNumber: mergedItem.admission_number || undefined,
+          patientId: patientId || patientIdFromRecord(mergedItem) || undefined,
           bloodGroup: mergedItem.patient?.blood_group || mergedItem.blood_group || bed.patient?.blood_group,
           patientName: displayName,
           uhid: patientCode || '',
@@ -1353,19 +1529,35 @@ export function IpdAdmissionsPage() {
         };
       });
 
-      setAdmissions(recordsFromBeds);
+      const finalRecords =
+        isNurseView && assignedKeys
+          ? recordsFromBeds.filter((rec) => {
+              const pid = String(rec.patientId || '').trim();
+              const code = String(rec.uhid || '').trim().toLowerCase();
+              const nameKey = normalizePersonNameKey(rec.patientName);
+              return Boolean(
+                (pid && assignedKeys.ids.has(pid)) ||
+                (code && assignedKeys.codes.has(code)) ||
+                (nameKey && assignedKeys.names.has(nameKey))
+              );
+            })
+          : recordsFromBeds;
+
+      setAdmissions(finalRecords);
     } catch (err: any) {
       setApiError(
         err?.message ||
           (isDoctorView
             ? 'Unable to load allocated IPD admission patients.'
-            : 'Unable to load IPD admissions with bed allocation.')
+            : isNurseView
+              ? 'Unable to load assigned IPD admission patients.'
+              : 'Unable to load IPD admissions with bed allocation.')
       );
       setAdmissions([]);
     } finally {
       setLoading(false);
     }
-  }, [currentUser, isDoctorView]);
+  }, [currentUser, currentNurseId, isDoctorView, isNurseView]);
 
   useEffect(() => {
     loadAdmissions();
@@ -1687,7 +1879,9 @@ export function IpdAdmissionsPage() {
             subtitle={
               isDoctorView
                 ? t('ipdAdmissionsPage.subtitleDoctor', 'Patients allocated to you for IPD admission')
-                : t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')
+                : isNurseView
+                  ? t('ipdAdmissionsPage.subtitleNurse', 'Assigned admitted IPD patients with allocated beds')
+                  : t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')
             }
           />
         </div>
@@ -1740,7 +1934,9 @@ export function IpdAdmissionsPage() {
         <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-cyan-100 bg-cyan-50 p-3 sm:p-4 text-xs font-bold text-cyan-800 text-center break-normal">
           <RefreshCw className="h-4 w-4 animate-spin shrink-0" aria-hidden /> {isDoctorView
             ? t('ipdAdmissionsPage.loadingDoctor', 'Loading allocated IPD admission patients...')
-            : t('ipdAdmissionsPage.loading', 'Loading IPD admissions with allocated beds...')}
+            : isNurseView
+              ? t('ipdAdmissionsPage.loadingNurse', 'Loading your assigned IPD admitted patients...')
+              : t('ipdAdmissionsPage.loading', 'Loading IPD admissions with allocated beds...')}
         </div>
       )}
 

@@ -1600,7 +1600,6 @@ export function PharmacyInventoryPage() {
         unit: restockItem.unit || 'Units',
         unit_cost: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 0),
         reorder_level: itemReorder,
-        expiry_date: String(restockItem.expiry_date || restockItem.expiryDate || '2027-12-31').slice(0, 10),
         ...(validWarehouseId ? { warehouse_id: validWarehouseId } : {}),
         ...(restockItem.vendor_id ? { vendor_id: Number(restockItem.vendor_id) } : {}),
         description: restockItem.description || `Updated item description for ${itemName}`,
@@ -1624,7 +1623,6 @@ export function PharmacyInventoryPage() {
           unit: restockItem.unit || matchedMedicine?.unit || 'Units',
           generic_name: matchedMedicine?.generic_name || restockItem.generic_name || itemName,
           barcode: matchedMedicine?.barcode || itemSku,
-          expiry_date: String(restockItem.expiry_date || matchedMedicine?.expiry_date || '2027-12-31').slice(0, 10),
           is_active: true,
         };
         updatePromises.push(updatePharmacyMedicineApi(realMedicineId, medicinePayload));
