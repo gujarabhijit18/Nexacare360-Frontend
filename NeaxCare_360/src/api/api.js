@@ -5346,6 +5346,7 @@ export const createStaffApi = async (payload) => {
     department_id: payload.department_id,
     role_name: payload.role_name,
     status: payload.status ?? 1,
+    ...(payload.license_number ? { license_number: payload.license_number } : {}),
   };
 
   const response = await handleApiRequest(() =>
