@@ -1428,6 +1428,9 @@ export declare const listPrescriptionsApi: (params?: {
   patient_id?: number | string;
   appointment_id?: number | string;
   doctor_id?: number | string;
+  date?: string;
+  start_date?: string;
+  end_date?: string;
 }) => Promise<ApiResponse<PaginatedPharmacyPrescriptions>>;
 
 export declare const getPrescriptionApi: (
@@ -2333,7 +2336,14 @@ export declare const recordPatientVitalsApi: (
 
 export declare const listPatientVitalsApi: (
   patientId: number | string,
-  params?: Record<string, any>
+  params?: {
+    page?: number;
+    size?: number;
+    gender?: string;
+    blood_group?: string;
+    bloodGroup?: string;
+    [key: string]: any;
+  }
 ) => Promise<ApiResponse<any>>;
 
 export declare const getPatientVitalApi: (
@@ -3787,7 +3797,14 @@ export declare const recordPatientVitalsApi: (
 
 export declare const listPatientVitalsApi: (
   patientId: number | string,
-  params?: Record<string, any>
+  params?: {
+    page?: number;
+    size?: number;
+    gender?: string;
+    blood_group?: string;
+    bloodGroup?: string;
+    [key: string]: any;
+  }
 ) => Promise<ApiResponse<any>>;
 
 export declare const downloadVendorsBulkTemplateApi: () => Promise<{ blob: Blob; filename: string }>;

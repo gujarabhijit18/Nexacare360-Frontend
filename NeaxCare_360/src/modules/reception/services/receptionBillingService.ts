@@ -22,200 +22,23 @@ import {
 } from '@/shared/performance';
 
 
-export function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
-  const s = String(raw ?? 'Pending').toLowerCase().trim();
-  if (s === 'paid' || s === 'completed' || s === 'success' || s === 'checked out' || s === 'checked-out') return 'Paid';
-  if (s === 'partial' || s === 'partially paid' || s === 'partially_paid' || s === 'partially') return 'Partial';
-  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
-  if (s === 'overdue' || s === 'expired') return 'Overdue';
-  if (s === 'refunded' || s === 'refund') return 'Refunded';
-  if (s === 'unpaid' || s === 'due' || s === 'pending') return 'Pending';
-  return 'Pending';
-}
-
-export function isPharmacyBill(rawItem: unknown): boolean {
-  if (!rawItem || typeof rawItem !== 'object') return false;
-  const item = (rawItem as any).data && typeof (rawItem as any).data === 'object' && !Array.isArray((rawItem as any).data)
-    ? (rawItem as any).data
-    : (rawItem as any);
-
-  if (item.is_pharmacy === true || item.isPharmacy === true || item.is_pharmacy_bill === true || item.isPharmacyBill === true) {
-    return true;
-  }
-
-  // 1. Check notes/description/remarks for pharmacy keywords
-  const rawNotes = `${String(item.notes ?? '')} ${String(item.remarks ?? '')} ${String(item.note ?? '')} ${String(item.description ?? '')} ${String(item.comment ?? '')} ${String(item.reason ?? '')}`.toLowerCase().trim();
-  if (
-    rawNotes.includes('pharmacy') ||
-    rawNotes.includes('prescription') ||
-    rawNotes.includes('dispensed') ||
-    rawNotes.includes('dispense') ||
-    rawNotes.includes('medicine') ||
-    rawNotes.includes('medication') ||
-    rawNotes.includes('drug') ||
-    rawNotes.includes('pharma') ||
-    rawNotes.includes('dosage') ||
-    rawNotes.includes('rx:')
-  ) {
-    return true;
-  }
-
-  // 2. Check source / source_type / department
-  const source = `${String(item.source ?? '')} ${String(item.source_type ?? '')} ${String(item.sourceType ?? '')} ${String(item.department ?? '')} ${String(item.department_name ?? '')}`.toLowerCase().trim();
-  if (source.includes('pharmacy') || source.includes('pharma') || source.includes('dispense')) {
-    return true;
-  }
-
-  // 3. Check created_by / created_by_role
-  const role = `${String(item.created_by_role ?? '')} ${String(item.createdByRole ?? '')} ${String(item.created_by ?? '')} ${String(item.createdBy ?? '')}`.toLowerCase().trim();
-  if (role.includes('pharmacist') || role.includes('pharmacy') || role.includes('pharma')) {
-    return true;
-  }
-
-  // 4. Check bill type / record type / invoice type / category
-  const rawType = `${String(item.record_type ?? '')} ${String(item.recordType ?? '')} ${String(item.bill_type ?? '')} ${String(item.billType ?? '')} ${String(item.type ?? '')} ${String(item.category ?? '')} ${String(item.invoice_type ?? '')} ${String(item.invoiceType ?? '')}`.toLowerCase().trim();
-  if (
-    rawType.includes('pharmacy') ||
-    rawType.includes('prescription') ||
-    rawType.includes('medicine') ||
-    rawType.includes('medication') ||
-    rawType.includes('drug') ||
-    rawType.includes('dispense') ||
-    rawType === 'pharmacy_item' ||
-    rawType === 'rec'
-  ) {
-    return true;
-  }
-
-  // 5. Check bill number / invoice number prefixes (e.g. PHR-, RX-, MED-, PHARM-, DISP-, INV-)
-  const billNum = `${String(item.bill_number ?? '')} ${String(item.billNumber ?? '')} ${String(item.bill_no ?? '')} ${String(item.billNo ?? '')} ${String(item.invoice_number ?? '')} ${String(item.invoiceNumber ?? '')} ${String(item.billId ?? '')} ${String(item.bill_id ?? '')}`.trim();
-  if (/(?:^|\s)(PHR|RX|MED|PHARM|DISP|DRUG)-/i.test(billNum) || /-(PHR|RX|MED|PHARM|DISP)(?:$|\s)/i.test(billNum)) {
-    return true;
-  }
-
-  // 6. Check prescription, dispense, or medicine references on bill header
-  if (
-    item.prescription_id != null ||
-    item.prescriptionId != null ||
-    item.dispense_id != null ||
-    item.dispenseId != null ||
-    item.medicine_id != null ||
-    item.medicineId != null ||
-    item.drug_id != null ||
-    item.drugId != null
-  ) {
-    return true;
-  }
-
-  // 7. Check all item collections for pharmacy items or prescription references
-  let rawItems = (item.items as unknown) ??
-    (item.bill_items as unknown) ??
-    (item.invoice_items as unknown) ??
-    (item.itemsList as unknown) ??
-    (item.line_items as unknown) ??
-    (item.lineItems as unknown) ??
-    (item.components as unknown) ??
-    (item.details as unknown) ??
-    (item.bill_details as unknown) ??
-    (item.billDetails as unknown) ??
-    (item.lines as unknown);
-
-  if (typeof rawItems === 'string') {
-    try {
-      rawItems = JSON.parse(rawItems);
-    } catch {
-      rawItems = [];
-    }
-  }
-
-  const items = (Array.isArray(rawItems) ? rawItems : []) as Record<string, unknown>[];
-
-  if (items.length > 0) {
-    const hasPharmacyItem = items.some((it: any) => {
-      if (!it || typeof it !== 'object') return false;
-      const itType = String(it.item_type ?? it.itemType ?? it.type ?? it.category ?? '').toLowerCase().trim();
-      const itDesc = String(it.description ?? it.name ?? it.item_name ?? it.itemName ?? it.title ?? '').toLowerCase().trim();
-      return (
-        itType === 'pharmacy_item' ||
-        itType === 'pharmacy' ||
-        itType === 'medicine' ||
-        itType === 'drug' ||
-        itType === 'medication' ||
-        itType === 'prescription' ||
-        itType === 'dispense' ||
-        itType === 'pharmacy_sale' ||
-        it.medicine_id != null ||
-        it.medicineId != null ||
-        it.prescription_id != null ||
-        it.prescriptionId != null ||
-        it.drug_id != null ||
-        it.drugId != null ||
-        it.dispense_id != null ||
-        it.dispenseId != null ||
-        it.batch_no != null ||
-        it.batchNo != null ||
-        it.expiry_date != null ||
-        it.expiryDate != null ||
-        itDesc === 'medicine' ||
-        itDesc.includes('medicine') ||
-        itDesc.includes('prescription') ||
-        itDesc.includes('medication') ||
-        itDesc.includes('(qty:') ||
-        itDesc.includes('tablet') ||
-        itDesc.includes('capsule') ||
-        itDesc.includes('syrup') ||
-        itDesc.includes('injection') ||
-        itDesc.includes('pharma') ||
-        itDesc.includes('ointment') ||
-        itDesc.includes('drops') ||
-        itDesc.includes('dosage') ||
-        itDesc.includes('drug') ||
-        itDesc.includes('dispensed')
-      );
-    });
-
-    if (hasPharmacyItem) {
-      return true;
-    }
-  }
-
-  // 8. Check additionalCharges for medicine / pharmacy entries
-  let rawCharges = (item.additionalCharges as unknown) ?? (item.charges as unknown) ?? (item.additional_charges as unknown);
-  if (typeof rawCharges === 'string') {
-    try {
-      rawCharges = JSON.parse(rawCharges);
-    } catch {
-      rawCharges = [];
-    }
-  }
-  const additionalCharges = (Array.isArray(rawCharges) ? rawCharges : []) as Record<string, unknown>[];
-  if (additionalCharges.length > 0) {
-    const hasMedCharge = additionalCharges.some((it: any) => {
-      if (!it || typeof it !== 'object') return false;
-      const desc = String(it.description ?? it.name ?? it.charge_name ?? it.title ?? '').toLowerCase().trim();
-      const type = String(it.type ?? it.category ?? it.item_type ?? '').toLowerCase().trim();
-      return (
-        desc === 'medicine' ||
-        desc.includes('medicine') ||
-        desc.includes('pharmacy') ||
-        desc.includes('drug') ||
-        desc.includes('tablet') ||
-        desc.includes('capsule') ||
-        desc.includes('syrup') ||
-        desc.includes('injection') ||
-        desc.includes('pharma') ||
-        type === 'medicine' ||
-        type === 'pharmacy' ||
-        type === 'pharmacy_item'
-      );
-    });
-    if (hasMedCharge) {
-      return true;
-    }
-  }
-
-  return false;
-}
+import {
+  getEffectiveReceptionBillStatus,
+  getLocalTodayDateStr,
+  isDeletedBillRecord,
+  isPharmacyBill,
+  matchesReceptionStatusFilter,
+  normalizePaymentStatus,
+} from './receptionBillingRules';
+export {
+  getEffectiveReceptionBillStatus,
+  getLocalTodayDateStr,
+  isDeletedBillRecord,
+  isPharmacyBill,
+  matchesReceptionStatusFilter,
+  normalizePaymentStatus,
+};
+export type { BillStatusCandidate } from './receptionBillingRules';
 
 interface BillEditOverride {
   tax?: number;
@@ -441,24 +264,18 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
   }
 
   // Refine and accurately classify payment status based on backend status, financial amounts, and due date
-  const todayStr = new Date().toISOString().split('T')[0];
   const rawDueDate = item.due_date || item.dueDate || item.due_at;
   const dueDateStr = rawDueDate ? String(rawDueDate).split('T')[0] : '';
   const refundAmt = Number(item.refund_amount ?? item.refundAmount ?? (item as any).refund ?? 0);
 
-  if (paymentStatus !== 'Cancelled') {
-    if (paymentStatus === 'Refunded' || (refundAmt > 0 && refundAmt >= paidAmount && paidAmount > 0)) {
-      paymentStatus = 'Refunded';
-    } else if (paidAmount >= totalAmount && totalAmount > 0 && balanceAmount <= 0) {
-      paymentStatus = 'Paid';
-    } else if (paidAmount > 0 && balanceAmount > 0) {
-      paymentStatus = 'Partial';
-    } else if (dueDateStr && dueDateStr < todayStr && balanceAmount > 0) {
-      paymentStatus = 'Overdue';
-    } else if (balanceAmount > 0 && paidAmount === 0) {
-      paymentStatus = 'Pending';
-    }
-  }
+  paymentStatus = getEffectiveReceptionBillStatus({
+    paymentStatus,
+    paidAmount,
+    totalAmount,
+    balanceAmount,
+    refundAmount: refundAmt,
+    dueDate: dueDateStr,
+  });
 
   const rawCreator = String(
     item.created_by ??
@@ -521,6 +338,7 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
     createdBy,
     source: isPharmacy ? 'pharmacy' : String(item.source ?? 'reception'),
     department: isPharmacy ? 'pharmacy' : String(item.department ?? 'reception'),
+    billType: (item.bill_type ?? item.billType) != null ? String(item.bill_type ?? item.billType) : undefined,
     notes: item.notes != null ? String(item.notes) : undefined,
     is_pharmacy: isPharmacy,
     is_deleted: Boolean(
@@ -784,11 +602,13 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
 
       if (pages > 1 && bills.length < totalCount) {
         const pagePromises = [];
-        for (let p = 2; p <= Math.min(pages, 10); p++) {
+        for (let p = 2; p <= Math.min(pages, 50); p++) {
           pagePromises.push(listBillsApi({ ...queryParams, page: p }));
         }
-        const pageResults = await Promise.all(pagePromises);
-        pageResults.forEach((pRes: any) => {
+        const pageResults = await Promise.allSettled(pagePromises);
+        pageResults.forEach((result) => {
+          if (result.status !== 'fulfilled' || !result.value) return;
+          const pRes: any = result.value;
           const pRaw = pRes?.data?.data ?? pRes?.data ?? pRes;
           if (pRaw) {
             bills = bills.concat(unwrapBillList(pRaw));
@@ -1865,12 +1685,11 @@ export function computeBillingStatsFromBills(bills: ReceptionBill[], targetDate?
   const matchDate = targetDate || today;
 
   // Filter out any pharmacy or deleted bills
-  const receptionBills = bills.filter((b) => !b.is_deleted && !(b as any).deleted && !isPharmacyBill(b) && !b.is_pharmacy);
+  const receptionBills = bills.filter((b) => !isDeletedBillRecord(b) && !isPharmacyBill(b) && !b.is_pharmacy);
 
   // Filter all bills generated/created on targetDate
   const todayGeneratedBills = receptionBills.filter((b) => {
     const createdYmd = b.createdAt ? b.createdAt.split('T')[0] : ((b as any).created_at ? (b as any).created_at.split('T')[0] : '');
-    const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
     const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
 
     return createdYmd === matchDate || billYmd === matchDate || (matchDate === today && isToday(b.createdAt));
@@ -1879,17 +1698,19 @@ export function computeBillingStatsFromBills(bills: ReceptionBill[], targetDate?
   // Target date's total bills, pending payments, paid bills, and revenue
   const totalBills = todayGeneratedBills.length;
 
-  const pendingPayments = todayGeneratedBills.filter(
-    (b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial' || b.paymentStatus === 'Overdue'
-  ).length;
+  const pendingPayments = todayGeneratedBills.filter((b) => {
+    const st = getEffectiveReceptionBillStatus(b);
+    return st === 'Pending' || st === 'Partial' || st === 'Overdue';
+  }).length;
 
-  const paidBills = todayGeneratedBills.filter((b) => b.paymentStatus === 'Paid').length;
+  const paidBills = todayGeneratedBills.filter((b) => getEffectiveReceptionBillStatus(b) === 'Paid').length;
 
   const todayRevenue = todayGeneratedBills
     .reduce((sum, b) => {
+      const effectiveStatus = getEffectiveReceptionBillStatus(b);
       const paid = (b.paidAmount !== undefined && b.paidAmount !== null && b.paidAmount > 0)
         ? b.paidAmount
-        : (b.paymentStatus === 'Paid' ? Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0) : 0);
+        : (effectiveStatus === 'Paid' ? Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0) : 0);
       return sum + paid;
     }, 0);
 
