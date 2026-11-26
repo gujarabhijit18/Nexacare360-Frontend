@@ -9,7 +9,11 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:reception-billing": "node --test scripts/test-reception-billing.mjs"
+    "test:reception-billing": "node --test scripts/test-reception-billing.mjs",
+    "test:reception-tokens": "node --test scripts/test-reception-token-status.mjs",
+    "test:reception": "node --test scripts/test-reception-billing.mjs scripts/test-reception-token-status.mjs",
+    "test:pharmacy-invoice": "node --test scripts/test-pharmacy-invoice-payload.mjs",
+    "test:stock-transaction": "node --test scripts/test-stock-transaction-payload.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.11",

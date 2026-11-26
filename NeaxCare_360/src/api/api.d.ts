@@ -1833,10 +1833,43 @@ export declare const downloadMedicineBulkTemplateApi: () => Promise<any>;
 export declare const uploadMedicinesBulkApi: (formDataOrPayload: any) => Promise<ApiResponse<any>>;
 export declare const exportMedicinesApi: (params?: Record<string, any>) => Promise<any>;
 
+export interface StockTransactionCreatePayload {
+  item_id: number;
+  warehouse_id?: number | null;
+  batch_id?: number | null;
+  transaction_type?: string | null;
+  type?: string | null;
+  quantity: number;
+  unit_cost?: number;
+  reference_type?: string | null;
+  reference_id?: number | null;
+  notes?: string | null;
+  target_warehouse_id?: number | null;
+  item_name?: string;
+  warehouse_name?: string;
+}
+
+export interface StockTransactionUpdatePayload {
+  item_id?: number | null;
+  warehouse_id?: number | null;
+  transaction_type?: string | null;
+  type?: string | null;
+  quantity?: number | null;
+  unit_cost?: number | null;
+  reference_type?: string | null;
+  reference_id?: number | null;
+  notes?: string | null;
+}
+
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
-export declare const createStockTransactionApi: (payload: any) => Promise<ApiResponse<any>>;
-export declare const updateStockTransactionApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const createStockTransactionApi: (
+  payload: StockTransactionCreatePayload | Record<string, any>
+) => Promise<ApiResponse<any>>;
+export declare const updateStockTransactionApi: (
+  id: number | string,
+  payload: StockTransactionUpdatePayload | Record<string, any>
+) => Promise<ApiResponse<any>>;
 export declare const deleteStockTransactionApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;

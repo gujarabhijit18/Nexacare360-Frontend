@@ -3515,6 +3515,27 @@ export const dispensePrescriptionApi = async (prescriptionId, payload = {}) => {
   });
 };
 
+const PHARMACY_PLACEHOLDER_BATCHES = new Set([
+  "",
+  "-",
+  "—",
+  "--",
+  "n/a",
+  "na",
+  "none",
+  "null",
+  "undefined",
+]);
+
+const sanitizePharmacyBatchNumber = (raw) => {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || PHARMACY_PLACEHOLDER_BATCHES.has(trimmed.toLowerCase())) {
+    return null;
+  }
+  return trimmed;
+};
+
 const normalizePharmacyInvoiceStatus = (val, fallback = "paid") => {
   if (val === undefined || val === null || String(val).trim() === "") return fallback;
   const raw = String(val).trim().toLowerCase();
@@ -3530,7 +3551,12 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
   if (payload.patient_id !== undefined) {
     const patNum = Number(payload.patient_id);
     sanitized.patient_id =
-      payload.patient_id !== null && Number.isInteger(patNum) && patNum > 0 ? patNum : null;
+      payload.patient_id !== null &&
+      Number.isInteger(patNum) &&
+      patNum > 0 &&
+      patNum < 100000000
+        ? patNum
+        : null;
   } else if (!isUpdate) {
     sanitized.patient_id = null;
   }
@@ -3593,22 +3619,25 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
       .map((item) => {
         if (!item || typeof item !== "object") return null;
         const medId = Number(item.medicine_id ?? item.medicineId);
-        if (!Number.isInteger(medId) || medId <= 0) return null;
+        if (!Number.isInteger(medId) || medId <= 0 || medId >= 100000000) return null;
         const qty = Math.max(1, Math.floor(Number(item.quantity ?? 1) || 1));
-        const cleanItem = {
-          medicine_id: medId,
-          quantity: qty,
-        };
         const rawUnitPrice = item.unit_price ?? item.unitPrice;
         const unitPriceNum = Number(rawUnitPrice);
-        if (rawUnitPrice !== undefined && rawUnitPrice !== null && Number.isFinite(unitPriceNum) && unitPriceNum > 0) {
-          cleanItem.unit_price = Number(unitPriceNum.toFixed(2));
-        }
-        const rawBatch = item.batch_number ?? item.batchNumber;
-        if (rawBatch !== undefined && rawBatch !== null && String(rawBatch).trim() !== "") {
-          cleanItem.batch_number = String(rawBatch).trim();
-        }
-        return cleanItem;
+        const cleanUnitPrice =
+          rawUnitPrice !== undefined &&
+          rawUnitPrice !== null &&
+          rawUnitPrice !== "" &&
+          Number.isFinite(unitPriceNum) &&
+          unitPriceNum > 0
+            ? Number(unitPriceNum.toFixed(2))
+            : null;
+        const cleanBatch = sanitizePharmacyBatchNumber(item.batch_number ?? item.batchNumber);
+        return {
+          medicine_id: medId,
+          quantity: qty,
+          unit_price: cleanUnitPrice,
+          batch_number: cleanBatch,
+        };
       })
       .filter(Boolean);
   } else if (!isUpdate) {
@@ -3626,6 +3655,12 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
 export const createInvoiceApi = async (payload) =>
   handlePharmacyRequest(async () => {
     const cleanPayload = sanitizePharmacyInvoicePayload(payload, false);
+    if ((!Array.isArray(cleanPayload?.items) || cleanPayload.items.length === 0) && cleanPayload?.prescription_id == null) {
+      throw {
+        message: "Please add at least one valid medicine item before creating an invoice.",
+        status: 422,
+      };
+    }
     const invalidateInvoiceRelatedCaches = () => {
       clearApiCache("/pharmacy/invoices");
       clearApiCache("/pharmacy/medicines");
@@ -4172,6 +4207,81 @@ export const getStockTransactionByIdApi = async (id) =>
     throw new Error(`Stock transaction ${id} was not found.`);
   });
 
+const STOCK_TX_MAX_DB_ID = 99999999;
+
+const parseOptionalStockTxInt = (val) => {
+  if (val === undefined || val === null || val === "" || typeof val === "boolean") return null;
+  const num = Number(val);
+  return Number.isInteger(num) && num > 0 && num <= STOCK_TX_MAX_DB_ID ? num : null;
+};
+
+const normalizeStockTxTypeApi = (rawVal, fallback = "INWARD") => {
+  if (rawVal === undefined || rawVal === null || String(rawVal).trim() === "") return fallback;
+  const raw = String(rawVal).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (raw === "stock_in" || raw === "in" || raw === "inward") return "INWARD";
+  if (raw === "stock_out" || raw === "out" || raw === "outward") return "OUTWARD";
+  if (raw === "adjustment" || raw === "adj") return "ADJUSTMENT";
+  if (raw === "transfer" || raw === "stock_transfer") return "TRANSFER";
+  if (raw === "return" || raw === "returns") return "RETURN";
+  return String(rawVal).trim().toUpperCase();
+};
+
+export const sanitizeStockTransactionCreatePayload = (payload = {}) => {
+  const itemId = parseOptionalStockTxInt(payload.item_id ?? payload.itemId);
+  const warehouseId = parseOptionalStockTxInt(payload.warehouse_id ?? payload.warehouseId);
+  const batchId = parseOptionalStockTxInt(payload.batch_id ?? payload.batchId);
+  const txType = normalizeStockTxTypeApi(
+    payload.transaction_type ?? payload.transactionType ?? payload.type,
+    "INWARD"
+  );
+  const qtyNum = Number(payload.quantity ?? 1);
+  const qty = Number.isFinite(qtyNum) && qtyNum >= 1 ? Math.floor(qtyNum) : 1;
+  const rawUnitCost = Number(payload.unit_cost ?? payload.unitCost ?? 0);
+  const unitCost = Number.isFinite(rawUnitCost) && rawUnitCost >= 0 ? Number(rawUnitCost.toFixed(2)) : 0;
+  const rawRefType = payload.reference_type ?? payload.referenceType;
+  const referenceType =
+    rawRefType !== undefined && rawRefType !== null && String(rawRefType).trim() !== ""
+      ? String(rawRefType).trim().toUpperCase()
+      : null;
+  const referenceId = parseOptionalStockTxInt(payload.reference_id ?? payload.referenceId);
+  const notes =
+    payload.notes !== undefined && payload.notes !== null && String(payload.notes).trim() !== ""
+      ? String(payload.notes).trim()
+      : null;
+  const targetWarehouseId = parseOptionalStockTxInt(
+    payload.target_warehouse_id ?? payload.targetWarehouseId
+  );
+
+  return {
+    item_id: itemId || 0,
+    warehouse_id: warehouseId,
+    batch_id: batchId,
+    transaction_type: txType,
+    type: txType,
+    quantity: qty,
+    unit_cost: unitCost,
+    reference_type: referenceType,
+    reference_id: referenceId,
+    notes,
+    target_warehouse_id: targetWarehouseId,
+  };
+};
+
+export const sanitizeStockTransactionUpdatePayload = (payload = {}) => {
+  const base = sanitizeStockTransactionCreatePayload(payload);
+  return {
+    item_id: base.item_id > 0 ? base.item_id : null,
+    warehouse_id: base.warehouse_id,
+    transaction_type: base.transaction_type,
+    type: base.type,
+    quantity: base.quantity,
+    unit_cost: base.unit_cost,
+    reference_type: base.reference_type,
+    reference_id: base.reference_id,
+    notes: base.notes,
+  };
+};
+
 export const createStockTransactionApi = async (payload) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
@@ -4180,34 +4290,24 @@ export const createStockTransactionApi = async (payload) =>
     clearApiCache("/inventory/reorder-alerts");
     clearApiCache("/pharmacy/low-stock");
 
-    let rawType = String(payload.transaction_type || payload.type || 'inward').toLowerCase().trim();
-    if (rawType === 'stock in' || rawType === 'stock_in' || rawType === 'in') rawType = 'inward';
-    if (rawType === 'stock out' || rawType === 'stock_out' || rawType === 'out') rawType = 'outward';
+    const primaryPayload = sanitizeStockTransactionCreatePayload(payload);
+    if (!primaryPayload.item_id || primaryPayload.item_id <= 0) {
+      throw { message: "Please select a valid inventory item.", status: 422 };
+    }
+    if (
+      primaryPayload.transaction_type === "TRANSFER" &&
+      !primaryPayload.target_warehouse_id
+    ) {
+      throw {
+        message: "Please select a valid Target Warehouse for TRANSFER transactions.",
+        status: 422,
+      };
+    }
 
-    const itemId = Math.max(1, Math.floor(Number(payload.item_id || 1)));
-    const qty = Math.max(1, Math.floor(Number(payload.quantity || 1)));
-    const unitCost = Math.max(0, Number(payload.unit_cost || 0));
-    const validWhId = payload.warehouse_id != null && !isNaN(Number(payload.warehouse_id)) && Number(payload.warehouse_id) > 0
-      ? Number(payload.warehouse_id)
-      : null;
-    const validRefId = payload.reference_id != null && !isNaN(Number(payload.reference_id)) && Number(payload.reference_id) > 0
-      ? Number(payload.reference_id)
-      : null;
-    const itemName = payload.item_name || `Item #${itemId}`;
-    const warehouseName = payload.warehouse_name || (validWhId ? `Warehouse #${validWhId}` : "Main Warehouse");
-
-    // Direct clean payload for POST /api/v1/inventory/transactions adhering to StockTransactionCreate
-    const primaryPayload = {
-      item_id: itemId,
-      quantity: qty,
-      transaction_type: rawType.toUpperCase(),
-      type: rawType.toUpperCase(),
-      unit_cost: unitCost,
-      ...(validWhId ? { warehouse_id: validWhId } : {}),
-      ...(validRefId ? { reference_id: validRefId } : {}),
-      ...(payload.reference_type ? { reference_type: String(payload.reference_type).toUpperCase().trim() } : {}),
-      notes: payload.notes ? String(payload.notes).trim() : 'Inward restock from vendor',
-    };
+    const itemName = payload?.item_name || `Item #${primaryPayload.item_id}`;
+    const warehouseName =
+      payload?.warehouse_name ||
+      (primaryPayload.warehouse_id ? `Warehouse #${primaryPayload.warehouse_id}` : "Main Warehouse");
 
     console.log('[API] Triggering POST /api/v1/inventory/transactions:', primaryPayload);
 
@@ -4275,17 +4375,20 @@ export const createStockTransactionApi = async (payload) =>
     const newTx = {
       id: created.id || Date.now(),
       transaction_number: created.transaction_number || mockTxNumber,
-      item_id: itemId,
-      item_name: itemName,
-      warehouse_id: validWhId,
-      warehouse_name: warehouseName,
-      transaction_type: rawType.toUpperCase(),
-      quantity: qty,
-      unit_cost: unitCost,
-      reference_type: payload.reference_type ? String(payload.reference_type).toUpperCase().trim() : 'PURCHASE_ORDER',
-      reference_id: validRefId,
-      notes: primaryPayload.notes,
-      ...(payload.target_warehouse_id ? { target_warehouse_id: Number(payload.target_warehouse_id) } : {}),
+      item_id: created.item_id ?? primaryPayload.item_id,
+      item_name: created.item_name ?? itemName,
+      warehouse_id: created.warehouse_id ?? primaryPayload.warehouse_id,
+      warehouse_name: created.warehouse_name ?? warehouseName,
+      batch_id: primaryPayload.batch_id,
+      transaction_type: created.transaction_type ?? primaryPayload.transaction_type,
+      type: created.type ?? primaryPayload.type,
+      quantity: created.quantity ?? primaryPayload.quantity,
+      unit_cost: created.unit_cost ?? primaryPayload.unit_cost,
+      total_value: created.total_value ?? Number((primaryPayload.quantity * primaryPayload.unit_cost).toFixed(2)),
+      reference_type: created.reference_type ?? primaryPayload.reference_type,
+      reference_id: created.reference_id ?? primaryPayload.reference_id,
+      notes: created.notes ?? primaryPayload.notes,
+      target_warehouse_id: primaryPayload.target_warehouse_id,
       transaction_date: created.transaction_date || new Date().toISOString(),
       created_at: created.created_at || new Date().toISOString()
     };
@@ -4303,28 +4406,39 @@ export const createStockTransactionApi = async (payload) =>
 export const updateStockTransactionApi = async (id, payload) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
+    clearApiCache("/inventory/items");
+    clearApiCache("/inventory/stock-summary");
+    clearApiCache("/inventory/reorder-alerts");
 
     const numericId = String(id).replace(/\D/g, "") || id;
-    const endpoints = [
-      { method: 'put', url: `/inventory/stock-transactions/${numericId}` },
-    ];
+    const updatePayload = sanitizeStockTransactionUpdatePayload(payload);
 
-    for (const ep of endpoints) {
-      try {
-        await api[ep.method](ep.url, payload);
-        break;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
+    let backendRes = null;
+    try {
+      const res = await api.put(`/inventory/stock-transactions/${numericId}`, updatePayload);
+      backendRes = res?.data;
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status !== 404 && status !== 405 && status !== 403) {
+        throw {
+          message: getApiErrorMessage(err),
+          status,
+        };
       }
     }
 
+    const updatedData = backendRes?.data ?? backendRes ?? { id, ...updatePayload };
     const txs = getLocalTransactions();
-    const updated = txs.map(t => String(t.id) === String(id) ? { ...t, ...payload, updated_at: new Date().toISOString() } : t);
+    const updated = txs.map((t) =>
+      String(t.id) === String(id)
+        ? { ...t, ...updatePayload, ...updatedData, updated_at: new Date().toISOString() }
+        : t
+    );
     saveLocalTransactions(updated);
     return {
       success: true,
-      message: "Stock transaction updated successfully",
-      data: { id, ...payload }
+      message: (typeof backendRes?.message === "string" && backendRes.message) || "Stock transaction updated successfully",
+      data: updatedData
     };
   });
 

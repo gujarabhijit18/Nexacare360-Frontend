@@ -2015,7 +2015,7 @@ export function NurseShiftsPage() {
       </div>
 
       {/* Metrics Row matching Patient Management BentoGrid */}
-      <BentoGrid className="!grid !grid-cols-2 lg:!grid-cols-5 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+      <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(160px,1fr))] !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         <BentoCell>
           <StatCard
             title="Shift Timing"
@@ -2160,13 +2160,13 @@ export function NurseShiftsPage() {
       {activeTab === 'shifts' && (
         <div className="space-y-5">
           {/* Weekly Staff Schedule (GET /api/v1/staff/{staff_id}/schedule) */}
-          <GlassCard className="p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+          <GlassCard className="p-5 space-y-5 min-w-0 overflow-hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800/60 shrink-0">
                   <CalendarRange size={18} className="stroke-[2.2]" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
                       Weekly Staff Schedule
@@ -2182,10 +2182,11 @@ export function NurseShiftsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
-                  <Clock3 size={14} className="text-indigo-500" />
-                  Active Shift: <strong className="text-neutral-900 dark:text-white ml-0.5">{shiftTiming}</strong>
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="inline-flex items-center gap-1.5 flex-wrap max-w-full px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
+                  <Clock3 size={14} className="text-indigo-500 shrink-0" />
+                  <span>Active Shift:</span>
+                  <strong className="text-neutral-900 dark:text-white break-words">{shiftTiming}</strong>
                 </span>
                 <RefreshButton
                   onClick={() => fetchShiftData(true)}
@@ -2195,7 +2196,7 @@ export function NurseShiftsPage() {
             </div>
 
             {/* 7-Day Weekly Shift Timings Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(155px,1fr))] gap-3 min-w-0">
               {DAYS.map((dayKey) => {
                 const apiDay = DAY_TO_API[dayKey];
                 const slotsForDay = dutySchedule.filter(
@@ -2207,7 +2208,7 @@ export function NurseShiftsPage() {
                 return (
                   <div
                     key={dayKey}
-                    className={`rounded-xl p-3.5 border transition-all ${
+                    className={`rounded-xl p-3.5 border transition-all min-w-0 overflow-hidden ${
                       isToday
                         ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-700/60 ring-2 ring-blue-500/20 shadow-xs'
                         : slotsForDay.length > 0
@@ -2215,33 +2216,33 @@ export function NurseShiftsPage() {
                         : 'bg-neutral-50/40 dark:bg-neutral-900/40 border-dashed border-neutral-200 dark:border-neutral-800/60 opacity-80'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap mb-2 min-w-0">
+                      <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200 min-w-0 truncate">
                         {DAY_FULL_NAMES[dayKey]}
                       </span>
                       {isToday && (
-                        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
+                        <span className="shrink-0 text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
                           Today
                         </span>
                       )}
                     </div>
 
                     {slotsForDay.length > 0 ? (
-                      <div className="space-y-2">
+                      <div className="space-y-2 min-w-0">
                         {slotsForDay.map((slot) => (
                           <div
                             key={slot.id}
-                            className="bg-white dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200/80 dark:border-neutral-800 shadow-2xs"
+                            className="bg-white dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200/80 dark:border-neutral-800 shadow-2xs min-w-0 overflow-hidden"
                           >
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-400">
-                              <Clock size={12} className="shrink-0" />
-                              <span>
+                            <div className="flex items-start gap-1.5 min-w-0 text-xs font-bold text-blue-700 dark:text-blue-400">
+                              <Clock size={12} className="shrink-0 mt-0.5" />
+                              <span className="min-w-0 break-words leading-snug">
                                 {formatShiftTime(slot.start_time)} - {formatShiftTime(slot.end_time)}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                              <span>{shiftTitle}</span>
-                              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            <div className="flex items-center justify-between gap-1.5 flex-wrap mt-1.5 min-w-0 text-[11px] text-neutral-500 dark:text-neutral-400">
+                              <span className="min-w-0 break-words">{shiftTitle}</span>
+                              <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-600 dark:text-emerald-400">
                                 {formatSlotDuration(slot)}
                               </span>
                             </div>
@@ -2261,45 +2262,45 @@ export function NurseShiftsPage() {
             </div>
 
             {/* Staff Member Assignment Details */}
-            <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800">
+            <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800 min-w-0 overflow-hidden">
               <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 flex items-center gap-2">
-                <Briefcase size={14} className="text-indigo-500" />
+                <Briefcase size={14} className="text-indigo-500 shrink-0" />
                 Assigned Staff Details & Duty Profile
               </h5>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
-                <div>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3 text-xs min-w-0">
+                <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff Name</span>
-                  <span className="font-bold text-neutral-900 dark:text-white truncate block">
+                  <span className="font-bold text-neutral-900 dark:text-white break-words block">
                     {displayNurseName}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff ID / Code</span>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {resolvedStaffId || staffDetails?.id ? `#${resolvedStaffId || staffDetails?.id}` : `#${nurseDetails?.id || activeNurseId}`} {displayNurseCode ? `(${displayNurseCode})` : ''}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Department / Unit</span>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {shiftWard}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Role</span>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 block">
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {nurseDetails?.role_name || staffDetails?.role_name || currentUser?.role || '—'}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Assigned Shift</span>
-                  <span className="font-semibold text-blue-600 dark:text-blue-400 block">
+                  <span className="font-semibold text-blue-600 dark:text-blue-400 break-words block">
                     {shiftTitle}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Shift Timing</span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400 block">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 break-words block">
                     {shiftTiming}
                   </span>
                 </div>
@@ -2307,9 +2308,9 @@ export function NurseShiftsPage() {
             </div>
           </GlassCard>
 
-          <GlassCard className="p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-              <div className="flex items-center gap-3">
+          <GlassCard className="p-5 min-w-0 overflow-hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800/60 shrink-0">
                   <Calendar size={18} className="stroke-[2.2]" />
                 </div>
@@ -2432,13 +2433,13 @@ export function NurseShiftsPage() {
 
       {/* 2. Attendance Log Tab */}
       {activeTab === 'attendance' && (
-        <GlassCard className="p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-            <div className="flex items-center gap-3">
+        <GlassCard className="p-5 min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800/60 shrink-0">
                 <Clock size={18} className="stroke-[2.2]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
                     {nt.shifts.attendanceLogTitle}
@@ -2455,7 +2456,7 @@ export function NurseShiftsPage() {
             </div>
 
             {/* Action Buttons: Check In, Check Out, Record With Notes, Refresh */}
-            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <Button
                 variant={!isCheckedIn ? 'secondary' : 'outline'}
                 size="sm"

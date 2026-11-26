@@ -16,7 +16,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary, cleanPatientDisplayName, type TodayTokensSummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary, cleanPatientDisplayName, deriveAppointmentStatus, getAppointmentJourneySteps, type TodayTokensSummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { normalizeAppLanguage } from '@/i18n';
@@ -101,21 +101,6 @@ export function TokenQueuePage() {
     } catch {
       return dateStr;
     }
-  };
-
-  const getJourneySteps = (status?: string) => {
-    const s = (status || '').toLowerCase().trim();
-    const isConfirmed = s === 'confirmed' || s === 'checked in' || s === 'checked_in' || s === 'in consultation' || s === 'checked out' || s === 'checked_out' || s === 'completed';
-    const isCheckedIn = s === 'checked in' || s === 'checked_in' || s === 'in consultation' || s === 'checked out' || s === 'checked_out' || s === 'completed';
-    const isCheckedOut = s === 'checked out' || s === 'checked_out' || s === 'completed';
-    const isCompleted = s === 'completed';
-
-    return [
-      { label: 'Confirmed', isDone: isConfirmed },
-      { label: 'Check-In', isDone: isCheckedIn },
-      { label: 'Check-Out', isDone: isCheckedOut },
-      { label: 'Complete', isDone: isCompleted },
-    ];
   };
 
   const handleUpdateApptNotes = async () => {
@@ -1124,21 +1109,45 @@ export function TokenQueuePage() {
           const apiTime = data.appointment_time || data.time || data.slot_time;
           const apiPatient = data.patient?.name || data.patient_name || (data.patient ? `${data.patient.first_name || ''} ${data.patient.last_name || ''}`.trim() : '');
           const apiStatus = data.appointment_status || data.status;
+          const apiQueueStatus = data.queue_status || data.token_status || data.token?.status || data.token?.queue_status;
+          const apiCheckInTime = data.check_in_time || data.checked_in_at;
+          const apiCheckOutTime = data.check_out_time || data.checked_out_at;
+          const resolvedApptStatus = deriveAppointmentStatus({
+            appointmentStatus: apiStatus,
+            queueStatus: apiQueueStatus,
+            checkInTime: apiCheckInTime,
+            checkOutTime: apiCheckOutTime,
+            notes: apiNotes,
+          });
+
+          const updates: Partial<QueueToken> = {
+            ...(apiSymptoms ? { symptoms: apiSymptoms, reason: apiSymptoms } : {}),
+            ...(apiNotes !== undefined && apiNotes !== null ? { notes: apiNotes } : {}),
+            ...(apiDoc ? { doctorName: apiDoc } : {}),
+            ...(apiDept ? { departmentName: apiDept } : {}),
+            ...(apiDate ? { appointmentDate: apiDate } : {}),
+            ...(apiTime ? { appointmentTime: apiTime } : {}),
+            ...(apiPatient ? { patientName: apiPatient } : {}),
+            ...(apiQueueStatus ? { queueStatus: apiQueueStatus } : {}),
+            status: resolvedApptStatus,
+            appointmentStatus: resolvedApptStatus,
+          };
 
           setViewingApptToken((prev) => {
             if (!prev || (prev.tokenId !== token.tokenId && prev.appointmentId !== token.appointmentId)) return prev;
             return {
               ...prev,
-              ...(apiSymptoms ? { symptoms: apiSymptoms, reason: apiSymptoms } : {}),
-              ...(apiNotes !== undefined && apiNotes !== null ? { notes: apiNotes } : {}),
-              ...(apiDoc ? { doctorName: apiDoc } : {}),
-              ...(apiDept ? { departmentName: apiDept } : {}),
-              ...(apiDate ? { appointmentDate: apiDate } : {}),
-              ...(apiTime ? { appointmentTime: apiTime } : {}),
-              ...(apiPatient ? { patientName: apiPatient } : {}),
-              ...(apiStatus ? { status: apiStatus as any } : {}),
+              ...updates,
             };
           });
+
+          setTokens((prev) =>
+            prev.map((t) =>
+              t.tokenId === token.tokenId || t.appointmentId === token.appointmentId
+                ? { ...t, ...updates }
+                : t
+            )
+          );
 
           if (apiNotes) {
             setNotesInput(apiNotes);
@@ -1794,36 +1803,42 @@ export function TokenQueuePage() {
               </div>
 
               {/* Card 2: Appointment Journey */}
-              <div className="rounded-xl bg-neutral-50/50 dark:bg-slate-900/40 border border-neutral-200/80 dark:border-white/10 p-4 space-y-3.5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
-                    Appointment Journey
-                  </span>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-500/20">
-                    {viewingApptToken.status}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2 pt-1">
-                  {getJourneySteps(viewingApptToken.status).map((step, idx) => (
-                    <div key={idx} className="flex flex-col items-center gap-1.5 text-center">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${step.isDone ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-neutral-200 dark:bg-slate-800 text-neutral-400 dark:text-slate-500'}`}>
-                        <Check size={14} className="stroke-[2.5]" />
-                      </div>
-                      <span className={`text-[11px] ${step.isDone ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-neutral-400 dark:text-neutral-500 font-medium'}`}>
-                        {step.label}
+              {(() => {
+                const drawerApptStatus = viewingApptToken.appointmentStatus || viewingApptToken.status;
+                const drawerQueueLabel = viewingApptToken.queueStatus || viewingApptToken.tokenStatus || drawerApptStatus;
+                return (
+                  <div className="rounded-xl bg-neutral-50/50 dark:bg-slate-900/40 border border-neutral-200/80 dark:border-white/10 p-4 space-y-3.5 shadow-2xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                        Appointment Journey
+                      </span>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-500/20">
+                        {drawerApptStatus}
                       </span>
                     </div>
-                  ))}
-                </div>
 
-                <div className="border-t border-neutral-200/60 dark:border-white/5 pt-2.5">
-                  <div className="text-xs text-neutral-600 dark:text-neutral-400 flex items-center justify-between">
-                    <span>Queue: <span className="font-semibold text-neutral-900 dark:text-white uppercase">{viewingApptToken.status}</span></span>
-                    <span>Token: <span className="font-semibold text-neutral-900 dark:text-white">{viewingApptToken.tokenNumber}</span></span>
+                    <div className="grid grid-cols-4 gap-2 pt-1">
+                      {getAppointmentJourneySteps(drawerApptStatus).map((step, idx) => (
+                        <div key={idx} className="flex flex-col items-center gap-1.5 text-center">
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${step.isDone ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-neutral-200 dark:bg-slate-800 text-neutral-400 dark:text-slate-500'}`}>
+                            <Check size={14} className="stroke-[2.5]" />
+                          </div>
+                          <span className={`text-[11px] ${step.isDone ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-neutral-400 dark:text-neutral-500 font-medium'}`}>
+                            {step.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="border-t border-neutral-200/60 dark:border-white/5 pt-2.5">
+                      <div className="text-xs text-neutral-600 dark:text-neutral-400 flex items-center justify-between">
+                        <span>Queue: <span className="font-semibold text-neutral-900 dark:text-white uppercase">{drawerQueueLabel}</span></span>
+                        <span>Token: <span className="font-semibold text-neutral-900 dark:text-white">{viewingApptToken.tokenNumber}</span></span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Card 3: Symptoms */}
               <div className="rounded-xl border border-rose-200/60 dark:border-rose-500/20 bg-rose-50/25 dark:bg-rose-500/5 p-3.5 space-y-1 shadow-2xs">

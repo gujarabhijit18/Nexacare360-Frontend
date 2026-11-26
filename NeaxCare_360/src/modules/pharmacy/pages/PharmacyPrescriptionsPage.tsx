@@ -215,27 +215,42 @@ export function PharmacyPrescriptionsPage() {
     const invoiceItems = prescription.medicines.map((medName) => {
       const med = medicines.find((m) => m.name.toLowerCase() === medName.toLowerCase());
       return {
-        medicineId: med?.id ?? `MED-TEMP-${Date.now()}`,
+        medicineId: med?.id ?? '',
         medicineName: med?.name ?? medName,
-        unitPrice: med?.price ?? 50,
+        unitPrice: med?.price ?? 0,
         quantity: 1,
+        ...(!med
+          ? {
+              isNotAvailable: true,
+              availabilityError: `Medicine '${medName}' is not in system or not available`,
+            }
+          : {}),
       };
     });
 
     const patDisplayName = getPatientDisplayName(prescription);
-    const patientObj = patients.find(
-      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === patDisplayName.toLowerCase()
-    );
+    const patientObj =
+      (prescription.patientId
+        ? patients.find((p: any) => Number(p.id ?? p.patient_id) === prescription.patientId)
+        : undefined) ||
+      patients.find(
+        (p: any) =>
+          String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase() ===
+          patDisplayName.trim().toLowerCase()
+      );
+    const resolvedPatientId = patientObj?.id ?? patientObj?.patient_id ?? prescription.patientId;
     const prefilledPatientName = patientObj
-      ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+      ? `${patientObj.name || patientObj.full_name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim()} (#${patientObj.id ?? patientObj.patient_id})`
       : patDisplayName;
 
     navigate(`/${role}/pharmacy-billing`, {
       state: {
         prefilledInvoice: {
+          patientId: resolvedPatientId,
           patientName: prefilledPatientName,
           items: invoiceItems,
           prescriptionId: prescription.id,
+          prescriptionDbId: prescription.dbId,
         },
       },
     });
