@@ -420,6 +420,8 @@ interface LabContextType {
     testType: string;
     priority: 'Normal' | 'Urgent' | 'Critical';
     notes: string;
+    doctorId?: number | null;
+    appointmentId?: number | null;
   }) => void;
 
   updateOrderStatus: (orderId: string, status: TestOrder['status']) => void;
@@ -767,6 +769,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     testType: string;
     priority: 'Normal' | 'Urgent' | 'Critical';
     notes: string;
+    doctorId?: number | null;
+    appointmentId?: number | null;
   }) => {
     const isDuplicate = testOrders.some(
       o =>
@@ -797,20 +801,31 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const backendTestId = matchTest.id;
 
     try {
-      const matchDoctor = apiDoctors.find(d => {
-        const fName = d.first_name || '';
-        const lName = d.last_name || '';
-        const fullName = `Dr. ${fName} ${lName}`.trim().toLowerCase();
-        const fullNameWithoutDr = `${fName} ${lName}`.trim().toLowerCase();
-        const inputDoc = orderData.doctorName.toLowerCase();
-        return fullName === inputDoc || fullNameWithoutDr === inputDoc || d.name?.toLowerCase() === inputDoc;
-      });
-      const backendDoctorId = matchDoctor ? Number(matchDoctor.id) : null;
+      const parsedDoctorId = Number(orderData.doctorId);
+      let backendDoctorId: number | null =
+        Number.isFinite(parsedDoctorId) && parsedDoctorId > 0 ? parsedDoctorId : null;
+
+      if (backendDoctorId == null && orderData.doctorName) {
+        const matchDoctor = apiDoctors.find(d => {
+          const fName = d.first_name || '';
+          const lName = d.last_name || '';
+          const fullName = `Dr. ${fName} ${lName}`.trim().toLowerCase();
+          const fullNameWithoutDr = `${fName} ${lName}`.trim().toLowerCase();
+          const inputDoc = orderData.doctorName.toLowerCase();
+          return fullName === inputDoc || fullNameWithoutDr === inputDoc || d.name?.toLowerCase() === inputDoc;
+        });
+        backendDoctorId = matchDoctor ? Number(matchDoctor.id) : null;
+      }
+
+      const parsedAppointmentId = Number(orderData.appointmentId);
+      const backendAppointmentId =
+        Number.isFinite(parsedAppointmentId) && parsedAppointmentId > 0 ? parsedAppointmentId : null;
 
       const payload = {
         patient_id: Number(backendPatientId),
         lab_test_id: Number(backendTestId),
         doctor_id: backendDoctorId,
+        appointment_id: backendAppointmentId,
         priority: orderData.priority.toLowerCase(),
         notes: orderData.notes
       };
