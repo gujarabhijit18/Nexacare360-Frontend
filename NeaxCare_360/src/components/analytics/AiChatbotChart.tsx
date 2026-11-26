@@ -13,7 +13,7 @@ export function AiChatbotChart({ chart }: AiChatbotChartProps) {
   const { t } = useTranslation();
   const mappedData = useMemo(
     () =>
-      chart.data.map((item) => ({
+      (chart.data ?? []).map((item) => ({
         intent: formatLabelText(item.label),
         count: item.value,
       })),

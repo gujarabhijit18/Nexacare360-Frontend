@@ -47,7 +47,7 @@ export function AiChatbotKPICards({ metrics }: AiChatbotKPICardsProps) {
       },
       {
         title: t('analyticsReportsPage.aiChatbot.avgMessages'),
-        value: metrics.avg_messages_per_session.toFixed(1),
+        value: Number(metrics?.avg_messages_per_session ?? 0).toFixed(1),
         subtitle: t('analyticsReportsPage.aiChatbot.engagementDepth'),
         Icon: MessageSquare,
         iconClassName: 'text-violet-600 dark:text-violet-400',

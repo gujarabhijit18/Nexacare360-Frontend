@@ -20,16 +20,17 @@ const LANGUAGE_DOT_CLASSES = [
 
 export function VoiceReminderLanguageChart({ data }: VoiceReminderLanguageChartProps) {
   const { t } = useTranslation();
+  const rows = data ?? [];
   const chartData = useMemo(
     () =>
-      data.map((item) => ({
+      rows.map((item) => ({
         language: formatLanguageCode(item.language),
         calls: item.count,
       })),
-    [data]
+    [rows]
   );
 
-  const total = useMemo(() => data.reduce((sum, item) => sum + item.count, 0), [data]);
+  const total = useMemo(() => rows.reduce((sum, item) => sum + item.count, 0), [rows]);
 
   return (
     <ChartCardShell
@@ -47,7 +48,7 @@ export function VoiceReminderLanguageChart({ data }: VoiceReminderLanguageChartP
         showLegend={false}
       />
       <div className="mt-4 space-y-2">
-        {data.map((item, index) => {
+        {rows.map((item, index) => {
           const share = total > 0 ? Math.round((item.count / total) * 100) : 0;
           return (
             <div

@@ -101,6 +101,26 @@ import {
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
 
+const GENDER_AVATARS: Record<string, { src: string; alt: string }> = {
+  Male: { src: '/images/patient-male.svg', alt: 'Male' },
+  Female: { src: '/images/patient-female.svg', alt: 'Female' },
+  Other: { src: '/images/patient-other.svg', alt: 'Other' },
+};
+
+function PatientGenderAvatar({ gender, className }: { gender: string; className?: string }) {
+  const normalized = gender.trim().toLowerCase();
+  const key = normalized === 'male' ? 'Male' : normalized === 'female' ? 'Female' : normalized === 'other' ? 'Other' : '';
+  const avatar = GENDER_AVATARS[key] ?? { src: '/images/patient-default.svg', alt: 'Patient' };
+  return (
+    <img
+      key={avatar.src}
+      src={avatar.src}
+      alt={avatar.alt}
+      className={className ?? 'h-11 w-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 object-cover shrink-0'}
+    />
+  );
+}
+
 function displayName(p: PatientApi) {
   const rawName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
   if (!rawName) return '';
@@ -4538,7 +4558,10 @@ export function PatientsPage() {
               <User className="text-cyan-600 inline mr-2 shrink-0" size={20} />
               {modalMode === 'add' ? t('patientsPage.form.registerTitle') : t('patientsPage.form.updateTitle')}
             </SheetTitle>
-            <SheetCloseButton className="self-end sm:self-center shrink-0" />
+            <div className="flex items-center gap-2 self-end sm:self-center sm:ml-auto shrink-0">
+              <PatientGenderAvatar gender={gender} />
+              <SheetCloseButton className="shrink-0" />
+            </div>
           </SheetHeader>
 
           <SheetBody className="px-4 sm:px-6 min-w-0">
@@ -4621,22 +4644,27 @@ export function PatientsPage() {
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                     {t('patientsPage.form.fields.gender')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
-                  <select
-                    className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
-                      } px-3 py-2 text-neutral-800 dark:text-white`}
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                  >
-                    <option value="">{t('patientsPage.form.fields.selectGender')}</option>
-                    {GENDERS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-                  {formErrors.gender && (
-                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.gender}</p>
-                  )}
+                  <div className="flex items-start gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <select
+                        className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
+                          } px-3 py-2 text-neutral-800 dark:text-white`}
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value)}
+                      >
+                        <option value="">{t('patientsPage.form.fields.selectGender')}</option>
+                        {GENDERS.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+                      {formErrors.gender && (
+                        <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.gender}</p>
+                      )}
+                    </div>
+                    <PatientGenderAvatar gender={gender} />
+                  </div>
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
