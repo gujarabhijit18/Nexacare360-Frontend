@@ -1052,6 +1052,29 @@ const mapDischargeToClearanceStatus = (discharge: ActiveDischarge): ClearanceSta
   discharge_status: discharge.discharge_status,
 });
 
+const hasFinalBillToFetch = (
+  clearance: ClearanceStatus | null | undefined,
+  discharge: ActiveDischarge | null | undefined,
+): boolean =>
+  Boolean(
+    isValidNumericId(clearance?.final_bill_id) ||
+    isValidNumericId(clearance?.billing_id) ||
+    clearance?.billing_cleared ||
+    isValidNumericId(discharge?.final_bill_id) ||
+    isValidNumericId(discharge?.billing_id) ||
+    discharge?.billing_cleared,
+  );
+
+const hasGatePassToFetch = (
+  clearance: ClearanceStatus | null | undefined,
+  discharge: ActiveDischarge | null | undefined,
+): boolean =>
+  Boolean(
+    clearance?.doctor_approved ||
+    discharge?.doctor_approved ||
+    Boolean(discharge && cleanDisplayValue(discharge.gate_pass_number)),
+  );
+
 type DischargeNextAction =
   | 'clear_pharmacy'
   | 'generate_final_bill'
@@ -1870,18 +1893,16 @@ const DischargeClearancesPage: React.FC = () => {
       }
       if (clearanceData) setClearance(clearanceData);
 
-      try {
-        const billRes = await getFinalBillApi(dischargeId);
-        setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
-      } catch {
-        setFinalBill(null);
+      if (hasFinalBillToFetch(clearanceData, dischargeRecord)) {
+        try {
+          const billRes = await getFinalBillApi(dischargeId);
+          setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
+        } catch {
+          setFinalBill(null);
+        }
       }
 
-      const gateReady =
-        Boolean(clearanceData?.doctor_approved) ||
-        Boolean(clearanceData?.ready_for_discharge) ||
-        Boolean(dischargeRecord?.gate_pass_number);
-      if (gateReady) {
+      if (hasGatePassToFetch(clearanceData, dischargeRecord)) {
         try {
           const gateRes = await getGatePassApi(dischargeId);
           setGatePass(gateRes.data);
@@ -2460,10 +2481,9 @@ const DischargeClearancesPage: React.FC = () => {
           await fetchInitiateMeta();
         }
 
-        const [dischargeRes, clearanceRes, billRes] = await Promise.all([
+        const [dischargeRes, clearanceRes] = await Promise.all([
           getDischargeByIdApi(dischargeId),
           getClearanceStatusApi(dischargeId),
-          getFinalBillApi(dischargeId).catch(() => null),
         ]);
 
         setDischarge(dischargeRes.data);
@@ -2476,17 +2496,18 @@ const DischargeClearancesPage: React.FC = () => {
         }
         setClearance(clearanceData);
 
-        if (billRes && billRes.data) {
-          setFinalBill(normalizeFinalBillFromApi(billRes.data) ?? normalizeFinalBillFromApi(billRes));
+        if (hasFinalBillToFetch(clearanceData, dischargeRes.data)) {
+          try {
+            const billRes = await getFinalBillApi(dischargeId);
+            setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
+          } catch {
+            setFinalBill(null);
+          }
         } else {
           setFinalBill(null);
         }
 
-        const gateReady =
-          clearanceData.doctor_approved ||
-          clearanceData.ready_for_discharge ||
-          Boolean(cleanDisplayValue(dischargeRes.data.gate_pass_number));
-        if (gateReady) {
+        if (hasGatePassToFetch(clearanceData, dischargeRes.data)) {
           try {
             const gateRes = await getGatePassApi(dischargeId);
             setGatePass(gateRes.data);
