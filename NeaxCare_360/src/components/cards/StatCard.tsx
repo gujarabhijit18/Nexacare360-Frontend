@@ -50,16 +50,22 @@ function StatCardComponent({
       {...props}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${styles.bg} ${styles.text} ${styles.darkBg} ${styles.darkText}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${styles.bg} ${styles.text} ${styles.darkBg} ${styles.darkText}`}>
             <Icon size={18} strokeWidth={2.5} />
           </div>
-          <span className="text-xl font-bold text-neutral-900 dark:text-white">{value}</span>
+          <span
+            className={`min-w-0 text-right font-bold text-neutral-900 dark:text-white leading-tight break-words ${
+              typeof value === 'string' && value.length > 8 ? 'text-base sm:text-[17px]' : 'text-xl sm:text-2xl'
+            }`}
+          >
+            {value}
+          </span>
         </div>
         <div className="flex flex-col">
-          <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{title}</span>
+          <span className="text-xs sm:text-[13px] font-semibold text-neutral-600 dark:text-neutral-300">{title}</span>
           {hint && hint.trim().toLowerCase() !== title.trim().toLowerCase() && (
-            <span className="mt-0.5 truncate text-[10px] text-neutral-400 dark:text-neutral-500">{hint}</span>
+            <span className="mt-0.5 truncate text-[11px] text-neutral-500 dark:text-neutral-400">{hint}</span>
           )}
         </div>
       </div>
