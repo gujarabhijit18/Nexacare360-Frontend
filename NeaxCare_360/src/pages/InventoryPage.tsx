@@ -65,6 +65,9 @@ import api, {
   downloadInventoryBulkTemplateApi,
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
+  downloadVendorsBulkTemplateApi,
+  uploadVendorsBulkApi,
+  exportVendorsApi,
   listStockTransactionsApi,
   getStockTransactionByIdApi,
   createStockTransactionApi,
@@ -792,6 +795,13 @@ export const InventoryPage: React.FC = () => {
   const [isExporting, setIsExporting] = useState(false);
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
 
+  const vendorFileInputRef = useRef<HTMLInputElement>(null);
+  const vendorExportDropdownRef = useRef<HTMLDivElement>(null);
+  const [isDownloadingVendorTemplate, setIsDownloadingVendorTemplate] = useState(false);
+  const [isUploadingVendorBulk, setIsUploadingVendorBulk] = useState(false);
+  const [isExportingVendors, setIsExportingVendors] = useState(false);
+  const [vendorExportDropdownOpen, setVendorExportDropdownOpen] = useState(false);
+
   // Sorting & Pagination States (Items)
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -1385,6 +1395,18 @@ export const InventoryPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [exportDropdownOpen]);
 
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (vendorExportDropdownRef.current && !vendorExportDropdownRef.current.contains(e.target as Node)) {
+        setVendorExportDropdownOpen(false);
+      }
+    }
+    if (vendorExportDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [vendorExportDropdownOpen]);
+
   // 1. Download Bulk Template Handler (GET /api/v1/inventory/items/bulk-template)
   const handleDownloadBulkTemplate = async () => {
     setIsDownloadingTemplate(true);
@@ -1719,6 +1741,99 @@ export const InventoryPage: React.FC = () => {
       toast.error('Failed to export inventory. Please try again.');
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    }, 300);
+  };
+
+  // GET /api/v1/vendors/bulk-template
+  const handleDownloadVendorBulkTemplate = async () => {
+    setIsDownloadingVendorTemplate(true);
+    try {
+      const res = await downloadVendorsBulkTemplateApi();
+      if (res?.blob && res.blob.size > 0) {
+        triggerBlobDownload(res.blob, res.filename || 'vendors_bulk_template.xlsx');
+        toast.success(t('inventoryPage.vendors.bulk.templateDownloaded', 'Vendors bulk template downloaded successfully.'));
+        return;
+      }
+      throw new Error('Empty template response');
+    } catch (error: any) {
+      console.warn('Failed to fetch vendors bulk template, generating fallback:', error);
+      try {
+        const templateData = [
+          ['name', 'vendor_type', 'service_type', 'contact_person', 'email', 'phone', 'address', 'gst_number', 'status'],
+          ['Novartis Global Logistics', 'inventory', 'Pharmaceuticals', 'Rajesh Sharma', 'orders@novartis.example', '+919823411223', 'MIDC Area, Pune', '27AABCA1234F1Z5', 'Active'],
+          ['BioMed Devices India', 'inventory', 'Medical Equipment', 'Priya Deshmukh', 'sales@biomed.example', '+919890188776', 'Andheri West, Mumbai', '27AACPB9876D1Z2', 'Active'],
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 28 }, { wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 28 }, { wch: 16 }, { wch: 28 }, { wch: 18 }, { wch: 10 },
+        ];
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Vendors_Template');
+        XLSX.writeFile(workbook, 'vendors_bulk_template.xlsx');
+        toast.success(t('inventoryPage.vendors.bulk.templateDownloaded', 'Vendors bulk template downloaded successfully.'));
+      } catch (fallbackErr: any) {
+        showApiError(fallbackErr, t('inventoryPage.vendors.bulk.templateFailed', 'Failed to download vendors bulk template.'));
+      }
+    } finally {
+      setIsDownloadingVendorTemplate(false);
+    }
+  };
+
+  // POST /api/v1/vendors/bulk-upload
+  const handleVendorBulkUploadFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingVendorBulk(true);
+    try {
+      const res: any = await uploadVendorsBulkApi(file);
+      const msg = res?.message || t('inventoryPage.vendors.bulk.uploadSuccess', 'Vendors bulk upload processed successfully.');
+      toast.success(msg);
+      loadVendorsOnly();
+    } catch (error: any) {
+      console.error('Failed to bulk upload vendors:', error);
+      showApiError(error, t('inventoryPage.vendors.bulk.uploadFailed', 'Vendors bulk upload failed. Please verify your file format.'));
+    } finally {
+      setIsUploadingVendorBulk(false);
+      if (e.target) {
+        e.target.value = '';
+      }
+    }
+  };
+
+  // GET /api/v1/vendors/export
+  const handleExportVendors = async (format: 'excel' | 'pdf' = 'excel') => {
+    setIsExportingVendors(true);
+    setVendorExportDropdownOpen(false);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const res = await exportVendorsApi({ format });
+      if (res?.blob && res.blob.size > 0) {
+        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+        triggerBlobDownload(res.blob, res.filename || `vendors_export_${todayStr}.${ext}`);
+        toast.success(t('inventoryPage.vendors.bulk.exportSuccess', { format: ext.toUpperCase(), defaultValue: `Vendors exported successfully as ${ext.toUpperCase()}!` }));
+        loadVendorsOnly();
+        return;
+      }
+      throw new Error('Empty export response');
+    } catch (error: any) {
+      console.error('Failed to export vendors:', error);
+      showApiError(error, t('inventoryPage.vendors.bulk.exportFailed', 'Failed to export vendors. Please try again.'));
+    } finally {
+      setIsExportingVendors(false);
     }
   };
 
@@ -3372,8 +3487,95 @@ export const InventoryPage: React.FC = () => {
           <div className="space-y-4 min-w-0">
 
             {/* Header section */}
-            <div className="border-b border-neutral-200 dark:border-white/10 pb-2">
+            <div className="border-b border-neutral-200 dark:border-white/10 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 dark:text-white break-words">{t('inventoryPage.vendors.sectionTitle', 'Supply Chain & Vendors Registry')}</h4>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <input
+                  type="file"
+                  ref={vendorFileInputRef}
+                  onChange={handleVendorBulkUploadFileChange}
+                  accept=".csv,.xlsx,.xls"
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleDownloadVendorBulkTemplate}
+                  disabled={isDownloadingVendorTemplate}
+                  title={t('inventoryPage.vendors.bulk.downloadTemplateTitle', 'Download Bulk Template')}
+                  className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] px-2.5 sm:px-3 text-xs font-bold text-neutral-700 dark:text-neutral-200 shadow-xs hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {isDownloadingVendorTemplate ? (
+                    <Loader2 size={14} className="animate-spin text-emerald-600 shrink-0" />
+                  ) : (
+                    <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+                  )}
+                  <span className="hidden md:inline">{t('inventoryPage.actions.downloadTemplate', 'Download Template')}</span>
+                  <span className="md:hidden">{t('inventoryPage.actions.template', 'Template')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => vendorFileInputRef.current?.click()}
+                  disabled={isUploadingVendorBulk}
+                  title={t('inventoryPage.vendors.bulk.uploadTitle', 'Upload Vendors Bulk')}
+                  className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] px-2.5 sm:px-3 text-xs font-bold text-neutral-700 dark:text-neutral-200 shadow-xs hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {isUploadingVendorBulk ? (
+                    <Loader2 size={15} className="animate-spin text-indigo-600" />
+                  ) : (
+                    <Upload size={15} className="text-indigo-600 shrink-0" />
+                  )}
+                  <span className="hidden sm:inline">{t('inventoryPage.actions.bulkUpload', 'Bulk Upload')}</span>
+                  <span className="sm:hidden">{t('inventoryPage.actions.upload', 'Upload')}</span>
+                </button>
+                <div className="relative shrink-0" ref={vendorExportDropdownRef}>
+                  <div className="inline-flex rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-xs hover:border-blue-300 transition-all">
+                    <button
+                      type="button"
+                      onClick={() => handleExportVendors('excel')}
+                      disabled={isExportingVendors}
+                      title={t('inventoryPage.vendors.bulk.exportTitle', 'Export Vendors')}
+                      className="flex h-10 items-center justify-center gap-1.5 px-2.5 sm:px-3 text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:bg-blue-50/50 hover:text-blue-700 transition-all disabled:opacity-50 cursor-pointer rounded-l-lg"
+                    >
+                      {isExportingVendors ? (
+                        <Loader2 size={14} className="animate-spin text-blue-600" />
+                      ) : (
+                        <Download size={14} className="text-blue-600 shrink-0" />
+                      )}
+                      <span className="hidden sm:inline">{t('inventoryPage.vendors.bulk.exportVendors', 'Export Vendors')}</span>
+                      <span className="sm:hidden">{t('inventoryPage.actions.export', 'Export')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVendorExportDropdownOpen((prev) => !prev)}
+                      disabled={isExportingVendors}
+                      title={t('inventoryPage.actions.moreExportOptions', 'More export options')}
+                      className="flex h-10 items-center px-2 text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:text-neutral-200 border-l border-neutral-200 dark:border-white/10 hover:bg-neutral-50 hover:dark:bg-white/5 dark:bg-white/5 transition-all disabled:opacity-50 cursor-pointer rounded-r-lg"
+                    >
+                      <ChevronDown size={14} className={`transition-transform duration-200 ${vendorExportDropdownOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+                  {vendorExportDropdownOpen && (
+                    <div className="absolute right-0 mt-1.5 z-50 w-44 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-1.5 shadow-lg">
+                      <button
+                        type="button"
+                        onClick={() => handleExportVendors('excel')}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-blue-50 hover:text-blue-700 transition-colors text-left cursor-pointer"
+                      >
+                        <FileSpreadsheet size={14} className="text-emerald-600" />
+                        <span>{t('inventoryPage.actions.exportExcel', 'Export Excel (.xlsx)')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportVendors('pdf')}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-rose-50 hover:text-rose-700 transition-colors text-left cursor-pointer"
+                      >
+                        <Download size={14} className="text-rose-600" />
+                        <span>{t('inventoryPage.actions.exportPdf', 'Export PDF (.pdf)')}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-neutral-200 dark:border-white/10 bg-gradient-to-br from-white via-neutral-50 to-white p-3.5 shadow-sm">
