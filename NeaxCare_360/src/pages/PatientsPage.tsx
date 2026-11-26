@@ -714,6 +714,60 @@ function getPincodeError(pincode: string): string | undefined {
   return undefined;
 }
 
+function getWeightError(value: string, options?: { allowIncomplete?: boolean }): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (options?.allowIncomplete && /^\d+\.$/.test(trimmed)) return undefined;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+    return 'Enter a valid weight in kg (e.g. 72.5).';
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) {
+    return 'Enter a valid weight in kg (e.g. 72.5).';
+  }
+  if (parsed <= 0) {
+    return 'Weight must be greater than 0.';
+  }
+  if (parsed < 0.5 || parsed > 500) {
+    return 'Weight must be between 0.5 and 500 kg.';
+  }
+  return undefined;
+}
+
+function getBloodPressureError(value: string, options?: { allowIncomplete?: boolean }): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/[^0-9/]/.test(trimmed) || trimmed.split('/').length > 2) {
+    return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+  }
+  if (options?.allowIncomplete) {
+    if (!trimmed.includes('/')) {
+      if (trimmed.length <= 3) return undefined;
+      return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+    }
+    if (trimmed.endsWith('/')) return undefined;
+  }
+  if (!/^\d{2,3}\/\d{2,3}$/.test(trimmed)) {
+    return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+  }
+  const [sysRaw, diaRaw] = trimmed.split('/');
+  const systolic = Number(sysRaw);
+  const diastolic = Number(diaRaw);
+  if (!Number.isInteger(systolic) || !Number.isInteger(diastolic)) {
+    return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+  }
+  if (systolic < 50 || systolic > 250) {
+    return 'Systolic pressure must be between 50 and 250.';
+  }
+  if (diastolic < 30 || diastolic > 150) {
+    return 'Diastolic pressure must be between 30 and 150.';
+  }
+  if (systolic <= diastolic) {
+    return 'Systolic must be greater than diastolic.';
+  }
+  return undefined;
+}
+
 function getAddressError(addr: string): string | undefined {
   const trimmed = addr.trim();
   if (!trimmed) {
@@ -1267,7 +1321,7 @@ export function PatientsPage() {
     type: 'create' | 'update' | 'delete';
     patientInfo: PatientApi | null;
   } | null>(null);
-  const [patientPrintPending, setPatientPrintPending] = useState<(PatientApi & {
+  const [patientPrintPending, setPatientPrintPending] = useState<(Omit<PatientApi, 'weight'> & {
     weight?: string;
     blood_pressure?: string;
   }) | null>(null);
@@ -2270,6 +2324,8 @@ export function PatientsPage() {
     medical_history?: string | null;
     chronic_disease?: string | null;
     diagnosis?: string | null;
+    weight?: string | number | null;
+    blood_pressure?: string | null;
     preferred_language?: string | null;
     insurance_provider?: string | null;
     insurance_number?: string | null;
@@ -2297,6 +2353,13 @@ export function PatientsPage() {
     appendOptionalField(formData, 'allergies', source.allergies);
     appendOptionalField(formData, 'medical_history', source.medical_history);
     appendOptionalField(formData, 'chronic_disease', source.chronic_disease);
+    if (source.weight !== undefined && source.weight !== null && String(source.weight).trim() !== '') {
+      const parsedWeight = Number(source.weight);
+      if (!Number.isNaN(parsedWeight)) {
+        appendOptionalField(formData, 'weight', parsedWeight);
+      }
+    }
+    appendOptionalField(formData, 'blood_pressure', source.blood_pressure);
     appendOptionalField(formData, 'preferred_language', source.preferred_language);
     appendOptionalField(formData, 'insurance_provider', source.insurance_provider);
     appendOptionalField(formData, 'insurance_number', source.insurance_number);
@@ -2331,6 +2394,8 @@ export function PatientsPage() {
       medical_history: medicalHistory,
       chronic_disease: chronicDisease,
       diagnosis,
+      weight,
+      blood_pressure: bloodPressure,
       preferred_language: preferredLanguage,
       patient_code: existing?.patient_code,
       condition_status: existing?.condition_status,
@@ -2429,6 +2494,8 @@ export function PatientsPage() {
       pincode: getPincodeError(pincode),
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
       diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
+      weight: getWeightError(weight),
+      bloodPressure: getBloodPressureError(bloodPressure),
     };
     if (dob && new Date(dob) > new Date()) {
       errors.dob = 'Date of birth cannot be in the future.';
@@ -4550,13 +4617,23 @@ export function PatientsPage() {
                     {t('patientsPage.form.fields.weight', 'Weight (kg)')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <Input
-                    type="number"
-                    min="0"
-                    step="0.1"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="72.5"
+                    maxLength={7}
                     value={weight}
-                    onChange={(e) => setWeight(e.target.value)}
-                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setWeight(next);
+                      setFormErrors((prev) => ({ ...prev, weight: getWeightError(next, { allowIncomplete: true }) }));
+                    }}
+                    onBlur={() => setFormErrors((prev) => ({ ...prev, weight: getWeightError(weight) }))}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.weight ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                    aria-invalid={Boolean(formErrors.weight)}
                   />
+                  {formErrors.weight && (
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.weight}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
@@ -4566,10 +4643,20 @@ export function PatientsPage() {
                     type="text"
                     inputMode="numeric"
                     placeholder="120/80"
+                    maxLength={7}
                     value={bloodPressure}
-                    onChange={(e) => setBloodPressure(e.target.value)}
-                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setBloodPressure(next);
+                      setFormErrors((prev) => ({ ...prev, bloodPressure: getBloodPressureError(next, { allowIncomplete: true }) }));
+                    }}
+                    onBlur={() => setFormErrors((prev) => ({ ...prev, bloodPressure: getBloodPressureError(bloodPressure) }))}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.bloodPressure ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                    aria-invalid={Boolean(formErrors.bloodPressure)}
                   />
+                  {formErrors.bloodPressure && (
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.bloodPressure}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.city')}</label>
