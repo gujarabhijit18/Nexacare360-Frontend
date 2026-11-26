@@ -709,6 +709,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('nexacare_current_nurse_id');
+    localStorage.removeItem('nexacare_current_nurse_db_id');
+    localStorage.removeItem('nexacare_current_nurse_numeric_id');
+    localStorage.removeItem('nexacare_current_staff_db_id');
     setCurrentNurseId(null);
     setCurrentUser(null);
     setCurrentPage('dashboard');
