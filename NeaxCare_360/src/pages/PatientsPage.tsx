@@ -63,6 +63,7 @@ import {
   extractPatientRecord,
   listNursePatientsApi,
   listNursesApi,
+  getPendingAdmissionsApi,
   parseNurseId,
 } from '@/api/api';
 import { getActiveDischargesApi } from '@/api/discharge.api';
@@ -644,7 +645,94 @@ function isValidCity(city: string | null | undefined): boolean {
   return !invalidPlaceholders.includes(trimmed.toLowerCase());
 }
 
-function mapPatientToTableRow(p: PatientApi) {
+function formatAdmissionStatusLabel(raw?: unknown): string {
+  const token = String(raw ?? '').trim();
+  if (!token) return '';
+  const lower = token.toLowerCase().replace(/[\s-]+/g, '_');
+  if (lower === 'admitted' || lower === 'inpatient' || lower === 'ipd') return 'Admitted';
+  if (lower === 'discharged') return 'Discharged';
+  if (lower === 'pending' || lower === 'pending_admission' || lower === 'awaiting_bed') return 'Pending';
+  if (lower === 'recommended') return 'Recommended';
+  if (lower === 'planned') return 'Planned';
+  if (lower === 'under_observation') return 'Under Observation';
+  if (lower === 'not_admitted') return 'Not Admitted';
+  if (lower === 'opd' || lower === 'outpatient') return 'OPD';
+  return token
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function resolvePatientAdmissionStatus(
+  p: PatientApi,
+  admissionStatusMap?: Record<number, string>
+): string {
+  const pAny = p as any;
+  const direct = formatAdmissionStatusLabel(pAny.admission_status || pAny.admit_status);
+  if (direct) return direct;
+
+  const numericId = Number(p.id);
+  const mappedStatus =
+    Number.isFinite(numericId) && admissionStatusMap ? admissionStatusMap[numericId] : '';
+
+  const histories = [
+    ...(Array.isArray(p.bed_history) ? p.bed_history : []),
+    ...(Array.isArray(pAny.bedHistory) ? pAny.bedHistory : []),
+  ];
+  const hasOpenHistory = histories.some((entry: any) => {
+    const admitted = entry?.admitted_date || entry?.admission_date || entry?.admitted_at;
+    const discharged = entry?.discharged_date || entry?.discharge_date || entry?.discharged_at;
+    return Boolean(admitted) && !discharged;
+  });
+
+  if (hasActiveBedAllocation(p) || hasOpenHistory) {
+    return mappedStatus === 'Under Observation' ? 'Under Observation' : 'Admitted';
+  }
+
+  if (mappedStatus) return mappedStatus;
+
+  if (
+    histories.length > 0 &&
+    histories.every((entry: any) =>
+      Boolean(entry?.discharged_date || entry?.discharge_date || entry?.discharged_at)
+    )
+  ) {
+    return 'Discharged';
+  }
+
+  if (isOpdPatient(p)) return 'OPD';
+
+  return 'Not Admitted';
+}
+
+function getAdmissionStatusBadgeClass(status: string): string {
+  const lower = String(status || '').trim().toLowerCase();
+  if (lower === 'admitted') {
+    return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25';
+  }
+  if (lower === 'pending' || lower === 'recommended') {
+    return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25';
+  }
+  if (lower === 'planned' || lower === 'under observation') {
+    return 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25';
+  }
+  if (lower === 'discharged') {
+    return 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25';
+  }
+  return 'bg-neutral-500/10 text-neutral-600 dark:text-neutral-300 border-neutral-500/20';
+}
+
+function admissionStatusRank(status: string): number {
+  const lower = String(status || '').trim().toLowerCase();
+  if (lower === 'admitted' || lower === 'under observation') return 3;
+  if (lower === 'pending' || lower === 'planned' || lower === 'recommended') return 2;
+  if (lower === 'discharged') return 1;
+  return 0;
+}
+
+function mapPatientToTableRow(
+  p: PatientApi,
+  admissionStatusMap?: Record<number, string>
+) {
   return {
     id: p.patient_code ?? String(p.id),
     numericId: p.id,
@@ -653,6 +741,7 @@ function mapPatientToTableRow(p: PatientApi) {
     gender: p.gender,
     phone: format10DigitPhone(p.phone),
     status: p.status,
+    admissionStatus: resolvePatientAdmissionStatus(p, admissionStatusMap),
     room: p.city || '—',
     doctor: p.blood_group || '—',
     risk: '—',
@@ -1257,6 +1346,75 @@ export function PatientsPage() {
   const doctorApiScopedRef = useRef(false);
   const resolvedNurseIdRef = useRef<{ userId: string | number | null; nurseId: number } | null>(null);
   const nurseCountsLoadedRef = useRef<number | null>(null);
+  const [nurseAdmissionStatusMap, setNurseAdmissionStatusMap] = useState<Record<number, string>>({});
+  const nurseAdmissionLoadedRef = useRef<boolean>(false);
+
+  const loadNurseAdmissionStatuses = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh && nurseAdmissionLoadedRef.current) return;
+    nurseAdmissionLoadedRef.current = true;
+    try {
+      const [pendingRes, apptsRes] = await Promise.allSettled([
+        getPendingAdmissionsApi(),
+        listAppointmentsApi({ page: 1, size: 100 }),
+      ]);
+
+      const nextMap: Record<number, string> = {};
+      const recordCandidate = (pidRaw: unknown, candidateRaw: unknown) => {
+        const pid = Number(pidRaw);
+        const label = formatAdmissionStatusLabel(candidateRaw);
+        if (!Number.isFinite(pid) || pid <= 0 || !label) return;
+        const existing = nextMap[pid];
+        if (!existing || admissionStatusRank(label) > admissionStatusRank(existing)) {
+          nextMap[pid] = label;
+        }
+      };
+
+      if (pendingRes.status === 'fulfilled' && pendingRes.value) {
+        const raw: any = (pendingRes.value as any)?.data ?? pendingRes.value;
+        const items: any[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.items)
+          ? raw.items
+          : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
+        items.forEach((item) => {
+          const pid = item?.patient_id ?? item?.patient?.id ?? item?.patientId;
+          const candidate =
+            item?.admission_status || (item?.admission_recommended ? 'Pending' : '');
+          recordCandidate(pid, candidate);
+        });
+      }
+
+      if (apptsRes.status === 'fulfilled' && apptsRes.value) {
+        const raw: any = (apptsRes.value as any)?.data ?? apptsRes.value;
+        const items: any[] = Array.isArray(raw?.items)
+          ? raw.items
+          : Array.isArray(raw?.data?.items)
+          ? raw.data.items
+          : Array.isArray(raw)
+          ? raw
+          : [];
+        items.forEach((appt) => {
+          const pid = appointmentPatientId(appt);
+          const candidate =
+            appt?.admission_status ||
+            (appt?.allocated_bed_id ? 'Admitted' : appt?.admission_recommended ? 'Pending' : '');
+          recordCandidate(pid, candidate);
+        });
+      }
+
+      setNurseAdmissionStatusMap(nextMap);
+    } catch {
+      // Keep patient-record fallback admission status if batch enrichment fails
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isNurseRoleUser(currentUser, activeRole)) {
+      void loadNurseAdmissionStatuses(false);
+    }
+  }, [currentUser, activeRole, loadNurseAdmissionStatuses]);
   const todayNow = new Date();
   const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const applyNursePatientCounts = useCallback((nursePatients: PatientApi[], totalOverride?: number) => {
@@ -1590,14 +1748,15 @@ export function PatientsPage() {
   }, [filters.category]);
 
   const tableData = useMemo(() => {
+    const admissionMap = isNurseRoleUser(currentUser, activeRole) ? nurseAdmissionStatusMap : undefined;
     return patients.map((p, idx) => {
-      const baseRow = mapPatientToTableRow(p);
+      const baseRow = mapPatientToTableRow(p, admissionMap);
       return {
         ...baseRow,
         srNo: (pagination.page - 1) * pagination.size + idx + 1
       };
     });
-  }, [patients, pagination.page, pagination.size]);
+  }, [patients, pagination.page, pagination.size, currentUser, activeRole, nurseAdmissionStatusMap]);
 
   const uniqueCities = useMemo(() => {
     const listToUse = allPatients.length > 0 ? allPatients : patients;
@@ -1709,6 +1868,7 @@ export function PatientsPage() {
         if (isManualRefresh) {
           clearApiCache('/nurses');
           nurseCountsLoadedRef.current = null;
+          void loadNurseAdmissionStatuses(true);
         }
         const currentUid = currentUser?.id ?? null;
         let nurseId: number | null =
@@ -3806,7 +3966,7 @@ export function PatientsPage() {
                   { key: 'name', label: t('patientsPage.table.name'), render: (r) => <ExpandableText text={String(r.name)} maxLength={25} /> },
                   { key: 'age', label: t('patientsPage.table.age') },
                   { key: 'gender', label: t('patientsPage.table.gender') },
-                  { key: 'phone', label: t('patientsPage.table.phone') },
+                  ...(!isNurseView ? [{ key: 'phone', label: t('patientsPage.table.phone') }] : []),
                   {
                     key: 'status',
                     label: t('patientsPage.table.status'),
@@ -3831,10 +3991,33 @@ export function PatientsPage() {
                       );
                     },
                   },
-                  { key: 'room', label: t('patientsPage.table.city'), render: (r) => <ExpandableText text={String(r.room)} maxLength={20} /> },
+                  ...(isNurseView
+                    ? [
+                        {
+                          key: 'admissionStatus',
+                          label: t('patientsPage.table.admissionStatus', 'Admission Status'),
+                          render: (r: Record<string, unknown>) => {
+                            const admStatus = String(r.admissionStatus || 'Not Admitted');
+                            return (
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(admStatus)}`}
+                              >
+                                {admStatus}
+                              </span>
+                            );
+                          },
+                        },
+                      ]
+                    : [
+                        {
+                          key: 'room',
+                          label: t('patientsPage.table.city'),
+                          render: (r: Record<string, unknown>) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                        },
+                      ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
                   { key: 'doctor', label: t('patientsPage.table.blood') },
-                  { key: 'lastVisit', label: t('patientsPage.table.registered') },
+                  ...(!isNurseView ? [{ key: 'lastVisit', label: t('patientsPage.table.registered') }] : []),
                   {
                     key: 'actions',
                     label: t('patientsPage.table.actions'),

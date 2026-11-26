@@ -720,45 +720,47 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     Clear All
                   </button>
                 </div>
-                <table className="w-full min-w-[720px] table-auto text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/5 text-[10px] uppercase text-neutral-400 font-bold">
-                      <th className="p-2.5">Medicine</th>
-                      <th className="p-2.5 text-right">Price</th>
-                      <th className="p-2.5 text-right">Qty</th>
-                      <th className="p-2.5 text-right">Total</th>
-                      <th className="p-2.5 text-center">Expiry Date</th>
-                      <th className="p-2.5 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orderItems.map((item) => (
-                      <tr key={item.medicineId} className="border-b border-white/5 text-xs text-neutral-350 hover:bg-white/5">
-                        <td className="p-2.5 font-semibold text-white"><ExpandableText text={item.medicineName} maxLength={28} /></td>
-                        <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
-                        <td className="p-2.5 text-right font-mono">{item.quantity}</td>
-                        <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
-                        <td className="p-2.5 text-center font-mono text-neutral-400">{item.expiryDate || 'N/A'}</td>
-                        <td className="p-2.5 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(item.medicineId)}
-                            className="text-rose-400 hover:text-rose-300 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-500/20 bg-rose-500/10"
-                          >
-                            Remove
-                          </button>
-                        </td>
+                <div className="w-full overflow-x-auto min-w-0">
+                  <table className="w-full min-w-[560px] table-auto text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/5 text-[10px] uppercase text-neutral-400 font-bold">
+                        <th className="px-3 py-2.5 whitespace-nowrap">Medicine</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">Price</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">Qty</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">Total</th>
+                        <th className="px-3 py-2.5 text-center whitespace-nowrap">Expiry Date</th>
+                        <th className="px-3 py-2.5 text-center whitespace-nowrap">Action</th>
                       </tr>
-                    ))}
-                    <tr className="bg-white/5 text-xs font-bold text-white border-t border-white/10">
-                      <td colSpan={3} className="p-2.5 text-right">Grand Total:</td>
-                      <td className="p-2.5 text-right text-emerald-400 font-mono">
-                        Rs. {orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}
-                      </td>
-                      <td colSpan={2}></td>
-                    </tr>
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {orderItems.map((item) => (
+                        <tr key={item.medicineId} className="border-b border-white/5 text-xs text-neutral-350 hover:bg-white/5">
+                          <td className="px-3 py-2.5 font-semibold text-white"><ExpandableText text={item.medicineName} maxLength={28} /></td>
+                          <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">Rs. {Number(item.price || 0).toLocaleString()}</td>
+                          <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">{Number(item.quantity || 0)}</td>
+                          <td className="px-3 py-2.5 text-right font-mono text-indigo-300 whitespace-nowrap">Rs. {(Number(item.price || 0) * Number(item.quantity || 0)).toLocaleString()}</td>
+                          <td className="px-3 py-2.5 text-center font-mono text-neutral-400 whitespace-nowrap">{item.expiryDate || 'N/A'}</td>
+                          <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item.medicineId)}
+                              className="text-rose-400 hover:text-rose-300 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-500/20 bg-rose-500/10"
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      <tr className="bg-white/5 text-xs font-bold text-white border-t border-white/10">
+                        <td colSpan={3} className="px-3 py-2.5 text-right whitespace-nowrap">Grand Total:</td>
+                        <td className="px-3 py-2.5 text-right text-emerald-400 font-mono whitespace-nowrap">
+                          Rs. {orderItems.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0).toLocaleString()}
+                        </td>
+                        <td colSpan={2}></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -862,7 +864,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       {/* View Details Modal */}
       {viewingPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div
+            data-overlay-scrollable
+            className="w-full max-w-3xl rounded-2xl border border-white/10 bg-[#0b0f19] p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white">{t('pharmacyPurchases.details.title', 'Purchase Order Details')}</h3>
@@ -886,7 +891,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 />
                 <DetailViewField
                   label={t('pharmacyPurchases.details.totalAmount', 'Total Amount')}
-                  value={`Rs. ${viewingPurchase.totalAmount.toLocaleString()}`}
+                  value={`Rs. ${Number(viewingPurchase.totalAmount || 0).toLocaleString()}`}
                 />
                 <DetailViewField
                   label={t('pharmacyPurchases.details.notes', 'Order Notes')}
@@ -895,42 +900,48 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 />
               </DetailViewGrid>
 
-              <div className="space-y-1.5">
-                <p className="text-[10px] text-neutral-500 uppercase font-bold tracking-wider">
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold tracking-wider">
                   {t('pharmacyPurchases.details.medicines', 'Ordered Items')} ({viewingPurchase.items?.length || 0})
                 </p>
-                <div className="border border-neutral-200 rounded-xl bg-neutral-50 overflow-hidden">
-                  <table className="w-full min-w-[720px] table-auto text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-neutral-200 bg-neutral-100 text-[9px] uppercase text-neutral-500 font-bold">
-                        <th className="p-2.5">Medicine Name</th>
-                        <th className="p-2.5 text-right">Unit Price</th>
-                        <th className="p-2.5 text-right">Quantity</th>
-                        <th className="p-2.5 text-right">Line Total</th>
-                        <th className="p-2.5 text-center">Expiry Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {viewingPurchase.items?.map((item: any, idx: number) => (
-                        <tr key={idx} className="border-b border-neutral-200 text-xs text-neutral-700 hover:bg-neutral-100/50">
-                          <td className="p-2.5 font-semibold text-neutral-900"><ExpandableText text={item.medicineName} maxLength={28} /></td>
-                          <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
-                          <td className="p-2.5 text-right font-mono">{item.quantity}</td>
-                          <td className="p-2.5 text-right font-mono text-indigo-600">
-                            Rs. {(item.price * item.quantity).toLocaleString()}
-                          </td>
-                          <td className="p-2.5 text-center font-mono text-neutral-600">{item.expiryDate || 'N/A'}</td>
+                <div className="border border-neutral-200 dark:border-white/10 rounded-xl bg-neutral-50 dark:bg-white/5 overflow-hidden">
+                  <div className="w-full overflow-x-auto min-w-0" data-overlay-scrollable>
+                    <table className="w-full min-w-[540px] table-auto text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-neutral-200 dark:border-white/10 bg-neutral-100 dark:bg-white/5 text-[9px] uppercase text-neutral-500 dark:text-neutral-400 font-bold">
+                          <th className="px-3 py-2.5 whitespace-nowrap">Medicine Name</th>
+                          <th className="px-3 py-2.5 text-right whitespace-nowrap">Unit Price</th>
+                          <th className="px-3 py-2.5 text-right whitespace-nowrap">Quantity</th>
+                          <th className="px-3 py-2.5 text-right whitespace-nowrap">Line Total</th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap">Expiry Date</th>
                         </tr>
-                      ))}
-                      {viewingPurchase.items?.length === 0 && (
-                        <tr>
-                          <td colSpan={5} className="p-4 text-center text-xs text-neutral-500">
-                            No items found in this order.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {viewingPurchase.items?.map((item: any, idx: number) => {
+                          const unitPrice = Number(item.price || 0);
+                          const itemQty = Number(item.quantity || 0);
+                          return (
+                            <tr key={idx} className="border-b border-neutral-200 dark:border-white/10 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100/50 dark:hover:bg-white/5">
+                              <td className="px-3 py-2.5 font-semibold text-neutral-900 dark:text-white"><ExpandableText text={item.medicineName} maxLength={28} /></td>
+                              <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">Rs. {unitPrice.toLocaleString()}</td>
+                              <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">{itemQty}</td>
+                              <td className="px-3 py-2.5 text-right font-mono text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                                Rs. {(unitPrice * itemQty).toLocaleString()}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{item.expiryDate || 'N/A'}</td>
+                            </tr>
+                          );
+                        })}
+                        {(!viewingPurchase.items || viewingPurchase.items.length === 0) && (
+                          <tr>
+                            <td colSpan={5} className="p-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                              No items found in this order.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </DetailViewBody>
