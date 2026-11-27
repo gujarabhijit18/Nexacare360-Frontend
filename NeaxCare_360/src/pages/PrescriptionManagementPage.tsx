@@ -46,6 +46,31 @@ import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
+import {
+  isBrowserOffline,
+  isNetworkFailureError,
+  subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+  createTempPrescriptionId,
+  isTempPrescriptionId,
+  saveOfflinePatients,
+  readOfflinePatients,
+  saveOfflineAppointments,
+  readOfflineAppointments,
+  saveOfflineDoctors,
+  readOfflineDoctors,
+  saveOfflineMedicines,
+  readOfflineMedicines,
+  saveOfflinePrescriptions,
+  replaceOfflinePrescriptions,
+  readOfflinePrescriptions,
+  deleteOfflinePrescription,
+  readScopeSyncQueue,
+  enqueueOfflineMutation,
+  drainOfflineSyncQueue,
+  subscribeOfflineSyncResult,
+} from '@/offline';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -86,6 +111,8 @@ const formatPrescriptionStatus = (rawStatus?: string | null): string => {
   if (!clean) return 'Pending';
 
   const lower = clean.toLowerCase();
+  if (lower === 'pending_sync' || lower === 'pending sync') return 'Pending Sync';
+  if (lower === 'sync_failed' || lower === 'sync failed') return 'Sync Failed';
   if (lower === 'sent to pharmacy' || lower === 'sent_to_pharmacy') return 'Sent to Pharmacy';
   if (lower === 'completed') return 'Completed';
   if (lower === 'pending') return 'Pending';
@@ -106,6 +133,12 @@ const formatPrescriptionStatus = (rawStatus?: string | null): string => {
 
 const getPrescriptionStatusBadgeVariant = (statusStr: string): 'success' | 'warning' | 'destructive' | 'default' => {
   const s = (statusStr || '').toLowerCase();
+  if (s.includes('sync failed') || s.includes('fail')) {
+    return 'destructive';
+  }
+  if (s.includes('pending sync')) {
+    return 'warning';
+  }
   if (s.includes('complete') || s.includes('dispensed') || s.includes('sent') || s.includes('approved') || s === 'active') {
     return 'success';
   }
@@ -578,6 +611,11 @@ export function PrescriptionManagementPage() {
     }
 
     const fetchPatientAppointments = async () => {
+      if (isBrowserOffline()) {
+        const cached = await readOfflineAppointments();
+        setAppointmentsListForPatient(cached);
+        return;
+      }
       try {
         const params: any = { patient_id: Number(selectedPatientId), page: 1, size: 1000 };
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
@@ -588,9 +626,15 @@ export function PrescriptionManagementPage() {
           const data = res.data as any;
           const items = Array.isArray(data) ? data : (data.items || data.data || []);
           setAppointmentsListForPatient(items);
+          void saveOfflineAppointments(items);
         }
       } catch (err) {
-        console.error('Failed to fetch patient appointments:', err);
+        if (isNetworkFailureError(err)) {
+          const cached = await readOfflineAppointments();
+          setAppointmentsListForPatient(cached);
+        } else {
+          console.error('Failed to fetch patient appointments:', err);
+        }
       }
     };
 
@@ -719,6 +763,20 @@ export function PrescriptionManagementPage() {
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
     try {
+      if (isBrowserOffline()) {
+        const [cachedPatients, cachedDoctors, cachedAppts, cachedMeds] = await Promise.all([
+          readOfflinePatients(),
+          readOfflineDoctors(),
+          readOfflineAppointments(),
+          readOfflineMedicines(),
+        ]);
+        setPatientsList(cachedPatients);
+        setDoctorsList(cachedDoctors);
+        setAppointmentsList(cachedAppts);
+        setMedicinesList(cachedMeds);
+        return;
+      }
+
       const patientParams: any = { page: 1, size: 1000 };
       const appointmentParams: any = { page: 1, size: 1000 };
 
@@ -738,12 +796,19 @@ export function PrescriptionManagementPage() {
         const data = raw?.data ?? raw;
         const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.patients || []);
         setPatientsList(items);
+        if (items.length > 0) void saveOfflinePatients(items);
+      } else {
+        setPatientsList(await readOfflinePatients());
       }
+
       if (doctorsRes.status === 'fulfilled') {
         const raw: any = doctorsRes.value;
         const data = raw?.data ?? raw;
         const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.doctors || []);
         setDoctorsList(items);
+        if (items.length > 0) void saveOfflineDoctors(items);
+      } else {
+        setDoctorsList(await readOfflineDoctors());
       }
 
       let apptItems: any[] = [];
@@ -769,12 +834,22 @@ export function PrescriptionManagementPage() {
       } catch (e) {
         // ignore fallback error
       }
-      setAppointmentsList(apptItems);
+      if (apptItems.length > 0) {
+        setAppointmentsList(apptItems);
+        void saveOfflineAppointments(apptItems);
+      } else if (appointmentsRes.status === 'rejected') {
+        setAppointmentsList(await readOfflineAppointments());
+      } else {
+        setAppointmentsList(apptItems);
+      }
 
       if (medicinesRes.status === 'fulfilled') {
         const payload: any = medicinesRes.value;
         const items = Array.isArray(payload) ? payload : extractMedicineItems(payload);
         setMedicinesList(items);
+        if (items.length > 0) void saveOfflineMedicines(items);
+      } else {
+        setMedicinesList(await readOfflineMedicines());
       }
     } catch (err) {
       console.error('Error loading API options:', err);
@@ -787,9 +862,62 @@ export function PrescriptionManagementPage() {
     loadSelectorOptions();
   }, [loadSelectorOptions]);
 
+  const mergeWithOfflineQueue = useCallback(async (serverItems: any[]) => {
+    const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'prescriptions');
+    const cachedAll = await readOfflinePrescriptions();
+
+    const deletedIds = new Set(
+      queue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+    );
+    const updateByTargetId = new Map(
+      queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+    );
+    const pendingCreates = queue.filter((q) => q.action === 'create');
+
+    const merged = serverItems
+      .filter((item) => !deletedIds.has(String(item.id)))
+      .map((item) => {
+        const pendingUpdate = updateByTargetId.get(String(item.id));
+        if (!pendingUpdate) return item;
+        const p = pendingUpdate.payload || {};
+        return {
+          ...item,
+          ...(p.instructions !== undefined ? { instructions: p.instructions } : {}),
+          ...(Array.isArray(p.items) ? { items: p.items } : {}),
+          _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+          _offlineSyncError: pendingUpdate.error,
+        };
+      });
+
+    const existingIds = new Set(merged.map((item) => String(item.id)));
+    const localPendingRecords: any[] = [];
+    for (const q of pendingCreates) {
+      if (existingIds.has(String(q.localId))) continue;
+      const cached = cachedAll.find(
+        (c) => String(c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+      );
+      if (cached) {
+        localPendingRecords.push({
+          ...cached,
+          _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+          _offlineSyncError: q.error,
+        });
+      }
+    }
+
+    return [...localPendingRecords, ...merged];
+  }, []);
+
   const fetchPrescriptions = useCallback(async () => {
     setLoading(true);
     try {
+      if (isBrowserOffline()) {
+        const cached = await readOfflinePrescriptions();
+        const merged = await mergeWithOfflineQueue(cached);
+        setRawPrescriptions(merged);
+        return;
+      }
+
       const params: any = {
         page: 1,
         size: 200,
@@ -840,17 +968,61 @@ export function PrescriptionManagementPage() {
         }
       }
 
-      setRawPrescriptions(items);
+      const merged = await mergeWithOfflineQueue(items);
+      // Persist server items + any pending local records into IndexedDB (only replace full cache when unfiltered)
+      if (!filterStatus || filterStatus === 'all') {
+        await replaceOfflinePrescriptions(merged);
+      } else {
+        await saveOfflinePrescriptions(merged);
+      }
+      setRawPrescriptions(merged);
     } catch (err) {
-      console.error('Failed to load prescriptions:', err);
+      if (isNetworkFailureError(err)) {
+        const cached = await readOfflinePrescriptions();
+        const merged = await mergeWithOfflineQueue(cached);
+        setRawPrescriptions(merged);
+      } else {
+        console.error('Failed to load prescriptions:', err);
+      }
     } finally {
       setLoading(false);
     }
-  }, [filterStatus, currentUser, loggedInDoctorId]);
+  }, [filterStatus, currentUser, loggedInDoctorId, mergeWithOfflineQueue]);
 
   useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
+
+  // Auto-refresh on network reconnect and prescription sync events
+  useEffect(() => {
+    let wasOffline = isBrowserOffline();
+    const unsubNet = subscribeNetworkStatus((status) => {
+      if (status === 'offline') {
+        wasOffline = true;
+      } else if (status === 'online' && wasOffline) {
+        wasOffline = false;
+        void loadSelectorOptions();
+        void fetchPrescriptions();
+      }
+    });
+
+    const unsubSync = subscribeOfflineSyncResult((event) => {
+      if (event.entity !== 'prescriptions') return;
+      if (event.success) {
+        const verb =
+          event.action === 'create' ? 'created' : event.action === 'update' ? 'updated' : 'deleted';
+        toast.success(`Offline prescription ${verb} and synced.`);
+      } else {
+        toast.error(`Prescription sync failed: ${event.error || 'Will retry when online'}`);
+      }
+      void fetchPrescriptions();
+    });
+
+    return () => {
+      unsubNet();
+      unsubSync();
+    };
+  }, [loadSelectorOptions, fetchPrescriptions, toast]);
 
   const prescriptions: Prescription[] = useMemo(() => {
     const listToMap = rawPrescriptions.filter((p: any) => {
@@ -875,7 +1047,12 @@ export function PrescriptionManagementPage() {
         : (p.medicines ? (Array.isArray(p.medicines) ? p.medicines.join(', ') : String(p.medicines)) : (p.medicine || '—'));
       const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
       const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
-      const rawStatus = p.status ?? p.prescription_status ?? p.state;
+      const rawStatus =
+        p._offlineSyncStatus === 'failed'
+          ? 'Sync Failed'
+          : p._offlineSyncStatus === 'pending'
+            ? 'Pending Sync'
+            : (p.status ?? p.prescription_status ?? p.state);
 
       const itemsList: PrescriptionItemSummary[] = p.items && p.items.length > 0
         ? p.items.map((item: any) => ({
@@ -1181,22 +1358,27 @@ export function PrescriptionManagementPage() {
   };
 
   const openViewModal = async (row: Prescription) => {
-    setSelectedPrescription(row);
+    const rawItem = rawPrescriptions.find(p => p.prescription_number === row.id || `PRSC-${p.id}` === row.id);
+    setSelectedPrescription(rawItem ? { ...row, ...rawItem } : row);
     setShowViewModal(true);
+
+    if (!rawItem || isBrowserOffline() || isTempPrescriptionId(rawItem.id)) {
+      return;
+    }
+
     setLoadingDetail(true);
     try {
-      const rawItem = rawPrescriptions.find(p => p.prescription_number === row.id || `PRSC-${p.id}` === row.id);
-      if (rawItem) {
-        const res = await getPrescriptionByIdApi(rawItem.id);
-        if (res?.success && res?.data) {
-          setSelectedPrescription({
-            ...row,
-            ...res.data,
-          });
-        }
+      const res = await getPrescriptionByIdApi(rawItem.id);
+      if (res?.success && res?.data) {
+        setSelectedPrescription({
+          ...row,
+          ...res.data,
+        });
       }
     } catch (err) {
-      console.error('Failed to load prescription details:', err);
+      if (!isNetworkFailureError(err)) {
+        console.error('Failed to load prescription details:', err);
+      }
     } finally {
       setLoadingDetail(false);
     }
@@ -1310,6 +1492,7 @@ export function PrescriptionManagementPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!validateForm()) return;
 
     if (modalMode === 'add') {
@@ -1328,26 +1511,70 @@ export function PrescriptionManagementPage() {
       }
 
       setSubmitting(true);
-      try {
-        const payload = {
-          patient_id: parseInt(selectedPatientId, 10),
-          doctor_id: parseInt(selectedDoctorId, 10),
-          appointment_id: parseInt(selectedAppointmentId, 10),
-          instructions: notes.trim(),
-          items: finalMedicines.map(med => ({
+      const payload = {
+        patient_id: parseInt(selectedPatientId, 10),
+        doctor_id: parseInt(selectedDoctorId, 10),
+        appointment_id: parseInt(selectedAppointmentId, 10),
+        instructions: notes.trim(),
+        items: finalMedicines.map(med => ({
+          medicine_id: med.medicine_id,
+          dosage: med.dosage,
+          frequency: med.frequency,
+          duration_days: med.duration_days,
+          quantity: med.quantity,
+          instructions: med.instructions
+        }))
+      };
+
+      const saveCreatedOffline = async () => {
+        const tempId = createTempPrescriptionId();
+        const localRxNumber = `LOCAL-${tempId.slice(-6).toUpperCase()}`;
+        const offlineRecord: any = {
+          id: tempId,
+          _localId: tempId,
+          prescription_number: localRxNumber,
+          patient_id: payload.patient_id,
+          doctor_id: payload.doctor_id,
+          appointment_id: payload.appointment_id,
+          instructions: payload.instructions,
+          status: 'Pending Sync',
+          _offlineSyncStatus: 'pending',
+          created_at: new Date().toISOString(),
+          items: finalMedicines.map((med) => ({
             medicine_id: med.medicine_id,
+            medicine_name: med.medicine_name,
             dosage: med.dosage,
             frequency: med.frequency,
             duration_days: med.duration_days,
             quantity: med.quantity,
-            instructions: med.instructions
-          }))
+            instructions: med.instructions,
+          })),
         };
+        await saveOfflinePrescriptions([offlineRecord]);
+        await enqueueOfflineMutation({
+          entity: 'prescriptions',
+          action: 'create',
+          apiKind: 'createPrescription',
+          localId: tempId,
+          payload,
+        });
+        setRawPrescriptions(prev => [offlineRecord, ...prev]);
+        showToast('Prescription saved offline (Pending Sync)', 'success');
+        setShowModal(false);
+        resetForm();
+      };
 
-        let res = await createPrescriptionApi(payload);
+      try {
+        if (isBrowserOffline()) {
+          await saveCreatedOffline();
+          return;
+        }
+
+        const res = await createPrescriptionApi(payload);
         if (res?.success && res?.data) {
           const apiPresc = res.data as any;
           setRawPrescriptions(prev => [apiPresc, ...prev]);
+          void saveOfflinePrescriptions([apiPresc]);
           fetchPrescriptions();
           showToast(res.message || 'Prescription created successfully', 'success');
           setShowModal(false);
@@ -1356,28 +1583,19 @@ export function PrescriptionManagementPage() {
           showToast(res?.message || 'Failed to create prescription', 'error');
         }
       } catch (err: any) {
+        if (isNetworkFailureError(err)) {
+          await saveCreatedOffline();
+          return;
+        }
         const errMsg = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '';
         if (/confirmed or completed/i.test(errMsg) && selectedAppointmentId) {
           try {
             await updateAppointmentApi(parseInt(selectedAppointmentId, 10), { appointment_status: 'completed' });
-            const retryPayload = {
-              patient_id: parseInt(selectedPatientId, 10),
-              doctor_id: parseInt(selectedDoctorId, 10),
-              appointment_id: parseInt(selectedAppointmentId, 10),
-              instructions: notes.trim(),
-              items: finalMedicines.map(med => ({
-                medicine_id: med.medicine_id,
-                dosage: med.dosage,
-                frequency: med.frequency,
-                duration_days: med.duration_days,
-                quantity: med.quantity,
-                instructions: med.instructions
-              }))
-            };
-            const retryRes = await createPrescriptionApi(retryPayload);
+            const retryRes = await createPrescriptionApi(payload);
             if (retryRes?.success && retryRes?.data) {
               const apiPresc = retryRes.data as any;
               setRawPrescriptions(prev => [apiPresc, ...prev]);
+              void saveOfflinePrescriptions([apiPresc]);
               fetchPrescriptions();
               showToast(retryRes.message || 'Prescription created successfully', 'success');
               setShowModal(false);
@@ -1385,6 +1603,10 @@ export function PrescriptionManagementPage() {
               return;
             }
           } catch (retryErr: any) {
+            if (isNetworkFailureError(retryErr)) {
+              await saveCreatedOffline();
+              return;
+            }
             showApiError(retryErr);
             return;
           }
@@ -1425,17 +1647,58 @@ export function PrescriptionManagementPage() {
             })
           };
 
-          const res = await updatePrescriptionApi(dbId, payload);
-          if (res?.success && res?.data) {
+          const saveUpdatedOffline = async () => {
+            const targetLocalId = String(rawItem._localId || rawItem.id);
+            const updatedRecord: any = {
+              ...rawItem,
+              ...payload,
+              items: payload.items.map((it, idx) => ({
+                ...it,
+                medicine_name: editMedicines[idx]?.medicine_name || medicinesMap[String(it.medicine_id)] || `Medicine #${it.medicine_id}`,
+              })),
+              _offlineSyncStatus: 'pending',
+            };
+            await saveOfflinePrescriptions([updatedRecord]);
+            await enqueueOfflineMutation({
+              entity: 'prescriptions',
+              action: 'update',
+              apiKind: 'updatePrescription',
+              localId: targetLocalId,
+              payload,
+            });
             setRawPrescriptions(prev =>
-              prev.map(p => p.id === dbId ? res.data : p)
+              prev.map(p => String(p.id) === String(rawItem.id) ? updatedRecord : p)
             );
-            fetchPrescriptions();
-            showToast(res.message || 'Prescription updated successfully', 'success');
+            showToast('Prescription updated offline (Pending Sync)', 'success');
             setShowModal(false);
             resetForm();
-          } else {
-            showToast(res?.message || 'Failed to update prescription', 'error');
+          };
+
+          if (isBrowserOffline() || isTempPrescriptionId(rawItem.id)) {
+            await saveUpdatedOffline();
+            return;
+          }
+
+          try {
+            const res = await updatePrescriptionApi(dbId, payload);
+            if (res?.success && res?.data) {
+              setRawPrescriptions(prev =>
+                prev.map(p => p.id === dbId ? res.data : p)
+              );
+              void saveOfflinePrescriptions([res.data as unknown as Record<string, unknown>]);
+              fetchPrescriptions();
+              showToast(res.message || 'Prescription updated successfully', 'success');
+              setShowModal(false);
+              resetForm();
+            } else {
+              showToast(res?.message || 'Failed to update prescription', 'error');
+            }
+          } catch (updateErr: any) {
+            if (isNetworkFailureError(updateErr)) {
+              await saveUpdatedOffline();
+              return;
+            }
+            throw updateErr;
           }
         } else {
           showToast('Original prescription record not found', 'error');
@@ -1463,14 +1726,43 @@ export function PrescriptionManagementPage() {
     try {
       const rawItem = rawPrescriptions.find(p => p.prescription_number === deleteConfirm.id || `PRSC-${p.id}` === deleteConfirm.id);
       if (rawItem) {
-        const res = await deletePrescriptionApi(rawItem.id);
-        if (res?.success) {
+        const deleteOffline = async () => {
+          const targetLocalId = String(rawItem._localId || rawItem.id);
+          await deleteOfflinePrescription(rawItem.id);
+          await enqueueOfflineMutation({
+            entity: 'prescriptions',
+            action: 'delete',
+            apiKind: 'deletePrescription',
+            localId: targetLocalId,
+          });
           setRawPrescriptions(prev =>
-            prev.filter(p => p.id !== rawItem.id)
+            prev.filter(p => String(p.id) !== String(rawItem.id))
           );
-          showToast(res.message || 'Prescription deleted successfully', 'success');
-        } else {
-          showToast(res?.message || 'Failed to delete prescription', 'error');
+          showToast('Prescription deleted offline', 'success');
+        };
+
+        if (isBrowserOffline() || isTempPrescriptionId(rawItem.id)) {
+          await deleteOffline();
+          return;
+        }
+
+        try {
+          const res = await deletePrescriptionApi(rawItem.id);
+          if (res?.success) {
+            await deleteOfflinePrescription(rawItem.id);
+            setRawPrescriptions(prev =>
+              prev.filter(p => p.id !== rawItem.id)
+            );
+            showToast(res.message || 'Prescription deleted successfully', 'success');
+          } else {
+            showToast(res?.message || 'Failed to delete prescription', 'error');
+          }
+        } catch (delErr) {
+          if (isNetworkFailureError(delErr)) {
+            await deleteOffline();
+            return;
+          }
+          throw delErr;
         }
       } else {
         // Fallback for mock/local data
@@ -1490,6 +1782,10 @@ export function PrescriptionManagementPage() {
   };
 
   const handleDownloadPrescription = async (row: Prescription) => {
+    if (isBrowserOffline() || isTempPrescriptionId(row.rawId ?? row.id)) {
+      showToast('Prescription PDF download requires an internet connection.', 'error');
+      return;
+    }
     setDownloadingId(row.id);
     try {
       let targetId: number | string = row.rawId || row.id;
@@ -1551,6 +1847,9 @@ export function PrescriptionManagementPage() {
         </div>
         <RefreshButton
           onRefresh={async () => {
+            if (!isBrowserOffline()) {
+              await drainOfflineSyncQueue();
+            }
             await loadSelectorOptions();
             await fetchPrescriptions();
           }}
@@ -1920,139 +2219,139 @@ export function PrescriptionManagementPage() {
 
                   {showMedicineForm ? (
                     <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                        Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                      </label>
-                      <SearchableSelect
-                        options={medicineSelectOptions}
-                        value={selectedMedicineId}
-                        onChange={(val) => {
-                          setSelectedMedicineId(val);
-                          if (formErrors.selectedMedicineId) {
-                            setFormErrors((prev) => ({ ...prev, selectedMedicineId: '' }));
-                          }
-                        }}
-                        placeholder="Select Medicine"
-                        searchPlaceholder="Search medicine by name or generic name..."
-                        className="w-full text-xs"
-                      />
-                      {formErrors.selectedMedicineId && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
-                      )}
-                    </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                          </label>
+                          <SearchableSelect
+                            options={medicineSelectOptions}
+                            value={selectedMedicineId}
+                            onChange={(val) => {
+                              setSelectedMedicineId(val);
+                              if (formErrors.selectedMedicineId) {
+                                setFormErrors((prev) => ({ ...prev, selectedMedicineId: '' }));
+                              }
+                            }}
+                            placeholder="Select Medicine"
+                            searchPlaceholder="Search medicine by name or generic name..."
+                            className="w-full text-xs"
+                          />
+                          {formErrors.selectedMedicineId && (
+                            <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
+                          )}
+                        </div>
 
-                    <div>
-                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                        Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                      </label>
-                      <Input
-                        value={dosage}
-                        onChange={(e) => setDosage(e.target.value)}
-                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.dosage ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                        placeholder="e.g. 500 mg"
-                      />
-                      {formErrors.dosage && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
-                      )}
-                    </div>
-                  </div>
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                          </label>
+                          <Input
+                            value={dosage}
+                            onChange={(e) => setDosage(e.target.value)}
+                            className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.dosage ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                            placeholder="e.g. 500 mg"
+                          />
+                          {formErrors.dosage && (
+                            <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
+                          )}
+                        </div>
+                      </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                        Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                      </label>
-                      <select
-                        value={frequency}
-                        onChange={(e) => setFrequency(e.target.value)}
-                        className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                      >
-                        <option value="">Select Frequency</option>
-                        <option value="Once a day">Once a day</option>
-                        <option value="Twice a day">Twice a day</option>
-                        <option value="Thrice a day">Thrice a day</option>
-                        <option value="Four times a day">Four times a day</option>
-                        <option value="Every 6 hours">Every 6 hours</option>
-                        <option value="Every 8 hours">Every 8 hours</option>
-                        <option value="Every 12 hours">Every 12 hours</option>
-                        <option value="As needed">As needed</option>
-                        <option value="Before meals">Before meals</option>
-                        <option value="After meals">After meals</option>
-                      </select>
-                      {formErrors.frequency && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
-                      )}
-                    </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                          </label>
+                          <select
+                            value={frequency}
+                            onChange={(e) => setFrequency(e.target.value)}
+                            className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                          >
+                            <option value="">Select Frequency</option>
+                            <option value="Once a day">Once a day</option>
+                            <option value="Twice a day">Twice a day</option>
+                            <option value="Thrice a day">Thrice a day</option>
+                            <option value="Four times a day">Four times a day</option>
+                            <option value="Every 6 hours">Every 6 hours</option>
+                            <option value="Every 8 hours">Every 8 hours</option>
+                            <option value="Every 12 hours">Every 12 hours</option>
+                            <option value="As needed">As needed</option>
+                            <option value="Before meals">Before meals</option>
+                            <option value="After meals">After meals</option>
+                          </select>
+                          {formErrors.frequency && (
+                            <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
+                          )}
+                        </div>
 
-                    <div>
-                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                        Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                      </label>
-                      <Input
-                        type="number"
-                        min="1"
-                        value={durationDays}
-                        onKeyDown={(e) => {
-                          if (e.key === '-' || e.key === '+' || e.key === '.' || e.key === 'e') {
-                            e.preventDefault();
-                          }
-                        }}
-                        onChange={(e) => setDurationDays(e.target.value.replace(/\D/g, ''))}
-                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.durationDays ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                        placeholder="e.g. 5"
-                      />
-                      {formErrors.durationDays && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.durationDays}</p>
-                      )}
-                    </div>
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                          </label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={durationDays}
+                            onKeyDown={(e) => {
+                              if (e.key === '-' || e.key === '+' || e.key === '.' || e.key === 'e') {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => setDurationDays(e.target.value.replace(/\D/g, ''))}
+                            className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.durationDays ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                            placeholder="e.g. 5"
+                          />
+                          {formErrors.durationDays && (
+                            <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.durationDays}</p>
+                          )}
+                        </div>
 
-                    <div>
-                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                        Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                      </label>
-                      <Input
-                        type="number"
-                        min="1"
-                        value={quantity}
-                        onKeyDown={(e) => {
-                          if (e.key === '-' || e.key === '+' || e.key === '.' || e.key === 'e') {
-                            e.preventDefault();
-                          }
-                        }}
-                        onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))}
-                        className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.quantity ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                        placeholder="e.g. 10"
-                      />
-                      {formErrors.quantity && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
-                      )}
-                    </div>
-                  </div>
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                          </label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={quantity}
+                            onKeyDown={(e) => {
+                              if (e.key === '-' || e.key === '+' || e.key === '.' || e.key === 'e') {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))}
+                            className={`bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.quantity ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                            placeholder="e.g. 10"
+                          />
+                          {formErrors.quantity && (
+                            <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
+                          )}
+                        </div>
+                      </div>
 
-                  <div>
-                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                      Medicine Instructions
-                    </label>
-                    <Input
-                      value={itemInstructions}
-                      onChange={(e) => setItemInstructions(e.target.value)}
-                      className="bg-neutral-50 border-neutral-200"
-                      placeholder="e.g. Take after breakfast and dinner"
-                    />
-                  </div>
+                      <div>
+                        <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                          Medicine Instructions
+                        </label>
+                        <Input
+                          value={itemInstructions}
+                          onChange={(e) => setItemInstructions(e.target.value)}
+                          className="bg-neutral-50 border-neutral-200"
+                          placeholder="e.g. Take after breakfast and dinner"
+                        />
+                      </div>
 
-                  <div className="flex justify-end pt-1">
-                    <Button
-                      type="button"
-                      onClick={handleAddMedicine}
-                      variant="outline"
-                      className="border-cyan-600 text-cyan-600 hover:bg-cyan-50 text-xs py-1.5 px-3 h-8 flex items-center gap-1 font-semibold"
-                    >
-                      <Plus size={14} className="mr-1" /> Add Medicine
-                    </Button>
-                  </div>
+                      <div className="flex justify-end pt-1">
+                        <Button
+                          type="button"
+                          onClick={handleAddMedicine}
+                          variant="outline"
+                          className="border-cyan-600 text-cyan-600 hover:bg-cyan-50 text-xs py-1.5 px-3 h-8 flex items-center gap-1 font-semibold"
+                        >
+                          <Plus size={14} className="mr-1" /> Add Medicine
+                        </Button>
+                      </div>
                     </>
                   ) : (
                     <div className="flex justify-center pt-2">

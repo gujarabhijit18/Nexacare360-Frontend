@@ -38,6 +38,31 @@ import {
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import {
+  isBrowserOffline,
+  isNetworkFailureError,
+  subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+  createTempMedicalRecordId,
+  isTempMedicalRecordId,
+  saveOfflinePatients,
+  readOfflinePatients,
+  saveOfflineDoctors,
+  readOfflineDoctors,
+  saveOfflineAppointments,
+  readOfflineAppointments,
+  saveOfflineMedicalRecords,
+  replaceOfflineMedicalRecords,
+  readOfflineMedicalRecords,
+  deleteOfflineMedicalRecord,
+  saveOfflineMedicalRecordFile,
+  readOfflineMedicalRecordFile,
+  deleteOfflineMedicalRecordFile,
+  readScopeSyncQueue,
+  enqueueOfflineMutation,
+  subscribeOfflineSyncResult,
+} from '@/offline';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -66,7 +91,56 @@ interface MedicalRecord {
   doctorId?: number | null;
   appointmentId?: number | null;
   symptoms?: string | null;
+  _localId?: string;
+  _offlineSyncStatus?: 'pending' | 'failed';
+  _offlineSyncError?: string;
 }
+
+const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_ATTACHMENT_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.doc', '.docx'];
+const ALLOWED_ATTACHMENT_MIME_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+
+const validateAttachmentFile = (file: File): string | null => {
+  const lowerName = file.name.toLowerCase();
+  const hasAllowedExt = ALLOWED_ATTACHMENT_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+  const hasAllowedMime = !file.type || ALLOWED_ATTACHMENT_MIME_TYPES.includes(file.type);
+  if (!hasAllowedExt && !hasAllowedMime) {
+    return 'Unsupported file type. Allowed formats: PDF, PNG, JPG, or DOC.';
+  }
+  if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+    return 'File size exceeds the 10MB limit.';
+  }
+  return null;
+};
+
+const mapRawMedicalRecordToFrontend = (r: any): MedicalRecord => {
+  const rawId = r._localId || r.id;
+  const idStr = String(rawId || '');
+  return {
+    id: idStr.startsWith('REC-') ? idStr : `REC-${idStr}`,
+    patientName: cleanString(r.patient_name) || `Patient #${r.patient_id ?? ''}`,
+    diagnosis: cleanString(r.diagnosis) || '—',
+    treatmentNotes: cleanString(r.notes) || '—',
+    reportsRef: cleanString(r.file_name) || '—',
+    createdDate: r.created_at ? String(r.created_at).split('T')[0] : '—',
+    filePath: cleanString(r.file_path),
+    reportTitle: cleanString(r.report_title),
+    reportType: cleanString(r.report_type),
+    patientId: r.patient_id != null ? Number(r.patient_id) : undefined,
+    doctorId: r.doctor_id != null ? Number(r.doctor_id) : null,
+    appointmentId: r.appointment_id != null ? Number(r.appointment_id) : null,
+    symptoms: cleanString(r.symptoms),
+    _localId: r._localId,
+    _offlineSyncStatus: r._offlineSyncStatus,
+    _offlineSyncError: r._offlineSyncError,
+  };
+};
 
 const parseListItems = (data: any): any[] => {
   if (!data) return [];
@@ -82,6 +156,22 @@ const cleanString = (val: any): string => {
   if (val === null || val === undefined) return '';
   const str = String(val).trim();
   return (str.toLowerCase() === 'null') ? '' : str;
+};
+
+const isOfflineOrNetworkFailure = (err: unknown): boolean => {
+  if (isBrowserOffline() || isNetworkFailureError(err)) return true;
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { message?: unknown; detail?: unknown; status?: unknown; response?: { status?: unknown; data?: { detail?: unknown; message?: unknown } } };
+  const msg = String(e.message || e.detail || e.response?.data?.detail || e.response?.data?.message || '').toLowerCase();
+  if (
+    msg.includes('you are currently offline') ||
+    msg.includes('your session is still saved') ||
+    msg.includes('cannot reach the backend server') ||
+    msg.includes('backend api unreachable')
+  ) {
+    return true;
+  }
+  return false;
 };
 
 export function MedicalRecordsPage() {
@@ -306,58 +396,69 @@ export function MedicalRecordsPage() {
     }
 
     const fetchPatientAppointments = async () => {
-      try {
-        const params: any = { patient_id: Number(selectedPatientId) };
-        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-          params.doctor_id = Number(loggedInDoctorId);
-        }
-        const res = await listAppointmentsApi(params);
-        let items: any[] = [];
-        if (res?.success && res?.data) {
-          const data = res.data as any;
-          items = parseListItems(data);
-        }
-
-        // If backend query returns empty with params, attempt fallback load from allAppointmentsList
-        if (items.length === 0 && allAppointmentsList.length > 0) {
-          items = allAppointmentsList.filter((a: any) => String(a.patient_id || a.patientId || '') === String(selectedPatientId));
-        }
-
-        // Filter: Selected Patient + Logged-in Doctor + Completed status ONLY
-        const filtered = items.filter((a: any) => {
-          if (String(a.patient_id || a.patientId || '') !== String(selectedPatientId)) return false;
-
-          if (currentUser?.role === 'doctor' && !isAppointmentForDoctor(a)) {
-            return false;
+      let items: any[] = [];
+      if (isBrowserOffline()) {
+        const cached = await readOfflineAppointments();
+        items = cached.filter((a: any) => String(a.patient_id || a.patientId || '') === String(selectedPatientId));
+      } else {
+        try {
+          const params: any = { patient_id: Number(selectedPatientId) };
+          if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+            params.doctor_id = Number(loggedInDoctorId);
           }
-
-          const st = String(a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
-          const qSt = String(a.queue_status || a.queueStatus || a.token_status || a.tokenStatus || '').trim().toLowerCase();
-          const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
-
-          const isCompleted =
-            qSt === 'completed' ||
-            qSt === 'done' ||
-            qSt.includes('completed') ||
-            st === 'completed' ||
-            st === 'done' ||
-            st === 'attended' ||
-            st === 'visited' ||
-            st === 'fulfilled' ||
-            st === 'served' ||
-            st.includes('completed') ||
-            notes.includes('visit_status:completed') ||
-            notes.includes('completed');
-
-          return isCompleted;
-        });
-
-        setAppointmentsList(filtered);
-        if (filtered.length > 0) {
-          setSelectedAppointmentId(String(filtered[0].id));
+          const res = await listAppointmentsApi(params);
+          if (res?.success && res?.data) {
+            const data = res.data as any;
+            items = parseListItems(data);
+            if (items.length > 0) void saveOfflineAppointments(items);
+          }
+        } catch (err) {
+          if (isOfflineOrNetworkFailure(err)) {
+            const cached = await readOfflineAppointments();
+            items = cached.filter((a: any) => String(a.patient_id || a.patientId || '') === String(selectedPatientId));
+          } else {
+            console.error('Failed to fetch patient appointments:', err);
+          }
         }
-      } catch (err) {
-        console.error('Failed to fetch patient appointments:', err);
+      }
+
+      // If backend query returns empty with params, attempt fallback load from allAppointmentsList
+      if (items.length === 0 && allAppointmentsList.length > 0) {
+        items = allAppointmentsList.filter((a: any) => String(a.patient_id || a.patientId || '') === String(selectedPatientId));
+      }
+
+      // Filter: Selected Patient + Logged-in Doctor + Completed status ONLY
+      const filtered = items.filter((a: any) => {
+        if (String(a.patient_id || a.patientId || '') !== String(selectedPatientId)) return false;
+
+        if (currentUser?.role === 'doctor' && !isAppointmentForDoctor(a)) {
+          return false;
+        }
+
+        const st = String(a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+        const qSt = String(a.queue_status || a.queueStatus || a.token_status || a.tokenStatus || '').trim().toLowerCase();
+        const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
+
+        const isCompleted =
+          qSt === 'completed' ||
+          qSt === 'done' ||
+          qSt.includes('completed') ||
+          st === 'completed' ||
+          st === 'done' ||
+          st === 'attended' ||
+          st === 'visited' ||
+          st === 'fulfilled' ||
+          st === 'served' ||
+          st.includes('completed') ||
+          notes.includes('visit_status:completed') ||
+          notes.includes('completed');
+
+        return isCompleted;
+      });
+
+      setAppointmentsList(filtered);
+      if (filtered.length > 0) {
+        setSelectedAppointmentId(String(filtered[0].id));
       }
     };
 
@@ -376,24 +477,58 @@ export function MedicalRecordsPage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const handleDownload = async (record: MedicalRecord) => {
-    if (!record.reportsRef || record.reportsRef === '—' || !record.filePath) {
+    const cleanId = record.id.replace(/^REC-/, '');
+    if ((!record.reportsRef || record.reportsRef === '—') && !record.filePath) {
       showToast('No report document associated with this record', 'error');
       return;
     }
     setDownloadingId(record.id);
     try {
-      // Real download for database records
-      const dbId = record.id.replace('REC-', '');
-      const blob = await downloadMedicalRecordReportApi(dbId);
-      const downloadUrl = URL.createObjectURL(blob);
-      const element = document.createElement("a");
-      element.href = downloadUrl;
-      element.download = record.reportsRef;
-      document.body.appendChild(element);
-      element.click();
-      document.body.removeChild(element);
-      URL.revokeObjectURL(downloadUrl);
-      showToast('Document downloaded successfully', 'success');
+      const triggerBlobDownload = (blob: Blob, fileName: string) => {
+        const downloadUrl = URL.createObjectURL(blob);
+        const element = document.createElement('a');
+        element.href = downloadUrl;
+        element.download = fileName;
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+        URL.revokeObjectURL(downloadUrl);
+      };
+
+      if (isBrowserOffline() || isTempMedicalRecordId(cleanId)) {
+        const cachedFile = await readOfflineMedicalRecordFile(cleanId);
+        if (cachedFile?.blob) {
+          triggerBlobDownload(cachedFile.blob, cachedFile.fileName || record.reportsRef);
+          showToast('Document downloaded from offline cache', 'success');
+        } else {
+          showToast('Document is not cached offline. Connect to the internet to download.', 'error');
+        }
+        return;
+      }
+
+      try {
+        const blob = await downloadMedicalRecordReportApi(cleanId);
+        void saveOfflineMedicalRecordFile(cleanId, {
+          blob,
+          fileName: record.reportsRef !== '—' ? record.reportsRef : `medical_record_${cleanId}`,
+          fileType: blob.type,
+          fileSize: blob.size,
+        });
+        triggerBlobDownload(blob, record.reportsRef);
+        showToast('Document downloaded successfully', 'success');
+      } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          const cachedFile = await readOfflineMedicalRecordFile(cleanId);
+          if (cachedFile?.blob) {
+            triggerBlobDownload(cachedFile.blob, cachedFile.fileName || record.reportsRef);
+            showToast('Document downloaded from offline cache', 'success');
+            return;
+          }
+          showToast('Document is not cached offline. Connect to the internet to download.', 'error');
+          return;
+        }
+        throw err;
+      }
     } catch (err) {
       console.error('Failed to download document:', err);
       showApiError(err, 'Failed to download medical document');
@@ -405,6 +540,18 @@ export function MedicalRecordsPage() {
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
     try {
+      if (isBrowserOffline()) {
+        const [cachedPatients, cachedDoctors, cachedAppts] = await Promise.all([
+          readOfflinePatients(),
+          readOfflineDoctors(),
+          readOfflineAppointments(),
+        ]);
+        setPatientsList(cachedPatients);
+        setDoctorsList(cachedDoctors);
+        setAllAppointmentsList(cachedAppts);
+        return;
+      }
+
       const apptParams: any = { page: 1, size: 1000 };
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
         apptParams.doctor_id = Number(loggedInDoctorId);
@@ -417,11 +564,19 @@ export function MedicalRecordsPage() {
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        setPatientsList(parseListItems(patientsRes.value.data));
+        const items = parseListItems(patientsRes.value.data);
+        setPatientsList(items);
+        if (items.length > 0) void saveOfflinePatients(items);
+      } else {
+        setPatientsList(await readOfflinePatients());
       }
 
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        setDoctorsList(parseListItems(doctorsRes.value.data));
+        const items = parseListItems(doctorsRes.value.data);
+        setDoctorsList(items);
+        if (items.length > 0) void saveOfflineDoctors(items);
+      } else {
+        setDoctorsList(await readOfflineDoctors());
       }
 
       let appts: any[] = [];
@@ -436,7 +591,14 @@ export function MedicalRecordsPage() {
           }
         } catch (e) { }
       }
-      setAllAppointmentsList(appts);
+      if (appts.length > 0) {
+        setAllAppointmentsList(appts);
+        void saveOfflineAppointments(appts);
+      } else if (appointmentsRes.status === 'rejected') {
+        setAllAppointmentsList(await readOfflineAppointments());
+      } else {
+        setAllAppointmentsList(appts);
+      }
     } catch (err) {
       console.error('Error loading selector options:', err);
     } finally {
@@ -444,9 +606,71 @@ export function MedicalRecordsPage() {
     }
   }, [currentUser, loggedInDoctorId]);
 
+  const mergeWithOfflineQueue = useCallback(async (serverItems: any[]) => {
+    const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'medical_records');
+    const cachedAll = await readOfflineMedicalRecords();
+
+    const deletedIds = new Set(
+      queue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+    );
+    const updateByTargetId = new Map(
+      queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+    );
+    const pendingCreates = queue.filter((q) => q.action === 'create');
+
+    const merged = serverItems
+      .filter((item) => !deletedIds.has(String(item.id ?? item._localId)))
+      .map((item) => {
+        const itemId = String(item.id ?? item._localId);
+        const pendingUpdate = updateByTargetId.get(itemId);
+        if (!pendingUpdate) return item;
+        const p = pendingUpdate.payload || {};
+        return {
+          ...item,
+          ...(p.diagnosis !== undefined ? { diagnosis: p.diagnosis } : {}),
+          ...(p.symptoms !== undefined ? { symptoms: p.symptoms } : {}),
+          ...(p.report_title !== undefined ? { report_title: p.report_title } : {}),
+          ...(p.report_type !== undefined ? { report_type: p.report_type } : {}),
+          ...(p.notes !== undefined ? { notes: p.notes } : {}),
+          ...(p.hasNewFile && p.file_name ? { file_name: p.file_name } : {}),
+          _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+          _offlineSyncError: pendingUpdate.error,
+        };
+      });
+
+    const existingIds = new Set(merged.map((item) => String(item.id ?? item._localId)));
+    const localPendingRecords: any[] = [];
+    for (const q of pendingCreates) {
+      if (existingIds.has(String(q.localId))) continue;
+      const cached = cachedAll.find(
+        (c) => String(c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+      );
+      const base = cached || { id: q.localId, _localId: q.localId, ...(q.payload || {}) };
+      localPendingRecords.push({
+        ...base,
+        _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+        _offlineSyncError: q.error,
+      });
+    }
+
+    return [...localPendingRecords, ...merged];
+  }, []);
+
   const fetchRecords = useCallback(async () => {
     setLoadingRecords(true);
     try {
+      if (isBrowserOffline()) {
+        const cached = await readOfflineMedicalRecords();
+        const merged = await mergeWithOfflineQueue(cached);
+        setRecords(merged.map(mapRawMedicalRecordToFrontend));
+        setPagination((prev) => ({
+          ...prev,
+          total: merged.length,
+          pages: Math.max(1, Math.ceil(merged.length / prev.size)),
+        }));
+        return;
+      }
+
       const res = await listMedicalRecordsApi({
         page: pagination.page,
         size: pagination.size,
@@ -454,42 +678,44 @@ export function MedicalRecordsPage() {
       if (res?.success && res?.data) {
         const data = res.data;
         const backendItems = parseListItems(data);
-        const mappedBackend: MedicalRecord[] = backendItems.map((r: any) => ({
-          id: `REC-${r.id}`,
-          patientName: cleanString(r.patient_name) || `Patient #${r.patient_id}`,
-          diagnosis: cleanString(r.diagnosis) || '—',
-          treatmentNotes: cleanString(r.notes) || '—',
-          reportsRef: cleanString(r.file_name) || '—',
-          createdDate: r.created_at ? r.created_at.split('T')[0] : '—',
-          filePath: cleanString(r.file_path),
-          reportTitle: cleanString(r.report_title),
-          reportType: cleanString(r.report_type),
-          patientId: r.patient_id,
-          doctorId: r.doctor_id,
-          appointmentId: r.appointment_id,
-          symptoms: cleanString(r.symptoms)
-        }));
-
-        setRecords(mappedBackend);
+        const merged = await mergeWithOfflineQueue(backendItems);
+        if (pagination.page === 1) {
+          await replaceOfflineMedicalRecords(merged);
+        } else {
+          await saveOfflineMedicalRecords(merged);
+        }
+        setRecords(merged.map(mapRawMedicalRecordToFrontend));
         setPagination((prev) => ({
           ...prev,
           page: data.page ?? prev.page,
           size: data.size ?? prev.size,
-          total: data.total ?? 0,
+          total: data.total ?? merged.length,
           pages: data.pages ?? 1,
         }));
       } else {
+        const merged = await mergeWithOfflineQueue([]);
+        setRecords(merged.map(mapRawMedicalRecordToFrontend));
+        setPagination((prev) => ({ ...prev, total: merged.length, pages: 1 }));
+      }
+    } catch (err) {
+      if (isOfflineOrNetworkFailure(err)) {
+        const cached = await readOfflineMedicalRecords();
+        const merged = await mergeWithOfflineQueue(cached);
+        setRecords(merged.map(mapRawMedicalRecordToFrontend));
+        setPagination((prev) => ({
+          ...prev,
+          total: merged.length,
+          pages: Math.max(1, Math.ceil(merged.length / prev.size)),
+        }));
+      } else {
+        console.error('Failed to load medical records:', err);
         setRecords([]);
         setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
       }
-    } catch (err) {
-      console.error('Failed to load medical records:', err);
-      setRecords([]);
-      setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
     } finally {
       setLoadingRecords(false);
     }
-  }, [pagination.page, pagination.size]);
+  }, [pagination.page, pagination.size, mergeWithOfflineQueue]);
 
   useEffect(() => {
     loadSelectorOptions();
@@ -498,6 +724,37 @@ export function MedicalRecordsPage() {
   useEffect(() => {
     fetchRecords();
   }, [fetchRecords]);
+
+  // Auto-refresh on network reconnect and medical record sync events
+  useEffect(() => {
+    let wasOffline = isBrowserOffline();
+    const unsubNet = subscribeNetworkStatus((status) => {
+      if (status === 'offline') {
+        wasOffline = true;
+      } else if (status === 'online' && wasOffline) {
+        wasOffline = false;
+        void loadSelectorOptions();
+        void fetchRecords();
+      }
+    });
+
+    const unsubSync = subscribeOfflineSyncResult((event) => {
+      if (event.entity !== 'medical_records') return;
+      if (event.success) {
+        const verb =
+          event.action === 'create' ? 'uploaded' : event.action === 'update' ? 'updated' : 'deleted';
+        toast.success(`Offline medical record ${verb} and synced.`);
+      } else {
+        toast.error(`Medical record sync failed: ${event.error || 'Will retry when online'}`);
+      }
+      void fetchRecords();
+    });
+
+    return () => {
+      unsubNet();
+      unsubSync();
+    };
+  }, [loadSelectorOptions, fetchRecords, toast]);
 
   const filteredRecords = useMemo(() => {
     return records.filter(r => {
@@ -543,9 +800,9 @@ export function MedicalRecordsPage() {
     setModalMode('edit');
     setEditingId(r.id);
     setPatientName(r.patientName);
-    setDiagnosis(r.diagnosis);
+    setDiagnosis(r.diagnosis === '—' ? '' : r.diagnosis);
     setSymptoms(r.symptoms || '');
-    setTreatmentNotes(r.treatmentNotes);
+    setTreatmentNotes(r.treatmentNotes === '—' ? '' : r.treatmentNotes);
     setReportsRef(r.reportsRef === '—' ? '' : r.reportsRef);
     setSelectedPatientId(r.patientId ? String(r.patientId) : '');
     setSelectedDoctorId(r.doctorId ? String(r.doctorId) : '');
@@ -576,30 +833,28 @@ export function MedicalRecordsPage() {
   const openViewModal = async (r: MedicalRecord) => {
     setSelectedRecord(r);
     setShowViewModal(true);
+
+    const cleanId = r.id.replace(/^REC-/, '');
+    if (isBrowserOffline() || isTempMedicalRecordId(cleanId)) {
+      return;
+    }
+
     setLoadingRecordDetail(true);
     try {
-      const dbId = r.id.replace('REC-', '');
-      const res = await getMedicalRecordByIdApi(dbId);
+      const res = await getMedicalRecordByIdApi(cleanId);
       if (res?.success && res?.data) {
         const d = res.data;
-        const detailedRecord: MedicalRecord & { symptoms?: string | null; doctorId?: number | null; patientId?: number } = {
-          id: `REC-${d.id}`,
-          patientName: cleanString(d.patient_name) || `Patient #${d.patient_id}`,
-          diagnosis: cleanString(d.diagnosis) || '—',
-          treatmentNotes: cleanString(d.notes) || '—',
-          reportsRef: cleanString(d.file_name) || '—',
-          createdDate: d.created_at ? d.created_at.split('T')[0] : '—',
-          filePath: cleanString(d.file_path),
-          symptoms: cleanString(d.symptoms),
-          doctorId: d.doctor_id || null,
-          patientId: d.patient_id,
-          reportTitle: cleanString(d.report_title),
-          reportType: cleanString(d.report_type)
+        const detailedRecord: MedicalRecord = {
+          ...mapRawMedicalRecordToFrontend(d),
+          _offlineSyncStatus: r._offlineSyncStatus,
+          _offlineSyncError: r._offlineSyncError,
         };
         setSelectedRecord(detailedRecord);
       }
     } catch (err) {
-      console.error('Failed to load medical record details:', err);
+      if (!isOfflineOrNetworkFailure(err)) {
+        console.error('Failed to load medical record details:', err);
+      }
     } finally {
       setLoadingRecordDetail(false);
     }
@@ -636,18 +891,98 @@ export function MedicalRecordsPage() {
       errors.reportType = 'Report type name is required when choosing Other.';
     }
 
+    if (selectedFile) {
+      const fileError = validateAttachmentFile(selectedFile);
+      if (fileError) {
+        errors.file = fileError;
+      }
+    }
+
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!validateForm()) return;
+
+    const resolvedReportType = reportType === 'Other' ? customReportType.trim() : reportType.trim();
 
     if (modalMode === 'add') {
       setSubmitting(true);
       setUploadProgress(0);
+
+      const saveCreatedOffline = async () => {
+        const tempId = createTempMedicalRecordId();
+        const nowIso = new Date().toISOString();
+        const resolvedPatName =
+          patientName ||
+          patientSelectOptions.find((o) => o.value === String(selectedPatientId))?.label ||
+          `Patient #${selectedPatientId}`;
+
+        const rawOfflineRecord: Record<string, unknown> = {
+          id: tempId,
+          _localId: tempId,
+          patient_id: Number(selectedPatientId),
+          appointment_id: Number(selectedAppointmentId),
+          doctor_id: Number(selectedDoctorId),
+          patient_name: resolvedPatName,
+          diagnosis: diagnosis.trim(),
+          symptoms: symptoms.trim(),
+          report_title: reportTitle.trim(),
+          report_type: resolvedReportType,
+          notes: treatmentNotes.trim(),
+          file_name: selectedFile ? selectedFile.name : (reportsRef || ''),
+          file_type: selectedFile ? selectedFile.type : '',
+          file_path: selectedFile ? `offline://${tempId}/${selectedFile.name}` : '',
+          created_at: nowIso,
+          _offlineSyncStatus: 'pending',
+        };
+
+        if (selectedFile) {
+          await saveOfflineMedicalRecordFile(tempId, {
+            blob: selectedFile,
+            fileName: selectedFile.name,
+            fileType: selectedFile.type,
+            fileSize: selectedFile.size,
+          });
+        }
+
+        await saveOfflineMedicalRecords([rawOfflineRecord]);
+        await enqueueOfflineMutation({
+          entity: 'medical_records',
+          action: 'create',
+          apiKind: 'uploadMedicalRecord',
+          localId: tempId,
+          payload: {
+            patient_id: Number(selectedPatientId),
+            appointment_id: Number(selectedAppointmentId),
+            doctor_id: Number(selectedDoctorId),
+            patient_name: resolvedPatName,
+            diagnosis: diagnosis.trim(),
+            symptoms: symptoms.trim(),
+            report_title: reportTitle.trim(),
+            report_type: resolvedReportType,
+            notes: treatmentNotes.trim(),
+            file_name: selectedFile ? selectedFile.name : '',
+            hasFile: Boolean(selectedFile),
+          },
+        });
+
+        const uiRecord = mapRawMedicalRecordToFrontend(rawOfflineRecord);
+        setRecords(prev => [uiRecord, ...prev]);
+        showToast('Medical record saved offline (Pending Sync)', 'success');
+        setShowFormModal(false);
+        resetForm();
+      };
+
       try {
+        if (isBrowserOffline()) {
+          await saveCreatedOffline();
+          return;
+        }
+
         const formData = new FormData();
         formData.append('patient_id', String(selectedPatientId));
         formData.append('appointment_id', String(selectedAppointmentId));
@@ -655,7 +990,7 @@ export function MedicalRecordsPage() {
         formData.append('diagnosis', diagnosis.trim());
         formData.append('symptoms', symptoms.trim());
         formData.append('report_title', reportTitle.trim());
-        formData.append('report_type', reportType === 'Other' ? customReportType.trim() : reportType.trim());
+        formData.append('report_type', resolvedReportType);
         formData.append('notes', treatmentNotes.trim());
 
         if (selectedFile) {
@@ -670,18 +1005,16 @@ export function MedicalRecordsPage() {
 
         if (res?.success && res?.data) {
           const apiRecord = res.data;
-          const newRecord: MedicalRecord = {
-            id: `REC-${apiRecord.id}`,
-            patientName: cleanString(apiRecord.patient_name) || patientName || `Patient #${apiRecord.patient_id}`,
-            diagnosis: cleanString(apiRecord.diagnosis) || diagnosis.trim(),
-            treatmentNotes: cleanString(apiRecord.notes) || treatmentNotes.trim(),
-            reportsRef: cleanString(apiRecord.file_name) || reportsRef || '—',
-            createdDate: apiRecord.created_at ? apiRecord.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-            filePath: cleanString(apiRecord.file_path),
-            symptoms: cleanString(apiRecord.symptoms) || symptoms.trim(),
-            reportTitle: cleanString(apiRecord.report_title) || reportTitle.trim(),
-            reportType: cleanString(apiRecord.report_type) || (reportType === 'Other' ? customReportType.trim() : reportType.trim())
-          };
+          void saveOfflineMedicalRecords([apiRecord as unknown as Record<string, unknown>]);
+          if (selectedFile) {
+            void saveOfflineMedicalRecordFile(apiRecord.id, {
+              blob: selectedFile,
+              fileName: selectedFile.name,
+              fileType: selectedFile.type,
+              fileSize: selectedFile.size,
+            });
+          }
+          const newRecord = mapRawMedicalRecordToFrontend(apiRecord);
           setRecords(prev => [newRecord, ...prev]);
           showToast(res.message || 'Medical record and report uploaded successfully', 'success');
           setShowFormModal(false);
@@ -690,6 +1023,10 @@ export function MedicalRecordsPage() {
           showToast(res?.message || 'Failed to upload medical record', 'error');
         }
       } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          await saveCreatedOffline();
+          return;
+        }
         showApiError(err);
       } finally {
         setSubmitting(false);
@@ -698,11 +1035,84 @@ export function MedicalRecordsPage() {
     } else if (editingId) {
       setSubmitting(true);
       setUploadProgress(0);
+      const dbId = editingId.replace(/^REC-/, '');
+      const existingRecord = records.find((r) => r.id === editingId);
+
+      const saveUpdatedOffline = async () => {
+        const targetLocalId = existingRecord?._localId || dbId;
+        const cachedList = await readOfflineMedicalRecords();
+        const existingRaw = cachedList.find(
+          (c) => String(c.id) === String(dbId) || String(c._localId) === String(targetLocalId)
+        );
+
+        const preservedFileName = selectedFile
+          ? selectedFile.name
+          : (existingRaw?.file_name ?? (reportsRef || (existingRecord?.reportsRef !== '—' ? existingRecord?.reportsRef : '') || ''));
+        const preservedFilePath = selectedFile
+          ? `offline://${targetLocalId}/${selectedFile.name}`
+          : (existingRaw?.file_path ?? existingRecord?.filePath ?? '');
+
+        const updatedRaw: Record<string, unknown> = {
+          ...(existingRaw || {}),
+          id: existingRaw?.id ?? dbId,
+          ...(existingRecord?._localId ? { _localId: existingRecord._localId } : {}),
+          patient_id: existingRaw?.patient_id ?? existingRecord?.patientId,
+          doctor_id: existingRaw?.doctor_id ?? existingRecord?.doctorId,
+          appointment_id: existingRaw?.appointment_id ?? existingRecord?.appointmentId,
+          patient_name: existingRaw?.patient_name ?? (patientName || existingRecord?.patientName),
+          diagnosis: diagnosis.trim(),
+          symptoms: symptoms.trim(),
+          report_title: reportTitle.trim(),
+          report_type: resolvedReportType,
+          notes: treatmentNotes.trim(),
+          file_name: preservedFileName,
+          file_path: preservedFilePath,
+          created_at: existingRaw?.created_at ?? existingRecord?.createdDate,
+          _offlineSyncStatus: 'pending',
+        };
+
+        if (selectedFile) {
+          await saveOfflineMedicalRecordFile(targetLocalId, {
+            blob: selectedFile,
+            fileName: selectedFile.name,
+            fileType: selectedFile.type,
+            fileSize: selectedFile.size,
+          });
+        }
+
+        await saveOfflineMedicalRecords([updatedRaw]);
+        await enqueueOfflineMutation({
+          entity: 'medical_records',
+          action: 'update',
+          apiKind: 'updateMedicalRecord',
+          localId: targetLocalId,
+          payload: {
+            report_title: reportTitle.trim(),
+            report_type: resolvedReportType,
+            diagnosis: diagnosis.trim(),
+            symptoms: symptoms.trim(),
+            notes: treatmentNotes.trim(),
+            hasNewFile: Boolean(selectedFile),
+            ...(selectedFile ? { hasFile: true, file_name: selectedFile.name } : {}),
+          },
+        });
+
+        const updatedUi = mapRawMedicalRecordToFrontend(updatedRaw);
+        setRecords(prev => prev.map(r => (r.id === editingId ? updatedUi : r)));
+        showToast('Medical record updated offline (Pending Sync)', 'success');
+        setShowFormModal(false);
+        resetForm();
+      };
+
       try {
-        const dbId = editingId.replace('REC-', '');
+        if (isBrowserOffline() || isTempMedicalRecordId(dbId)) {
+          await saveUpdatedOffline();
+          return;
+        }
+
         const formData = new FormData();
         formData.append('report_title', reportTitle.trim());
-        formData.append('report_type', reportType === 'Other' ? customReportType.trim() : reportType.trim());
+        formData.append('report_type', resolvedReportType);
         formData.append('diagnosis', diagnosis.trim());
         formData.append('symptoms', symptoms.trim());
         formData.append('notes', treatmentNotes.trim());
@@ -715,25 +1125,18 @@ export function MedicalRecordsPage() {
 
         if (res?.success && res?.data) {
           const apiRecord = res.data;
+          void saveOfflineMedicalRecords([apiRecord as unknown as Record<string, unknown>]);
+          if (selectedFile) {
+            void saveOfflineMedicalRecordFile(apiRecord.id, {
+              blob: selectedFile,
+              fileName: selectedFile.name,
+              fileType: selectedFile.type,
+              fileSize: selectedFile.size,
+            });
+          }
+          const updatedUi = mapRawMedicalRecordToFrontend(apiRecord);
           setRecords(prev =>
-            prev.map(r =>
-              r.id === editingId
-                ? {
-                  ...r,
-                  patientName: cleanString(apiRecord.patient_name) || patientName || `Patient #${apiRecord.patient_id}`,
-                  diagnosis: cleanString(apiRecord.diagnosis) || diagnosis.trim(),
-                  treatmentNotes: cleanString(apiRecord.notes) || treatmentNotes.trim(),
-                  reportsRef: cleanString(apiRecord.file_name) || reportsRef || '—',
-                  filePath: cleanString(apiRecord.file_path),
-                  reportTitle: cleanString(apiRecord.report_title) || reportTitle.trim(),
-                  reportType: cleanString(apiRecord.report_type) || (reportType === 'Other' ? customReportType.trim() : reportType.trim()),
-                  patientId: apiRecord.patient_id,
-                  doctorId: apiRecord.doctor_id,
-                  appointmentId: apiRecord.appointment_id,
-                  symptoms: cleanString(apiRecord.symptoms) || symptoms.trim()
-                }
-                : r
-            )
+            prev.map(r => (r.id === editingId ? { ...r, ...updatedUi } : r))
           );
           showToast(res.message || 'Medical record updated successfully', 'success');
           setShowFormModal(false);
@@ -742,6 +1145,10 @@ export function MedicalRecordsPage() {
           showToast(res?.message || 'Failed to update medical record', 'error');
         }
       } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          await saveUpdatedOffline();
+          return;
+        }
         showApiError(err);
       } finally {
         setSubmitting(false);
@@ -751,16 +1158,47 @@ export function MedicalRecordsPage() {
 
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
+    const dbId = deleteConfirm.id.replace(/^REC-/, '');
+    const targetRecord = records.find((r) => r.id === deleteConfirm.id);
+    const targetLocalId = targetRecord?._localId || dbId;
+
+    const deleteOffline = async () => {
+      await deleteOfflineMedicalRecord(targetLocalId);
+      await deleteOfflineMedicalRecordFile(targetLocalId);
+      if (dbId && dbId !== targetLocalId) {
+        await deleteOfflineMedicalRecord(dbId);
+        await deleteOfflineMedicalRecordFile(dbId);
+      }
+      await enqueueOfflineMutation({
+        entity: 'medical_records',
+        action: 'delete',
+        apiKind: 'deleteMedicalRecord',
+        localId: targetLocalId,
+      });
+      setRecords(prev => prev.filter(r => r.id !== deleteConfirm.id));
+      showToast('Medical record deleted offline', 'success');
+    };
+
     try {
-      const dbId = deleteConfirm.id.replace('REC-', '');
+      if (isBrowserOffline() || isTempMedicalRecordId(dbId)) {
+        await deleteOffline();
+        return;
+      }
+
       const res = await deleteMedicalRecordApi(dbId);
       if (res?.success) {
+        await deleteOfflineMedicalRecord(dbId);
+        await deleteOfflineMedicalRecordFile(dbId);
         setRecords(prev => prev.filter(r => r.id !== deleteConfirm.id));
         showToast(res.message || 'Medical record deleted successfully', 'success');
       } else {
         showToast(res?.message || 'Failed to delete medical record', 'error');
       }
     } catch (err) {
+      if (isOfflineOrNetworkFailure(err)) {
+        await deleteOffline();
+        return;
+      }
       showApiError(err);
     } finally {
       setDeleteConfirm(null);
@@ -827,7 +1265,23 @@ export function MedicalRecordsPage() {
         <AISmartTable
           title=""
           columns={[
-            { key: 'patientName', label: t('medicalRecords.table.patientName') },
+            {
+              key: 'patientName',
+              label: t('medicalRecords.table.patientName'),
+              render: (row: MedicalRecord) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-neutral-900 dark:text-white">{row.patientName}</span>
+                  {row._offlineSyncStatus === 'pending' && (
+                    <Badge variant="warning" className="text-[10px]">Pending Sync</Badge>
+                  )}
+                  {row._offlineSyncStatus === 'failed' && (
+                    <Badge variant="destructive" className="text-[10px]" title={row._offlineSyncError || 'Sync failed'}>
+                      Sync Failed
+                    </Badge>
+                  )}
+                </div>
+              ),
+            },
             { key: 'diagnosis', label: t('medicalRecords.table.diagnosis') },
             {
               key: 'treatmentNotes',
@@ -1124,10 +1578,19 @@ export function MedicalRecordsPage() {
                       <input
                         type="file"
                         id="reports-file-upload"
+                        accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,application/pdf,image/png,image/jpeg,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
+                            const validationError = validateAttachmentFile(file);
+                            if (validationError) {
+                              setFormErrors((prev) => ({ ...prev, file: validationError }));
+                              showToast(validationError, 'error');
+                              e.target.value = '';
+                              return;
+                            }
+                            setFormErrors((prev) => ({ ...prev, file: undefined }));
                             setSelectedFile(file);
                             setReportsRef(file.name);
                             if (!reportTitle && modalMode === 'add') {
@@ -1146,6 +1609,9 @@ export function MedicalRecordsPage() {
                         PDF, PNG, JPG, or DOC (Max 10MB)
                       </span>
                     </div>
+                  )}
+                  {formErrors.file && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.file}</p>
                   )}
                   {submitting && uploadProgress > 0 && (
                     <div className="w-full bg-neutral-150 rounded-full h-1.5 mt-2 overflow-hidden">
@@ -1225,6 +1691,23 @@ export function MedicalRecordsPage() {
           <SheetBody>
             {selectedRecord && (
               <DetailViewBody onClose={() => setShowViewModal(false)}>
+                {selectedRecord._offlineSyncStatus && (
+                  <div className="mb-3 flex flex-col gap-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/5 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Sync Status</span>
+                      {selectedRecord._offlineSyncStatus === 'pending' ? (
+                        <Badge variant="warning" className="text-[10px]">Pending Sync</Badge>
+                      ) : (
+                        <Badge variant="destructive" className="text-[10px]">Sync Failed</Badge>
+                      )}
+                    </div>
+                    {selectedRecord._offlineSyncStatus === 'failed' && selectedRecord._offlineSyncError && (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                        {selectedRecord._offlineSyncError}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <DetailViewGrid>
                   <DetailViewField label="Patient Name" value={selectedRecord.patientName} fullWidth />
                   <DetailViewField label="Record ID" value={selectedRecord.id} variant="highlight" />
