@@ -1114,6 +1114,13 @@ export function PrescriptionManagementPage() {
         return;
       }
 
+      const patientParams: any = { page: 1, size: 1000 };
+      const appointmentParams: any = { page: 1, size: 1000 };
+
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        appointmentParams.doctor_id = Number(loggedInDoctorId);
+      }
+
       const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
         fetchAllPatients(),
         listDoctorsApi({ page: 1, size: 100 }),
@@ -1144,6 +1151,14 @@ export function PrescriptionManagementPage() {
         apptItems = Array.isArray(appointmentsRes.value) ? appointmentsRes.value : [];
       }
 
+      if (apptItems.length > 0) {
+        setAppointmentsList(apptItems);
+        void saveOfflineAppointments(apptItems);
+      } else if (appointmentsRes.status === 'rejected') {
+        setAppointmentsList(await readOfflineAppointments());
+      } else {
+        setAppointmentsList(apptItems);
+      }
       if (apptItems.length > 0) {
         setAppointmentsList(apptItems);
         void saveOfflineAppointments(apptItems);
@@ -1302,89 +1317,9 @@ export function PrescriptionManagementPage() {
     }
   }, [filterStatus, currentUser, loggedInDoctorId, mergeWithOfflineQueue]);
 
-  // Hydrate immediately from IndexedDB cache on mount for instant first paint
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      readOfflinePrescriptions(),
-      readOfflinePatients(),
-      readOfflineDoctors(),
-      readOfflineAppointments(),
-      readOfflineMedicines(),
-    ])
-      .then(async ([cachedPresc, cachedPatients, cachedDoctors, cachedAppts, cachedMeds]) => {
-        if (cancelled) return;
-        if (cachedPatients.length > 0) setPatientsList((prev) => (prev.length === 0 ? cachedPatients : prev));
-        if (cachedDoctors.length > 0) setDoctorsList((prev) => (prev.length === 0 ? cachedDoctors : prev));
-        if (cachedAppts.length > 0) setAppointmentsList((prev) => (prev.length === 0 ? cachedAppts : prev));
-        if (cachedMeds.length > 0) setMedicinesList((prev) => (prev.length === 0 ? cachedMeds : prev));
-        if (cachedPresc.length > 0 && rawPrescriptionsRef.current.length === 0) {
-          const merged = await mergeWithOfflineQueue(cachedPresc);
-          if (!cancelled && rawPrescriptionsRef.current.length === 0) {
-            setRawPrescriptions(merged);
-            setLoading(false);
-          }
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [mergeWithOfflineQueue]);
-
   useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
-
-  // Resolve any prescription patient IDs missing from the paginated patients list
-  useEffect(() => {
-    if (isBrowserOffline() || rawPrescriptions.length === 0) return;
-
-    const missingIds: string[] = [];
-    for (const p of rawPrescriptions) {
-      const rawId = String(p.patient_id ?? p.patientId ?? p.patient?.id ?? '').trim();
-      const cleanId = rawId.replace(/^PAT-?/i, '').trim();
-      const numId = cleanId ? Number(cleanId.replace(/\D/g, '')) : NaN;
-      if (!cleanId || isNaN(numId) || numId <= 0) continue;
-
-      const key = String(numId);
-      if (patientsMap[rawId] || patientsMap[cleanId] || patientsMap[key]) continue;
-      if (fetchedMissingPatientIdsRef.current.has(key)) continue;
-
-      fetchedMissingPatientIdsRef.current.add(key);
-      missingIds.push(key);
-    }
-
-    if (missingIds.length === 0) return;
-
-    let cancelled = false;
-    Promise.allSettled(
-      missingIds.map((id) => getPatientByIdApi(Number(id)))
-    ).then((results) => {
-      if (cancelled) return;
-      const resolvedPatients: any[] = [];
-      for (const r of results) {
-        if (r.status === 'fulfilled') {
-          const pat = (r.value as any)?.data ?? r.value;
-          if (pat && typeof pat === 'object' && pat.id != null) {
-            resolvedPatients.push(pat);
-          }
-        }
-      }
-      if (resolvedPatients.length > 0) {
-        setPatientsList((prev) => {
-          const existing = new Set(prev.map((item: any) => String(item?.id)));
-          const added = resolvedPatients.filter((p) => !existing.has(String(p.id)));
-          return added.length > 0 ? [...prev, ...added] : prev;
-        });
-        void saveOfflinePatients(resolvedPatients);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [rawPrescriptions, patientsMap]);
 
   // Auto-refresh on network reconnect and prescription sync events
   useEffect(() => {
@@ -1955,35 +1890,19 @@ export function PrescriptionManagementPage() {
       }
 
       setSubmitting(true);
-      const rawHospitalId =
-        (currentUser as any)?.hospital_id ??
-        localStorage.getItem('hospital_id') ??
-        localStorage.getItem('hospitalId');
-      const parsedHospitalId = rawHospitalId ? parseInt(String(rawHospitalId), 10) : NaN;
-      const hospitalId = Number.isInteger(parsedHospitalId) && parsedHospitalId > 0 ? parsedHospitalId : undefined;
-
-      const matchedAppt = filteredAppointments.find((a: any) => String(a.id) === String(selectedAppointmentId));
-      const apptPatientId = Number(matchedAppt?.patient_id || matchedAppt?.patientId || matchedAppt?.patient?.id || 0);
-      const resolvedPatientId = apptPatientId > 0 ? apptPatientId : parseInt(selectedPatientId, 10);
-
-      const payload: any = {
-        patient_id: resolvedPatientId,
+      const payload = {
+        patient_id: parseInt(selectedPatientId, 10),
         doctor_id: parseInt(selectedDoctorId, 10),
         appointment_id: parseInt(selectedAppointmentId, 10),
-        start_date: startDate,
         instructions: notes.trim(),
-        ...(hospitalId ? { hospital_id: hospitalId } : {}),
         items: finalMedicines.map(med => ({
           medicine_id: med.medicine_id,
           dosage: med.dosage,
           frequency: med.frequency,
           duration_days: med.duration_days,
           quantity: med.quantity,
-          batch_number: med.batch_number || '',
-          instructions: med.instructions,
-          meal_timing: med.meal_timing || '',
-          time_of_day: med.time_of_day || '',
-        })),
+          instructions: med.instructions
+        }))
       };
 
       const saveCreatedOffline = async () => {
@@ -1996,8 +1915,6 @@ export function PrescriptionManagementPage() {
           patient_id: payload.patient_id,
           doctor_id: payload.doctor_id,
           appointment_id: payload.appointment_id,
-          start_date: payload.start_date,
-          ...(hospitalId ? { hospital_id: hospitalId } : {}),
           instructions: payload.instructions,
           status: 'Pending Sync',
           _offlineSyncStatus: 'pending',
@@ -2009,10 +1926,7 @@ export function PrescriptionManagementPage() {
             frequency: med.frequency,
             duration_days: med.duration_days,
             quantity: med.quantity,
-            batch_number: med.batch_number || '',
             instructions: med.instructions,
-            meal_timing: med.meal_timing || '',
-            time_of_day: med.time_of_day || '',
           })),
         };
         await saveOfflinePrescriptions([offlineRecord]);
@@ -2130,7 +2044,7 @@ export function PrescriptionManagementPage() {
             const updatedRecord: any = {
               ...rawItem,
               ...payload,
-              items: payload.items.map((it: any, idx: number) => ({
+              items: payload.items.map((it, idx) => ({
                 ...it,
                 medicine_name: editMedicines[idx]?.medicine_name || medicinesMap[String(it.medicine_id)] || `Medicine #${it.medicine_id}`,
               })),
@@ -2739,11 +2653,6 @@ export function PrescriptionManagementPage() {
                             value={selectedMedicineId}
                             onChange={(val) => {
                               setSelectedMedicineId(val);
-                              const matchedMed = medicinesList.find((m: any) => String(m.id) === String(val));
-                              const defaultBatch = matchedMed?.batch_number || matchedMed?.batchNumber || '';
-                              if (defaultBatch) {
-                                setBatchNumber(String(defaultBatch));
-                              }
                               if (formErrors.selectedMedicineId) {
                                 setFormErrors((prev) => ({ ...prev, selectedMedicineId: '' }));
                               }
@@ -2752,17 +2661,6 @@ export function PrescriptionManagementPage() {
                             searchPlaceholder="Search medicine by name or generic name..."
                             className="w-full text-xs"
                           />
-                          {selectedMedicineAvailability && (
-                            <p
-                              className={`text-[11px] font-medium mt-1 ${
-                                selectedMedicineAvailability.severity === 'danger'
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-amber-600 dark:text-amber-400'
-                              }`}
-                            >
-                              {selectedMedicineAvailability.details}
-                            </p>
-                          )}
                           {formErrors.selectedMedicineId && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
                           )}
@@ -2790,51 +2688,22 @@ export function PrescriptionManagementPage() {
                             Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                           </label>
                           <select
-                            value={
-                              customFrequencyMode
-                                ? '__custom__'
-                                : FREQUENCY_OPTIONS.includes(frequency as any)
-                                  ? frequency
-                                  : frequency
-                                    ? '__custom__'
-                                    : ''
-                            }
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '__custom__') {
-                                setCustomFrequencyMode(true);
-                                if (FREQUENCY_OPTIONS.includes(frequency as any)) {
-                                  setFrequency('');
-                                }
-                              } else {
-                                setCustomFrequencyMode(false);
-                                setFrequency(val);
-                              }
-                              if (formErrors.frequency) {
-                                setFormErrors((prev) => ({ ...prev, frequency: '' }));
-                              }
-                            }}
+                            value={frequency}
+                            onChange={(e) => setFrequency(e.target.value)}
                             className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                           >
                             <option value="">Select Frequency</option>
-                            {FREQUENCY_OPTIONS.map((opt) => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
-                            <option value="__custom__">Custom (X-X-X)</option>
+                            <option value="Once a day">Once a day</option>
+                            <option value="Twice a day">Twice a day</option>
+                            <option value="Thrice a day">Thrice a day</option>
+                            <option value="Four times a day">Four times a day</option>
+                            <option value="Every 6 hours">Every 6 hours</option>
+                            <option value="Every 8 hours">Every 8 hours</option>
+                            <option value="Every 12 hours">Every 12 hours</option>
+                            <option value="As needed">As needed</option>
+                            <option value="Before meals">Before meals</option>
+                            <option value="After meals">After meals</option>
                           </select>
-                          {(customFrequencyMode || (Boolean(frequency) && !FREQUENCY_OPTIONS.includes(frequency as any))) && (
-                            <Input
-                              value={frequency}
-                              onChange={(e) => {
-                                setFrequency(e.target.value.replace(/[^0-9-]/g, ''));
-                                if (formErrors.frequency) {
-                                  setFormErrors((prev) => ({ ...prev, frequency: '' }));
-                                }
-                              }}
-                              className={`mt-2 bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
-                              placeholder="e.g. 2-0-2 or 1-1-1-1"
-                            />
-                          )}
                           {formErrors.frequency && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
                           )}
@@ -2885,45 +2754,6 @@ export function PrescriptionManagementPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                            Batch Number
-                          </label>
-                          <Input
-                            value={batchNumber}
-                            onChange={(e) => setBatchNumber(e.target.value)}
-                            className="bg-neutral-50 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
-                            placeholder="e.g. BATCH-001"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                            Meal Timing
-                          </label>
-                          <select
-                            value={mealTiming}
-                            onChange={(e) => setMealTiming(e.target.value)}
-                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
-                          >
-                            <option value="">Select Meal Timing</option>
-                            <option value="Before Meal">Before Meal</option>
-                            <option value="After Meal">After Meal</option>
-                            <option value="With Meal">With Meal</option>
-                            <option value="Empty Stomach">Empty Stomach</option>
-                            <option value="Anytime">Anytime</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                            Time of Day
-                          </label>
-                          <TimeOfDayMultiSelect value={timeOfDay} onChange={setTimeOfDay} />
-                        </div>
-                      </div>
-
                       <div>
                         <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                           Medicine Instructions
@@ -2935,7 +2765,6 @@ export function PrescriptionManagementPage() {
                           placeholder="e.g. Take after breakfast and dinner"
                         />
                       </div>
-
                       <div className="flex justify-end pt-1">
                         <Button
                           type="button"
