@@ -11,6 +11,14 @@ export {
   replaceOfflineAppointments,
   readOfflineAppointments,
   deleteOfflineAppointment,
+  saveOfflineDoctors,
+  readOfflineDoctors,
+  saveOfflineDischarges,
+  replaceOfflineDischarges,
+  readOfflineDischarges,
+  deleteOfflineDischarge,
+  saveOfflineDoctorSchedule,
+  readOfflineDoctorSchedule,
   clearOfflineStore,
   clearAllOfflineData,
 } from './offlineDb';
@@ -54,3 +62,20 @@ export type {
   VerifiedOfflineSessionRecord,
   UnlockedOfflineSession,
 } from './offlineAuthTypes';
+
+export {
+  enqueueOfflineMutation,
+  drainOfflineSyncQueue,
+  initOfflineSync,
+  subscribePendingSyncCount,
+} from './offlineSync';
+
+export {
+  createTempPatientId,
+  createTempAppointmentId,
+  createTempDischargeId,
+  isTempPatientId,
+  isTempAppointmentId,
+  isTempDischargeId,
+  serializeFormData,
+} from './offlineIds';
