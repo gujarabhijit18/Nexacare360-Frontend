@@ -10,11 +10,17 @@ import {
 } from './offlineScope';
 
 export const OFFLINE_DB_NAME = 'nexacare_offline_db';
-/** Must be >= any version already in the browser (v3 added doctors/sync_queue/by-phone). */
-export const OFFLINE_DB_VERSION = 4;
+/** Must be >= any version already in the browser (v6 adds medical_records/medical_record_files). */
+export const OFFLINE_DB_VERSION = 6;
 
-export type OfflineStoreName = 'patients' | 'appointments' | 'doctors';
-export type OfflineSyncEntity = 'patients' | 'appointments';
+export type OfflineStoreName =
+  | 'patients'
+  | 'appointments'
+  | 'doctors'
+  | 'prescriptions'
+  | 'medicines'
+  | 'medical_records';
+export type OfflineSyncEntity = 'patients' | 'appointments' | 'prescriptions' | 'medical_records';
 export type OfflineSyncAction = 'create' | 'update' | 'delete';
 export type OfflineSyncStatus = 'pending' | 'syncing' | 'failed';
 
@@ -55,6 +61,17 @@ export interface OfflineEntityRecord<T> {
   savedAt: number;
 }
 
+export interface OfflineMedicalRecordFile {
+  cacheKey: string;
+  scopeKey: string;
+  recordId: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  blob: Blob;
+  savedAt: number;
+}
+
 interface NexaCareOfflineDB extends DBSchema {
   patients: {
     key: string;
@@ -69,6 +86,26 @@ interface NexaCareOfflineDB extends DBSchema {
   doctors: {
     key: string;
     value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  prescriptions: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  medicines: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  medical_records: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  medical_record_files: {
+    key: string;
+    value: OfflineMedicalRecordFile;
     indexes: { 'by-scope': string };
   };
   metadata: {
@@ -112,6 +149,22 @@ function ensureOfflineStores(
   if (!db.objectStoreNames.contains('doctors')) {
     const doctors = db.createObjectStore('doctors', { keyPath: 'cacheKey' });
     doctors.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('prescriptions')) {
+    const prescriptions = db.createObjectStore('prescriptions', { keyPath: 'cacheKey' });
+    prescriptions.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('medicines')) {
+    const medicines = db.createObjectStore('medicines', { keyPath: 'cacheKey' });
+    medicines.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('medical_records')) {
+    const medicalRecords = db.createObjectStore('medical_records', { keyPath: 'cacheKey' });
+    medicalRecords.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('medical_record_files')) {
+    const medicalRecordFiles = db.createObjectStore('medical_record_files', { keyPath: 'cacheKey' });
+    medicalRecordFiles.createIndex('by-scope', 'scopeKey');
   }
   if (!db.objectStoreNames.contains('metadata')) {
     db.createObjectStore('metadata', { keyPath: 'key' });
@@ -352,6 +405,187 @@ export async function deleteOfflineAppointment(recordId: string | number): Promi
   }
 }
 
+type GenericEntityStore = 'doctors' | 'prescriptions' | 'medicines' | 'medical_records';
+
+async function saveScopedEntityRecords(
+  store: GenericEntityStore,
+  records: Record<string, unknown>[],
+  getId: (record: Record<string, unknown>) => string | number | undefined | null = (r) =>
+    (r.id ?? r.medicine_id ?? r.doctor_id) as string | number | undefined | null
+): Promise<number> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope) || !Array.isArray(records) || records.length === 0) {
+    return 0;
+  }
+  try {
+    const db = await getOfflineDb();
+    if (!db) return 0;
+    const tx = db.transaction(store, 'readwrite');
+    let saved = 0;
+    const now = Date.now();
+    for (const record of records) {
+      if (!record) continue;
+      const rawId = getId(record);
+      if (rawId == null || String(rawId).trim() === '') continue;
+      const recordId = String(rawId);
+      await tx.store.put({
+        cacheKey: makeOfflineRecordKey(scope.key, recordId),
+        scopeKey: scope.key,
+        recordId,
+        record,
+        savedAt: now,
+      });
+      saved += 1;
+    }
+    await tx.done;
+    const allForScope = await db.getAllFromIndex(store, 'by-scope', scope.key);
+    await writeMetadata(db, store, scope, allForScope.length);
+    return saved;
+  } catch (err) {
+    console.warn(`Failed to save ${store} to IndexedDB:`, err);
+    return 0;
+  }
+}
+
+async function replaceScopedEntityRecords(
+  store: GenericEntityStore,
+  records: Record<string, unknown>[],
+  getId?: (record: Record<string, unknown>) => string | number | undefined | null
+): Promise<number> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return 0;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return 0;
+    await deleteScopeRecords(db, store, scope.key);
+    if (!records.length) {
+      await writeMetadata(db, store, scope, 0);
+      return 0;
+    }
+    return saveScopedEntityRecords(store, records, getId);
+  } catch (err) {
+    console.warn(`Failed to replace cached ${store}:`, err);
+    return 0;
+  }
+}
+
+async function readScopedEntityRecords<T = Record<string, unknown>>(store: GenericEntityStore): Promise<T[]> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return [];
+  try {
+    const db = await getOfflineDb();
+    if (!db) return [];
+    const rows = await db.getAllFromIndex(store, 'by-scope', scope.key);
+    return rows.map((row) => row.record as unknown as T).filter(Boolean);
+  } catch (err) {
+    console.warn(`Failed to read ${store} from IndexedDB:`, err);
+    return [];
+  }
+}
+
+export const saveOfflineDoctors = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('doctors', records, (r) => (r.id ?? r.doctor_id) as string | number | undefined);
+export const replaceOfflineDoctors = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('doctors', records, (r) => (r.id ?? r.doctor_id) as string | number | undefined);
+export const readOfflineDoctors = () => readScopedEntityRecords<Record<string, any>>('doctors');
+
+export const saveOfflineMedicines = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('medicines', records, (r) => (r.id ?? r.medicine_id) as string | number | undefined);
+export const replaceOfflineMedicines = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('medicines', records, (r) => (r.id ?? r.medicine_id) as string | number | undefined);
+export const readOfflineMedicines = () => readScopedEntityRecords<Record<string, any>>('medicines');
+
+export const saveOfflinePrescriptions = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('prescriptions', records, (r) => (r.id ?? r._localId) as string | number | undefined);
+export const replaceOfflinePrescriptions = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('prescriptions', records, (r) => (r.id ?? r._localId) as string | number | undefined);
+export const readOfflinePrescriptions = () => readScopedEntityRecords<Record<string, any>>('prescriptions');
+
+export async function deleteOfflinePrescription(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('prescriptions', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached prescription:', err);
+  }
+}
+
+export const saveOfflineMedicalRecords = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('medical_records', records, (r) => (r.id ?? r._localId) as string | number | undefined);
+export const replaceOfflineMedicalRecords = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('medical_records', records, (r) => (r.id ?? r._localId) as string | number | undefined);
+export const readOfflineMedicalRecords = () =>
+  readScopedEntityRecords<Record<string, any>>('medical_records');
+
+export async function deleteOfflineMedicalRecord(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  const cleanId = String(recordId).replace(/^REC-/, '');
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('medical_records', makeOfflineRecordKey(scope.key, cleanId));
+  } catch (err) {
+    console.warn('Failed to delete cached medical record:', err);
+  }
+}
+
+export async function saveOfflineMedicalRecordFile(
+  recordId: string | number,
+  file: { blob: Blob; fileName: string; fileType?: string; fileSize?: number }
+): Promise<boolean> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope) || !file?.blob) return false;
+  const cleanId = String(recordId).replace(/^REC-/, '');
+  try {
+    const db = await getOfflineDb();
+    if (!db) return false;
+    await db.put('medical_record_files', {
+      cacheKey: makeOfflineRecordKey(scope.key, cleanId),
+      scopeKey: scope.key,
+      recordId: cleanId,
+      fileName: file.fileName,
+      fileType: file.fileType || file.blob.type || 'application/octet-stream',
+      fileSize: file.fileSize ?? file.blob.size,
+      blob: file.blob,
+      savedAt: Date.now(),
+    });
+    return true;
+  } catch (err) {
+    console.warn('Failed to save medical record file to IndexedDB:', err);
+    return false;
+  }
+}
+
+export async function readOfflineMedicalRecordFile(
+  recordId: string | number
+): Promise<OfflineMedicalRecordFile | null> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return null;
+  const cleanId = String(recordId).replace(/^REC-/, '');
+  try {
+    const db = await getOfflineDb();
+    if (!db) return null;
+    return (await db.get('medical_record_files', makeOfflineRecordKey(scope.key, cleanId))) ?? null;
+  } catch (err) {
+    console.warn('Failed to read medical record file from IndexedDB:', err);
+    return null;
+  }
+}
+
+export async function deleteOfflineMedicalRecordFile(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  const cleanId = String(recordId).replace(/^REC-/, '');
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('medical_record_files', makeOfflineRecordKey(scope.key, cleanId));
+  } catch (err) {
+    console.warn('Failed to delete cached medical record file:', err);
+  }
+}
+
 function idMapKey(entity: OfflineSyncEntity, localId: string, scopeKey: string): string {
   return `${scopeKey}::${entity}::${localId}`;
 }
@@ -449,6 +683,11 @@ export async function clearAllOfflineData(): Promise<void> {
     await Promise.all([
       db.clear('patients'),
       db.clear('appointments'),
+      db.clear('doctors'),
+      db.clear('prescriptions'),
+      db.clear('medicines'),
+      db.clear('medical_records'),
+      db.clear('medical_record_files'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
       db.clear('sync_queue'),

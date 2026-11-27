@@ -3,21 +3,38 @@ import { getOfflineDataScope, isOfflineScopeAuthenticated } from './offlineScope
 import {
   countPendingSyncItems,
   deleteOfflineAppointment,
+  deleteOfflineMedicalRecord,
+  deleteOfflineMedicalRecordFile,
   deleteOfflinePatient,
+  deleteOfflinePrescription,
   deleteSyncQueueItem,
   putSyncQueueItem,
+  readOfflineMedicalRecordFile,
   readScopeSyncQueue,
   rememberOfflineIdMap,
   resolveOfflineServerId,
   saveOfflineAppointments,
+  saveOfflineMedicalRecordFile,
+  saveOfflineMedicalRecords,
   saveOfflinePatients,
+  saveOfflinePrescriptions,
   type OfflineSyncAction,
   type OfflineSyncEntity,
   type OfflineSyncQueueItem,
 } from './offlineDb';
-import { payloadToFormData } from './offlineIds';
+import { isTempMedicalRecordId, isTempPrescriptionId, payloadToFormData } from './offlineIds';
+
+export interface OfflineSyncResultEvent {
+  entity: OfflineSyncEntity;
+  action: OfflineSyncAction;
+  localId: string;
+  serverId?: string;
+  success: boolean;
+  error?: string;
+}
 
 const syncListeners = new Set<(count: number) => void>();
+const syncResultListeners = new Set<(event: OfflineSyncResultEvent) => void>();
 let draining = false;
 let initialized = false;
 
@@ -44,6 +61,25 @@ export function subscribePendingSyncCount(listener: (count: number) => void): ()
   };
 }
 
+export function subscribeOfflineSyncResult(
+  listener: (event: OfflineSyncResultEvent) => void
+): () => void {
+  syncResultListeners.add(listener);
+  return () => {
+    syncResultListeners.delete(listener);
+  };
+}
+
+function notifySyncResult(event: OfflineSyncResultEvent): void {
+  syncResultListeners.forEach((listener) => {
+    try {
+      listener(event);
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
 export async function enqueueOfflineMutation(input: {
   entity: OfflineSyncEntity;
   action: OfflineSyncAction;
@@ -65,6 +101,10 @@ export async function enqueueOfflineMutation(input: {
       await Promise.all(existing.map((row) => deleteSyncQueueItem(row.id)));
       await notifyPendingCount();
       return null;
+    }
+    const supersededUpdates = existing.filter((row) => row.action === 'update');
+    if (supersededUpdates.length > 0) {
+      await Promise.all(supersededUpdates.map((row) => deleteSyncQueueItem(row.id)));
     }
   }
 
@@ -217,6 +257,172 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       return;
     }
   }
+
+  if (item.entity === 'prescriptions') {
+    const cleanPayload: Record<string, unknown> = { ...payload };
+    delete cleanPayload._localId;
+    delete cleanPayload._offlineSyncStatus;
+    delete cleanPayload._offlineSyncError;
+
+    if (item.action === 'create') {
+      // Idempotency: if localId was already mapped to a serverId on a previous attempt, do not duplicate
+      if (targetId !== item.localId && !isTempPrescriptionId(targetId)) {
+        await deleteOfflinePrescription(item.localId);
+        return;
+      }
+
+      let res: any;
+      try {
+        res = await api.createPrescriptionApi(cleanPayload as any);
+      } catch (err: any) {
+        const errMsg = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '';
+        if (/confirmed or completed/i.test(errMsg) && cleanPayload.appointment_id) {
+          await api.updateAppointmentApi(Number(cleanPayload.appointment_id), {
+            appointment_status: 'completed',
+          });
+          res = await api.createPrescriptionApi(cleanPayload as any);
+        } else {
+          throw err;
+        }
+      }
+
+      const serverId = extractRecordId(res);
+      if (serverId) {
+        await rememberOfflineIdMap('prescriptions', item.localId, serverId);
+        await deleteOfflinePrescription(item.localId);
+        const created = res?.data || { ...cleanPayload, id: Number(serverId) || serverId };
+        await saveOfflinePrescriptions([{ ...created, id: Number(serverId) || created.id }]);
+      }
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempPrescriptionId(targetId)) {
+        throw new Error('Prescription is waiting for initial creation sync');
+      }
+      const res: any = await api.updatePrescriptionApi(targetId, cleanPayload);
+      const updated = res?.data || { ...cleanPayload, id: Number(targetId) || targetId };
+      await saveOfflinePrescriptions([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempPrescriptionId(targetId)) {
+        try {
+          await api.deletePrescriptionApi(targetId);
+        } catch (err: any) {
+          const status = err?.response?.status ?? err?.status;
+          if (status !== 404) {
+            throw err;
+          }
+        }
+      }
+      await deleteOfflinePrescription(item.localId);
+      await deleteOfflinePrescription(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'medical_records') {
+    const cleanPayload: Record<string, unknown> = { ...payload };
+    delete cleanPayload._localId;
+    delete cleanPayload._offlineSyncStatus;
+    delete cleanPayload._offlineSyncError;
+
+    const buildMedicalRecordFormData = async (
+      fields: string[],
+      fileLookupIds: string[],
+      includeFile: boolean
+    ): Promise<{ formData: FormData; attachedFile: Awaited<ReturnType<typeof readOfflineMedicalRecordFile>> }> => {
+      const formData = new FormData();
+      for (const key of fields) {
+        const val = cleanPayload[key];
+        if (val !== undefined && val !== null) {
+          formData.append(key, String(val));
+        }
+      }
+      let attachedFile: Awaited<ReturnType<typeof readOfflineMedicalRecordFile>> = null;
+      if (includeFile) {
+        for (const lookupId of fileLookupIds) {
+          attachedFile = await readOfflineMedicalRecordFile(lookupId);
+          if (attachedFile?.blob) break;
+        }
+        if (attachedFile?.blob) {
+          formData.append('file', attachedFile.blob, attachedFile.fileName);
+        }
+      }
+      return { formData, attachedFile };
+    };
+
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempMedicalRecordId(targetId)) {
+        await deleteOfflineMedicalRecord(item.localId);
+        return;
+      }
+
+      const { formData, attachedFile } = await buildMedicalRecordFormData(
+        ['patient_id', 'appointment_id', 'doctor_id', 'diagnosis', 'symptoms', 'report_title', 'report_type', 'notes'],
+        [item.localId],
+        Boolean(cleanPayload.hasFile)
+      );
+
+      const res: any = await api.uploadMedicalRecordApi(formData);
+      const serverId = extractRecordId(res);
+      if (serverId) {
+        item.serverId = serverId;
+        await putSyncQueueItem(item);
+        await rememberOfflineIdMap('medical_records', item.localId, serverId);
+        await deleteOfflineMedicalRecord(item.localId);
+        const created = res?.data || { ...cleanPayload, id: Number(serverId) || serverId };
+        await saveOfflineMedicalRecords([{ ...created, id: Number(serverId) || created.id }]);
+        if (attachedFile?.blob) {
+          await saveOfflineMedicalRecordFile(serverId, {
+            blob: attachedFile.blob,
+            fileName: attachedFile.fileName,
+            fileType: attachedFile.fileType,
+            fileSize: attachedFile.fileSize,
+          });
+          await deleteOfflineMedicalRecordFile(item.localId);
+        }
+      }
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempMedicalRecordId(targetId)) {
+        throw new Error('Medical record is waiting for initial upload sync');
+      }
+
+      const { formData } = await buildMedicalRecordFormData(
+        ['report_title', 'report_type', 'diagnosis', 'symptoms', 'notes'],
+        [targetId, item.localId],
+        Boolean(cleanPayload.hasNewFile)
+      );
+
+      const res: any = await api.updateMedicalRecordApi(targetId, formData);
+      const updated = res?.data || { ...cleanPayload, id: Number(targetId) || targetId };
+      await saveOfflineMedicalRecords([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempMedicalRecordId(targetId)) {
+        try {
+          await api.deleteMedicalRecordApi(targetId);
+        } catch (err: any) {
+          const status = err?.response?.status ?? err?.status;
+          if (status !== 404) {
+            throw err;
+          }
+        }
+      }
+      await deleteOfflineMedicalRecord(item.localId);
+      await deleteOfflineMedicalRecord(targetId);
+      await deleteOfflineMedicalRecordFile(item.localId);
+      await deleteOfflineMedicalRecordFile(targetId);
+      return;
+    }
+  }
 }
 
 export async function drainOfflineSyncQueue(): Promise<void> {
@@ -235,12 +441,37 @@ export async function drainOfflineSyncQueue(): Promise<void> {
       await putSyncQueueItem(item);
       try {
         await executeQueueItem(item);
+        const mappedId = await resolveOfflineServerId(item.entity, item.localId);
         await deleteSyncQueueItem(item.id);
+        notifySyncResult({
+          entity: item.entity,
+          action: item.action,
+          localId: item.localId,
+          serverId: mappedId !== item.localId ? mappedId : undefined,
+          success: true,
+        });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Sync failed';
+        const errObj = err && typeof err === 'object' ? (err as Record<string, any>) : null;
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : String(
+                errObj?.message ||
+                  errObj?.detail ||
+                  errObj?.response?.data?.detail ||
+                  errObj?.response?.data?.message ||
+                  'Sync failed'
+              );
         item.status = 'failed';
         item.error = message;
         await putSyncQueueItem(item);
+        notifySyncResult({
+          entity: item.entity,
+          action: item.action,
+          localId: item.localId,
+          success: false,
+          error: message,
+        });
         if (!isBrowserOnline()) break;
       }
     }

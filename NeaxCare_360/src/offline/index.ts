@@ -11,9 +11,43 @@ export {
   replaceOfflineAppointments,
   readOfflineAppointments,
   deleteOfflineAppointment,
+  saveOfflineDoctors,
+  replaceOfflineDoctors,
+  readOfflineDoctors,
+  saveOfflineMedicines,
+  replaceOfflineMedicines,
+  readOfflineMedicines,
+  saveOfflinePrescriptions,
+  replaceOfflinePrescriptions,
+  readOfflinePrescriptions,
+  deleteOfflinePrescription,
+  saveOfflineMedicalRecords,
+  replaceOfflineMedicalRecords,
+  readOfflineMedicalRecords,
+  deleteOfflineMedicalRecord,
+  saveOfflineMedicalRecordFile,
+  readOfflineMedicalRecordFile,
+  deleteOfflineMedicalRecordFile,
+  readScopeSyncQueue,
   clearOfflineStore,
   clearAllOfflineData,
 } from './offlineDb';
+
+export {
+  isTempPrescriptionId,
+  createTempPrescriptionId,
+  isTempMedicalRecordId,
+  createTempMedicalRecordId,
+} from './offlineIds';
+
+export {
+  enqueueOfflineMutation,
+  drainOfflineSyncQueue,
+  initOfflineSync,
+  subscribePendingSyncCount,
+  subscribeOfflineSyncResult,
+} from './offlineSync';
+export type { OfflineSyncResultEvent } from './offlineSync';
 
 export {
   getOfflineDataScope,
