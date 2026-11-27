@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Eye, Download, Receipt, Calendar, Stethoscope, Search, IndianRupee } from 'lucide-react';
+import type { PatientPortalBill } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, EmptyState, SkeletonList, StatusBadge } from '../components';
 import { Button } from '@/components/ui/button';
@@ -8,30 +9,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 const STATUS_OPTIONS = ['All Status', 'Paid', 'Pending', 'Partially Paid'] as const;
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
-
-interface PatientBill {
-  id: string;
-  date: string;
-  department: string;
-  doctor: string;
-  description: string;
-  amount: number;
-  paid: number;
-  status: 'Paid' | 'Pending' | 'Partially Paid';
-  mode: string;
-}
 
 function formatDate(value: string): string {
   const d = new Date(value);
@@ -44,51 +24,16 @@ function formatINR(n: number): string {
 }
 
 export function PatientBillingPage() {
-  const { records, appointments, patient, selectedHospital, isLoading, showToast } = usePatientPortal();
+  const { bills, patient, selectedHospital, isLoading, isRefreshing, refreshPortalData, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
-  const [viewBill, setViewBill] = useState<PatientBill | null>(null);
-  const [page, setPage] = useState(1);
+  const [viewBill, setViewBill] = useState<PatientPortalBill | null>(null);
+  const filterKey = `${search}|${statusFilter}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
-
-  useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter, dateFilter]);
-
-  const bills: PatientBill[] = useMemo(() => {
-    const fromRecords: PatientBill[] = records.map((r, i) => {
-      const base = 1200 + ((r.id.charCodeAt(r.id.length - 1) || 65) * 37 + i * 613) % 8500;
-      const status: PatientBill['status'] = i % 3 === 0 ? 'Pending' : i % 3 === 1 ? 'Partially Paid' : 'Paid';
-      const paid = status === 'Paid' ? base : status === 'Partially Paid' ? Math.round(base * 0.6) : 0;
-      return {
-        id: `BILL-${r.id.replace('REC-', '')}${String(100 + i)}`,
-        date: r.visitDate,
-        department: 'General Medicine',
-        doctor: r.doctor,
-        description: r.diagnosis,
-        amount: base,
-        paid,
-        status,
-        mode: status === 'Pending' ? '—' : i % 2 === 0 ? 'UPI' : 'Card',
-      };
-    });
-    const fromAppts: PatientBill[] = appointments.slice(0, 4).map((a, i) => {
-      const fee = a.fee ?? 600 + i * 150;
-      return {
-        id: `BILL-APT-${a.id.slice(-3)}${i}`,
-        date: a.date,
-        department: a.department,
-        doctor: a.doctorName,
-        description: `Consultation — ${a.consultationType}`,
-        amount: fee,
-        paid: a.status === 'Cancelled' ? 0 : fee,
-        status: a.status === 'Cancelled' ? 'Pending' : 'Paid',
-        mode: a.status === 'Cancelled' ? '—' : 'UPI',
-      };
-    });
-    return [...fromRecords, ...fromAppts].sort((a, b) => b.date.localeCompare(a.date));
-  }, [records, appointments]);
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -141,7 +86,7 @@ export function PatientBillingPage() {
       <PatientPageHeader
         title="Billing & Payments"
         subtitle={`${patient.fullName} (${patient.uhid}) · ${selectedHospital?.name ?? 'Your Hospital'} — invoices & payment status`}
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -273,8 +218,16 @@ export function PatientBillingPage() {
                         <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => setViewBill(bill)}>
                           <Eye size={12} /> View
                         </Button>
-                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => showToast('Invoice downloaded (demo)')}>
-                          <Download size={12} /> Invoice
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          onClick={() => {
+                            setViewBill(bill);
+                            window.setTimeout(() => window.print(), 150);
+                          }}
+                        >
+                          <Download size={12} /> Print Invoice
                         </Button>
                       </div>
                     </td>
@@ -325,8 +278,16 @@ export function PatientBillingPage() {
                 <p className="mt-1 text-sm text-neutral-700">{viewBill.description}</p>
               </div>
               <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
-                <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => { showToast('Invoice downloaded (demo)'); setViewBill(null); }}>
-                  <Download size={12} /> Download
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-neutral-200 bg-white"
+                  onClick={() => {
+                    window.print();
+                    showToast('Invoice print view opened');
+                  }}
+                >
+                  <Download size={12} /> Print Invoice
                 </Button>
                 <Button size="sm" onClick={() => setViewBill(null)}>Close</Button>
               </div>

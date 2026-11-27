@@ -1,8 +1,9 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Eye, Download, FileText, Stethoscope, Calendar } from 'lucide-react';
 import type { MedicalRecord } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { downloadMedicalRecordAsset, extractAssetErrorMessage } from '../services/patientPortalApi';
 import { PatientPageHeader, SearchFilterBar, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -10,15 +11,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 function formatVisitDate(value: string): string {
   const d = new Date(value);
@@ -31,16 +23,28 @@ function formatVisitDate(value: string): string {
 }
 
 export function PatientRecordsPage() {
-  const { records, isLoading, showToast } = usePatientPortal();
+  const { records, isLoading, isRefreshing, refreshPortalData, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('All Dates');
   const [viewRecord, setViewRecord] = useState<MedicalRecord | null>(null);
-  const [page, setPage] = useState(1);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const filterKey = `${search}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, dateFilter]);
+  const handleDownloadRecord = async (record: MedicalRecord) => {
+    try {
+      setDownloadingId(record.id);
+      await downloadMedicalRecordAsset(record);
+      showToast('Medical record downloaded');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download medical record file'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -81,7 +85,7 @@ export function PatientRecordsPage() {
       <PatientPageHeader
         title="Medical Records"
         subtitle="Your complete visit history"
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
       <SearchFilterBar
         searchValue={search}
@@ -191,9 +195,10 @@ export function PatientRecordsPage() {
                           variant="outline"
                           size="sm"
                           className="h-8 border-neutral-200 bg-white px-2 text-xs"
-                          onClick={() => showToast('Record downloaded (demo)')}
+                          disabled={downloadingId === record.id}
+                          onClick={() => void handleDownloadRecord(record)}
                         >
-                          <Download size={12} /> Download
+                          <Download size={12} /> {downloadingId === record.id ? 'Saving...' : 'Download'}
                         </Button>
                       </div>
                     </td>
@@ -274,10 +279,8 @@ export function PatientRecordsPage() {
                   variant="outline"
                   size="sm"
                   className="border-neutral-200 bg-white"
-                  onClick={() => {
-                    showToast('Record downloaded (demo)');
-                    setViewRecord(null);
-                  }}
+                  disabled={downloadingId === viewRecord.id}
+                  onClick={() => void handleDownloadRecord(viewRecord)}
                 >
                   <Download size={12} /> Download
                 </Button>

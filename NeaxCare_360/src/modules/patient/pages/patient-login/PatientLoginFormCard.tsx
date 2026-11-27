@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
   CheckCircle2,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Mail,
   Phone,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   ChevronLeft
 } from 'lucide-react';
+import { OTP_LENGTH } from './assets';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -81,29 +83,60 @@ const TABS = [
   { id: 'phone-otp' as const, label: 'Mobile OTP', icon: Phone },
 ];
 
+function formatOtpErrorMessage(rawError: string, isOtpVerifyStage: boolean): string {
+  const trimmed = rawError.trim();
+  if (!trimmed) return '';
+  if (!isOtpVerifyStage) return trimmed;
+
+  if (
+    /^(login failed\.?|invalid credentials\.?|unauthorized\.?|bad request\.?|request failed with status code (400|401|422)\.?|validation error \(422\) returned by api server\.?)$/i.test(
+      trimmed
+    )
+  ) {
+    return 'Wrong OTP entered. Please check the 6-digit OTP and try again.';
+  }
+
+  if (/^(invalid|wrong|incorrect)\s*otp\.?(\s*please try again\.?)?$/i.test(trimmed)) {
+    return 'Invalid OTP entered. Please check the 6-digit code and try again.';
+  }
+
+  return trimmed;
+}
+
 function MessageAlerts({ successMessage, error }: { successMessage: string; error: string }) {
-  if (!successMessage && !error) return null;
+  const hasMessage = Boolean(successMessage || error);
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0, height: 0, marginTop: 0 }}
-        animate={{ opacity: 1, height: 'auto', marginTop: 16 }}
-        exit={{ opacity: 0, height: 0, marginTop: 0 }}
-        className="overflow-hidden space-y-3"
-      >
-        {successMessage && (
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/80 backdrop-blur-sm p-3.5 text-sm font-medium text-emerald-800 shadow-sm">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" aria-hidden />
-            <span className="min-w-0 break-words pt-0.5">{successMessage}</span>
-          </div>
-        )}
-        {error && (
-          <div className="flex items-start gap-3 rounded-xl border border-rose-200/60 bg-rose-50/80 backdrop-blur-sm p-3.5 text-sm font-medium text-rose-800 shadow-sm">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" aria-hidden />
-            <span className="min-w-0 break-words pt-0.5">{error}</span>
-          </div>
-        )}
-      </motion.div>
+    <AnimatePresence initial={false}>
+      {hasMessage && (
+        <motion.div
+          key={error ? `error-${error}` : `success-${successMessage}`}
+          initial={{ opacity: 0, height: 0, marginTop: 0 }}
+          animate={{ opacity: 1, height: 'auto', marginTop: 16 }}
+          exit={{ opacity: 0, height: 0, marginTop: 0 }}
+          className="overflow-hidden space-y-3"
+        >
+          {successMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/80 backdrop-blur-sm p-3.5 text-sm font-medium text-emerald-800 shadow-sm"
+            >
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" aria-hidden />
+              <span className="min-w-0 break-words pt-0.5">{successMessage}</span>
+            </div>
+          )}
+          {error && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="flex items-start gap-3 rounded-xl border border-rose-300/80 bg-rose-50/90 backdrop-blur-sm p-3.5 text-sm font-semibold text-rose-800 shadow-sm"
+            >
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" aria-hidden />
+              <span className="min-w-0 break-words pt-0.5">{error}</span>
+            </div>
+          )}
+        </motion.div>
+      )}
     </AnimatePresence>
   );
 }
@@ -138,34 +171,58 @@ function OtpInputs({
   handleOtpKeyDown,
   handleOtpPaste,
   disabled,
+  hasError,
 }: Pick<
   PatientLoginFormCardProps,
   'otpArray' | 'otpInputsRef' | 'handleOtpBoxChange' | 'handleOtpKeyDown' | 'handleOtpPaste'
-> & { disabled?: boolean }) {
+> & { disabled?: boolean; hasError?: boolean }) {
   return (
     <div className="grid grid-cols-6 gap-2 sm:gap-3">
-      {Array.from({ length: 6 }).map((_, index) => (
-        <input
-          key={index}
-          ref={(el) => {
-            if (el) otpInputsRef.current[index] = el;
-          }}
-          type="text"
-          inputMode="numeric"
-          maxLength={1}
-          disabled={disabled}
-          aria-label={`OTP digit ${index + 1}`}
-          className={`h-12 sm:h-14 min-w-0 w-full rounded-xl border text-center text-lg sm:text-xl font-black outline-none transition-all duration-300 shadow-sm ${
-            otpArray[index]
-              ? 'border-indigo-500 bg-indigo-50/40 text-indigo-700 ring-2 ring-indigo-500/20'
-              : 'border-neutral-200/80 bg-white/60 text-neutral-800 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 hover:border-neutral-300'
-          }`}
-          value={otpArray[index] || ''}
-          onChange={(e) => handleOtpBoxChange(e.target.value, index)}
-          onKeyDown={(e) => handleOtpKeyDown(e, index)}
-          onPaste={handleOtpPaste}
-        />
-      ))}
+      {Array.from({ length: OTP_LENGTH }).map((_, index) => {
+        const digit = otpArray[index] || '';
+        const boxStateClass = hasError
+          ? 'border-rose-400 bg-rose-50/70 text-rose-700 ring-2 ring-rose-500/20 focus:border-rose-500 focus:bg-white focus:ring-4 focus:ring-rose-500/20'
+          : digit
+            ? 'border-indigo-500 bg-indigo-50/40 text-indigo-700 ring-2 ring-indigo-500/20'
+            : 'border-neutral-200/80 bg-white/60 text-neutral-800 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 hover:border-neutral-300';
+
+        return (
+          <input
+            key={index}
+            ref={(el) => {
+              if (el) otpInputsRef.current[index] = el;
+            }}
+            type="text"
+            inputMode="numeric"
+            maxLength={1}
+            autoComplete={index === 0 ? 'one-time-code' : 'off'}
+            disabled={disabled}
+            aria-invalid={hasError || undefined}
+            aria-label={`OTP digit ${index + 1}`}
+            className={`h-12 sm:h-14 min-w-0 w-full rounded-xl border text-center text-lg sm:text-xl font-black outline-none transition-all duration-300 shadow-sm disabled:opacity-70 disabled:cursor-wait ${boxStateClass}`}
+            value={digit}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+              const cleanVal = e.target.value.replace(/\D/g, '');
+              handleOtpBoxChange(cleanVal ? cleanVal.slice(-1) : '', index);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' && index > 0) {
+                e.preventDefault();
+                otpInputsRef.current[index - 1]?.focus();
+                return;
+              }
+              if (e.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+                e.preventDefault();
+                otpInputsRef.current[index + 1]?.focus();
+                return;
+              }
+              handleOtpKeyDown(e, index);
+            }}
+            onPaste={handleOtpPaste}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -221,6 +278,97 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
     : { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.5, ease: 'easeOut' as const } };
 
   const isOtpMode = loginMethod === 'email-otp' || loginMethod === 'phone-otp';
+  const otpDigits = otpArray.join('').replace(/\D/g, '');
+  const isOtpComplete = otpDigits.length === OTP_LENGTH;
+
+  const lastSubmittedOtpRef = useRef<string>('');
+  const wasVerifyingRef = useRef<boolean>(false);
+  const prevLoadingRef = useRef<boolean>(false);
+  const autoFocusedForSentRef = useRef<boolean>(false);
+
+  // Automatically focus the first OTP digit input once the OTP field opens
+  useEffect(() => {
+    if (authView !== 'signin' || !isOtpMode || !otpSent) {
+      autoFocusedForSentRef.current = false;
+      lastSubmittedOtpRef.current = '';
+      wasVerifyingRef.current = false;
+      return;
+    }
+    if (!loading && !autoFocusedForSentRef.current) {
+      autoFocusedForSentRef.current = true;
+      const timer = window.setTimeout(() => {
+        otpInputsRef.current[0]?.focus();
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [authView, isOtpMode, otpSent, loading, otpInputsRef]);
+
+  // Refocus the last OTP input when verification finishes with an error
+  useEffect(() => {
+    const wasLoading = prevLoadingRef.current;
+    prevLoadingRef.current = loading;
+
+    if (authView !== 'signin' || !isOtpMode || !otpSent) return;
+    if (wasLoading && !loading && wasVerifyingRef.current) {
+      wasVerifyingRef.current = false;
+      if (error) {
+        const timer = window.setTimeout(() => {
+          const lastInput = otpInputsRef.current[OTP_LENGTH - 1];
+          lastInput?.focus();
+          lastInput?.select();
+        }, 50);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [authView, isOtpMode, otpSent, loading, error, otpInputsRef]);
+
+  // Automatically trigger login once all 6 OTP digits are entered
+  useEffect(() => {
+    if (authView !== 'signin' || !isOtpMode || !otpSent) return;
+
+    if (!isOtpComplete) {
+      lastSubmittedOtpRef.current = '';
+      return;
+    }
+
+    if (loading) return;
+    if (lastSubmittedOtpRef.current === otpDigits) return;
+
+    lastSubmittedOtpRef.current = otpDigits;
+    wasVerifyingRef.current = true;
+    onVerifyLogin({ preventDefault: () => {} } as React.FormEvent);
+  }, [authView, isOtpMode, otpSent, isOtpComplete, otpDigits, loading, onVerifyLogin]);
+
+  const handleOtpFormSubmit = (e: React.FormEvent) => {
+    if (otpSent) {
+      lastSubmittedOtpRef.current = otpDigits;
+      wasVerifyingRef.current = true;
+      onVerifyLogin(e);
+      return;
+    }
+    onSendOtp(e);
+  };
+
+  const handleOtpPasteWithReset = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pastedDigits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH);
+    if (pastedDigits.length > 0) {
+      lastSubmittedOtpRef.current = '';
+    }
+    handleOtpPaste(e);
+  };
+
+  const handleResendOtpClick = () => {
+    lastSubmittedOtpRef.current = otpDigits;
+    wasVerifyingRef.current = false;
+    handleResendOtp();
+    window.setTimeout(() => {
+      otpInputsRef.current[0]?.focus();
+    }, 60);
+  };
+
+  const displayedOtpError = formatOtpErrorMessage(error, isOtpMode && otpSent);
+  const readonlyFieldClass =
+    'w-full h-[52px] rounded-xl border border-neutral-200/80 bg-neutral-100/80 backdrop-blur-md pl-11 pr-4 text-[15px] font-medium text-neutral-700 outline-none cursor-default';
 
   return (
     <motion.article
@@ -353,27 +501,40 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
                   </motion.form>
                 )}
 
-                {isOtpMode && !otpSent && (
-                  <motion.form 
-                    key="otp-request"
-                    initial={{ opacity: 0, y: 10 }}
+                {isOtpMode && (
+                  <motion.form
+                    key={loginMethod}
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3 }}
-                    onSubmit={onSendOtp}
+                    exit={reduceMotion ? undefined : { opacity: 0, y: -10 }}
+                    transition={{ duration: 0.25 }}
+                    onSubmit={handleOtpFormSubmit}
                     className="space-y-5"
                   >
                     {loginMethod === 'email-otp' ? (
                       <div className="space-y-1.5">
-                        <label htmlFor="patient-email-otp" className="block text-[14px] font-semibold text-neutral-700">
-                          Email Address
-                        </label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor="patient-email-otp" className="block text-[14px] font-semibold text-neutral-700">
+                            Email Address
+                          </label>
+                          {otpSent && (
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => onLoginMethodChange('email-otp')}
+                              className="text-[12.5px] font-bold text-indigo-600 hover:text-indigo-700 transition-colors hover:underline underline-offset-4 disabled:opacity-50"
+                            >
+                              Change Email
+                            </button>
+                          )}
+                        </div>
                         <div className="relative group">
                           <Mail className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-400 transition-colors group-focus-within:text-indigo-500" aria-hidden />
                           <input
                             id="patient-email-otp"
                             type="email"
-                            className={INPUT_CLASS}
+                            readOnly={otpSent}
+                            className={otpSent ? readonlyFieldClass : INPUT_CLASS}
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="Enter your email address"
@@ -383,9 +544,21 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <label htmlFor="patient-phone" className="block text-[14px] font-semibold text-neutral-700">
-                          Mobile Number
-                        </label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor="patient-phone" className="block text-[14px] font-semibold text-neutral-700">
+                            Mobile Number
+                          </label>
+                          {otpSent && (
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => onLoginMethodChange('phone-otp')}
+                              className="text-[12.5px] font-bold text-indigo-600 hover:text-indigo-700 transition-colors hover:underline underline-offset-4 disabled:opacity-50"
+                            >
+                              Change Number
+                            </button>
+                          )}
+                        </div>
                         <div className="relative group">
                           <Phone className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-400 transition-colors group-focus-within:text-indigo-500" aria-hidden />
                           <input
@@ -393,7 +566,8 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
                             type="tel"
                             inputMode="numeric"
                             maxLength={10}
-                            className={INPUT_CLASS}
+                            readOnly={otpSent}
+                            className={otpSent ? readonlyFieldClass : INPUT_CLASS}
                             value={phone}
                             onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                             placeholder="Enter mobile number"
@@ -403,74 +577,91 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
                       </div>
                     )}
 
-                    <MessageAlerts successMessage={successMessage} error={error} />
-                    
-                    <button type="submit" disabled={loading} className={BTN_PRIMARY}>
-                      <span className="flex items-center gap-2">
-                        {loading ? 'Sending...' : 'Send Secure OTP'}
-                        {!loading && <ArrowRight size={18} className="transition-transform duration-300 group-hover:translate-x-1" />}
-                      </span>
-                    </button>
-                  </motion.form>
-                )}
-
-                {isOtpMode && otpSent && (
-                  <motion.form 
-                    key="otp-verify"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3 }}
-                    onSubmit={onVerifyLogin}
-                    className="space-y-5"
-                  >
-                    <div className="rounded-xl bg-neutral-50/80 border border-neutral-200/60 p-4 backdrop-blur-sm">
-                      {loginMethod === 'email-otp' ? (
-                        <div>
-                          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-neutral-500">Email Verification</label>
-                          <p className="truncate text-[15px] font-bold text-neutral-900">{email}</p>
-                        </div>
-                      ) : (
-                        <div>
-                          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-neutral-500">Mobile Verification</label>
-                          <p className="text-[15px] font-bold text-neutral-900">+91 {phone}</p>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-3">
-                      <label className="block text-[14px] font-semibold text-neutral-700">Enter 6-digit OTP</label>
-                      <OtpInputs
-                        otpArray={otpArray}
-                        otpInputsRef={otpInputsRef}
-                        handleOtpBoxChange={handleOtpBoxChange}
-                        handleOtpKeyDown={handleOtpKeyDown}
-                        handleOtpPaste={handleOtpPaste}
-                        disabled={loading}
-                      />
-                    </div>
-
-                    <div className="text-center">
-                      {resendSeconds > 0 ? (
-                        <span className="text-[14px] font-medium text-neutral-500">Resend code in <span className="font-bold tabular-nums text-neutral-700">{resendSeconds}s</span></span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleResendOtp}
-                          disabled={loading}
-                          className="text-[14px] font-bold text-indigo-600 hover:text-indigo-700 transition-colors disabled:opacity-60 hover:underline underline-offset-4"
+                    <AnimatePresence initial={false}>
+                      {otpSent && (
+                        <motion.div
+                          key="otp-entry-section"
+                          initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={reduceMotion ? undefined : { opacity: 0, height: 0 }}
+                          transition={{ duration: 0.25, ease: 'easeOut' }}
+                          className="overflow-hidden"
                         >
-                          Resend OTP Code
-                        </button>
-                      )}
-                    </div>
+                          <div className="space-y-4 px-1 -mx-1 pt-1 pb-1">
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="block text-[14px] font-semibold text-neutral-700">
+                                  Enter 6-digit OTP
+                                </label>
+                                {loading ? (
+                                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-indigo-600">
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                                    Verifying OTP...
+                                  </span>
+                                ) : (
+                                  <span className="text-[12px] font-medium text-neutral-500">
+                                    Auto-logs in on 6th digit
+                                  </span>
+                                )}
+                              </div>
+                              <motion.div
+                                key={displayedOtpError ? 'otp-error' : 'otp-normal'}
+                                initial={false}
+                                animate={
+                                  displayedOtpError && !reduceMotion
+                                    ? { x: [0, -6, 6, -4, 4, 0] }
+                                    : { x: 0 }
+                                }
+                                transition={{ duration: 0.35 }}
+                              >
+                                <OtpInputs
+                                  otpArray={otpArray}
+                                  otpInputsRef={otpInputsRef}
+                                  handleOtpBoxChange={handleOtpBoxChange}
+                                  handleOtpKeyDown={handleOtpKeyDown}
+                                  handleOtpPaste={handleOtpPasteWithReset}
+                                  disabled={loading}
+                                  hasError={Boolean(displayedOtpError)}
+                                />
+                              </motion.div>
+                            </div>
 
-                    <MessageAlerts successMessage={successMessage} error={error} />
-                    
+                            <div className="text-center">
+                              {resendSeconds > 0 ? (
+                                <span className="text-[14px] font-medium text-neutral-500">
+                                  Resend code in <span className="font-bold tabular-nums text-neutral-700">{resendSeconds}s</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={handleResendOtpClick}
+                                  disabled={loading}
+                                  className="text-[14px] font-bold text-indigo-600 hover:text-indigo-700 transition-colors disabled:opacity-60 hover:underline underline-offset-4"
+                                >
+                                  Resend OTP Code
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    <MessageAlerts successMessage={successMessage} error={displayedOtpError} />
+
                     <button type="submit" disabled={loading} className={BTN_PRIMARY}>
                       <span className="flex items-center gap-2">
-                        {loading ? 'Verifying...' : 'Verify & Sign In'}
-                        {!loading && <CheckCircle2 size={18} />}
+                        {otpSent ? (
+                          <>
+                            {loading ? 'Verifying & Signing In...' : 'Verify & Sign In'}
+                            {!loading && <CheckCircle2 size={18} />}
+                          </>
+                        ) : (
+                          <>
+                            {loading ? 'Sending...' : 'Send Secure OTP'}
+                            {!loading && <ArrowRight size={18} className="transition-transform duration-300 group-hover:translate-x-1" />}
+                          </>
+                        )}
                       </span>
                     </button>
                   </motion.form>

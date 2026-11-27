@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Eye,
   Download,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { Prescription } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { downloadPrescriptionAsset, extractAssetErrorMessage } from '../services/patientPortalApi';
 import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -18,15 +19,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
 
@@ -55,17 +47,29 @@ function DoseMark({ active }: { active: boolean }) {
 }
 
 export function PatientPrescriptionsPage() {
-  const { prescriptions, isLoading, showToast } = usePatientPortal();
+  const { prescriptions, isLoading, isRefreshing, refreshPortalData, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All Departments');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
   const [viewRx, setViewRx] = useState<Prescription | null>(null);
-  const [page, setPage] = useState(1);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const filterKey = `${search}|${departmentFilter}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, departmentFilter, dateFilter]);
+  const handleDownloadPdf = async (rx: Prescription) => {
+    try {
+      setDownloadingId(rx.id);
+      await downloadPrescriptionAsset(rx);
+      showToast('Prescription PDF downloaded');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download prescription PDF'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const departments = useMemo(() => {
     const unique = Array.from(new Set(prescriptions.map((p) => p.department))).sort();
@@ -136,7 +140,7 @@ export function PatientPrescriptionsPage() {
       <PatientPageHeader
         title="Prescriptions"
         subtitle="Your medication history"
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       <div className={`${patientCard} p-4`}>
@@ -326,9 +330,10 @@ export function PatientPrescriptionsPage() {
                           variant="outline"
                           size="sm"
                           className="h-8 border-neutral-200 bg-white px-2 text-xs"
-                          onClick={() => showToast('Prescription PDF downloaded (demo)')}
+                          disabled={downloadingId === rx.id || !rx.numericId}
+                          onClick={() => void handleDownloadPdf(rx)}
                         >
-                          <Download size={12} /> PDF
+                          <Download size={12} /> {downloadingId === rx.id ? 'Saving...' : 'PDF'}
                         </Button>
                         <Button
                           variant="outline"
@@ -443,7 +448,8 @@ export function PatientPrescriptionsPage() {
                   variant="outline"
                   size="sm"
                   className="border-neutral-200 bg-white"
-                  onClick={() => showToast('Prescription PDF downloaded (demo)')}
+                  disabled={downloadingId === viewRx.id || !viewRx.numericId}
+                  onClick={() => void handleDownloadPdf(viewRx)}
                 >
                   <Download size={12} /> PDF
                 </Button>

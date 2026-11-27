@@ -1,21 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Bell, Search, ChevronDown, Hospital as HospitalIcon, User, RefreshCw, LogOut, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bell, ChevronDown, Hospital as HospitalIcon, LogOut, RefreshCw, Search, ShieldCheck, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { getInitials } from '../services/patientPortalApi';
 import { LanguageSwitcher } from './LanguageSwitcher';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 export function PatientHeader() {
   const {
     patient,
+    authAccount,
     selectedHospital,
     switchPatient,
     availablePatientsForHospital,
@@ -38,6 +31,8 @@ export function PatientHeader() {
   }, []);
 
   const hasMultiplePatients = availablePatientsForHospital.length > 1;
+  const displayName = patient.fullName || authAccount?.fullName || 'Patient';
+  const initials = getInitials(displayName);
 
   return (
     <header className="sticky top-0 z-30 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0 px-3 sm:px-4 md:px-8 py-3 border-b border-neutral-200 bg-white/95 backdrop-blur-md shadow-sm">
@@ -50,23 +45,25 @@ export function PatientHeader() {
           {patient.photoUrl ? (
             <img
               src={patient.photoUrl}
-              alt={patient.fullName}
+              alt={displayName}
               className="h-9 w-9 rounded-xl object-cover border border-neutral-200 shrink-0"
             />
           ) : (
             <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
-              {patient.firstName[0]}
+              {initials}
             </div>
           )}
 
           <div className="flex flex-col min-w-0 flex-1">
             <span className="text-[11px] font-extrabold uppercase tracking-wide text-blue-600 truncate flex items-center gap-1">
               <HospitalIcon size={12} className="shrink-0" />
-              {selectedHospital?.name || 'NexaCare Hospital'}
+              {selectedHospital?.name || 'Registered Hospital'}
             </span>
             <span className="text-sm font-bold text-neutral-900 truncate group-hover:text-blue-600 transition-colors">
-              {patient.fullName}{' '}
-              <span className="text-xs font-normal text-neutral-500">({patient.relationship})</span>
+              {displayName}{' '}
+              {patient.relationship && (
+                <span className="text-xs font-normal text-neutral-500">({patient.relationship})</span>
+              )}
             </span>
           </div>
 
@@ -81,21 +78,24 @@ export function PatientHeader() {
         {dropdownOpen && (
           <div className="absolute left-0 right-0 sm:right-auto z-50 mt-2 w-full sm:w-72 max-w-[min(18rem,calc(100vw-1.5rem))] bg-white rounded-2xl shadow-2xl border border-neutral-200 py-2 animate-in fade-in slide-in-from-top-2 duration-150">
             <div className="px-4 py-3 border-b border-neutral-100 bg-neutral-50/60">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Current Session Context</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                Verified Patient Session
+              </p>
               <div className="mt-1.5 flex items-center gap-2 min-w-0">
                 <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-neutral-800 truncate">{selectedHospital?.name}</p>
+                  <p className="text-xs font-bold text-neutral-800 truncate">
+                    {selectedHospital?.name || 'Registered Hospital'}
+                  </p>
                   <p className="text-[11px] text-neutral-500 truncate break-words [overflow-wrap:anywhere]">
-                    Patient: {patient.fullName} ({patient.uhid})
+                    Patient: {displayName}
+                    {patient.uhid ? ` (${patient.uhid})` : ''}
                   </p>
                 </div>
               </div>
             </div>
 
             <div className="p-1 space-y-0.5">
-
-
               {hasMultiplePatients && (
                 <button
                   type="button"
@@ -108,7 +108,9 @@ export function PatientHeader() {
                   <RefreshCw size={16} className="text-indigo-600 shrink-0" />
                   <div className="min-w-0">
                     <p className="leading-tight">Switch Patient</p>
-                    <p className="text-[10px] font-normal text-neutral-400">Switch profile within this hospital</p>
+                    <p className="text-[10px] font-normal text-neutral-400">
+                      Switch profile within this hospital
+                    </p>
                   </div>
                 </button>
               )}
@@ -151,7 +153,7 @@ export function PatientHeader() {
             placeholder="Search records, appointments..."
             aria-label="Search"
             onKeyDown={(e) => {
-              if (e.key === 'Enter') showToast('Search is available on individual pages');
+              if (e.key === 'Enter') showToast('Use page filters to search specific records');
             }}
             className="w-full min-w-0 max-w-[16rem] lg:max-w-[18rem] pl-9 pr-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300"
           />

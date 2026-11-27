@@ -3861,5 +3861,45 @@ export declare const downloadVendorsBulkTemplateApi: () => Promise<{ blob: Blob;
 export declare const uploadVendorsBulkApi: (file: File | Blob) => Promise<any>;
 export declare const exportVendorsApi: (params?: Record<string, any>) => Promise<{ blob: Blob; filename: string }>;
 
+export interface RegisteredHospitalRecord {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string | null;
+  address?: string | null;
+  website?: string | null;
+  logo_path?: string | null;
+  is_active?: boolean;
+}
+
+export interface SystemConfigRecord {
+  facility_name?: string | null;
+  network_node?: string | null;
+  platform_version?: string | null;
+  hipaa_enforced?: boolean | null;
+}
+
+export interface HospitalSettingsRecord {
+  id?: number;
+  hospital_id?: number;
+  timezone?: string;
+  currency?: string;
+  gst_number?: string | null;
+  working_hours?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+}
+
+export declare const listHospitalsApi: () => Promise<ApiResponse<RegisteredHospitalRecord[]>>;
+export declare const getHospitalByIdApi: (
+  hospitalId: number | string
+) => Promise<ApiResponse<RegisteredHospitalRecord>>;
+export declare const getHospitalSettingsApi: (
+  hospitalId: number | string
+) => Promise<HospitalSettingsRecord | ApiResponse<HospitalSettingsRecord>>;
+export declare const getSystemConfigApi: (
+  hospitalId?: number | string | null
+) => Promise<SystemConfigRecord | ApiResponse<SystemConfigRecord>>;
+
 declare const api: import('axios').AxiosInstance;
 export default api;

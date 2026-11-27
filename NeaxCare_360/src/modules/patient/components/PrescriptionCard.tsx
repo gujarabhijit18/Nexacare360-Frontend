@@ -3,24 +3,29 @@ import { ChevronDown, ChevronUp, Download, Printer } from 'lucide-react';
 import type { Prescription } from '../types';
 import { Button } from '@/components/ui/button';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { downloadPrescriptionAsset, extractAssetErrorMessage } from '../services/patientPortalApi';
 import { patientCard, patientTableWrap } from '../styles';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 export function PrescriptionCard({ prescription }: { prescription: Prescription }) {
   const { showToast } = usePatientPortal();
   const [expanded, setExpanded] = useState(true);
+  const [downloading, setDownloading] = useState(false);
 
   const handlePrint = () => {
     window.print();
     showToast('Print dialog opened');
+  };
+
+  const handleDownloadPdf = async () => {
+    try {
+      setDownloading(true);
+      await downloadPrescriptionAsset(prescription);
+      showToast('Prescription PDF downloaded');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download prescription PDF'));
+    } finally {
+      setDownloading(false);
+    }
   };
 
   return (
@@ -36,8 +41,8 @@ export function PrescriptionCard({ prescription }: { prescription: Prescription 
             {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
             {expanded ? 'Collapse' : 'Expand'}
           </Button>
-          <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => showToast('Prescription PDF downloaded (demo)')}>
-            <Download size={12} /> PDF
+          <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={downloading || !prescription.numericId} onClick={handleDownloadPdf}>
+            <Download size={12} /> {downloading ? 'Downloading...' : 'PDF'}
           </Button>
           <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={handlePrint}>
             <Printer size={12} /> Print

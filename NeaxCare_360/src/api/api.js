@@ -30,7 +30,14 @@ const api = axios.create({
 const apiCache = new Map();
 
 const getCacheKey = (url, params) => {
-  if (!params || typeof params !== "object") return url;
+  const tenantId =
+    (typeof api !== "undefined" && api?.defaults?.headers?.common?.["X-Hospital-Id"]) ||
+    (typeof localStorage !== "undefined"
+      ? localStorage.getItem("hospital_id") || localStorage.getItem("hospitalId")
+      : "") ||
+    "";
+  const baseKey = tenantId ? `[h:${tenantId}]${url}` : url;
+  if (!params || typeof params !== "object") return baseKey;
   const sortedKeys = Object.keys(params).sort();
   const sortedObj = {};
   for (const k of sortedKeys) {
@@ -38,7 +45,7 @@ const getCacheKey = (url, params) => {
       sortedObj[k] = params[k];
     }
   }
-  return `${url}?${JSON.stringify(sortedObj)}`;
+  return `${baseKey}?${JSON.stringify(sortedObj)}`;
 };
 
 const cacheGet = (url, params) => {
@@ -232,6 +239,27 @@ const processQueue = (error, token = null) => {
   failedQueue = [];
 };
 
+const isPatientSessionRequest = (configUrl) => {
+  if (!configUrl || configUrl.includes("/super-admin/")) return false;
+  if (typeof window !== "undefined" && /^\/patient(\/|$)/.test(window.location.pathname)) {
+    return true;
+  }
+  try {
+    const token = getApiAccessToken();
+    if (!token) return false;
+    const parts = token.split(".");
+    if (parts.length < 2) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64));
+    const role = String(payload?.role_name ?? payload?.role ?? payload?.user_type ?? "")
+      .toLowerCase()
+      .replace(/[\s_-]+/g, "");
+    return role === "patient";
+  } catch {
+    return false;
+  }
+};
+
 api.interceptors.request.use((config) => {
   if (config.params && typeof config.params === "object") {
     if (config.params.size && Number(config.params.size) > 20) {
@@ -253,6 +281,15 @@ api.interceptors.request.use((config) => {
     const token = getApiAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (isPatientSessionRequest(config.url) && !config.headers["X-Hospital-Id"]) {
+      const activeHospitalId =
+        api.defaults.headers.common["X-Hospital-Id"] ||
+        localStorage.getItem("hospital_id") ||
+        localStorage.getItem("hospitalId");
+      if (activeHospitalId && /^\d+$/.test(String(activeHospitalId).trim())) {
+        config.headers["X-Hospital-Id"] = String(activeHospitalId).trim();
+      }
     }
   }
   return config;
@@ -7598,6 +7635,28 @@ export const markNotificationReadApi = async (notificationId) => {
 export const markAllNotificationsReadApi = async () => {
   clearApiCache("/notifications");
   return handleApiRequest(() => api.patch("/notifications/read-all"));
+};
+
+// ─── HOSPITAL / FACILITY LOOKUP APIS ─────────────────────────────────
+export const listHospitalsApi = async () =>
+  handleApiRequest(() => api.get("/super-admin/hospitals"));
+
+export const getHospitalByIdApi = async (hospitalId) => {
+  const cleanId = Number(String(hospitalId).replace(/\D/g, "")) || hospitalId;
+  const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
+  return handleApiRequest(() => api.get(`/super-admin/hospitals/${cleanId}`, { headers }));
+};
+
+export const getHospitalSettingsApi = async (hospitalId) => {
+  const cleanId = Number(String(hospitalId).replace(/\D/g, "")) || hospitalId;
+  const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
+  return handleApiRequest(() => api.get(`/settings/hospital/${cleanId}`, { headers }));
+};
+
+export const getSystemConfigApi = async (hospitalId) => {
+  const cleanId = hospitalId ? Number(String(hospitalId).replace(/\D/g, "")) || hospitalId : null;
+  const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
+  return handleApiRequest(() => api.get("/settings/system", { headers }));
 };
 
 export default api;

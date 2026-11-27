@@ -19,16 +19,8 @@ import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { patientCard, patientInput, patientSelect, patientDialogContent } from '../styles';
+import { getInitials } from '../services/patientPortalApi';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 function formatDob(value: string): string {
   const d = new Date(value);
@@ -175,8 +167,9 @@ function profileToForm(patient: Partial<PatientProfile> & {
 }
 
 export function PatientProfilePage() {
-  const { patient, updateProfile, showToast } = usePatientPortal();
+  const { patient, updateProfile, refreshPortalData, isRefreshing, showToast } = usePatientPortal();
   const [editOpen, setEditOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<ProfileForm>(() => profileToForm(patient));
 
   const setField = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) => {
@@ -188,29 +181,35 @@ export function PatientProfilePage() {
     setEditOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saving) return;
     const [firstName, ...rest] = form.fullName.trim().split(/\s+/);
     const age = calcAge(form.dateOfBirth) || patient.age;
-    updateProfile({
-      fullName: form.fullName.trim(),
-      firstName: firstName || patient.firstName,
-      lastName: rest.join(' ') || patient.lastName,
-      gender: form.gender,
-      dateOfBirth: form.dateOfBirth,
-      age,
-      bloodGroup: form.bloodGroup,
-      maritalStatus: form.maritalStatus,
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      address: form.address.trim(),
-      city: form.city.trim(),
-      state: form.state.trim(),
-      country: form.country.trim(),
-      emergencyContactName: form.emergencyContactName.trim(),
-      emergencyContactRelationship: form.emergencyContactRelationship.trim(),
-      emergencyContactPhone: form.emergencyContactPhone.trim(),
-    });
-    setEditOpen(false);
+    try {
+      setSaving(true);
+      const ok = await updateProfile({
+        fullName: form.fullName.trim(),
+        firstName: firstName || patient.firstName,
+        lastName: rest.join(' ') || patient.lastName,
+        gender: form.gender,
+        dateOfBirth: form.dateOfBirth,
+        age,
+        bloodGroup: form.bloodGroup,
+        maritalStatus: form.maritalStatus,
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        address: form.address.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        country: form.country.trim(),
+        emergencyContactName: form.emergencyContactName.trim(),
+        emergencyContactRelationship: form.emergencyContactRelationship.trim(),
+        emergencyContactPhone: form.emergencyContactPhone.trim(),
+      });
+      if (ok) setEditOpen(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -220,7 +219,7 @@ export function PatientProfilePage() {
         subtitle="Personal and medical information"
         action={
           <>
-            <RefreshButton />
+            <RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />
             <Button
               variant="outline"
               size="sm"
@@ -259,8 +258,7 @@ export function PatientProfilePage() {
                   />
                 ) : (
                   <div className="flex h-24 w-24 items-center justify-center rounded-2xl border-4 border-white bg-indigo-50 text-2xl font-bold text-indigo-600 shadow-md">
-                    {patient.firstName[0]}
-                    {patient.lastName[0]}
+                    {getInitials(patient.fullName)}
                   </div>
                 )}
               </div>
@@ -503,8 +501,8 @@ export function PatientProfilePage() {
               >
                 Cancel
               </Button>
-              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={handleSave}>
-                Save Changes
+              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" disabled={saving} onClick={handleSave}>
+                {saving ? 'Saving...' : 'Save Changes'}
               </Button>
             </div>
           </div>

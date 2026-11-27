@@ -38,6 +38,15 @@ const createDischargeApi = () => {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    const isPatientPath =
+      typeof window !== 'undefined' && /^\/patient(\/|$)/.test(window.location.pathname);
+    if (isPatientPath && !config.headers['X-Hospital-Id']) {
+      const storedHospitalId =
+        localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
+      if (storedHospitalId && /^\d+$/.test(storedHospitalId.trim())) {
+        config.headers['X-Hospital-Id'] = storedHospitalId.trim();
+      }
+    }
     return config;
   });
 

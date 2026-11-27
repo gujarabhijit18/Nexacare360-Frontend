@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Bell,
@@ -21,15 +21,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 const CATEGORY_OPTIONS: (NotificationCategory | 'All Categories')[] = [
   'All Categories',
@@ -83,6 +74,8 @@ export function PatientNotificationsPage() {
     markAllNotificationsRead,
     deleteNotification,
     isLoading,
+    isRefreshing,
+    refreshPortalData,
   } = usePatientPortal();
 
   const [search, setSearch] = useState('');
@@ -90,12 +83,11 @@ export function PatientNotificationsPage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
   const [viewNotif, setViewNotif] = useState<NotificationItem | null>(null);
-  const [page, setPage] = useState(1);
+  const filterKey = `${search}|${categoryFilter}|${statusFilter}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
-
-  useEffect(() => {
-    setPage(1);
-  }, [search, categoryFilter, statusFilter, dateFilter]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -159,7 +151,7 @@ export function PatientNotificationsPage() {
         subtitle="Stay updated on your health"
         action={
           <>
-            <RefreshButton />
+            <RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />
             <Button
               variant="outline"
               size="sm"

@@ -5,20 +5,25 @@ import type { MedicalRecord } from '../types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { downloadMedicalRecordAsset, extractAssetErrorMessage } from '../services/patientPortalApi';
 import { patientCardHover, patientDialogContent } from '../styles';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 export function RecordCard({ record }: { record: MedicalRecord }) {
   const { showToast } = usePatientPortal();
   const [open, setOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    try {
+      setDownloading(true);
+      await downloadMedicalRecordAsset(record);
+      showToast('Medical record downloaded');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download medical record file'));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <>
@@ -32,8 +37,8 @@ export function RecordCard({ record }: { record: MedicalRecord }) {
           </div>
           <div className="flex gap-2 shrink-0">
             <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => setOpen(true)}><Eye size={12} /> View</Button>
-            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => showToast('Record downloaded (demo)')}>
-              <Download size={12} /> Download
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={downloading} onClick={handleDownload}>
+              <Download size={12} /> {downloading ? 'Downloading...' : 'Download'}
             </Button>
           </div>
         </div>

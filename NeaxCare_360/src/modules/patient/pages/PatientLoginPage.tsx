@@ -306,7 +306,23 @@ export function PatientLoginPage() {
         localStorage.removeItem('nexacare_remember_email');
       }
 
-      await commitLoginSession(accessToken, identifier);
+      const userRecord = response?.data?.user || response?.user || {};
+      const loginHospitalId =
+        userRecord?.hospital_id ??
+        response?.data?.hospital_id ??
+        response?.hospital_id ??
+        '';
+      const loginHospitalName =
+        userRecord?.hospital?.name ||
+        userRecord?.hospital_name ||
+        response?.data?.hospital?.name ||
+        response?.data?.hospital_name ||
+        '';
+
+      await commitLoginSession(accessToken, identifier, {
+        hospitalId: loginHospitalId ? String(loginHospitalId) : undefined,
+        hospitalName: typeof loginHospitalName === 'string' ? loginHospitalName.trim() : undefined,
+      });
     } catch (err) {
       setError(getLoginErrorMessage(err));
     }

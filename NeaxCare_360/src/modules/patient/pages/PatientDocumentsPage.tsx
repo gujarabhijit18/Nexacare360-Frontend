@@ -1,6 +1,12 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Eye, Download, FolderOpen, Calendar, Search, FileText } from 'lucide-react';
+import type { PatientPortalDocument } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import {
+  downloadPatientDocumentAsset,
+  extractAssetErrorMessage,
+  viewPatientDocumentAsset,
+} from '../services/patientPortalApi';
 import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -8,27 +14,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
 
-
-const CATEGORY_OPTIONS = ['All Categories', 'ID Proof', 'Insurance', 'Prescription', 'Lab Report', 'Consent', 'Other'] as const;
+const CATEGORY_OPTIONS = [
+  'All Categories',
+  'ID Proof',
+  'Insurance',
+  'Prescription',
+  'Lab Report',
+  'Consent',
+  'Medical Document',
+  'Other',
+] as const;
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
-
-interface PatientDocument {
-  id: string;
-  name: string;
-  category: (typeof CATEGORY_OPTIONS)[number];
-  date: string;
-  size: string;
-  uploadedBy: string;
-}
 
 function formatDate(value: string): string {
   const d = new Date(value);
@@ -37,49 +34,40 @@ function formatDate(value: string): string {
 }
 
 export function PatientDocumentsPage() {
-  const { patient, records, prescriptions, labReports, isLoading, showToast } = usePatientPortal();
+  const { patient, documents, isLoading, isRefreshing, refreshPortalData, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<(typeof CATEGORY_OPTIONS)[number]>('All Categories');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
-  const [viewDoc, setViewDoc] = useState<PatientDocument | null>(null);
-  const [page, setPage] = useState(1);
+  const [viewDoc, setViewDoc] = useState<PatientPortalDocument | null>(null);
+  const [busyDocId, setBusyDocId] = useState<string | null>(null);
+  const filterKey = `${search}|${categoryFilter}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, categoryFilter, dateFilter]);
+  const handleDownload = async (doc: PatientPortalDocument) => {
+    try {
+      setBusyDocId(doc.id);
+      await downloadPatientDocumentAsset(patient.numericId, doc);
+      showToast('Document downloaded');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download document'));
+    } finally {
+      setBusyDocId(null);
+    }
+  };
 
-  const documents: PatientDocument[] = useMemo(() => {
-    const base: PatientDocument[] = [
-      { id: `DOC-${patient.uhid}-ID`, name: `${patient.fullName} — Aadhaar Card (ID Proof)`, category: 'ID Proof', date: '2024-01-15', size: '1.2 MB', uploadedBy: 'Reception' },
-      { id: `DOC-${patient.uhid}-INS`, name: `${patient.fullName} — Insurance Card (${patient.insuranceProvider || 'Star Health'})`, category: 'Insurance', date: '2024-02-01', size: '0.8 MB', uploadedBy: patient.fullName },
-    ];
-    const rxDocs: PatientDocument[] = prescriptions.map((rx) => ({
-      id: `DOC-${rx.id}`,
-      name: `Prescription ${rx.id} — ${rx.department}`,
-      category: 'Prescription',
-      date: rx.date,
-      size: '0.6 MB',
-      uploadedBy: rx.doctor,
-    }));
-    const labDocs: PatientDocument[] = labReports.map((r) => ({
-      id: `DOC-${r.id}`,
-      name: `${r.testName} — ${r.status}`,
-      category: 'Lab Report',
-      date: r.collectionDate,
-      size: '1.1 MB',
-      uploadedBy: r.doctor,
-    }));
-    const recDocs: PatientDocument[] = records.map((r) => ({
-      id: `DOC-${r.id}`,
-      name: `Visit record ${r.id} — ${r.diagnosis}`,
-      category: r.id.endsWith('3') ? 'Consent' : 'Other',
-      date: r.visitDate,
-      size: '0.9 MB',
-      uploadedBy: r.doctor,
-    }));
-    return [...base, ...rxDocs, ...labDocs, ...recDocs].sort((a, b) => b.date.localeCompare(a.date));
-  }, [patient, records, prescriptions, labReports]);
+  const handlePreviewFile = async (doc: PatientPortalDocument) => {
+    try {
+      setBusyDocId(doc.id);
+      await viewPatientDocumentAsset(patient.numericId, doc);
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to open document preview'));
+    } finally {
+      setBusyDocId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -91,7 +79,9 @@ export function PatientDocumentsPage() {
         d.id.toLowerCase().includes(query) ||
         d.uploadedBy.toLowerCase().includes(query);
       if (!matchSearch) return false;
-      if (categoryFilter !== 'All Categories' && d.category !== categoryFilter) return false;
+      if (categoryFilter !== 'All Categories' && d.category.toLowerCase() !== categoryFilter.toLowerCase()) {
+        return false;
+      }
       const dt = new Date(d.date);
       if (Number.isNaN(dt.getTime())) return dateFilter === 'All Dates';
       if (dateFilter === 'This Month') {
@@ -124,8 +114,8 @@ export function PatientDocumentsPage() {
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Documents"
-        subtitle={`${patient.fullName} (${patient.uhid}) — ID proofs, insurance & medical files`}
-        action={<RefreshButton />}
+        subtitle={`${patient.fullName} (${patient.uhid}) — uploaded clinical & identity files`}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       <div className={`${patientCard} p-4`}>
@@ -224,8 +214,14 @@ export function PatientDocumentsPage() {
                         <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => setViewDoc(doc)}>
                           <Eye size={12} /> View
                         </Button>
-                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => showToast('Document downloaded (demo)')}>
-                          <Download size={12} /> Download
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          disabled={busyDocId === doc.id}
+                          onClick={() => void handleDownload(doc)}
+                        >
+                          <Download size={12} /> {busyDocId === doc.id ? 'Saving...' : 'Download'}
                         </Button>
                       </div>
                     </td>
@@ -268,7 +264,22 @@ export function PatientDocumentsPage() {
                 ))}
               </div>
               <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
-                <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => { showToast('Document downloaded (demo)'); setViewDoc(null); }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-neutral-200 bg-white"
+                  disabled={busyDocId === viewDoc.id}
+                  onClick={() => void handlePreviewFile(viewDoc)}
+                >
+                  <Eye size={12} /> Preview File
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-neutral-200 bg-white"
+                  disabled={busyDocId === viewDoc.id}
+                  onClick={() => void handleDownload(viewDoc)}
+                >
                   <Download size={12} /> Download
                 </Button>
                 <Button size="sm" onClick={() => setViewDoc(null)}>Close</Button>
