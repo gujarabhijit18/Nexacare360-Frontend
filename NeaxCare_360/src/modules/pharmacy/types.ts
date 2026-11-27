@@ -271,7 +271,7 @@ export interface PharmacyExpirySummary {
 }
 
 export interface TopMedicineSale {
-  medicine_id?: number;
+  medicine_id?: number | string;
   medicine_name?: string;
   name?: string;
   quantity_sold?: number;

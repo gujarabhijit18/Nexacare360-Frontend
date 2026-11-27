@@ -58,9 +58,9 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     loadAllData({ force: true });
   }, []);
 
-  const [supplierIndex, setSupplierIndex] = useState(0);
+  const [supplierIndex, setSupplierIndex] = useState<string>('');
   const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
-  const [quantity, setQuantity] = useState<number | ''>(50);
+  const [quantity, setQuantity] = useState<number | ''>('');
   const [customPrice, setCustomPrice] = useState<number | ''>('');
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [orderStatus, setOrderStatus] = useState<string>('Pending');
@@ -68,7 +68,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
-  const selectedSupplier = suppliers[supplierIndex];
+  const selectedSupplier = supplierIndex !== '' ? suppliers[Number(supplierIndex)] : undefined;
   const medicinesToOrder = medicines;
   const selectedMed = medicinesToOrder.find((m) => m.id === selectedMedicineId) || null;
 
@@ -169,6 +169,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [editTopFieldsDirty, setEditTopFieldsDirty] = useState<boolean>(false);
 
   const handleAddItem = () => {
+    if (!selectedSupplier) {
+      setPageError('Please select a supplier first.');
+      return;
+    }
     if (!selectedMed) {
       setPageError('Please select a medicine first.');
       return;
@@ -200,6 +204,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         expiryDate: expiryDate || undefined
       }]);
     }
+    setQuantity('');
     setCustomPrice('');
     setSelectedMedicineId('');
     setExpiryDate('');
@@ -210,7 +215,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   };
 
   const handleCreateOrder = async () => {
-    if (!selectedSupplier) return;
+    if (!selectedSupplier) {
+      setPageError('Please select a supplier first.');
+      return;
+    }
 
     let currentItems = [...orderItems];
 
@@ -250,7 +258,9 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         orderStatus,
         orderNotes
       );
+      setSupplierIndex('');
       setOrderItems([]);
+      setQuantity('');
       setCustomPrice('');
       setSelectedMedicineId('');
       setExpiryDate('');
@@ -585,11 +595,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 <select
                   value={supplierIndex}
                   disabled={orderItems.length > 0}
-                  onChange={(e) => setSupplierIndex(Number(e.target.value))}
+                  onChange={(e) => setSupplierIndex(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  <option value="">{t('pharmacyPurchases.createOrder.selectSupplierName', 'Select Supplier Name')}</option>
                   {suppliers.map((item, idx) => (
-                    <option key={item.id} value={idx}>
+                    <option key={item.id} value={String(idx)}>
                       {item.name}
                     </option>
                   ))}

@@ -2656,29 +2656,29 @@ export function NurseMedicationsPage() {
     <AppThemeProvider>
       <ResponsiveLayout className="space-y-6 text-neutral-800 dark:text-slate-100 p-4 md:p-6 min-h-full" fullWidth padding="none" noOverflow>
         {/* Header section with light/dark theme capability */}
-        <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-slate-800 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
+        <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 dark:border-slate-800 pb-4 min-w-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-neutral-900 dark:text-white tracking-tight break-words">
                 {nt.medications.pageTitle}
               </h1>
               {loading && (
-                <span className="flex items-center text-[11px] text-cyan-600 dark:text-cyan-400 gap-1 bg-cyan-50 dark:bg-cyan-950/40 px-2.5 py-0.5 rounded-full border border-cyan-200 dark:border-cyan-800 font-medium">
+                <span className="inline-flex items-center text-[11px] text-cyan-600 dark:text-cyan-400 gap-1 bg-cyan-50 dark:bg-cyan-950/40 px-2.5 py-0.5 rounded-full border border-cyan-200 dark:border-cyan-800 font-medium whitespace-nowrap">
                   <Loader2 size={11} className="animate-spin" /> {nt.common.syncing}
                 </span>
               )}
             </div>
-            <p className="text-neutral-500 dark:text-slate-400 text-sm mt-1">
+            <p className="text-neutral-500 dark:text-slate-400 text-xs sm:text-sm mt-1 break-words">
               {nt.medications.pageSubtitle}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center shrink-0">
             <RefreshButton onRefresh={fetchPrescriptionsAndSchedules} />
           </div>
         </div>
 
         {/* Statistics Cards matching Patient Management BentoGrid */}
-        <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+        <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(190px,1fr))] !gap-3 min-w-0">
           <BentoCell>
             <StatCard
               title={nt.medications.totalPrescriptions}
@@ -2739,10 +2739,10 @@ export function NurseMedicationsPage() {
         </BentoGrid>
 
         {/* Tabs switches */}
-        <div className="flex border-b border-neutral-200 dark:border-slate-800 gap-4">
+        <div className="flex flex-wrap border-b border-neutral-200 dark:border-slate-800 gap-x-5 gap-y-1 min-w-0">
           <button
             onClick={() => { setActiveTab('schedule'); setSearch(''); }}
-            className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'schedule'
+            className={`pb-3 px-1 font-bold text-xs sm:text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeTab === 'schedule'
               ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
               : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
               }`}
@@ -2751,7 +2751,7 @@ export function NurseMedicationsPage() {
           </button>
           <button
             onClick={() => { setActiveTab('ehr'); setSearch(''); }}
-            className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'ehr'
+            className={`pb-3 px-1 font-bold text-xs sm:text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeTab === 'ehr'
               ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
               : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
               }`}
@@ -2761,9 +2761,9 @@ export function NurseMedicationsPage() {
         </div>
 
         {/* Search and Filters */}
-        <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm">
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-            <div className="relative w-full sm:w-64">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-neutral-200 dark:border-slate-800 p-3.5 sm:p-4 rounded-2xl shadow-sm min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[220px]">
+            <div className="relative flex-1 min-w-[180px] sm:max-w-xs">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-slate-500" />
               <input
                 type="text"
@@ -2772,85 +2772,63 @@ export function NurseMedicationsPage() {
                     ? nt.medications.searchPlaceholder
                     : 'Search prescriptions by patient, medicine, ID, status...'
                 }
-                className="pl-9 pr-4 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                className="pl-9 pr-4 h-9 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
             </div>
 
             {/* Assigned Patients Badge */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-100 dark:bg-slate-800/80 rounded-xl border border-neutral-200 dark:border-slate-700 text-xs font-bold text-cyan-700 dark:text-cyan-300">
-              <UserCheck size={14} className="text-cyan-600 dark:text-cyan-400" />
+            <div className="inline-flex items-center gap-1.5 px-3 h-9 bg-neutral-100 dark:bg-slate-800/80 rounded-xl border border-neutral-200 dark:border-slate-700 text-xs font-bold text-cyan-700 dark:text-cyan-300 shrink-0 whitespace-nowrap">
+              <UserCheck size={14} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
               <span>Assigned Patients ({scopedMedications.length})</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <label
-                htmlFor="medication-doctor-filter"
-                className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
-              >
-                Doctor
-              </label>
-              <select
-                id="medication-doctor-filter"
-                value={doctorFilter}
-                onChange={e => setDoctorFilter(e.target.value)}
-                className="w-full sm:w-48 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                aria-label="Filter by Doctor"
-              >
-                <option value="All">All Doctors</option>
-                {doctorFilterOptions.map(doc => (
-                  <option key={doc.id} value={String(doc.id)}>
-                    {doc.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-start sm:justify-end">
+            <select
+              id="medication-doctor-filter"
+              value={doctorFilter}
+              onChange={e => setDoctorFilter(e.target.value)}
+              className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              aria-label="Filter by Doctor"
+            >
+              <option value="All">All Doctors</option>
+              {doctorFilterOptions.map(doc => (
+                <option key={doc.id} value={String(doc.id)}>
+                  {doc.name}
+                </option>
+              ))}
+            </select>
 
             {activeTab === 'schedule' && (
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <label
-                  htmlFor="medication-status-filter"
-                  className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
-                >
-                  Status
-                </label>
-                <select
-                  id="medication-status-filter"
-                  value={filter}
-                  onChange={e => setFilter(e.target.value)}
-                  className="w-full sm:w-40 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                >
-                  <option value="All">All</option>
-                  <option value="Upcoming">Upcoming</option>
-                  <option value="Due">Due</option>
-                  <option value="Given">Given</option>
-                  <option value="Missed">Missed</option>
-                </select>
-              </div>
+              <select
+                id="medication-status-filter"
+                value={filter}
+                onChange={e => setFilter(e.target.value)}
+                aria-label="Filter by Status"
+                className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">All Status</option>
+                <option value="Upcoming">Upcoming</option>
+                <option value="Due">Due</option>
+                <option value="Given">Given</option>
+                <option value="Missed">Missed</option>
+              </select>
             )}
 
             {activeTab === 'ehr' && (
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <label
-                  htmlFor="prescription-status-filter"
-                  className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 whitespace-nowrap"
-                >
-                  Prescription Status
-                </label>
-                <select
-                  id="prescription-status-filter"
-                  value={prescriptionStatusFilter}
-                  onChange={e => setPrescriptionStatusFilter(e.target.value as 'All' | 'Active' | 'Completed')}
-                  className="w-full sm:w-40 px-3 py-2 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                >
-                  <option value="All">All</option>
-                  <option value="Active">Active</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </div>
+              <select
+                id="prescription-status-filter"
+                value={prescriptionStatusFilter}
+                onChange={e => setPrescriptionStatusFilter(e.target.value as 'All' | 'Active' | 'Completed')}
+                aria-label="Filter by Prescription Status"
+                className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">All Status</option>
+                <option value="Active">Active</option>
+                <option value="Completed">Completed</option>
+              </select>
             )}
 
             {(doctorFilter !== 'All' ||
@@ -2864,7 +2842,7 @@ export function NurseMedicationsPage() {
                   setFilter('All');
                   setPrescriptionStatusFilter('All');
                 }}
-                className="px-3 py-2 bg-neutral-100 dark:bg-slate-800 hover:bg-neutral-200 dark:hover:bg-slate-700 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-700 dark:text-slate-200 transition cursor-pointer"
+                className="h-9 px-3 bg-neutral-100 dark:bg-slate-800 hover:bg-neutral-200 dark:hover:bg-slate-700 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-700 dark:text-slate-200 transition cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Reset
               </button>
@@ -2875,194 +2853,201 @@ export function NurseMedicationsPage() {
         {/* Main Tables */}
         {activeTab === 'schedule' ? (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[1080px] table-auto text-left text-xs">
-                <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
-                  <tr>
-                    <th className="py-3.5 px-4 text-center w-16">Sr. No.</th>
-                    <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thFrequency || 'FREQUENCY'}</th>
-                    <th className="py-3.5 px-4 text-center">{t('nurse.medications.thSessionOfDay', 'Session of Day')}</th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thGivenBy}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thGivenTime}</th>
-                    <th className="py-3.5 px-4 text-center">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
-                    <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
-                  {filteredSchedules.length === 0 ? (
+            <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden min-w-0 w-full">
+              <div className="w-full overflow-x-auto table-scroll-safe min-w-0">
+                <table className="w-full min-w-[960px] table-auto text-left text-xs">
+                  <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
                     <tr>
-                      <td colSpan={12} className="py-12 text-center">
-                        <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
-                          <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
-                          <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            No doses found for assigned patients
-                          </p>
-                          <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            Currently no active doses scheduled for your assigned patients.
-                          </p>
-                        </div>
-                      </td>
+                      <th className="py-3 px-3 text-center w-14 whitespace-nowrap">Sr. No.</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thPatient}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thMedicineDosage}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thFrequency || 'FREQUENCY'}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thSessionOfDay', 'Session of Day')}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenBy}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenTime}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
                     </tr>
-                  ) : (
-                    paginatedSchedules.map((row, idx) => {
-                      const formattedMealTiming = formatMealTiming(row.meal_timing);
-                      return (
-                      <tr key={row.id} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
-                        <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
-                          {(schedulePage - 1) * pageSize + idx + 1}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-neutral-900 dark:text-slate-100">
-                            {(patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
-                              ? patientMap[String(row.patient_id)].name
-                              : row.patientName}
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
+                    {filteredSchedules.length === 0 ? (
+                      <tr>
+                        <td colSpan={12} className="py-12 px-4 text-center">
+                          <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
+                            <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
+                            <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
+                              No doses found for assigned patients
+                            </p>
+                            <p className="text-[11px] text-neutral-400 dark:text-slate-500">
+                              Currently no active doses scheduled for your assigned patients.
+                            </p>
                           </div>
-                          <div className="text-[10px] text-neutral-400 dark:text-slate-500">
-                            {row.room}{row.patient_id && !isNaN(Number(row.patient_id)) ? ` · ID: ${row.patient_id}` : ''}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="font-medium text-neutral-800 dark:text-slate-200">
-                            {row.doctor_name || '—'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <Pill size={12} className="text-cyan-500" /> {getCleanMedicineName(row)}
-                          </div>
-                          <div className="text-[10px] text-neutral-400 dark:text-slate-500">Dosage: {row.dosage}</div>
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          {(() => {
-                            const details = formatFrequencyDetails(row.frequency);
-                            return (
-                              <div>
-                                <div className="font-semibold text-neutral-800 dark:text-slate-200 text-xs">
-                                  {details.label}
-                                </div>
-                                <div className="mt-0.5">
-                                  <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border', details.badgeCls)}>
-                                    {details.countBadge}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-bold text-[11px]">
-                            {row.time_of_day_slot || 'Morning'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          {formattedMealTiming !== '—' ? (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
-                              {formattedMealTiming}
-                            </span>
-                          ) : (
-                            <span className="text-neutral-400 dark:text-slate-500">—</span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
-                          {formatDisplayDate(row.start_date)}
-                        </td>
-                        <td className="py-3.5 px-4 text-neutral-600 dark:text-slate-300">
-                          {row.nurse_name !== '—' ? (
-                            <div>
-                              <span className="font-semibold text-neutral-800 dark:text-slate-200">{row.nurse_name}</span>
-                              <span className="block text-[9px] text-neutral-400 dark:text-slate-500">Code: {row.nurse_id}</span>
-                            </div>
-                          ) : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-neutral-500 dark:text-slate-400">{row.administered_time}</td>
-                        <td className="py-3.5 px-4 text-center">
-                          {row.status === 'Administered' ? (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300">
-                              Given
-                            </span>
-                          ) : row.status === 'Missed' ? (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300">
-                              Missed
-                            </span>
-                          ) : getDoseDisplayStatus(row) === 'Due' ? (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-orange-50 dark:bg-orange-950/50 border-orange-200 dark:border-orange-800/80 text-orange-700 dark:text-orange-300">
-                              Due
-                            </span>
-                          ) : (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 text-sky-700 dark:text-sky-300">
-                              Upcoming
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          {row.status === 'Administered' || row.status === 'Missed' ? (
-                            <div className="flex gap-1.5 justify-end items-center">
-                              <ViewActionButton
-                                onClick={() => setSelectedLogDetail(row)}
-                                title="View Log Details"
-                                size={16}
-                              />
-                              <button
-                                onClick={() => openLogForSchedule(row)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title="Edit / Update Administration Notes"
-                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteLog(row.id)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title="Reset Status to Due"
-                                className="p-1 text-neutral-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex gap-1.5 justify-end items-center">
-                              <button
-                                onClick={() => handleMarkGiven(row.id)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title="Quick Give (Administer now)"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed"
-                              >
-                                {busyScheduleIds[row.id] ? (
-                                  <Loader2 size={11} className="animate-spin" />
-                                ) : (
-                                  <UserCheck size={11} />
-                                )} Give
-                              </button>
-                              <button
-                                onClick={() => openLogForSchedule(row)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title="Log dose with clinical notes"
-                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                <ClipboardCheck size={11} /> Log
-                              </button>
-                              <button
-                                onClick={() => handleMarkMissed(row.id)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title="Mark dose as Missed"
-                                className="border border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                Miss
-                              </button>
-                            </div>
-                          )}
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-                </tbody>
-              </table>
+                    ) : (
+                      paginatedSchedules.map((row, idx) => {
+                        const formattedMealTiming = formatMealTiming(row.meal_timing);
+                        const schedPatientName =
+                          patientMap[String(row.patient_id)]?.name &&
+                          !isPlaceholderPatientName(patientMap[String(row.patient_id)].name)
+                            ? patientMap[String(row.patient_id)].name
+                            : row.patientName;
+                        const cleanMedName = getCleanMedicineName(row);
+                        return (
+                        <tr key={row.id} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                          <td className="py-3 px-3 text-center font-mono font-bold text-neutral-500 dark:text-slate-400 whitespace-nowrap">
+                            {(schedulePage - 1) * pageSize + idx + 1}
+                          </td>
+                          <td className="py-3 px-3 max-w-[160px] min-w-0">
+                            <div className="font-semibold text-neutral-900 dark:text-slate-100 truncate" title={schedPatientName}>
+                              {schedPatientName}
+                            </div>
+                            <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">
+                              {row.room}{row.patient_id && !isNaN(Number(row.patient_id)) ? ` · ID: ${row.patient_id}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 max-w-[150px] min-w-0">
+                            <span className="font-medium text-neutral-800 dark:text-slate-200 block truncate" title={row.doctor_name || '—'}>
+                              {row.doctor_name || '—'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 max-w-[180px] min-w-0">
+                            <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5 min-w-0">
+                              <Pill size={12} className="text-cyan-500 shrink-0" />
+                              <span className="truncate" title={cleanMedName}>{cleanMedName}</span>
+                            </div>
+                            <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">Dosage: {row.dosage}</div>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            {(() => {
+                              const details = formatFrequencyDetails(row.frequency);
+                              return (
+                                <div>
+                                  <div className="font-semibold text-neutral-800 dark:text-slate-200 text-xs">
+                                    {details.label}
+                                  </div>
+                                  <div className="mt-0.5">
+                                    <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border', details.badgeCls)}>
+                                      {details.countBadge}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </td>
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            <span className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-bold text-[11px] whitespace-nowrap">
+                              {row.time_of_day_slot || 'Morning'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            {formattedMealTiming !== '—' ? (
+                              <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px] whitespace-nowrap">
+                                {formattedMealTiming}
+                              </span>
+                            ) : (
+                              <span className="text-neutral-400 dark:text-slate-500">—</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
+                            {formatDisplayDate(row.start_date)}
+                          </td>
+                          <td className="py-3 px-3 max-w-[140px] min-w-0 text-neutral-600 dark:text-slate-300">
+                            {row.nurse_name !== '—' ? (
+                              <div className="min-w-0">
+                                <span className="font-semibold text-neutral-800 dark:text-slate-200 block truncate" title={row.nurse_name}>{row.nurse_name}</span>
+                                <span className="block text-[9px] text-neutral-400 dark:text-slate-500 truncate">Code: {row.nurse_id}</span>
+                              </div>
+                            ) : '—'}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-neutral-500 dark:text-slate-400 whitespace-nowrap">{row.administered_time}</td>
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            {row.status === 'Administered' ? (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                Given
+                              </span>
+                            ) : row.status === 'Missed' ? (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300 whitespace-nowrap">
+                                Missed
+                              </span>
+                            ) : getDoseDisplayStatus(row) === 'Due' ? (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-orange-50 dark:bg-orange-950/50 border-orange-200 dark:border-orange-800/80 text-orange-700 dark:text-orange-300 whitespace-nowrap">
+                                Due
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 text-sky-700 dark:text-sky-300 whitespace-nowrap">
+                                Upcoming
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            {row.status === 'Administered' || row.status === 'Missed' ? (
+                              <div className="flex gap-1.5 justify-end items-center">
+                                <ViewActionButton
+                                  onClick={() => setSelectedLogDetail(row)}
+                                  title="View Log Details"
+                                  size={16}
+                                />
+                                <button
+                                  onClick={() => openLogForSchedule(row)}
+                                  disabled={Boolean(busyScheduleIds[row.id])}
+                                  title="Edit / Update Administration Notes"
+                                  className="p-1 text-neutral-400 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  <Pencil size={15} />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteLog(row.id)}
+                                  disabled={Boolean(busyScheduleIds[row.id])}
+                                  title="Reset Status to Due"
+                                  className="p-1 text-neutral-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex gap-1.5 justify-end items-center">
+                                <button
+                                  onClick={() => handleMarkGiven(row.id)}
+                                  disabled={Boolean(busyScheduleIds[row.id])}
+                                  title="Quick Give (Administer now)"
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+                                >
+                                  {busyScheduleIds[row.id] ? (
+                                    <Loader2 size={11} className="animate-spin" />
+                                  ) : (
+                                    <UserCheck size={11} />
+                                  )} Give
+                                </button>
+                                <button
+                                  onClick={() => openLogForSchedule(row)}
+                                  disabled={Boolean(busyScheduleIds[row.id])}
+                                  title="Log dose with clinical notes"
+                                  className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                >
+                                  <ClipboardCheck size={11} /> Log
+                                </button>
+                                <button
+                                  onClick={() => handleMarkMissed(row.id)}
+                                  disabled={Boolean(busyScheduleIds[row.id])}
+                                  title="Mark dose as Missed"
+                                  className="border border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                >
+                                  Miss
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <Pagination
               page={schedulePage}
@@ -3075,254 +3060,256 @@ export function NurseMedicationsPage() {
           </>
         ) : (
           <>
-            <div key="ehr-table" className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[1360px] table-auto text-left text-xs">
-                <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px] tracking-wider">
-                  <tr>
-                    <th className="py-3.5 px-4 text-center w-16">Sr. No.</th>
-                    <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
-                    <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.schedule', 'Schedule')}</th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.duration', 'Duration')}</th>
-                    <th className="py-3.5 px-4">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {t('nurse.medications.thPrescriptionStatus', 'Prescription Status')}
-                    </th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {t('nurse.medications.thLogStatus', 'Log Status')}
-                    </th>
-                    <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
-                  {filteredPrescriptions.length === 0 ? (
+            <div key="ehr-table" className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden min-w-0 w-full">
+              <div className="w-full overflow-x-auto table-scroll-safe min-w-0">
+                <table className="w-full min-w-[1080px] table-auto text-left text-xs">
+                  <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px] tracking-wider">
                     <tr>
-                      <td colSpan={11} className="py-12 text-center">
-                        <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
-                          <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
-                          <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
-                            No prescriptions found for assigned patients
-                          </p>
-                          <p className="text-[11px] text-neutral-400 dark:text-slate-500">
-                            Currently no doctor or nurse prescriptions for your assigned patients.
-                          </p>
-                        </div>
-                      </td>
+                      <th className="py-3 px-3 text-center w-14 whitespace-nowrap">Sr. No.</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thPatient}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thMedicineDosage}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.schedule', 'Schedule')}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.duration', 'Duration')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">
+                        {t('nurse.medications.thPrescriptionStatus', 'Prescription Status')}
+                      </th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">
+                        {t('nurse.medications.thLogStatus', 'Log Status')}
+                      </th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
                     </tr>
-                  ) : (
-                    paginatedPrescriptions.map((row, rowIdx) => {
-                      const resolvedName =
-                        (patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
-                          ? patientMap[String(row.patient_id)].name
-                          : row.patient_name;
-                      const freq = formatFrequencyDetails(row.frequency);
-                      const slots: string[] = Array.isArray(row.time_of_day) ? row.time_of_day : [];
-                      const prescDisplayStatus = getPrescriptionDisplayStatus(row);
-                      const durationInfo = computePrescriptionDurationInfo(
-                        row.start_date,
-                        row.duration_value,
-                        row.duration_unit,
-                        row.end_date
-                      );
-                      const isDurationCompleted = durationInfo.isCompleted || prescDisplayStatus === 'Completed';
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
+                    {filteredPrescriptions.length === 0 ? (
+                      <tr>
+                        <td colSpan={11} className="py-12 px-4 text-center">
+                          <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
+                            <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
+                            <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
+                              No prescriptions found for assigned patients
+                            </p>
+                            <p className="text-[11px] text-neutral-400 dark:text-slate-500">
+                              Currently no doctor or nurse prescriptions for your assigned patients.
+                            </p>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedPrescriptions.map((row, rowIdx) => {
+                        const resolvedName =
+                          (patientMap[String(row.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(row.patient_id)].name))
+                            ? patientMap[String(row.patient_id)].name
+                            : row.patient_name;
+                        const freq = formatFrequencyDetails(row.frequency);
+                        const slots: string[] = Array.isArray(row.time_of_day) ? row.time_of_day : [];
+                        const prescDisplayStatus = getPrescriptionDisplayStatus(row);
+                        const durationInfo = computePrescriptionDurationInfo(
+                          row.start_date,
+                          row.duration_value,
+                          row.duration_unit,
+                          row.end_date
+                        );
+                        const isDurationCompleted = durationInfo.isCompleted || prescDisplayStatus === 'Completed';
 
-                      return (
-                        <tr
-                          key={`ehr-${row.id}-${row.medication_id}-${rowIdx}`}
-                          className="hover:bg-neutral-50/60 dark:hover:bg-slate-800/50 transition-colors align-middle"
-                        >
-                          <td className="py-3.5 px-4 text-center font-mono font-bold text-neutral-500 dark:text-slate-400">
-                            {(prescriptionPage - 1) * pageSize + rowIdx + 1}
-                          </td>
-                          {/* Patient */}
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-neutral-900 dark:text-slate-100 truncate" title={resolvedName}>
-                              {resolvedName}
-                            </div>
-                            <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">
-                              {row.room || 'Inpatient Ward'}
-                              {row.patient_id && !isNaN(Number(row.patient_id)) ? ` · ID: ${row.patient_id}` : ''}
-                            </div>
-                          </td>
+                        return (
+                          <tr
+                            key={`ehr-${row.id}-${row.medication_id}-${rowIdx}`}
+                            className="hover:bg-neutral-50/60 dark:hover:bg-slate-800/50 transition-colors align-middle"
+                          >
+                            <td className="py-3 px-3 text-center font-mono font-bold text-neutral-500 dark:text-slate-400 whitespace-nowrap">
+                              {(prescriptionPage - 1) * pageSize + rowIdx + 1}
+                            </td>
+                            {/* Patient */}
+                            <td className="py-3 px-3 max-w-[160px] min-w-0">
+                              <div className="font-semibold text-neutral-900 dark:text-slate-100 truncate" title={resolvedName}>
+                                {resolvedName}
+                              </div>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">
+                                {row.room || 'Inpatient Ward'}
+                                {row.patient_id && !isNaN(Number(row.patient_id)) ? ` · ID: ${row.patient_id}` : ''}
+                              </div>
+                            </td>
 
-                          {/* Medicine & Dosage */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-start gap-2">
-                              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-100 dark:border-cyan-900">
-                                <Pill size={12} className="text-cyan-600 dark:text-cyan-400" />
-                              </span>
-                              <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-slate-100 leading-snug break-words">
-                                  {getCleanMedicineName(row)}
-                                </div>
-                                <div className="text-[10px] text-neutral-500 dark:text-slate-400">
-                                  Dosage: <span className="font-medium text-neutral-700 dark:text-slate-300">{row.dosage}</span>
+                            {/* Medicine & Dosage */}
+                            <td className="py-3 px-3 max-w-[190px] min-w-0">
+                              <div className="flex items-start gap-2 min-w-0">
+                                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-100 dark:border-cyan-900">
+                                  <Pill size={12} className="text-cyan-600 dark:text-cyan-400" />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-neutral-900 dark:text-slate-100 leading-snug break-words">
+                                    {getCleanMedicineName(row)}
+                                  </div>
+                                  <div className="text-[10px] text-neutral-500 dark:text-slate-400 truncate">
+                                    Dosage: <span className="font-medium text-neutral-700 dark:text-slate-300">{row.dosage}</span>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          </td>
+                            </td>
 
-                          {/* Schedule */}
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-neutral-800 dark:text-slate-200 text-[11px]">{freq.label}</div>
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {slots.length > 0 ? (
-                                slots.map(slot => (
-                                  <span
-                                    key={slot}
-                                    className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300"
-                                  >
-                                    {slot}
+                            {/* Schedule */}
+                            <td className="py-3 px-3 max-w-[150px] min-w-0">
+                              <div className="font-semibold text-neutral-800 dark:text-slate-200 text-[11px] truncate">{freq.label}</div>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {slots.length > 0 ? (
+                                  slots.map(slot => (
+                                    <span
+                                      key={slot}
+                                      className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 whitespace-nowrap"
+                                    >
+                                      {slot}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className={cn('px-1.5 py-0.5 rounded-md text-[9px] font-bold border whitespace-nowrap', freq.badgeCls)}>
+                                    {freq.countBadge}
                                   </span>
-                                ))
-                              ) : (
-                                <span className={cn('px-1.5 py-0.5 rounded-md text-[9px] font-bold border', freq.badgeCls)}>
-                                  {freq.countBadge}
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Meal Timing */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              {formatMealTiming(row.meal_timing) !== '—' ? (
+                                <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px] whitespace-nowrap">
+                                  {formatMealTiming(row.meal_timing)}
                                 </span>
+                              ) : (
+                                <span className="text-neutral-400 dark:text-slate-500">—</span>
                               )}
-                            </div>
-                          </td>
+                            </td>
 
-                          {/* Meal Timing */}
-                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                            {formatMealTiming(row.meal_timing) !== '—' ? (
-                              <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
-                                {formatMealTiming(row.meal_timing)}
-                              </span>
-                            ) : (
-                              <span className="text-neutral-400 dark:text-slate-500">—</span>
-                            )}
-                          </td>
+                            {/* Start Date */}
+                            <td className="py-3 px-3 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
+                              {formatDisplayDate(durationInfo.startIso || row.start_date)}
+                            </td>
 
-                          {/* Start Date */}
-                          <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] font-semibold text-neutral-700 dark:text-slate-300">
-                            {formatDisplayDate(durationInfo.startIso || row.start_date)}
-                          </td>
-
-                          {/* Duration */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-1 text-[11px] font-medium text-neutral-700 dark:text-slate-300 whitespace-nowrap">
-                              <Clock size={11} className="text-neutral-400 dark:text-slate-500" />
-                              <span>{durationInfo.durationLabel}</span>
-                              <span className="text-neutral-400 dark:text-slate-500 font-mono text-[10px]">
-                                ({formatDisplayDate(durationInfo.startIso || row.start_date, false)} → {formatDisplayDate(durationInfo.endIso || row.end_date, false)})
-                              </span>
-                            </div>
-                            {durationInfo.validRange && (
-                              <>
-                                <div className="mt-1.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-slate-800 overflow-hidden">
+                            {/* Duration */}
+                            <td className="py-3 px-3 max-w-[190px] min-w-0">
+                              <div className="flex items-center gap-1 text-[11px] font-medium text-neutral-700 dark:text-slate-300 whitespace-nowrap">
+                                <Clock size={11} className="text-neutral-400 dark:text-slate-500 shrink-0" />
+                                <span>{durationInfo.durationLabel}</span>
+                                <span className="text-neutral-400 dark:text-slate-500 font-mono text-[10px]">
+                                  ({formatDisplayDate(durationInfo.startIso || row.start_date, false)} → {formatDisplayDate(durationInfo.endIso || row.end_date, false)})
+                                </span>
+                              </div>
+                              {durationInfo.validRange && (
+                                <>
+                                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-slate-800 overflow-hidden">
+                                    <div
+                                      className={cn(
+                                        'h-full rounded-full',
+                                        isDurationCompleted
+                                          ? 'bg-gradient-to-r from-sky-500 to-emerald-500'
+                                          : 'bg-gradient-to-r from-cyan-500 to-teal-500'
+                                      )}
+                                      style={{ width: `${isDurationCompleted ? 100 : durationInfo.progressPct}%` }}
+                                    />
+                                  </div>
                                   <div
                                     className={cn(
-                                      'h-full rounded-full',
+                                      'mt-1 text-[10px] truncate',
                                       isDurationCompleted
-                                        ? 'bg-gradient-to-r from-sky-500 to-emerald-500'
-                                        : 'bg-gradient-to-r from-cyan-500 to-teal-500'
+                                        ? 'font-bold text-sky-600 dark:text-sky-400'
+                                        : 'text-neutral-400 dark:text-slate-500'
                                     )}
-                                    style={{ width: `${isDurationCompleted ? 100 : durationInfo.progressPct}%` }}
-                                  />
-                                </div>
-                                <div
-                                  className={cn(
-                                    'mt-1 text-[10px]',
-                                    isDurationCompleted
-                                      ? 'font-bold text-sky-600 dark:text-sky-400'
-                                      : 'text-neutral-400 dark:text-slate-500'
-                                  )}
-                                >
-                                  {isDurationCompleted
-                                    ? 'Completed'
-                                    : durationInfo.isEndsToday
-                                    ? 'Ends today'
-                                    : durationInfo.isUpcoming
-                                    ? `Starts ${formatDisplayDate(durationInfo.startIso || row.start_date, false)}`
-                                    : `${durationInfo.remainingDays} day${durationInfo.remainingDays === 1 ? '' : 's'} left`}
-                                </div>
-                              </>
-                            )}
-                          </td>
+                                  >
+                                    {isDurationCompleted
+                                      ? 'Completed'
+                                      : durationInfo.isEndsToday
+                                      ? 'Ends today'
+                                      : durationInfo.isUpcoming
+                                      ? `Starts ${formatDisplayDate(durationInfo.startIso || row.start_date, false)}`
+                                      : `${durationInfo.remainingDays} day${durationInfo.remainingDays === 1 ? '' : 's'} left`}
+                                  </div>
+                                </>
+                              )}
+                            </td>
 
-                          {/* Prescribed By */}
-                          <td className="py-3.5 px-4">
-                            <div className="font-medium text-neutral-800 dark:text-slate-200 truncate" title={row.doctor_name}>
-                              {row.doctor_name}
-                            </div>
-                          </td>
+                            {/* Prescribed By */}
+                            <td className="py-3 px-3 max-w-[150px] min-w-0">
+                              <div className="font-medium text-neutral-800 dark:text-slate-200 truncate" title={row.doctor_name}>
+                                {row.doctor_name}
+                              </div>
+                            </td>
 
-                          {/* Prescription Status */}
-                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                            {prescDisplayStatus === 'Active' ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                Active
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 text-sky-700 dark:text-sky-300 whitespace-nowrap">
-                                <CheckCircle2 size={11} />
-                                Completed
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Log Status (Given / Missed / Due) */}
-                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                            {(() => {
-                              const logStatus = getPrescriptionLogStatus(row);
-                              return logStatus === 'Given' ? (
-                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300">
-                                  Given
-                                </span>
-                              ) : logStatus === 'Missed' ? (
-                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300">
-                                  Missed
+                            {/* Prescription Status */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              {prescDisplayStatus === 'Active' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                  Active
                                 </span>
                               ) : (
-                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-orange-50 dark:bg-orange-950/50 border-orange-200 dark:border-orange-800/80 text-orange-700 dark:text-orange-300">
-                                  Due
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 text-sky-700 dark:text-sky-300 whitespace-nowrap">
+                                  <CheckCircle2 size={11} />
+                                  Completed
                                 </span>
-                              );
-                            })()}
-                          </td>
+                              )}
+                            </td>
 
-                          {/* Actions */}
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => handleViewPrescription(row)}
-                                title="View Prescription"
-                                aria-label="View Prescription"
-                                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
-                              >
-                                <Eye size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openLogForPrescription(row)}
-                                title="Log Dose"
-                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
-                              >
-                                <ClipboardCheck size={13} />
-                                Log
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeletePrescription(row)}
-                                title="Delete Prescription"
-                                aria-label="Delete Prescription"
-                                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-neutral-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                            {/* Log Status (Given / Missed / Due) */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              {(() => {
+                                const logStatus = getPrescriptionLogStatus(row);
+                                return logStatus === 'Given' ? (
+                                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                                    Given
+                                  </span>
+                                ) : logStatus === 'Missed' ? (
+                                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300 whitespace-nowrap">
+                                    Missed
+                                  </span>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-orange-50 dark:bg-orange-950/50 border-orange-200 dark:border-orange-800/80 text-orange-700 dark:text-orange-300 whitespace-nowrap">
+                                    Due
+                                  </span>
+                                );
+                              })()}
+                            </td>
+
+                            {/* Actions */}
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewPrescription(row)}
+                                  title="View Prescription"
+                                  aria-label="View Prescription"
+                                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
+                                >
+                                  <Eye size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openLogForPrescription(row)}
+                                  title="Log Dose"
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+                                >
+                                  <ClipboardCheck size={13} />
+                                  Log
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePrescription(row)}
+                                  title="Delete Prescription"
+                                  aria-label="Delete Prescription"
+                                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-neutral-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <Pagination
               page={prescriptionPage}

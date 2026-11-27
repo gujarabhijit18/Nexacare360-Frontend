@@ -828,9 +828,10 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
             onClick={handleOpenAddModal}
             title={t('pharmacyInventory.vendors.addVendor', 'Add Vendor')}
             aria-label={t('pharmacyInventory.vendors.addVendor', 'Add Vendor')}
-            className="flex items-center justify-center w-9 h-9 text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus size={18} />
+            <Plus size={15} />
+            {t('pharmacyInventory.vendors.addVendor', 'Add Vendor')}
           </button>
         </div>
       </div>

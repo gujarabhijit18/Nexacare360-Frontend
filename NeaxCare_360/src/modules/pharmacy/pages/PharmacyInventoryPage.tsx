@@ -80,7 +80,8 @@ import {
   downloadInventoryBulkTemplateApi,
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
-  getPharmacySalesReportApi,
+  getSalesReportsApi,
+  listInvoicesApi,
   clearApiCache,
   hasApiAccessToken,
 } from '@/api/api';
@@ -95,6 +96,12 @@ import {
   STOCK_REFERENCE_TYPES,
   STOCK_TRANSACTION_TYPES,
 } from '../services/stockTransactionPayload';
+import {
+  aggregateTopMedicinesFromInvoices,
+  buildMedicineNameLookup,
+  enrichTopMedicinesWithCatalog,
+  normalizePharmacySalesReport,
+} from '../services/pharmacySalesReportMapper';
 import type { Invoice, InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -198,6 +205,7 @@ export function PharmacyInventoryPage() {
   }, [searchParams]);
   const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'>('monthly');
   const [salesReportData, setSalesReportData] = useState<SalesReportData | null>(null);
+  const [salesInvoices, setSalesInvoices] = useState<any[]>([]);
   const [loadingSalesReport, setLoadingSalesReport] = useState<boolean>(false);
   const [salesReportError, setSalesReportError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -2304,222 +2312,89 @@ export function PharmacyInventoryPage() {
     loadConsumptionReports(selectedPeriod);
   }, []);
 
-  // Helper to filter invoices accurately by period
-  const filterInvoicesByPeriod = useCallback((
-    invoicesList: Invoice[],
-    period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'
-  ): Invoice[] => {
-    if (period === 'all') return invoicesList;
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
-    const currentDate = now.getDate();
-
-    return invoicesList.filter((inv) => {
-      const rawDate = inv.date || (inv as any).created_at || (inv as any).createdAt || (inv as any).invoice_date || (inv as any).created_date;
-      if (!rawDate) return false;
-      const invDate = new Date(rawDate);
-      if (isNaN(invDate.getTime())) return false;
-
-      if (period === 'daily') {
-        return (
-          invDate.getFullYear() === currentYear &&
-          invDate.getMonth() === currentMonth &&
-          invDate.getDate() === currentDate
-        );
-      }
-      if (period === 'weekly') {
-        const oneWeekAgo = new Date(currentYear, currentMonth, currentDate - 6, 0, 0, 0, 0);
-        const endOfToday = new Date(currentYear, currentMonth, currentDate, 23, 59, 59, 999);
-        return invDate >= oneWeekAgo && invDate <= endOfToday;
-      }
-      if (period === 'monthly') {
-        return invDate.getMonth() === currentMonth && invDate.getFullYear() === currentYear;
-      }
-      if (period === 'yearly') {
-        return invDate.getFullYear() === currentYear;
-      }
-      return true;
-    });
-  }, []);
-
   const computeSalesReportFromInvoices = useCallback((
     invoicesList: Invoice[],
     period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'
   ): SalesReportData => {
-    const filtered = filterInvoicesByPeriod(invoicesList, period);
-    const totalSales = filtered.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
-    const invoiceCount = filtered.length;
-
-    const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
-    filtered.forEach((inv) => {
-      let invItems: any[] = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items : [];
-      if (invItems.length === 0 && (inv.medicines || (inv as any).medicine_name)) {
-        const medName = String((inv as any).medicine_name || inv.medicines || 'Prescribed Medicine');
-        const matchQty = medName.match(/\((\d+)\)/);
-        const parsedQ = matchQty ? Number(matchQty[1]) : 1;
-        const cleanName = medName.replace(/\(\d+\)/, '').trim();
-        const tot = Number(inv.totalAmount || (inv as any).total_amount || 0);
-        invItems = [{
-          medicineName: cleanName || medName,
-          quantity: parsedQ,
-          lineTotal: tot,
-          totalPrice: tot,
-          unitPrice: tot > 0 ? tot / parsedQ : 0,
-        }];
-      }
-
-      const invTotal = Number(inv.totalAmount || (inv as any).total_amount || 0);
-
-      invItems.forEach((item: any) => {
-        const name = String(item.medicineName || item.medicine_name || item.name || item.item_name || `Medicine #${item.medicineId || item.medicine_id || 1}`);
-        const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
-        const q = Number(item.quantity ?? item.qty ?? item.quantity_sold ?? item.units ?? item.count ?? 1) || 1;
-        let p = Number(item.totalPrice ?? item.lineTotal ?? item.total_price ?? item.total ?? item.amount ?? 0);
-        const u = Number(item.unitPrice ?? item.unit_price ?? item.price ?? item.rate ?? 0);
-
-        if (p <= 0 && u > 0) {
-          p = u * q;
-        } else if (p <= 0 && invTotal > 0 && invItems.length === 1) {
-          p = invTotal;
-        }
-        existing.quantity_sold += q;
-        existing.total_revenue += p;
-        medMap.set(name, existing);
-      });
-    });
-
-    const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
-
+    const lookup = buildMedicineNameLookup(medicines, inventoryItems);
+    const computed = aggregateTopMedicinesFromInvoices(invoicesList, period, lookup);
     return {
       period,
-      total_sales: Math.round(totalSales * 100) / 100,
-      invoice_count: invoiceCount,
-      top_medicines: topMeds,
+      total_sales: computed.totalSales,
+      invoice_count: computed.invoiceCount,
+      top_medicines: computed.topMedicines,
     };
-  }, [filterInvoicesByPeriod]);
+  }, [medicines, inventoryItems]);
+
+  const fetchAllSalesInvoices = useCallback(async (): Promise<any[]> => {
+    const collected: any[] = [];
+    for (let page = 1; page <= 10; page += 1) {
+      try {
+        const res: any = await listInvoicesApi({ page, size: 500 });
+        const raw = res?.data ?? res;
+        const pageItems = Array.isArray(raw)
+          ? raw
+          : (Array.isArray(raw?.items)
+            ? raw.items
+            : (Array.isArray(raw?.data?.items)
+              ? raw.data.items
+              : (Array.isArray(raw?.data) ? raw.data : [])));
+        if (pageItems.length === 0) break;
+        collected.push(...pageItems);
+        const total = Number(raw?.total ?? raw?.total_count ?? raw?.count ?? res?.total ?? 0);
+        const totalPages = Number(raw?.pages ?? raw?.total_pages ?? 0);
+        if ((total > 0 && collected.length >= total) || (totalPages > 0 && page >= totalPages) || pageItems.length < 500) {
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+    return collected;
+  }, []);
 
   const fetchSalesReportDirect = useCallback(async (periodToFetch: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' = selectedPeriod) => {
     setLoadingSalesReport(true);
     setSalesReportError(null);
     try {
-      const res = await getPharmacySalesReportApi({ period: periodToFetch });
-      const raw = (res as any)?.data ?? res;
-      let rawObj = raw;
-      if (rawObj && typeof rawObj === 'object' && 'data' in rawObj && rawObj.data && !Array.isArray(rawObj.data) && typeof rawObj.data === 'object') {
-        rawObj = rawObj.data;
+      clearApiCache('/pharmacy/sales-reports');
+      clearApiCache('/pharmacy/sales-report');
+      clearApiCache('/reports/pharmacy/sales');
+      clearApiCache('/pharmacy/invoices');
+
+      const [res, backendInvoices] = await Promise.all([
+        getSalesReportsApi({ period: periodToFetch }),
+        fetchAllSalesInvoices(),
+      ]);
+
+      if (backendInvoices.length > 0) {
+        setSalesInvoices(backendInvoices);
       }
 
-      const isValidApiReport = Boolean(
-        rawObj &&
-        typeof rawObj === 'object' &&
-        (rawObj.period !== undefined || rawObj.total_sales !== undefined || rawObj.totalSales !== undefined || rawObj.invoice_count !== undefined || rawObj.total_revenue !== undefined)
-      );
+      const effectiveInvoices = backendInvoices.length > 0
+        ? backendInvoices
+        : (invoices && invoices.length > 0 ? invoices : salesInvoices);
 
-      if (isValidApiReport) {
-        let itemsList: any[] = [];
-        if (Array.isArray(rawObj.top_medicines)) {
-          itemsList = rawObj.top_medicines;
-        } else if (Array.isArray(rawObj.topMedicines)) {
-          itemsList = rawObj.topMedicines;
-        } else if (Array.isArray(rawObj.items)) {
-          itemsList = rawObj.items;
-        } else if (Array.isArray(rawObj.sales_by_medicine)) {
-          itemsList = rawObj.sales_by_medicine;
-        } else if (Array.isArray(rawObj)) {
-          itemsList = rawObj;
-        }
+      const reportResult: SalesReportData = normalizePharmacySalesReport({
+        apiResponse: res,
+        period: periodToFetch,
+        invoices: effectiveInvoices,
+        medicines,
+        inventoryItems,
+      });
 
-        const mappedTopMeds = itemsList.map((it: any, idx: number) => {
-          const name = String(it.medicine_name || it.medicineName || it.name || it.item_name || `Medicine #${idx + 1}`);
-          let qty = Number(
-            it.quantity_sold ??
-            it.quantitySold ??
-            it.total_quantity ??
-            it.totalQuantity ??
-            it.quantity ??
-            it.qty ??
-            it.units_sold ??
-            it.units ??
-            it.sold_quantity ??
-            it.count ??
-            0
-          );
-          let rev = Number(
-            it.total_revenue ??
-            it.totalRevenue ??
-            it.total_sales ??
-            it.totalSales ??
-            it.revenue ??
-            it.total_amount ??
-            it.totalAmount ??
-            it.total_price ??
-            it.totalPrice ??
-            it.amount ??
-            it.total ??
-            0
-          );
-          const uPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? it.rate ?? 0);
-
-          if (qty <= 0) {
-            qty = 1;
-          }
-          if (rev <= 0 && uPrice > 0) {
-            rev = uPrice * qty;
-          } else if (rev <= 0 && parsedSales > 0 && itemsList.length === 1) {
-            rev = parsedSales;
-          }
-
-          return {
-            medicine_name: name,
-            quantity_sold: qty,
-            total_revenue: rev,
-          };
-        });
-
-        const parsedSales = Number(
-          rawObj.total_sales ??
-          rawObj.totalSales ??
-          rawObj.total_revenue ??
-          rawObj.totalRevenue ??
-          rawObj.sales ??
-          rawObj.amount ??
-          0
-        );
-
-        const parsedInvoices = Number(
-          rawObj.invoice_count ??
-          rawObj.invoiceCount ??
-          rawObj.total_invoices ??
-          rawObj.totalInvoices ??
-          rawObj.invoices_count ??
-          0
-        );
-
-        const reportResult: SalesReportData = {
-          period: periodToFetch,
-          total_sales: parsedSales,
-          invoice_count: parsedInvoices,
-          top_medicines: mappedTopMeds,
-        };
-
-        setSalesReportData(reportResult);
-        return reportResult;
-      } else {
-        // Backend did not return a structured sales report for this period, compute dynamically from live invoices
-        const computed = computeSalesReportFromInvoices(invoices, periodToFetch);
-        setSalesReportData(computed);
-        return computed;
-      }
+      setSalesReportData(reportResult);
+      return reportResult;
     } catch (err: any) {
       console.error('[PharmacyInventoryPage] Error fetching sales report:', err);
-      const computed = computeSalesReportFromInvoices(invoices, periodToFetch);
+      const effectiveInvoices = invoices && invoices.length > 0 ? invoices : salesInvoices;
+      const computed = computeSalesReportFromInvoices(effectiveInvoices, periodToFetch);
       setSalesReportData(computed);
       return computed;
     } finally {
       setLoadingSalesReport(false);
     }
-  }, [selectedPeriod, invoices, computeSalesReportFromInvoices]);
+  }, [selectedPeriod, invoices, salesInvoices, medicines, inventoryItems, computeSalesReportFromInvoices, fetchAllSalesInvoices]);
 
   const lastFetchedReportRef = useRef<string>('');
 
@@ -2906,17 +2781,37 @@ export function PharmacyInventoryPage() {
 
   // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
+    const catalogLookup = buildMedicineNameLookup(medicines, inventoryItems);
+    const effectiveInvoices = invoices && invoices.length > 0 ? invoices : salesInvoices;
+
+    const finalizeReport = (report: SalesReportData): SalesReportData => {
+      const derivedFromInvoices = effectiveInvoices.length > 0
+        ? aggregateTopMedicinesFromInvoices(effectiveInvoices, selectedPeriod, catalogLookup, {
+            allowAllPeriodFallback: Number(report.invoice_count || 0) > 0 || Number(report.total_sales || 0) > 0,
+          }).topMedicines
+        : [];
+      const enrichedMeds = enrichTopMedicinesWithCatalog(
+        report.top_medicines || [],
+        catalogLookup,
+        derivedFromInvoices
+      );
+      return {
+        ...report,
+        top_medicines: enrichedMeds,
+      };
+    };
+
     // 1. Prioritize direct sales report fetched from API specifically for the selected period
-    if (salesReportData && (salesReportData.period === selectedPeriod || selectedPeriod === 'all')) {
-      return salesReportData;
+    if (salesReportData && (String(salesReportData.period || '').toLowerCase() === selectedPeriod || selectedPeriod === 'all')) {
+      return finalizeReport(salesReportData);
     }
     // 2. Next check context sales report if it explicitly matches the selected period
-    if (salesReport && salesReport.period === selectedPeriod) {
-      return salesReport;
+    if (salesReport && String(salesReport.period || '').toLowerCase() === selectedPeriod) {
+      return finalizeReport(salesReport);
     }
     // 3. Fallback: dynamically compute from invoices for the selected period
-    if (invoices && invoices.length > 0) {
-      return computeSalesReportFromInvoices(invoices, selectedPeriod);
+    if (effectiveInvoices.length > 0) {
+      return computeSalesReportFromInvoices(effectiveInvoices, selectedPeriod);
     }
     // 4. Fallback: if no invoices exist, check transactions filtered by period
     if (transactions && transactions.length > 0) {
@@ -2961,7 +2856,7 @@ export function PharmacyInventoryPage() {
         medMap.set(name, existing);
       });
 
-      const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+      const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue);
       return {
         period: selectedPeriod,
         total_sales: Math.round(Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0) * 100) / 100,
@@ -2976,7 +2871,7 @@ export function PharmacyInventoryPage() {
       invoice_count: 0,
       top_medicines: [],
     };
-  }, [salesReportData, salesReport, invoices, transactions, inventoryItems, selectedPeriod, computeSalesReportFromInvoices]);
+  }, [salesReportData, salesReport, invoices, salesInvoices, transactions, medicines, inventoryItems, selectedPeriod, computeSalesReportFromInvoices]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
@@ -4674,7 +4569,7 @@ export function PharmacyInventoryPage() {
                     key: 'medicine_name',
                     header: t('pharmacyInventory.salesReport.medicineName', 'Medicine Name'),
                     render: (row: any) => (
-                      <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unknown'}</span>
+                      <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unnamed Medicine'}</span>
                     ),
                   },
                   {
@@ -4687,11 +4582,14 @@ export function PharmacyInventoryPage() {
                   {
                     key: 'total_revenue',
                     header: t('pharmacyInventory.salesReport.totalRevenue', 'Total Revenue'),
-                    render: (row: any) => (
-                      <span className="text-emerald-700 font-bold font-mono">
-                        Rs. {Number(row.total_revenue ?? row.revenue ?? 0).toLocaleString()}
-                      </span>
-                    ),
+                    render: (row: any) => {
+                      const rev = Number(row.total_revenue ?? row.revenue ?? 0) || 0;
+                      return (
+                        <span className="text-emerald-700 font-bold font-mono">
+                          Rs. {Number(rev.toFixed(2)).toLocaleString()}
+                        </span>
+                      );
+                    },
                   },
                   {
                     key: 'avg_price',
@@ -5111,23 +5009,23 @@ export function PharmacyInventoryPage() {
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
                   <DetailViewField label="Warehouse Name" value={viewWhData.name} fullWidth />
-                  <DetailViewField label="Warehouse ID" value={`#${viewWhData.id}`} variant="highlight" />
+                  <DetailViewField label="Warehouse Code" value={viewWhData.code || `WH-${viewWhData.id}`} variant="mono" />
                   <DetailViewField
                     label="Status"
                     value={viewWhData.is_active !== false ? 'Active' : 'Inactive'}
                     variant="badge"
                     badgeActive={viewWhData.is_active !== false}
                   />
-                  <DetailViewField label="Warehouse Code" value={viewWhData.code || `WH-${viewWhData.id}`} variant="mono" />
                   <DetailViewField
                     label="Capacity"
                     value={viewWhData.capacity != null ? `${Number(viewWhData.capacity).toLocaleString('en-IN')} slots` : '—'}
                     variant="mono"
+                    fullWidth={!viewWhData.created_at}
                   />
-                  <DetailViewField label="Location" value={viewWhData.location || '—'} fullWidth />
                   {viewWhData.created_at && (
                     <DetailViewField label="Created At" value={formatDetailDate(viewWhData.created_at)} variant="mono" />
                   )}
+                  <DetailViewField label="Location" value={viewWhData.location || '—'} fullWidth />
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (

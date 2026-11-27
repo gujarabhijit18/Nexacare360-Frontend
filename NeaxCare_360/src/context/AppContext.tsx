@@ -26,7 +26,8 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
+import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, getNurseDashboardApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
+import { matchLoggedInNurse, resolveValidEntityId } from '../modules/nurse/services/nurseIdentityRules';
 import { writeProfileOverrideCache } from '../utils/userProfileSync';
 import { DEMO_AUTH_ENABLED } from '../config/demoAuth';
 import {
@@ -433,44 +434,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resolveNurseId = async (): Promise<number> => {
-    const verifiedDbId = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
-    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
-    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000 && Number(verifiedDbId) !== authUserId && Number(verifiedDbId) !== 24) {
-      return Number(verifiedDbId);
+    const authUserId = resolveValidEntityId(currentUser?.id);
+    const dbId = resolveValidEntityId(currentUser?.dbId);
+    const scopedKey = authUserId ? `nexacare_nurse_id_u_${authUserId}` : null;
+    const scopedId = scopedKey ? resolveValidEntityId(localStorage.getItem(scopedKey)) : null;
+    if (scopedId !== null) {
+      localStorage.setItem('nexacare_current_nurse_db_id', String(scopedId));
+      localStorage.setItem('nexacare_current_nurse_numeric_id', String(scopedId));
+      setCurrentNurseId(scopedId);
+      return scopedId;
     }
+
+    const persistResolvedNurse = (foundId: number, code?: string | null) => {
+      setCurrentNurseId(foundId);
+      localStorage.setItem('nexacare_current_nurse_id', String(code || foundId));
+      localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
+      localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
+      if (scopedKey) {
+        localStorage.setItem(scopedKey, String(foundId));
+      }
+    };
 
     if (hasApiAccessToken()) {
       try {
-        const res = await listNursesApi({ page: 1, size: 100 });
-        const dataObj: any = res?.data ?? res;
-        const items: any[] = Array.isArray(dataObj?.items)
-          ? dataObj.items
-          : Array.isArray(dataObj?.data?.items)
-          ? dataObj.data.items
-          : (Array.isArray(dataObj) ? dataObj : []);
+        const dashRes = await getNurseDashboardApi();
+        const dashPayload: any = (dashRes as any)?.data?.data ?? (dashRes as any)?.data ?? dashRes;
+        const dashNurseId = resolveValidEntityId(dashPayload?.nurse_id);
+        if (dashNurseId !== null) {
+          persistResolvedNurse(dashNurseId, dashPayload?.nurse_code);
+          return dashNurseId;
+        }
+      } catch (dashErr) {
+        console.warn('Nurse dashboard lookup notice:', dashErr);
+      }
 
-        if (items.length > 0) {
-          let matched = items.find(
-            (n: any) =>
-              (currentUser?.email && n.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
-              (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) ||
-              (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) ||
-              (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) ||
-              (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode)))
+      try {
+        const firstRes = await listNursesApi({ page: 1, size: 100 });
+        const dataObj: any = firstRes?.data ?? firstRes;
+        const innerObj: any = dataObj?.data ?? dataObj;
+        const collected: any[] = Array.isArray(innerObj?.items)
+          ? [...innerObj.items]
+          : Array.isArray(dataObj?.items)
+          ? [...dataObj.items]
+          : Array.isArray(dataObj)
+          ? [...dataObj]
+          : [];
+
+        const totalPages = Math.min(Number(innerObj?.pages ?? dataObj?.pages ?? 1) || 1, 10);
+        if (totalPages > 1) {
+          const rest = await Promise.allSettled(
+            Array.from({ length: totalPages - 1 }, (_, i) =>
+              listNursesApi({ page: i + 2, size: 100 })
+            )
           );
-          if (!matched && currentUser?.role === 'nurse') {
-            matched = items.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId)) || items[0];
-          }
-          if (matched && matched.id) {
-            const foundId = Number(matched.id);
-            if (foundId !== 24 && (!authUserId || foundId !== authUserId)) {
-              const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
-              setCurrentNurseId(foundId);
-              localStorage.setItem('nexacare_current_nurse_id', String(code));
-              localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
-              localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
-              return foundId;
+          rest.forEach((r) => {
+            if (r.status === 'fulfilled') {
+              const pageRaw: any = r.value?.data ?? r.value;
+              const pageInner: any = pageRaw?.data ?? pageRaw;
+              const pageItems: any[] = Array.isArray(pageInner?.items)
+                ? pageInner.items
+                : Array.isArray(pageRaw?.items)
+                ? pageRaw.items
+                : Array.isArray(pageRaw)
+                ? pageRaw
+                : [];
+              collected.push(...pageItems);
             }
+          });
+        }
+
+        if (collected.length > 0) {
+          const matched = matchLoggedInNurse(collected, {
+            authUserId,
+            dbId,
+            email: currentUser?.email ?? null,
+            name: currentUser?.name ?? null,
+            userCode: currentUser?.userCode ?? null,
+          });
+          const foundId = resolveValidEntityId(matched?.id);
+          if (foundId !== null) {
+            const code = matched?.user_code || matched?.nurse_code || matched?.code || String(foundId);
+            persistResolvedNurse(foundId, code);
+            return foundId;
           }
         }
       } catch (err) {
@@ -478,16 +523,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    if (verifiedDbId && Number(verifiedDbId) > 0 && Number(verifiedDbId) < 1000000 && Number(verifiedDbId) !== authUserId && Number(verifiedDbId) !== 24) {
-      return Number(verifiedDbId);
+    const explicitUserNurse =
+      resolveValidEntityId((currentUser as any)?.nurseId) ??
+      resolveValidEntityId((currentUser as any)?.nurse_id);
+    if (explicitUserNurse !== null) {
+      persistResolvedNurse(explicitUserNurse);
+      return explicitUserNurse;
     }
 
-    const rawFallback = (currentUser as any)?.nurseId || '1';
-    const fallbackNum = Number(String(rawFallback).replace(/\D/g, '')) || 1;
-    const finalFallback = fallbackNum === 24 || (authUserId && fallbackNum === authUserId) ? 1 : fallbackNum;
-    setCurrentNurseId(finalFallback);
-    localStorage.setItem('nexacare_current_nurse_id', String(finalFallback));
-    return finalFallback;
+    return 0;
   };
 
   const refreshNurseTasks = async (patientsList?: Patient[]) => {
@@ -530,6 +574,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const onSessionCleared = () => {
       localStorage.removeItem('nexacare_current_nurse_id');
+      localStorage.removeItem('nexacare_current_nurse_db_id');
+      localStorage.removeItem('nexacare_current_nurse_numeric_id');
+      localStorage.removeItem('nexacare_current_staff_db_id');
       setCurrentNurseId(null);
       setCurrentUser(null);
       setCurrentPage('dashboard');
@@ -647,6 +694,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('hospital_id', String(profile.hospital_id));
     }
 
+    localStorage.removeItem('nexacare_current_nurse_id');
+    localStorage.removeItem('nexacare_current_nurse_db_id');
+    localStorage.removeItem('nexacare_current_nurse_numeric_id');
+    localStorage.removeItem('nexacare_current_staff_db_id');
+
+    const profileAuthId = resolveValidEntityId(profile.id);
+    const scopedNurseKey = profileAuthId ? `nexacare_nurse_id_u_${profileAuthId}` : null;
+    const scopedNurseId = scopedNurseKey ? resolveValidEntityId(localStorage.getItem(scopedNurseKey)) : null;
+    const resolvedLoginNurseId = resolveValidEntityId(profile.nurse_id) ?? scopedNurseId;
+
     const apiUser: User = {
       id: String(profile.id),
       dbId: profile.id,
@@ -659,20 +716,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         demoUsers[0].avatar,
       status: 'active',
       userCode: profile.user_code,
-      nurseId: profile.nurse_id || (localStorage.getItem('nexacare_current_nurse_db_id') ? Number(localStorage.getItem('nexacare_current_nurse_db_id')) : 1),
+      ...(resolvedLoginNurseId !== null ? { nurseId: resolvedLoginNurseId } : {}),
       authSource: 'backend',
     };
 
     if (role === 'nurse') {
-      const storedDb = localStorage.getItem('nexacare_current_nurse_db_id') || localStorage.getItem('nexacare_current_nurse_numeric_id');
-      const nurseVal = profile.nurse_id
-        ? Number(profile.nurse_id)
-        : (storedDb && Number(storedDb) !== Number(profile.id) ? Number(storedDb) : 1);
-      setCurrentNurseId(nurseVal);
-      localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
-      if (profile.nurse_id) {
-        localStorage.setItem('nexacare_current_nurse_db_id', String(profile.nurse_id));
-        localStorage.setItem('nexacare_current_nurse_numeric_id', String(profile.nurse_id));
+      if (resolvedLoginNurseId !== null) {
+        setCurrentNurseId(resolvedLoginNurseId);
+        localStorage.setItem('nexacare_current_nurse_id', String(resolvedLoginNurseId));
+        localStorage.setItem('nexacare_current_nurse_db_id', String(resolvedLoginNurseId));
+        localStorage.setItem('nexacare_current_nurse_numeric_id', String(resolvedLoginNurseId));
+        if (scopedNurseKey) {
+          localStorage.setItem(scopedNurseKey, String(resolvedLoginNurseId));
+        }
+      } else {
+        setCurrentNurseId(null);
       }
     }
 

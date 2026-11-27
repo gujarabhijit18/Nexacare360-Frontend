@@ -3962,7 +3962,34 @@ export const getExpiryAlertsApi = async (params = {}) =>
 
 export const getPharmacyExpiryAlertsApi = getExpiryAlertsApi;
 
-export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
+export const getSalesReportsApi = async (params = {}) => {
+  const cleanParams = sanitizePharmacySalesReportParams(params);
+  const requestedPeriod = String(params?.period || '').toLowerCase().trim() || 'all';
+  // Swagger GET /api/v1/pharmacy/sales-reports takes { period } directly
+  const salesReportsParams = { period: requestedPeriod };
+
+  const endpoints = [
+    { url: "/pharmacy/sales-reports", query: salesReportsParams },
+    { url: "/pharmacy/sales-report", query: salesReportsParams },
+    { url: "/reports/pharmacy/sales-reports", query: cleanParams },
+    { url: "/reports/pharmacy/sales", query: cleanParams },
+  ];
+
+  for (const { url, query } of endpoints) {
+    try {
+      const response = await api.get(url, { params: query });
+      if (response && response.data) {
+        return response.data;
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn(`[API] ${url} error:`, err.response?.status || err.message);
+      }
+    }
+  }
+
+  return { success: false, data: null };
+};
 
 export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -5797,6 +5824,32 @@ export const searchNursesApi = async (params = {}) => {
 export const createNurseApi = async (payload) =>
   handleApiRequest(() => api.post("/nurses", payload));
 
+const getUserScopedNurseDbId = (sanitize) => {
+  let currentAuthUserId = null;
+  try {
+    const sessionStr = localStorage.getItem("nexacare_session");
+    if (sessionStr) {
+      const s = JSON.parse(sessionStr);
+      currentAuthUserId = sanitize(s?.user?.id) || sanitize(s?.user?.dbId) || sanitize(s?.userId);
+    }
+  } catch (_) {}
+
+  try {
+    if (currentAuthUserId !== null) {
+      const scoped = sanitize(localStorage.getItem(`nexacare_nurse_id_u_${currentAuthUserId}`));
+      if (scoped !== null) return scoped;
+      // Never reuse another user's unscoped key if an authenticated session is active without a scoped match
+      return null;
+    }
+    return (
+      sanitize(localStorage.getItem("nexacare_current_nurse_db_id")) ||
+      sanitize(localStorage.getItem("nexacare_current_nurse_numeric_id"))
+    );
+  } catch (_) {
+    return null;
+  }
+};
+
 export const parseNurseId = (nurseId) => {
   const sanitizeId = (val) => {
     if (val === undefined || val === null) return null;
@@ -5817,6 +5870,12 @@ export const parseNurseId = (nurseId) => {
     return null;
   };
 
+  // Always honor an explicit valid nurseId argument first
+  const direct = sanitizeId(nurseId);
+  if (direct) {
+    return direct;
+  }
+
   let currentAuthUserId = null;
   try {
     const sessionStr = localStorage.getItem("nexacare_session");
@@ -5826,42 +5885,29 @@ export const parseNurseId = (nurseId) => {
     }
   } catch (_) {}
 
-  const rawVerifiedDb =
-    sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
-    sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
-
-  const verifiedDb =
-    rawVerifiedDb && rawVerifiedDb !== 24 && rawVerifiedDb !== currentAuthUserId
-      ? rawVerifiedDb
-      : null;
-
-  const rawDirect = sanitizeId(nurseId);
-  const direct =
-    rawDirect && rawDirect !== 24 && rawDirect !== currentAuthUserId
-      ? rawDirect
-      : null;
-
-  if (verifiedDb) {
-    return verifiedDb;
+  if (currentAuthUserId !== null) {
+    try {
+      const userScopedId = sanitizeId(localStorage.getItem(`nexacare_nurse_id_u_${currentAuthUserId}`));
+      if (userScopedId) return userScopedId;
+    } catch (_) {}
   }
 
-  if (direct) {
-    return direct;
-  }
+  try {
+    const rawVerifiedDb =
+      sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
+      sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
+    if (rawVerifiedDb) return rawVerifiedDb;
+  } catch (_) {}
 
   try {
     const sessionStr = localStorage.getItem("nexacare_session");
     if (sessionStr) {
       const s = JSON.parse(sessionStr);
       const u = s?.user;
-      const uCandidate =
-        sanitizeId(u?.nurseId) ||
-        sanitizeId(u?.nurse_id) ||
-        sanitizeId(u?.staffId) ||
-        sanitizeId(u?.staff_id);
-      if (uCandidate && uCandidate !== 24 && uCandidate !== currentAuthUserId) return uCandidate;
+      const uCandidate = sanitizeId(u?.nurseId) || sanitizeId(u?.nurse_id);
+      if (uCandidate) return uCandidate;
     }
-  } catch (_) { }
+  } catch (_) {}
 
   return 1;
 };
@@ -5879,26 +5925,71 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
     }
     if (params.status && params.status !== "All") queryParams.status = params.status;
     if (params.priority && params.priority !== "All") queryParams.priority = params.priority;
+    if (params.search && String(params.search).trim()) queryParams.search = String(params.search).trim();
     if (params.sort_by) queryParams.sort_by = params.sort_by;
     if (params.sort_order) queryParams.sort_order = params.sort_order;
+    const requestConfig = { params: queryParams, headers: { 'Cache-Control': 'no-cache' } };
 
     try {
-      return await api.get(`/nurses/${id}/tasks`, { params: queryParams });
+      return await api.get(`/nurses/${id}/tasks`, requestConfig);
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          const listRes = await api.get('/nurses', { params: { size: 10 } });
-          const items = listRes?.data?.items || listRes?.data || [];
-          if (Array.isArray(items) && items.length > 0) {
-            const fallbackNurse = items.find(n => n.id && Number(n.id) < 1000000) || items[0];
-            if (fallbackNurse?.id && Number(fallbackNurse.id) !== id) {
-              const fbId = Number(fallbackNurse.id);
-              localStorage.setItem('nexacare_current_nurse_db_id', String(fbId));
-              return await api.get(`/nurses/${fbId}/tasks`, { params: queryParams });
-            }
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
+            return await api.get(`/nurses/${verifiedDb}/tasks`, requestConfig);
           }
         } catch (_) {}
         return { data: { items: [], total: 0 } };
+      }
+      throw err;
+    }
+  });
+
+// GET /api/v1/nurses/all-tasks (Swagger: List All Assigned Tasks)
+// OperationId: get_all_nurse_tasks_api_v1_nurses_all_tasks_get
+export const listAllNurseTasksApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const hasExplicitNurse = nurseId !== undefined && nurseId !== null && String(nurseId).trim() !== "";
+    const resolvedId = hasExplicitNurse ? parseNurseId(nurseId) : null;
+    const queryParams = {};
+    if (resolvedId) queryParams.nurse_id = resolvedId;
+    if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
+    if (params.patient_id !== undefined && params.patient_id !== null && params.patient_id !== "") {
+      queryParams.patient_id = Number(params.patient_id);
+    }
+    if (params.status && params.status !== "All") queryParams.status = params.status;
+    if (params.priority && params.priority !== "All") queryParams.priority = params.priority;
+    if (params.search && String(params.search).trim()) queryParams.search = String(params.search).trim();
+    queryParams.sort_by = params.sort_by || "due_date";
+    queryParams.sort_order = params.sort_order || "desc";
+
+    const requestConfig = { params: queryParams, headers: { 'Cache-Control': 'no-cache' } };
+
+    try {
+      return await api.get(`/nurses/all-tasks`, requestConfig);
+    } catch (err) {
+      const status = err?.response?.status;
+      if ((status === 404 || status === 405 || status === 422) && resolvedId) {
+        const { nurse_id: _omitted, ...pathQueryParams } = queryParams;
+        try {
+          return await api.get(`/nurses/${resolvedId}/all-tasks`, {
+            params: pathQueryParams,
+            headers: { 'Cache-Control': 'no-cache' },
+          });
+        } catch (fallbackErr) {
+          if (fallbackErr?.response?.status === 404) {
+            return { data: { items: [], total: 0, total_tasks: 0, pending_tasks: 0, completed_tasks: 0, delayed_tasks: 0 } };
+          }
+          throw fallbackErr;
+        }
+      }
+      if (status === 404) {
+        return { data: { items: [], total: 0, total_tasks: 0, pending_tasks: 0, completed_tasks: 0, delayed_tasks: 0 } };
       }
       throw err;
     }
@@ -5963,8 +6054,11 @@ export const getNurseShiftDetailsApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/shift-details`, requestConfig);
           }
         } catch (_) {}
@@ -5995,8 +6089,11 @@ export const listNurseShiftsApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/shifts`, requestConfig);
           }
         } catch (_) {}
@@ -6076,8 +6173,11 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/attendance`, requestConfig);
           }
         } catch (_) {}
@@ -6104,8 +6204,11 @@ export const recordNurseAttendanceApi = async (nurseId, payload = {}) =>
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             const res = await api.post(`/nurses/${verifiedDb}/attendance`, formattedPayload);
             clearApiCache(`/nurses/${verifiedDb}/attendance`);
             return res;
