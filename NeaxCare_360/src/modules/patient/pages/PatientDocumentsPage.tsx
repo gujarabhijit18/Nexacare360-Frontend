@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Eye, Download, FolderOpen, Calendar, Search, FileText } from 'lucide-react';
+import { Eye, Download, FolderOpen, Calendar, Search, FileText, FileCheck, Shield, HardDrive } from 'lucide-react';
 import type { PatientPortalDocument } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import {
@@ -111,38 +111,93 @@ export function PatientDocumentsPage() {
   if (isLoading) return <SkeletonList count={3} />;
 
   return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
       <PatientPageHeader
-        title="Documents"
-        subtitle={`${patient.fullName} (${patient.uhid}) — uploaded clinical & identity files`}
+        title="Patient Documents & Records"
+        subtitle={`${patient.fullName} (${patient.uhid}) — verified clinical files, insurance cards & identity documents`}
+        badge="Document Repository"
         action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
-      <div className={`${patientCard} p-4`}>
+      {/* Summary stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className={`${patientCard} p-4 sm:p-5 flex items-center justify-between`}>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Documents</p>
+            <p className="mt-1 text-2xl font-black text-slate-900">{documents.length}</p>
+            <p className="text-[11px] text-slate-500 font-medium mt-0.5">Files in your health vault</p>
+          </div>
+          <div className="h-11 w-11 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+            <FolderOpen size={20} />
+          </div>
+        </div>
+
+        <div className={`${patientCard} p-4 sm:p-5 flex items-center justify-between`}>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Clinical Files</p>
+            <p className="mt-1 text-2xl font-black text-slate-900">
+              {documents.filter((d) => d.category !== 'ID Proof' && d.category !== 'Insurance').length}
+            </p>
+            <p className="text-[11px] text-slate-500 font-medium mt-0.5">Prescriptions, labs & summaries</p>
+          </div>
+          <div className="h-11 w-11 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+            <FileCheck size={20} />
+          </div>
+        </div>
+
+        <div className={`${patientCard} p-4 sm:p-5 flex items-center justify-between`}>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Identity & Coverage</p>
+            <p className="mt-1 text-2xl font-black text-slate-900">
+              {documents.filter((d) => d.category === 'ID Proof' || d.category === 'Insurance').length}
+            </p>
+            <p className="text-[11px] text-slate-500 font-medium mt-0.5">Insurance & ID documentation</p>
+          </div>
+          <div className="h-11 w-11 rounded-2xl bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0">
+            <Shield size={20} />
+          </div>
+        </div>
+      </div>
+
+      <div className={`${patientCard} p-4 sm:p-5 border-slate-200/80 shadow-xs`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by document name, ID, or uploader..."
               aria-label="Search documents"
-              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-9 pr-3 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-9 pr-3 text-xs sm:text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as (typeof CATEGORY_OPTIONS)[number])} className={patientSelect} aria-label="Filter by category">
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value as (typeof CATEGORY_OPTIONS)[number])}
+              className={patientSelect}
+              aria-label="Filter by category"
+            >
               {CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>
-            <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value as (typeof DATE_OPTIONS)[number])} className={patientSelect} aria-label="Filter by date">
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value as (typeof DATE_OPTIONS)[number])}
+              className={patientSelect}
+              aria-label="Filter by date"
+            >
               {DATE_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>
             {hasActiveFilters && (
-              <button type="button" onClick={() => { setSearch(''); setCategoryFilter('All Categories'); setDateFilter('All Dates'); }} className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => { setSearch(''); setCategoryFilter('All Categories'); setDateFilter('All Dates'); }}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 whitespace-nowrap"
+              >
                 Clear filters
               </button>
             )}
@@ -156,15 +211,15 @@ export function PatientDocumentsPage() {
           message={hasActiveFilters ? 'No documents match your search or filter.' : 'No documents uploaded for this patient yet.'}
         />
       ) : (
-        <div className={`${patientCard} overflow-hidden`}>
-          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+        <div className={`${patientCard} overflow-hidden border-slate-200/80 shadow-xs`}>
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100">
                 <FolderOpen size={16} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-neutral-900">My Files</p>
-                <p className="text-[11px] text-neutral-500">
+                <p className="text-sm font-bold text-slate-900">Uploaded Documents</p>
+                <p className="text-[11px] text-slate-400">
                   Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} document{filtered.length === 1 ? '' : 's'}
                 </p>
               </div>
@@ -174,54 +229,59 @@ export function PatientDocumentsPage() {
           <div className={patientTableWrap}>
             <table className="w-full min-w-[920px] text-left">
               <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50">
-                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Sr No</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Document ID</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Name</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Category</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Date</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Size</th>
-                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-neutral-500">Actions</th>
+                <tr className="border-b border-slate-100 bg-slate-50/80">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">#</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">ID</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">Document Name</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">Upload Date</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">File Size</th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-slate-400">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {paginatedData.map((doc, index) => (
-                  <tr key={doc.id} className="border-b border-neutral-100 last:border-0 transition-colors hover:bg-neutral-50/80">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-600">
+                  <tr key={doc.id} className="transition-colors hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold text-slate-400">
                       {(safePage - 1) * pageSize + index + 1}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-neutral-500">{doc.id}</td>
-                    <td className="max-w-[260px] px-4 py-3 text-sm font-semibold text-neutral-900">
-                      <span className="inline-flex items-center gap-1.5">
-                        <FileText size={12} className="text-indigo-500 shrink-0" />
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] font-mono font-bold text-slate-500">#{doc.id}</td>
+                    <td className="max-w-[280px] px-4 py-3.5 text-sm font-bold text-slate-900">
+                      <span className="inline-flex items-center gap-2">
+                        <FileText size={14} className="text-indigo-600 shrink-0" />
                         <span className="line-clamp-2" title={doc.name}>{doc.name}</span>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span className="inline-flex px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100">
                         {doc.category}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-700">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
-                        <Calendar size={12} className="text-neutral-400" />
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                        <Calendar size={12} className="text-slate-400" />
                         {formatDate(doc.date)}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-600">{doc.size}</td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500 font-medium">{doc.size}</td>
+                    <td className="px-4 py-3.5">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => setViewDoc(doc)}>
-                          <Eye size={12} /> View
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-slate-200 bg-white hover:bg-slate-50 px-2.5 text-xs rounded-lg text-slate-700"
+                          onClick={() => setViewDoc(doc)}
+                        >
+                          <Eye size={12} className="mr-1" /> View
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          className="h-8 border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 px-2.5 text-xs rounded-lg font-semibold"
                           disabled={busyDocId === doc.id}
                           onClick={() => void handleDownload(doc)}
                         >
-                          <Download size={12} /> {busyDocId === doc.id ? 'Saving...' : 'Download'}
+                          <Download size={12} className="mr-1" /> {busyDocId === doc.id ? 'Saving...' : 'Download'}
                         </Button>
                       </div>
                     </td>
@@ -241,48 +301,43 @@ export function PatientDocumentsPage() {
         </div>
       )}
 
+      {/* Document View Modal */}
       <Dialog open={!!viewDoc} onOpenChange={(open) => !open && setViewDoc(null)}>
-        <DialogContent className={`${patientDialogContent} max-w-lg border-neutral-200 bg-white text-neutral-900`}>
+        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
           <DialogHeader>
-            <DialogTitle className="text-neutral-900">{viewDoc?.name}</DialogTitle>
+            <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <FileText className="text-indigo-600" size={18} />
+              {viewDoc?.name}
+            </DialogTitle>
           </DialogHeader>
           {viewDoc && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {[
-                  ['Document ID', viewDoc.id],
-                  ['Category', viewDoc.category],
-                  ['Date', formatDate(viewDoc.date)],
-                  ['Size', viewDoc.size],
-                  ['Uploaded By', viewDoc.uploadedBy],
-                  ['Patient', `${patient.fullName} (${patient.uhid})`],
-                ].map(([k, v]) => (
-                  <div key={k} className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">{k}</p>
-                    <p className="mt-1 text-sm font-semibold text-neutral-900">{v}</p>
-                  </div>
-                ))}
+            <div className="space-y-4 text-xs sm:text-sm mt-2">
+              <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 space-y-2">
+                <p><strong>Document ID:</strong> #{viewDoc.id}</p>
+                <p><strong>Category:</strong> {viewDoc.category}</p>
+                <p><strong>Upload Date:</strong> {formatDate(viewDoc.date)}</p>
+                <p><strong>File Size:</strong> {viewDoc.size}</p>
+                <p><strong>Uploaded By:</strong> {viewDoc.uploadedBy}</p>
               </div>
-              <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
+
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="border-neutral-200 bg-white"
+                  className="rounded-xl"
                   disabled={busyDocId === viewDoc.id}
                   onClick={() => void handlePreviewFile(viewDoc)}
                 >
-                  <Eye size={12} /> Preview File
+                  <Eye size={12} className="mr-1" /> Preview
                 </Button>
                 <Button
-                  variant="outline"
                   size="sm"
-                  className="border-neutral-200 bg-white"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl"
                   disabled={busyDocId === viewDoc.id}
                   onClick={() => void handleDownload(viewDoc)}
                 >
-                  <Download size={12} /> Download
+                  <Download size={12} className="mr-1" /> Download File
                 </Button>
-                <Button size="sm" onClick={() => setViewDoc(null)}>Close</Button>
               </div>
             </div>
           )}

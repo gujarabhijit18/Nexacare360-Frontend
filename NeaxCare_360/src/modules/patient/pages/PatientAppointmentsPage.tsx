@@ -730,27 +730,28 @@ export function PatientAppointmentsPage() {
   ] as const;
 
   return (
-    <ResponsiveLayout className="space-y-6 text-neutral-900" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="My Appointments"
-        subtitle="View history and book a new consultation"
+        subtitle="Manage scheduled consultations, view visit history & book new appointments"
+        badge="Appointments & Bookings"
         action={
-          <>
+          <div className="flex items-center gap-2">
             <RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />
             <Button
               type="button"
               onClick={handleOpenBooking}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 gap-2"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 gap-2 rounded-xl text-xs font-semibold shadow-md shadow-indigo-600/20"
             >
-              <CalendarPlus size={16} />
-              Book Appointment
+              <CalendarPlus size={15} />
+              Book New Appointment
             </Button>
-          </>
+          </div>
         }
       />
 
       {/* Summary stats */}
-      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {summaryCards.map(({ key, label, value, hint, icon: Icon, accent }) => {
           const active = filter === key;
           return (
@@ -758,17 +759,20 @@ export function PatientAppointmentsPage() {
               key={key}
               type="button"
               onClick={() => handleFilterChange(key)}
-              className={`${patientCard} p-4 text-left transition-all hover:shadow-md ${active ? 'ring-2 ring-indigo-200 border-indigo-300' : ''
-                }`}
+              className={`${patientCard} p-4 sm:p-5 text-left transition-all duration-200 hover:shadow-md cursor-pointer group ${
+                active
+                  ? 'ring-2 ring-indigo-500/40 border-indigo-400 bg-indigo-50/30'
+                  : 'hover:border-slate-300'
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">{label}</p>
-                  <p className="mt-1.5 text-2xl font-bold text-neutral-900">{value}</p>
-                  <p className="text-[11px] text-neutral-500 mt-0.5">{hint}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">{label}</p>
+                  <p className="mt-1 text-2xl font-black text-slate-900 tracking-tight">{value}</p>
+                  <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">{hint}</p>
                 </div>
-                <div className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 ${accent}`}>
-                  <Icon size={16} />
+                <div className={`h-10 w-10 rounded-2xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-xs ${accent}`}>
+                  <Icon size={18} />
                 </div>
               </div>
             </button>
@@ -778,65 +782,68 @@ export function PatientAppointmentsPage() {
 
       {/* Next appointment highlight */}
       {nextAppointment && (
-        <div className={`${patientCard} p-5`}>
-          <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+        <div className={`${patientCard} p-5 sm:p-6 bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/30 border-indigo-200/80 shadow-xs`}>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-indigo-600">
-                  Next Appointment
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-xs">
+                  Next Scheduled Visit
                 </span>
                 <StatusBadge status={nextAppointment.status} />
-                <span className="text-[10px] font-mono text-neutral-400">{nextAppointment.id}</span>
+                <span className="text-[11px] font-mono text-slate-400 bg-white px-2 py-0.5 rounded-md border border-slate-200">#{nextAppointment.id}</span>
               </div>
-              <h3 className="text-base font-bold text-neutral-900">{nextAppointment.doctorName}</h3>
-              <p className="text-xs text-indigo-600 font-medium mt-0.5 flex items-center gap-1">
-                <Stethoscope size={12} />
+              <h3 className="text-lg font-black text-slate-900 tracking-tight">{nextAppointment.doctorName}</h3>
+              <p className="text-xs text-indigo-600 font-bold mt-0.5 flex items-center gap-1.5">
+                <Stethoscope size={13} />
                 {nextAppointment.department}
+                <span className="text-slate-300">•</span>
+                <span className="text-slate-600 font-medium">{nextAppointment.consultationType}</span>
               </p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-neutral-600">
-                <span className="flex items-center gap-1">
-                  <MapPin size={12} className="text-neutral-400" />
-                  {nextAppointment.hospital}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Calendar size={12} className="text-neutral-400" />
+              <div className="flex flex-wrap gap-2.5 mt-3 text-xs text-slate-700 font-medium">
+                <span className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-slate-200/80 shadow-2xs">
+                  <Calendar size={13} className="text-indigo-600" />
                   {nextAppointment.date}
                 </span>
-                <span className="flex items-center gap-1">
-                  <Clock size={12} className="text-neutral-400" />
+                <span className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-slate-200/80 shadow-2xs">
+                  <Clock size={13} className="text-indigo-600" />
                   {nextAppointment.time}
                 </span>
-                <span className="font-medium text-neutral-700">{nextAppointment.consultationType}</span>
+                <span className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-slate-200/80 shadow-2xs">
+                  <MapPin size={13} className="text-slate-400" />
+                  {nextAppointment.hospital}
+                </span>
                 {typeof nextAppointment.fee === 'number' && (
-                  <span className="font-semibold text-neutral-800">Fee: Rs. {nextAppointment.fee}</span>
+                  <span className="flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-xl border border-emerald-200 font-bold">
+                    Fee: ₹{nextAppointment.fee}
+                  </span>
                 )}
               </div>
               {nextAppointment.symptoms && (
-                <p className="text-xs text-neutral-500 mt-2">
-                  <strong className="text-neutral-700">Symptoms:</strong> {nextAppointment.symptoms}
+                <p className="text-xs text-slate-600 mt-2.5 bg-white/70 p-2.5 rounded-xl border border-slate-200/60 line-clamp-2">
+                  <strong className="text-slate-800">Reported Symptoms:</strong> {nextAppointment.symptoms}
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap gap-2 shrink-0">
+            <div className="flex flex-wrap gap-2 shrink-0 self-start lg:self-center">
               <Button
                 variant="outline"
                 size="sm"
-                className="border-neutral-200 bg-white"
+                className="border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl h-9 px-3"
                 onClick={() => setViewAppt(nextAppointment)}
               >
-                <Eye size={12} /> View Details
+                <Eye size={13} className="mr-1" /> View Details
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                className="border-neutral-200 bg-white"
+                className="border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-xl h-9 px-3"
                 onClick={() => {
                   setRescheduleAppt(nextAppointment);
                   setNewDate(nextAppointment.date);
                   setNewTime(nextAppointment.time);
                 }}
               >
-                <RefreshCw size={12} /> Reschedule
+                <RefreshCw size={13} className="mr-1" /> Reschedule
               </Button>
             </div>
           </div>
@@ -845,9 +852,9 @@ export function PatientAppointmentsPage() {
 
       {/* Appointment list */}
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
           <div>
-            <p className="text-sm font-bold text-neutral-900">
+            <p className="text-sm font-bold text-slate-900">
               {filteredHistory.length > 0 ? (
                 <>
                   Showing {Math.min((safePage - 1) * pageSize + 1, filteredHistory.length)}–{Math.min(safePage * pageSize, filteredHistory.length)} of {filteredHistory.length} appointment
@@ -857,8 +864,8 @@ export function PatientAppointmentsPage() {
                 <>Showing 0 of {summary.total} appointment{summary.total === 1 ? '' : 's'}</>
               )}
             </p>
-            <p className="text-xs text-neutral-500 mt-0.5">
-              Filter: <span className="font-semibold text-neutral-700">{filter}</span>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Filtered by: <span className="font-semibold text-slate-700">{filter}</span>
               {filter === 'Custom Range' && (customFrom || customTo)
                 ? ` · ${customFrom || '…'} to ${customTo || '…'}`
                 : ''}
@@ -885,13 +892,13 @@ export function PatientAppointmentsPage() {
         </div>
 
         {filter === 'Custom Range' && (
-          <div className={`${patientCard} p-4`}>
-            <p className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-3">
+          <div className={`${patientCard} p-4 border-slate-200/80 shadow-xs`}>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
               Custom date range
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="appt-from" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <label htmlFor="appt-from" className="block text-xs font-semibold text-slate-600 mb-1.5">
                   From
                 </label>
                 <input
@@ -904,7 +911,7 @@ export function PatientAppointmentsPage() {
                 />
               </div>
               <div>
-                <label htmlFor="appt-to" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <label htmlFor="appt-to" className="block text-xs font-semibold text-slate-600 mb-1.5">
                   To
                 </label>
                 <input
@@ -926,7 +933,7 @@ export function PatientAppointmentsPage() {
                 }}
                 className="mt-3 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
               >
-                Clear dates
+                Clear date filters
               </button>
             )}
           </div>
@@ -944,89 +951,84 @@ export function PatientAppointmentsPage() {
             onAction={handleOpenBooking}
           />
         ) : (
-          <div className={`${patientCard} overflow-hidden`}>
+          <div className={`${patientCard} overflow-hidden border-slate-200/80 shadow-xs`}>
             <div className={patientTableWrap}>
               <table className="w-full min-w-[1000px] text-left">
                 <thead>
-                  <tr className="border-b border-neutral-200 bg-neutral-50">
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500 w-14">
-                      Sr No
+                  <tr className="border-b border-slate-100 bg-slate-50/80">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 w-14">
+                      #
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       ID
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                      Doctor
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Doctor & Department
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                      Department
-                    </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Hospital
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                      Date & Time
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Schedule
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Type
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Fee
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Status
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500 text-right">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-right">
                       Actions
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100">
                   {paginatedHistory.map((appt, index) => {
                     const canModify = appt.status === 'Upcoming' || appt.status === 'Today';
                     return (
                       <tr
                         key={appt.id}
-                        className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50/80 transition-colors"
+                        className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="px-4 py-3 text-xs font-semibold text-neutral-600 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-xs font-semibold text-slate-400 whitespace-nowrap">
                           {(safePage - 1) * pageSize + index + 1}
                         </td>
-                        <td className="px-4 py-3 text-[11px] font-mono text-neutral-500 whitespace-nowrap">
-                          {appt.id}
+                        <td className="px-4 py-3.5 text-[11px] font-mono text-slate-500 whitespace-nowrap">
+                          #{appt.id}
                         </td>
-                        <td className="px-4 py-3 text-sm font-semibold text-neutral-900 whitespace-nowrap">
-                          {appt.doctorName}
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <p className="text-sm font-bold text-slate-900">{appt.doctorName}</p>
+                          <p className="text-xs text-indigo-600 font-medium">{appt.department}</p>
                         </td>
-                        <td className="px-4 py-3 text-xs font-medium text-indigo-600 whitespace-nowrap">
-                          {appt.department}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-neutral-600 min-w-[160px]" title={appt.hospital}>
+                        <td className="px-4 py-3.5 text-xs text-slate-600 min-w-[160px]" title={appt.hospital}>
                           {appt.hospital}
                         </td>
-                        <td className="px-4 py-3 text-xs text-neutral-700 whitespace-nowrap">
-                          <span className="font-semibold text-neutral-900">{appt.date}</span>
-                          <span className="text-neutral-400 mx-1">·</span>
-                          <span className="font-mono text-neutral-600">{appt.time}</span>
+                        <td className="px-4 py-3.5 text-xs text-slate-700 whitespace-nowrap">
+                          <span className="font-bold text-slate-900">{appt.date}</span>
+                          <span className="text-slate-300 mx-1.5">•</span>
+                          <span className="font-medium text-slate-600">{appt.time}</span>
                         </td>
-                        <td className="px-4 py-3 text-xs text-neutral-600 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-xs text-slate-600 whitespace-nowrap font-medium">
                           {appt.consultationType}
                         </td>
-                        <td className="px-4 py-3 text-xs font-semibold text-neutral-800 whitespace-nowrap">
-                          {typeof appt.fee === 'number' ? `Rs. ${appt.fee}` : '—'}
+                        <td className="px-4 py-3.5 text-xs font-bold text-slate-800 whitespace-nowrap">
+                          {typeof appt.fee === 'number' ? `₹${appt.fee}` : '—'}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <StatusBadge status={appt.status} />
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 border-neutral-200 bg-white text-xs px-2"
+                              className="h-8 border-slate-200 bg-white hover:bg-slate-50 text-xs px-2.5 rounded-lg text-slate-700"
                               onClick={() => setViewAppt(appt)}
                             >
-                              <Eye size={12} /> View
+                              <Eye size={12} className="mr-1" /> View
                             </Button>
                             {canModify && (
                               <>
