@@ -4,17 +4,8 @@ import { PatientPageHeader, LanguageSwitcher } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { patientCard, patientInput, patientDialogContent } from '../styles';
+import { patientCard, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -43,18 +34,16 @@ function SettingsSection({ title, children }: { title: string; children: React.R
 }
 
 export function PatientSettingsPage() {
-  const { settings, updateSettings, showToast, logout } = usePatientPortal();
-  const [pinOpen, setPinOpen] = useState(false);
+  const { settings, updateSettings, refreshPortalData, isRefreshing, authAccount, logout } = usePatientPortal();
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
-  const [newPin, setNewPin] = useState('');
 
   return (
     <ResponsiveLayout className="space-y-6 w-full max-w-2xl mx-auto min-w-0" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Settings"
         subtitle="Manage your preferences"
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       <SettingsSection title="General">
@@ -83,12 +72,14 @@ export function PatientSettingsPage() {
       </SettingsSection>
 
       <SettingsSection title="Security">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => setPinOpen(true)}>Change PIN</Button>
-          <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => showToast('Logged out from all devices (demo)')}>
-            Logout All Devices
-          </Button>
-          <Button variant="destructive" size="sm" onClick={logout}>Logout</Button>
+        <div className="space-y-3">
+          <p className="text-xs text-neutral-600">
+            Authenticated via verified OTP session
+            {authAccount?.email || authAccount?.phone ? ` (${authAccount.email || authAccount.phone})` : ''}.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="destructive" size="sm" onClick={logout}>Sign Out</Button>
+          </div>
         </div>
       </SettingsSection>
 
@@ -100,25 +91,21 @@ export function PatientSettingsPage() {
         </div>
       </SettingsSection>
 
-      <Dialog open={pinOpen} onOpenChange={setPinOpen}>
-        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
-          <DialogHeader><DialogTitle className="text-neutral-900">Change PIN</DialogTitle></DialogHeader>
-          <input type="password" value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="Enter new 6-digit PIN" maxLength={6} className={patientInput} />
-          <Button className="bg-indigo-600 hover:bg-indigo-700" onClick={() => { showToast('PIN updated (demo)'); setPinOpen(false); setNewPin(''); }}>Save PIN</Button>
-        </DialogContent>
-      </Dialog>
-
       <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
         <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader><DialogTitle className="text-neutral-900">Privacy Policy</DialogTitle></DialogHeader>
-          <p className="text-sm text-neutral-600">Your health data is encrypted and never shared without consent. Demo portal only.</p>
+          <p className="text-sm text-neutral-600">
+            Your health records are transmitted securely and strictly scoped to your verified patient account.
+          </p>
         </DialogContent>
       </Dialog>
 
       <Dialog open={termsOpen} onOpenChange={setTermsOpen}>
         <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader><DialogTitle className="text-neutral-900">Terms & Conditions</DialogTitle></DialogHeader>
-          <p className="text-sm text-neutral-600">By using NexaCare Patient Portal you agree to our terms of service. Demo portal only.</p>
+          <p className="text-sm text-neutral-600">
+            By using the NexaCare Patient Portal, you agree to the hospital patient access and confidentiality policies.
+          </p>
         </DialogContent>
       </Dialog>
     </ResponsiveLayout>

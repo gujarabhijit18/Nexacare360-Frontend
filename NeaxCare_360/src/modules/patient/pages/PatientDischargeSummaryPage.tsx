@@ -1,6 +1,11 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Eye, Download, ClipboardCheck, Calendar, Stethoscope, Search } from 'lucide-react';
+import type { PatientDischargeItem } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import {
+  downloadDischargeGatePassAsset,
+  extractAssetErrorMessage,
+} from '../services/patientPortalApi';
 import { PatientPageHeader, EmptyState, SkeletonList, StatusBadge } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -8,31 +13,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 const STATUS_OPTIONS = ['All Status', 'Discharged', 'Under Treatment'] as const;
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
-
-interface DischargeSummary {
-  id: string;
-  admissionDate: string;
-  dischargeDate: string | null;
-  doctor: string;
-  department: string;
-  diagnosis: string;
-  treatment: string;
-  stayDays: number;
-  status: 'Discharged' | 'Under Treatment';
-  followUp: string;
-}
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -42,39 +25,29 @@ function formatDate(value: string | null): string {
 }
 
 export function PatientDischargeSummaryPage() {
-  const { records, patient, selectedHospital, isLoading, showToast } = usePatientPortal();
+  const { discharges: summaries, patient, selectedHospital, isLoading, isRefreshing, refreshPortalData, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
-  const [viewItem, setViewItem] = useState<DischargeSummary | null>(null);
-  const [page, setPage] = useState(1);
+  const [viewItem, setViewItem] = useState<PatientDischargeItem | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const filterKey = `${search}|${statusFilter}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter, dateFilter]);
-
-  const summaries: DischargeSummary[] = useMemo(() => {
-    return records.map((r, i) => {
-      const admit = new Date(r.visitDate);
-      const stay = 1 + (i % 4);
-      const discharged = i % 4 !== 3;
-      const disDate = discharged ? new Date(admit) : null;
-      if (disDate) disDate.setDate(admit.getDate() + stay);
-      return {
-        id: `DIS-${r.id.replace('REC-', '')}${String(200 + i)}`,
-        admissionDate: r.visitDate,
-        dischargeDate: disDate ? disDate.toISOString().slice(0, 10) : null,
-        doctor: r.doctor,
-        department: i % 2 === 0 ? 'General Medicine' : 'Internal Medicine',
-        diagnosis: r.diagnosis,
-        treatment: r.treatment,
-        stayDays: stay,
-        status: (discharged ? 'Discharged' : 'Under Treatment') as DischargeSummary['status'],
-        followUp: `Review after ${7 + (i % 3) * 7} days with ${r.doctor}. ${r.prescription}`,
-      };
-    }).sort((a, b) => b.admissionDate.localeCompare(a.admissionDate));
-  }, [records]);
+  const handleDownloadSummary = async (item: PatientDischargeItem) => {
+    try {
+      setDownloadingId(item.id);
+      await downloadDischargeGatePassAsset(item);
+      showToast('Discharge summary downloaded');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Gate pass PDF is not available yet for this record'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -121,7 +94,7 @@ export function PatientDischargeSummaryPage() {
       <PatientPageHeader
         title="Discharge Summary"
         subtitle={`${patient.fullName} (${patient.uhid}) · ${selectedHospital?.name ?? 'Your Hospital'} — admission & discharge history`}
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       <div className={`${patientCard} p-4`}>
@@ -222,8 +195,14 @@ export function PatientDischargeSummaryPage() {
                         <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => setViewItem(s)}>
                           <Eye size={12} /> View
                         </Button>
-                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => showToast('Summary downloaded (demo)')}>
-                          <Download size={12} /> Download
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          disabled={downloadingId === s.id || !s.numericId}
+                          onClick={() => void handleDownloadSummary(s)}
+                        >
+                          <Download size={12} /> {downloadingId === s.id ? 'Saving...' : 'Download'}
                         </Button>
                       </div>
                     </td>
@@ -282,7 +261,13 @@ export function PatientDischargeSummaryPage() {
                 </div>
               </div>
               <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
-                <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => { showToast('Summary downloaded (demo)'); setViewItem(null); }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-neutral-200 bg-white"
+                  disabled={downloadingId === viewItem.id || !viewItem.numericId}
+                  onClick={() => void handleDownloadSummary(viewItem)}
+                >
                   <Download size={12} /> Download
                 </Button>
                 <Button size="sm" onClick={() => setViewItem(null)}>Close</Button>

@@ -21,15 +21,6 @@ import {
   Plus,
 } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 function FamilyIllustration() {
   return (
@@ -154,6 +145,8 @@ export function PatientSelectionPage() {
   const {
     isLoggedIn,
     isLoading,
+    isRefreshing,
+    refreshPortalData,
     availablePatientsForHospital,
     availableHospitalsForPhone,
     selectedHospital,
@@ -243,7 +236,11 @@ export function PatientSelectionPage() {
                   <Building2 size={26} className="text-[#2f7cf6] shrink-0" />
                   <div className="leading-tight min-w-0">
                     <p className="text-[13.5px] font-bold text-[#0a2540] truncate">{selectedHospital.name}</p>
-                    <p className="text-[11.5px] text-[#6b7d94] truncate">{selectedHospital.city}, {selectedHospital.state}</p>
+                    <p className="text-[11.5px] text-[#6b7d94] truncate">
+                      {[selectedHospital.city, selectedHospital.state].filter(Boolean).join(', ') ||
+                        selectedHospital.address ||
+                        selectedHospital.code}
+                    </p>
                   </div>
                 </div>
               )}
@@ -252,10 +249,11 @@ export function PatientSelectionPage() {
             <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto sm:justify-end">
               <button
                 type="button"
-                onClick={() => window.location.reload()}
-                className="flex items-center gap-2 h-10 px-4 rounded-xl bg-[#eef2f7] hover:bg-[#e2e9f2] text-[#33475f] text-[13.5px] font-semibold transition-colors"
+                disabled={isRefreshing}
+                onClick={() => void refreshPortalData()}
+                className="flex items-center gap-2 h-10 px-4 rounded-xl bg-[#eef2f7] hover:bg-[#e2e9f2] disabled:opacity-60 text-[#33475f] text-[13.5px] font-semibold transition-colors"
               >
-                <RefreshCw size={17} />
+                <RefreshCw size={17} className={isRefreshing ? 'animate-spin' : ''} />
                 Refresh
               </button>
               <div className="relative">
@@ -352,7 +350,7 @@ export function PatientSelectionPage() {
               <p className="text-sm text-[#6b7d94] mt-2">We couldn&apos;t find any matching patient profile. Try a different search or contact hospital reception.</p>
               <div className="mt-6 flex gap-3 justify-center">
                 <button onClick={() => setSearchTerm('')} className="rounded-xl bg-[#0a2540] text-white px-6 h-11 text-sm font-bold">Reset Search</button>
-                <button onClick={() => window.location.reload()} className="rounded-xl border border-[#dbe4ef] px-6 h-11 text-sm font-bold text-[#33475f]">Refresh</button>
+                <button disabled={isRefreshing} onClick={() => void refreshPortalData()} className="rounded-xl border border-[#dbe4ef] px-6 h-11 text-sm font-bold text-[#33475f]">Refresh</button>
               </div>
             </motion.div>
           ) : (
@@ -397,7 +395,7 @@ export function PatientSelectionPage() {
                       <ProfileField
                         icon={UserIcon}
                         label="Age / Gender"
-                        value={`${patient.age} Years / ${patient.gender}`}
+                        value={`${patient.age > 0 ? `${patient.age} Years` : 'Age —'} / ${patient.gender || '—'}`}
                       />
                     </div>
 

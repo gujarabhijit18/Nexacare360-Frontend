@@ -5,21 +5,26 @@ import { StatusBadge } from './StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { downloadLabReportAsset, extractAssetErrorMessage } from '../services/patientPortalApi';
 import { patientCardHover, patientDialogContent } from '../styles';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 export function LabReportCard({ report }: { report: LabReport }) {
   const { showToast } = usePatientPortal();
   const [open, setOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const isPending = report.status === 'Pending';
+
+  const handleDownload = async () => {
+    try {
+      setDownloading(true);
+      await downloadLabReportAsset(report);
+      showToast('Lab report opened for download');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download lab report PDF'));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <>
@@ -40,8 +45,8 @@ export function LabReportCard({ report }: { report: LabReport }) {
             <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={isPending} onClick={() => setOpen(true)}>
               <Eye size={12} /> View
             </Button>
-            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={isPending} onClick={() => showToast('PDF downloaded (demo)')}>
-              <Download size={12} /> PDF
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={isPending || downloading} onClick={handleDownload}>
+              <Download size={12} /> {downloading ? 'Downloading...' : 'PDF'}
             </Button>
           </div>
         </div>

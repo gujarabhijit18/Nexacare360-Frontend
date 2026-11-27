@@ -2,19 +2,11 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Pill, FlaskConical, FileText, Calendar, HeartPulse, Droplets, AlertTriangle } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { getInitials } from '../services/patientPortalApi';
 import { PatientPageHeader, SkeletonCard } from '../components';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { patientCard, patientSectionHeader } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 function formatDate(value: string): string {
   const d = new Date(value);
@@ -23,7 +15,18 @@ function formatDate(value: string): string {
 }
 
 export function PatientHealthSummaryPage() {
-  const { patient, records, prescriptions, labReports, appointments, selectedHospital, isLoading } = usePatientPortal();
+  const {
+    patient,
+    records,
+    prescriptions,
+    labReports,
+    appointments,
+    selectedHospital,
+    latestVital,
+    isLoading,
+    isRefreshing,
+    refreshPortalData,
+  } = usePatientPortal();
   const navigate = useNavigate();
 
   const recentDiagnoses = useMemo(
@@ -39,16 +42,15 @@ export function PatientHealthSummaryPage() {
     [labReports]
   );
 
-  // Deterministic demo vitals derived from patient id so each patient sees own stable values
-  const vitals = useMemo(() => {
-    const seed = patient.patientId.split('').reduce((s, c) => s + c.charCodeAt(0), 0);
-    return {
-      bp: `${110 + (seed % 20)}/${70 + (seed % 15)} mmHg`,
-      sugar: `${92 + (seed % 40)} mg/dL`,
-      bmi: (21 + ((seed % 60) / 10)).toFixed(1),
-      pulse: `${68 + (seed % 22)} bpm`,
-    };
-  }, [patient.patientId]);
+  const vitalCards = useMemo(
+    () => [
+      ['Blood Pressure', latestVital?.bloodPressure || patient.bloodPressure || '—'],
+      ['Pulse Rate', latestVital?.pulseRate || '—'],
+      ['Temperature', latestVital?.temperature || '—'],
+      ['SpO₂ / Weight', latestVital?.oxygenSaturation || patient.weight || '—'],
+    ],
+    [latestVital, patient.bloodPressure, patient.weight]
+  );
 
   if (isLoading) {
     return (
@@ -75,7 +77,7 @@ export function PatientHealthSummaryPage() {
       <PatientPageHeader
         title="Health Summary"
         subtitle={`${patient.fullName} (${patient.uhid}) · ${selectedHospital?.name ?? 'Your Hospital'} — complete health snapshot`}
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       {/* Patient snapshot */}
@@ -85,25 +87,22 @@ export function PatientHealthSummaryPage() {
             <img src={patient.photoUrl} alt={patient.fullName} className="h-16 w-16 rounded-2xl object-cover border border-neutral-200 shrink-0" />
           ) : (
             <div className="h-16 w-16 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-xl shrink-0">
-              {patient.firstName?.[0]}
+              {getInitials(patient.fullName)}
             </div>
           )}
           <div className="min-w-0 flex-1">
             <p className="text-lg font-extrabold text-neutral-900 truncate">{patient.fullName}</p>
             <p className="text-xs text-neutral-500 font-mono">{patient.patientId} · UHID {patient.uhid} · {patient.relationship}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold">
-              <span className="px-2.5 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-neutral-700">{patient.age} Years · {patient.gender}</span>
-              <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-100 text-rose-700 inline-flex items-center gap-1"><Droplets size={11} />{patient.bloodGroup}</span>
-              <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">{patient.phone ? `+91 ${patient.phone}` : 'No phone'}</span>
+              <span className="px-2.5 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-neutral-700">
+                {patient.age > 0 ? `${patient.age} Years` : 'Age —'} · {patient.gender || '—'}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-100 text-rose-700 inline-flex items-center gap-1"><Droplets size={11} />{patient.bloodGroup || '—'}</span>
+              <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">{patient.phone || 'No phone'}</span>
             </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full sm:w-auto">
-            {[
-              ['Blood Pressure', vitals.bp],
-              ['Blood Sugar', vitals.sugar],
-              ['BMI', vitals.bmi],
-              ['Pulse', vitals.pulse],
-            ].map(([k, v]) => (
+            {vitalCards.map(([k, v]) => (
               <div key={k} className="rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2 text-center min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">{k}</p>
                 <p className="mt-0.5 text-sm font-extrabold text-neutral-900">{v}</p>

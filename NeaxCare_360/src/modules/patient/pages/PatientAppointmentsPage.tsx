@@ -1,8 +1,7 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   CalendarPlus,
-  Search,
   Eye,
   RefreshCw,
   X,
@@ -15,8 +14,11 @@ import {
   MapPin,
   Clock,
   Stethoscope,
+  Loader2,
+  Building2,
 } from 'lucide-react';
-import type { Appointment, ConsultationType } from '../types';
+import type { Appointment, AppointmentCategory, ConsultationType, Department, Doctor } from '../types';
+import { toast } from '@/hooks/useToast';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import {
   PatientPageHeader,
@@ -37,19 +39,42 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import {
+  getDoctorScheduleApi,
+  listDepartmentsApi,
+  listDoctorsApi,
+  listPublicDoctorsApi,
+} from '@/api/api';
 import { patientCard, patientInput, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
+import {
+  cleanText,
+  extractAssetErrorMessage,
+  extractListItems,
+  formatDoctorDisplay,
+  sanitizeImageUrl,
+} from '../services/patientPortalApi';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
 
+type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked';
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Follow-up'];
+const STANDARD_CLINIC_SLOTS = [
+  '09:00 AM',
+  '09:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+  '12:30 PM',
+  '02:00 PM',
+  '02:30 PM',
+  '03:00 PM',
+  '03:30 PM',
+  '04:00 PM',
+  '04:30 PM',
+  '05:00 PM',
+];
 
 const FILTERS = [
   'All',
@@ -67,6 +92,57 @@ const inputClass =
   'w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 disabled:opacity-50';
 const labelClass = 'text-[9px] uppercase font-bold text-neutral-400';
 const sectionClass = 'text-[9px] uppercase font-bold text-indigo-500 tracking-wider block';
+
+function normalizeTimeStr(timeStr: string): string {
+  if (!timeStr) return '';
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!match) return '';
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const modifier = match[4];
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return '';
+  if (modifier) {
+    if (modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
+    if (modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
+  }
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function convert24hTo12h(timeStr: string): string {
+  if (!timeStr || typeof timeStr !== 'string') return '';
+  const parts = timeStr.split(':');
+  if (parts.length < 2) return '';
+  let hours = parseInt(parts[0], 10);
+  const minutes = parts[1] ? parseInt(parts[1], 10) : 0;
+  if (Number.isNaN(hours) || Number.isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return '';
+  }
+  const modifier = hours >= 12 ? 'PM' : 'AM';
+  if (hours > 12) hours -= 12;
+  if (hours === 0) hours = 12;
+  const pad = (num: number) => String(num).padStart(2, '0');
+  return `${pad(hours)}:${pad(minutes)} ${modifier}`;
+}
+
+function convertTimeTo24h(timeStr: string): string {
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!match) return timeStr;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const seconds = match[3] ? parseInt(match[3], 10) : 0;
+  const modifier = match[4];
+  if (modifier && modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
+  if (modifier && modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
+  const pad = (num: number) => String(num).padStart(2, '0');
+  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
+function formatDateString(dateObj: Date): string {
+  const yyyy = dateObj.getFullYear();
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 function toDateOnly(value: string): Date | null {
   if (!value) return null;
@@ -86,18 +162,26 @@ function monthsAgo(months: number): Date {
   return startOfDay(d);
 }
 
+function formatDoctorLabel(d: Doctor): string {
+  const spec = d.specialization || 'Specialist';
+  const feeText = d.fee > 0 ? ` · ₹${d.fee}` : '';
+  return `${d.name} (${spec}${feeText})`;
+}
+
 export function PatientAppointmentsPage() {
   const {
     patient,
     hospitals,
-    departments,
-    doctors,
+    selectedHospital: portalHospital,
+    departments: contextDepartments,
+    doctors: contextDoctors,
     appointments,
     isLoading,
+    isRefreshing,
+    refreshPortalData,
     bookAppointment,
     cancelAppointment,
     rescheduleAppointment,
-    showToast,
   } = usePatientPortal();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -106,22 +190,33 @@ export function PatientAppointmentsPage() {
   const [cancelAppt, setCancelAppt] = useState<Appointment | null>(null);
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
+  const [isActionSubmitting, setIsActionSubmitting] = useState(false);
+
+  // Dynamic departments, doctors, and live doctor schedule slots (aligned with main BookAppointmentModal)
+  const [apiDepartments, setApiDepartments] = useState<Department[]>([]);
+  const [apiDoctors, setApiDoctors] = useState<Doctor[]>([]);
+  const [doctorAvailabilityMap, setDoctorAvailabilityMap] = useState<Record<string, string>>({});
+  const [loadingBookingDirectory, setLoadingBookingDirectory] = useState(false);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotStatus, setSlotStatus] = useState<SlotStatus>('idle');
+  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [usingStandardSlots, setUsingStandardSlots] = useState(false);
+  const slotFetchSeqRef = useRef(0);
 
   // Book form state
   const [hospitalId, setHospitalId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [doctorId, setDoctorId] = useState('');
-  const [doctorSearch, setDoctorSearch] = useState('');
-  const [showDoctorDropdown, setShowDoctorDropdown] = useState(false);
-  const [highlightedDoctorIndex, setHighlightedDoctorIndex] = useState(-1);
+  const [appointmentCategory, setAppointmentCategory] = useState<AppointmentCategory>('OPD');
   const [appointmentType, setAppointmentType] = useState<ConsultationType>('In-Person');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [reason, setReason] = useState('');
-  const [documentName, setDocumentName] = useState('');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
   const [successOpen, setSuccessOpen] = useState(false);
   const [bookedAppt, setBookedAppt] = useState<Appointment | null>(null);
 
@@ -129,95 +224,327 @@ export function PatientAppointmentsPage() {
   const [filter, setFilter] = useState('All');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [page, setPage] = useState(1);
+  const filterKey = `${filter}|${customFrom}|${customTo}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    setPage(1);
-  }, [filter, customFrom, customTo]);
+  const todayStr = formatDateString(new Date());
+  const defaultHospitalId = portalHospital?.id || hospitals[0]?.id || '';
+  const activeHospitalId = hospitalId || defaultHospitalId;
 
-  const doctorSearchRef = useRef<HTMLDivElement>(null);
-  const todayStr = new Date().toISOString().split('T')[0];
+  const departments = useMemo(() => {
+    const byId = new Map<string, Department>();
+    [...contextDepartments, ...apiDepartments].forEach((d) => {
+      if (d.id && d.name && !byId.has(d.id)) {
+        byId.set(d.id, d);
+      }
+    });
+    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [apiDepartments, contextDepartments]);
+
+  const doctors = useMemo(() => {
+    const byId = new Map<string, Doctor>();
+    [...contextDoctors, ...apiDoctors].forEach((d) => {
+      if (d.id && !byId.has(d.id)) {
+        byId.set(d.id, d);
+      }
+    });
+    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [apiDoctors, contextDoctors]);
 
   const filteredDepts = useMemo(
-    () => departments.filter((d) => !hospitalId || d.hospitalId === hospitalId),
-    [departments, hospitalId]
+    () => departments.filter((d) => !activeHospitalId || !d.hospitalId || d.hospitalId === activeHospitalId),
+    [departments, activeHospitalId]
   );
 
-  const doctorsForDept = useMemo(
-    () =>
-      doctors.filter(
-        (d) =>
-          (!hospitalId || d.hospitalId === hospitalId) &&
-          (!departmentId || d.departmentId === departmentId)
-      ),
-    [doctors, hospitalId, departmentId]
-  );
+  const doctorsForDept = useMemo(() => {
+    if (!departmentId) return [];
+    const selectedDepartment = departments.find((d) => d.id === departmentId);
+    const deptNameLower = selectedDepartment?.name.trim().toLowerCase() ?? '';
+    return doctors.filter((d) => {
+      const avail = doctorAvailabilityMap[d.id];
+      if (avail === 'on_leave') return false;
+      if (d.hospitalId && activeHospitalId && d.hospitalId !== activeHospitalId) return false;
+      if (d.departmentId === departmentId) return true;
+      if (deptNameLower && d.specialization.trim().toLowerCase() === deptNameLower) return true;
+      return false;
+    });
+  }, [doctors, departmentId, departments, activeHospitalId, doctorAvailabilityMap]);
 
   const selectedDoctor = doctors.find((d) => d.id === doctorId);
   const selectedDept = departments.find((d) => d.id === departmentId);
-  const selectedHospital = hospitals.find((h) => h.id === hospitalId);
-
-  const formatDoctorLabel = (d: (typeof doctors)[0]) =>
-    `${d.name} — ${d.specialization} (Rs. ${d.fee})`;
-
-  const filteredDoctors = useMemo(() => {
-    const q = doctorSearch.trim().toLowerCase();
-    const selectedLabel = selectedDoctor ? formatDoctorLabel(selectedDoctor).trim().toLowerCase() : '';
-    if (!q || q === selectedLabel) return doctorsForDept;
-    return doctorsForDept.filter(
-      (d) =>
-        d.name.toLowerCase().includes(q) ||
-        d.specialization.toLowerCase().includes(q) ||
-        d.id.toLowerCase().includes(q)
-    );
-  }, [doctorsForDept, doctorSearch, selectedDoctor]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (doctorSearchRef.current && !doctorSearchRef.current.contains(e.target as Node)) {
-        setShowDoctorDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  const selectedHospital =
+    hospitals.find((h) => h.id === activeHospitalId) ?? portalHospital ?? hospitals[0] ?? null;
 
   const errors = useMemo(() => {
     const e: Record<string, string> = {};
-    if (!hospitalId) e.hospital = 'Please select a hospital';
+    if (!activeHospitalId && hospitals.length > 1) e.hospital = 'Please select a hospital';
     if (!departmentId) e.department = 'Please select a department';
     if (!doctorId) e.doctor = 'Please select a doctor';
     if (!date) e.date = 'Please select an appointment date';
-    if (!time) e.slot = 'Please select a time slot';
-    if (!symptoms.trim()) e.symptoms = 'Please describe your symptoms';
+    else if (date < todayStr) e.date = 'Please choose today or a future date';
+    if (doctorId && date) {
+      if (loadingSlots) e.slot = 'Loading available slots...';
+      else if (slotStatus !== 'available') e.slot = 'No bookable time slot selected for this date';
+      else if (!time) e.slot = 'Please select a time slot';
+    }
+    if (symptoms.trim().length < 5) e.symptoms = 'Please describe your symptoms (min 5 characters)';
     return e;
-  }, [hospitalId, departmentId, doctorId, date, time, symptoms]);
+  }, [
+    activeHospitalId,
+    hospitals.length,
+    departmentId,
+    doctorId,
+    date,
+    todayStr,
+    loadingSlots,
+    slotStatus,
+    time,
+    symptoms,
+  ]);
 
   const shouldShowError = (key: string) => (touched[key] || submitted) && Boolean(errors[key]);
   const markTouched = (key: string) => setTouched((prev) => ({ ...prev, [key]: true }));
+  const fieldBorder = (key: string) =>
+    shouldShowError(key)
+      ? 'border-rose-400 focus:border-rose-500'
+      : 'border-neutral-200 focus:border-indigo-500';
 
-  const selectDoctor = (d: (typeof doctors)[0]) => {
-    setDoctorId(d.id);
-    setDoctorSearch(formatDoctorLabel(d));
-    setShowDoctorDropdown(false);
-    setTime('');
-    markTouched('doctor');
+  const loadBookingDirectory = async (hospId: string) => {
+    setLoadingBookingDirectory(true);
+    try {
+      const [deptsRes, docsRes] = await Promise.all([
+        listDepartmentsApi({ page: 1, size: 100 }).catch(() => null),
+        listDoctorsApi({ page: 1, size: 100 }).catch(() => listPublicDoctorsApi().catch(() => null)),
+      ]);
+
+      const rawDepts = extractListItems(deptsRes);
+      const parsedDepts: Department[] = rawDepts
+        .map((d) => ({
+          id: cleanText(d.department_id ?? d.id),
+          name: cleanText(d.department_name ?? d.name),
+          hospitalId: cleanText(d.hospital_id) || hospId,
+        }))
+        .filter((d) => Boolean(d.id && d.name));
+
+      if (parsedDepts.length > 0) {
+        setApiDepartments(parsedDepts);
+      }
+
+      const rawDocs = extractListItems(docsRes);
+      const availMap: Record<string, string> = {};
+      const parsedDocs: Doctor[] = [];
+
+      for (const raw of rawDocs) {
+        if (raw.is_deleted) continue;
+        const id = cleanText(raw.id ?? raw.doctor_id);
+        if (!id) continue;
+        const availStatus = cleanText(raw.availability_status).toLowerCase();
+        if (availStatus) availMap[id] = availStatus;
+
+        const rawName =
+          cleanText(`${cleanText(raw.first_name)} ${cleanText(raw.last_name)}`) ||
+          cleanText(raw.name ?? raw.full_name);
+        const name = formatDoctorDisplay(rawName) || `Doctor #${id}`;
+        const deptName = cleanText(raw.department ?? raw.department_name ?? raw.specialty) || 'General Medicine';
+        let deptId = cleanText(raw.department_id);
+        if (!deptId) {
+          const matched = parsedDepts.find((dp) => dp.name.toLowerCase() === deptName.toLowerCase());
+          deptId = matched?.id ?? deptName;
+        }
+        const slots = Array.isArray(raw.availability_slots)
+          ? raw.availability_slots.map((s) => cleanText(s)).filter(Boolean)
+          : [];
+
+        parsedDocs.push({
+          id,
+          name,
+          departmentId: deptId,
+          hospitalId: cleanText(raw.hospital_id) || hospId,
+          photo: sanitizeImageUrl(raw.profile_image),
+          specialization: cleanText(raw.specialization ?? raw.specialty ?? deptName) || 'Specialist',
+          fee: Number(raw.consultation_fee ?? raw.fee ?? 0) || 0,
+          availableSlots: slots,
+        });
+      }
+
+      if (parsedDocs.length > 0) {
+        setApiDoctors(parsedDocs);
+      }
+      if (Object.keys(availMap).length > 0) {
+        setDoctorAvailabilityMap((prev) => ({ ...prev, ...availMap }));
+      }
+    } finally {
+      setLoadingBookingDirectory(false);
+    }
+  };
+
+  const loadDoctorSlots = async (targetDocId: string, targetDate: string) => {
+    if (!targetDocId || !targetDate) {
+      setSlotStatus('idle');
+      setAvailableSlots([]);
+      setUsingStandardSlots(false);
+      return;
+    }
+
+    if (doctorAvailabilityMap[targetDocId] === 'on_leave') {
+      setSlotStatus('on_leave');
+      setAvailableSlots([]);
+      setUsingStandardSlots(false);
+      return;
+    }
+
+    const seq = ++slotFetchSeqRef.current;
+    setLoadingSlots(true);
+    setSlotStatus('idle');
+    setAvailableSlots([]);
+    setUsingStandardSlots(false);
+
+    try {
+      const res = await getDoctorScheduleApi(targetDocId).catch(() => null);
+      if (seq !== slotFetchSeqRef.current) return;
+
+      const scheduleRows = extractListItems(res);
+      const dateObj = new Date(`${targetDate}T00:00:00`);
+      const jsDay = dateObj.getDay();
+      const apiDay0 = (jsDay + 6) % 7;
+      const apiDay1 = jsDay === 0 ? 7 : jsDay;
+
+      const dayRows = scheduleRows.filter((s) => {
+        const dow = Number(s.day_of_week);
+        return dow === apiDay0 || dow === apiDay1;
+      });
+
+      const rawSlots: string[] = [];
+      const seen = new Set<string>();
+
+      for (const slot of dayRows) {
+        const startStr = cleanText(slot.start_time);
+        const endStr = cleanText(slot.end_time);
+        if (!startStr || !endStr) continue;
+
+        const startParts = startStr.split(':');
+        const endParts = endStr.split(':');
+        const duration = Number(slot.slot_duration_minutes) || 30;
+        let currentMin = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
+        const endMin = parseInt(endParts[0], 10) * 60 + parseInt(endParts[1], 10);
+
+        while (currentMin < endMin) {
+          const h = Math.floor(currentMin / 60);
+          const m = currentMin % 60;
+          const time24 = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+          const display = convert24hTo12h(time24);
+          if (display) {
+            const key = normalizeTimeStr(display);
+            if (key && !seen.has(key)) {
+              seen.add(key);
+              rawSlots.push(display);
+            }
+          }
+          currentMin += duration;
+        }
+      }
+
+      let fallbackStandard = false;
+      const docObj = doctors.find((d) => d.id === targetDocId);
+      if (rawSlots.length === 0 && docObj && docObj.availableSlots.length > 0) {
+        for (const s of docObj.availableSlots) {
+          const display = /am|pm/i.test(s) ? s : convert24hTo12h(s) || s;
+          const key = normalizeTimeStr(display);
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            rawSlots.push(display);
+          }
+        }
+      }
+
+      if (rawSlots.length === 0 && scheduleRows.length === 0) {
+        fallbackStandard = true;
+        for (const display of STANDARD_CLINIC_SLOTS) {
+          const key = normalizeTimeStr(display);
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            rawSlots.push(display);
+          }
+        }
+      }
+
+      rawSlots.sort((a, b) => normalizeTimeStr(a).localeCompare(normalizeTimeStr(b)));
+
+      if (rawSlots.length === 0) {
+        setSlotStatus('no_slots');
+        setAvailableSlots([]);
+        return;
+      }
+
+      const targetDocName = (docObj?.name ?? '').toLowerCase().replace(/^dr\.?\s*/i, '').trim();
+      const freeSlots = rawSlots.filter((slot) => {
+        const isBooked = appointments.some((appt) => {
+          const apptDocName = appt.doctorName.toLowerCase().replace(/^dr\.?\s*/i, '').trim();
+          const sameDoctor =
+            String(appt.doctorId) === targetDocId ||
+            (Boolean(targetDocName) && apptDocName.includes(targetDocName));
+          return (
+            sameDoctor &&
+            appt.date === targetDate &&
+            normalizeTimeStr(appt.time) === normalizeTimeStr(slot) &&
+            appt.status !== 'Cancelled'
+          );
+        });
+        return !isBooked;
+      });
+
+      const isToday = targetDate === todayStr;
+      const now = new Date();
+      const currentTime24h = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const finalSlots = isToday
+        ? freeSlots.filter((slot) => normalizeTimeStr(slot) > currentTime24h)
+        : freeSlots;
+
+      if (finalSlots.length === 0) {
+        setSlotStatus(isToday ? 'no_slots' : 'fully_booked');
+        setAvailableSlots([]);
+      } else {
+        setSlotStatus('available');
+        setAvailableSlots(finalSlots);
+        setUsingStandardSlots(fallbackStandard);
+      }
+    } finally {
+      if (seq === slotFetchSeqRef.current) {
+        setLoadingSlots(false);
+      }
+    }
+  };
+
+  const handleOpenBooking = () => {
+    setBookingError(null);
+    if (!hospitalId && defaultHospitalId) {
+      setHospitalId(defaultHospitalId);
+    }
+    setDrawerOpen(true);
+    void loadBookingDirectory(defaultHospitalId);
   };
 
   const resetForm = () => {
-    setHospitalId('');
+    slotFetchSeqRef.current += 1;
+    setHospitalId(defaultHospitalId);
     setDepartmentId('');
     setDoctorId('');
-    setDoctorSearch('');
+    setAppointmentCategory('OPD');
     setAppointmentType('In-Person');
     setDate('');
     setTime('');
     setSymptoms('');
     setReason('');
-    setDocumentName('');
     setTouched({});
     setSubmitted(false);
+    setBookingError(null);
+    setSlotStatus('idle');
+    setAvailableSlots([]);
+    setLoadingSlots(false);
+    setUsingStandardSlots(false);
   };
 
   const handleCloseDrawer = () => {
@@ -225,27 +552,65 @@ export function PatientAppointmentsPage() {
     resetForm();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleDepartmentChange = (nextDeptId: string) => {
+    setDepartmentId(nextDeptId);
+    setDoctorId('');
+    setTime('');
+    setSlotStatus('idle');
+    setAvailableSlots([]);
+    markTouched('department');
+  };
+
+  const handleDoctorChange = (nextDocId: string) => {
+    setDoctorId(nextDocId);
+    setTime('');
+    markTouched('doctor');
+    void loadDoctorSlots(nextDocId, date);
+  };
+
+  const handleDateChange = (nextDate: string) => {
+    setDate(nextDate);
+    setTime('');
+    markTouched('date');
+    void loadDoctorSlots(doctorId, nextDate);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (Object.keys(errors).length > 0) return;
+    setBookingError(null);
+    if (Object.keys(errors).length > 0 || isBookingSubmitting) return;
 
-    const appt = bookAppointment({
-      hospitalId,
-      departmentId,
-      doctorId,
-      appointmentType,
-      date,
-      time,
-      symptoms: symptoms.trim(),
-      reason: reason.trim(),
-      documentName: documentName || undefined,
-    });
-    setBookedAppt(appt);
-    setDrawerOpen(false);
-    resetForm();
-    setFilter('All');
-    setSuccessOpen(true);
+    const noteParts: string[] = [];
+    if (appointmentCategory) noteParts.push(`Type: ${appointmentCategory}`);
+    if (reason.trim()) noteParts.push(`Notes: ${reason.trim()}`);
+
+    try {
+      setIsBookingSubmitting(true);
+      const appt = await bookAppointment({
+        hospitalId: activeHospitalId,
+        departmentId,
+        doctorId,
+        appointmentCategory,
+        consultationType: appointmentType,
+        appointmentType,
+        date,
+        time: convertTimeTo24h(time),
+        symptoms: symptoms.trim(),
+        reason: noteParts.join(' | '),
+      });
+      setBookedAppt(appt);
+      setDrawerOpen(false);
+      resetForm();
+      setFilter('All');
+      setSuccessOpen(true);
+    } catch (err) {
+      const errMsg = extractAssetErrorMessage(err, 'Failed to book appointment');
+      setBookingError(errMsg);
+      toast.error(errMsg);
+    } finally {
+      setIsBookingSubmitting(false);
+    }
   };
 
   const handleFilterChange = (tab: string) => {
@@ -371,10 +736,10 @@ export function PatientAppointmentsPage() {
         subtitle="View history and book a new consultation"
         action={
           <>
-            <RefreshButton />
+            <RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />
             <Button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={handleOpenBooking}
               className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 gap-2"
             >
               <CalendarPlus size={16} />
@@ -393,9 +758,8 @@ export function PatientAppointmentsPage() {
               key={key}
               type="button"
               onClick={() => handleFilterChange(key)}
-              className={`${patientCard} p-4 text-left transition-all hover:shadow-md ${
-                active ? 'ring-2 ring-indigo-200 border-indigo-300' : ''
-              }`}
+              className={`${patientCard} p-4 text-left transition-all hover:shadow-md ${active ? 'ring-2 ring-indigo-200 border-indigo-300' : ''
+                }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -577,7 +941,7 @@ export function PatientAppointmentsPage() {
                 : 'No appointments match your current filter.'
             }
             actionLabel="Book Appointment"
-            onAction={() => setDrawerOpen(true)}
+            onAction={handleOpenBooking}
           />
         ) : (
           <div className={`${patientCard} overflow-hidden`}>
@@ -617,17 +981,17 @@ export function PatientAppointmentsPage() {
                     </th>
                   </tr>
                 </thead>
-                 <tbody>
-                   {paginatedHistory.map((appt, index) => {
-                     const canModify = appt.status === 'Upcoming' || appt.status === 'Today';
-                     return (
-                       <tr
-                         key={appt.id}
-                         className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50/80 transition-colors"
-                       >
-                         <td className="px-4 py-3 text-xs font-semibold text-neutral-600 whitespace-nowrap">
-                           {(safePage - 1) * pageSize + index + 1}
-                         </td>
+                <tbody>
+                  {paginatedHistory.map((appt, index) => {
+                    const canModify = appt.status === 'Upcoming' || appt.status === 'Today';
+                    return (
+                      <tr
+                        key={appt.id}
+                        className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50/80 transition-colors"
+                      >
+                        <td className="px-4 py-3 text-xs font-semibold text-neutral-600 whitespace-nowrap">
+                          {(safePage - 1) * pageSize + index + 1}
+                        </td>
                         <td className="px-4 py-3 text-[11px] font-mono text-neutral-500 whitespace-nowrap">
                           {appt.id}
                         </td>
@@ -692,9 +1056,12 @@ export function PatientAppointmentsPage() {
                               variant="outline"
                               size="sm"
                               className="h-8 border-neutral-200 bg-white text-xs px-2"
-                              onClick={() => showToast('Appointment slip downloaded (demo)')}
+                              onClick={() => {
+                                setViewAppt(appt);
+                                window.setTimeout(() => window.print(), 150);
+                              }}
                             >
-                              <Download size={12} /> Slip
+                              <Download size={12} /> Print Slip
                             </Button>
                           </div>
                         </td>
@@ -702,22 +1069,22 @@ export function PatientAppointmentsPage() {
                     );
                   })}
                 </tbody>
-               </table>
-             </div>
-             <Pagination
-               page={safePage}
-               totalPages={totalPages}
-               totalItems={filteredHistory.length}
-               pageSize={pageSize}
-               onPageChange={setPage}
-               onPageSizeChange={(size) => {
-                 setPageSize(size);
-                 setPage(1);
-               }}
-             />
-           </div>
-         )}
-       </section>
+              </table>
+            </div>
+            <Pagination
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredHistory.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
+      </section>
 
       {/* View dialog */}
       <Dialog open={Boolean(viewAppt)} onOpenChange={(open) => !open && setViewAppt(null)}>
@@ -790,13 +1157,21 @@ export function PatientAppointmentsPage() {
             </div>
             <Button
               className="bg-indigo-600 hover:bg-indigo-700"
-              onClick={() => {
-                if (!rescheduleAppt) return;
-                rescheduleAppointment(rescheduleAppt.id, newDate, newTime);
-                setRescheduleAppt(null);
+              disabled={isActionSubmitting || !newDate || !newTime.trim()}
+              onClick={async () => {
+                if (!rescheduleAppt || isActionSubmitting) return;
+                try {
+                  setIsActionSubmitting(true);
+                  await rescheduleAppointment(rescheduleAppt.id, newDate, newTime.trim());
+                  setRescheduleAppt(null);
+                } catch (err) {
+                  toast.error(extractAssetErrorMessage(err, 'Failed to reschedule appointment'));
+                } finally {
+                  setIsActionSubmitting(false);
+                }
               }}
             >
-              Confirm Reschedule
+              {isActionSubmitting ? 'Rescheduling...' : 'Confirm Reschedule'}
             </Button>
           </div>
         </DialogContent>
@@ -822,13 +1197,21 @@ export function PatientAppointmentsPage() {
             </Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (!cancelAppt) return;
-                cancelAppointment(cancelAppt.id);
-                setCancelAppt(null);
+              disabled={isActionSubmitting}
+              onClick={async () => {
+                if (!cancelAppt || isActionSubmitting) return;
+                try {
+                  setIsActionSubmitting(true);
+                  await cancelAppointment(cancelAppt.id);
+                  setCancelAppt(null);
+                } catch (err) {
+                  toast.error(extractAssetErrorMessage(err, 'Failed to cancel appointment'));
+                } finally {
+                  setIsActionSubmitting(false);
+                }
               }}
             >
-              Cancel Appointment
+              {isActionSubmitting ? 'Cancelling...' : 'Cancel Appointment'}
             </Button>
           </div>
         </DialogContent>
@@ -849,12 +1232,18 @@ export function PatientAppointmentsPage() {
           </SheetHeader>
           <SheetBody className="flex flex-col gap-0">
             <form onSubmit={handleSubmit} className="space-y-5 text-left pb-4">
+              {/* Patient Information */}
               <div className="space-y-3">
                 <span className={sectionClass}>Patient Information</span>
                 <div className="space-y-1">
-                  <label className={labelClass}>
-                    Patient Name <span className="text-red-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className={labelClass}>
+                      Patient Name <span className="text-red-500">*</span>
+                    </label>
+                    <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      Registered Patient
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={patient.fullName}
@@ -869,7 +1258,7 @@ export function PatientAppointmentsPage() {
                     </label>
                     <input
                       type="tel"
-                      value={patient.phone}
+                      value={patient.phone || '—'}
                       disabled
                       className={`${inputClass} bg-neutral-100 cursor-not-allowed font-mono`}
                     />
@@ -880,7 +1269,7 @@ export function PatientAppointmentsPage() {
                     </label>
                     <input
                       type="number"
-                      value={patient.age}
+                      value={patient.age || ''}
                       disabled
                       className={`${inputClass} bg-neutral-100 cursor-not-allowed`}
                     />
@@ -895,7 +1284,7 @@ export function PatientAppointmentsPage() {
                       <span
                         key={g}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                          patient.gender === g
+                          patient.gender.toLowerCase() === g.toLowerCase()
                             ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
                             : 'border-neutral-200 bg-neutral-50 text-neutral-400'
                         }`}
@@ -905,54 +1294,84 @@ export function PatientAppointmentsPage() {
                     ))}
                   </div>
                 </div>
+
+                {hospitals.length > 1 ? (
+                  <div className="space-y-1">
+                    <label className={labelClass}>
+                      Hospital <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={activeHospitalId}
+                      disabled={isBookingSubmitting}
+                      onChange={(e) => {
+                        setHospitalId(e.target.value);
+                        setDepartmentId('');
+                        setDoctorId('');
+                        setTime('');
+                        setSlotStatus('idle');
+                        setAvailableSlots([]);
+                        markTouched('hospital');
+                      }}
+                      onBlur={() => markTouched('hospital')}
+                      className={`${inputClass} ${fieldBorder('hospital')}`}
+                    >
+                      <option value="">Select hospital</option>
+                      {hospitals.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name}
+                          {h.city ? ` — ${h.city}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {shouldShowError('hospital') && (
+                      <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.hospital}</p>
+                    )}
+                  </div>
+                ) : (
+                  selectedHospital?.name && (
+                    <div className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs text-indigo-800">
+                      <Building2 size={14} className="text-indigo-600 shrink-0" />
+                      <span className="font-semibold truncate">{selectedHospital.name}</span>
+                    </div>
+                  )
+                )}
               </div>
 
+              {/* Medical Information */}
               <div className="space-y-3">
-                <span className={sectionClass}>Hospital & Department</span>
+                <span className={sectionClass}>Medical Information</span>
                 <div className="space-y-1">
                   <label className={labelClass}>
-                    Hospital <span className="text-red-500">*</span>
+                    Symptoms <span className="text-red-500">*</span>
                   </label>
-                  <select
-                    value={hospitalId}
-                    onChange={(e) => {
-                      setHospitalId(e.target.value);
-                      setDepartmentId('');
-                      setDoctorId('');
-                      setDoctorSearch('');
-                      setTime('');
-                      markTouched('hospital');
-                    }}
-                    onBlur={() => markTouched('hospital')}
-                    className={`${inputClass} ${shouldShowError('hospital') ? 'border-rose-400' : ''}`}
-                  >
-                    <option value="">Select hospital</option>
-                    {hospitals.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name} — {h.city}
-                      </option>
-                    ))}
-                  </select>
-                  {shouldShowError('hospital') && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.hospital}</p>
+                  <textarea
+                    rows={3}
+                    value={symptoms}
+                    disabled={isBookingSubmitting}
+                    onChange={(e) => setSymptoms(e.target.value)}
+                    onBlur={() => markTouched('symptoms')}
+                    placeholder="Describe your symptoms or reason for visit..."
+                    className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-neutral-50 text-neutral-900 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
+                  />
+                  {shouldShowError('symptoms') && (
+                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.symptoms}</p>
                   )}
                 </div>
+              </div>
+
+              {/* Doctor Selection */}
+              <div className="space-y-3">
+                <span className={sectionClass}>Doctor Selection</span>
                 <div className="space-y-1">
                   <label className={labelClass}>
                     Department <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={departmentId}
-                    disabled={!hospitalId}
-                    onChange={(e) => {
-                      setDepartmentId(e.target.value);
-                      setDoctorId('');
-                      setDoctorSearch('');
-                      setTime('');
-                      markTouched('department');
-                    }}
+                    disabled={isBookingSubmitting}
+                    onChange={(e) => handleDepartmentChange(e.target.value)}
                     onBlur={() => markTouched('department')}
-                    className={`${inputClass} ${shouldShowError('department') ? 'border-rose-400' : ''}`}
+                    className={`${inputClass} ${fieldBorder('department')}`}
                   >
                     <option value="">Select department</option>
                     {filteredDepts.map((d) => (
@@ -965,63 +1384,46 @@ export function PatientAppointmentsPage() {
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.department}</p>
                   )}
                 </div>
-              </div>
 
-              <div className="space-y-3">
-                <span className={sectionClass}>Medical Information</span>
                 <div className="space-y-1">
-                  <label className={labelClass}>
-                    Symptoms <span className="text-red-500">*</span>
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={symptoms}
-                    onChange={(e) => setSymptoms(e.target.value)}
-                    onBlur={() => markTouched('symptoms')}
-                    placeholder="Describe your symptoms..."
-                    className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-neutral-50 text-neutral-900 resize-none ${
-                      shouldShowError('symptoms')
-                        ? 'border-rose-400'
-                        : 'border-neutral-200 focus:border-indigo-500'
-                    }`}
-                  />
-                  {shouldShowError('symptoms') && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.symptoms}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <span className={sectionClass}>Doctor Selection</span>
-                <div className="space-y-1">
-                  <label className={labelClass}>
-                    Doctor <span className="text-red-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className={labelClass}>
+                      Doctor <span className="text-red-500">*</span>
+                    </label>
+                    {departmentId && !loadingBookingDirectory && doctorsForDept.length > 0 && (
+                      <span className="text-[9px] font-medium text-neutral-400 whitespace-nowrap">
+                        {doctorsForDept.length} {doctorsForDept.length === 1 ? 'doctor' : 'doctors'} available
+                      </span>
+                    )}
+                  </div>
                   {!departmentId ? (
-                    <p className="text-[10px] text-neutral-400 italic py-1">
-                      Select hospital and department to view doctors.
+                    <p className="text-[10px] text-neutral-400 italic py-2">
+                      Select a department to view available doctors.
                     </p>
+                  ) : loadingBookingDirectory && doctorsForDept.length === 0 ? (
+                    <div className="flex items-center gap-2 py-2 text-xs text-neutral-500">
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                      Loading doctors...
+                    </div>
                   ) : doctorsForDept.length === 0 ? (
-                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-100 text-amber-700 text-xs font-medium">
-                      No doctors available for this department. Please choose another.
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
+                      No doctors available in this department. Please choose another.
                     </div>
                   ) : (
                     <select
-                    value={doctorId}
-                    onChange={(e) => {
-                      setDoctorId(e.target.value);
-                      setTime('');
-                    }}
-                    onBlur={() => markTouched('doctor')}
-                    className={`${inputClass} ${shouldShowError('doctor') ? 'border-rose-400' : ''}`}
-                  >
-                    <option value="">Select a doctor</option>
-                    {doctorsForDept.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {formatDoctorLabel(d)}
-                      </option>
-                    ))}
-                  </select>
+                      value={doctorId}
+                      disabled={isBookingSubmitting}
+                      onChange={(e) => handleDoctorChange(e.target.value)}
+                      onBlur={() => markTouched('doctor')}
+                      className={`${inputClass} ${fieldBorder('doctor')}`}
+                    >
+                      <option value="">Select a doctor</option>
+                      {doctorsForDept.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {formatDoctorLabel(d)}
+                        </option>
+                      ))}
+                    </select>
                   )}
                   {shouldShowError('doctor') && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.doctor}</p>
@@ -1029,6 +1431,7 @@ export function PatientAppointmentsPage() {
                 </div>
               </div>
 
+              {/* Appointment Date & Time Slot */}
               <div className="space-y-3">
                 <span className={sectionClass}>Scheduling</span>
                 <div className="space-y-1">
@@ -1038,19 +1441,27 @@ export function PatientAppointmentsPage() {
                   <input
                     type="date"
                     min={todayStr}
+                    max="9999-12-31"
                     value={date}
+                    disabled={isBookingSubmitting}
                     onChange={(e) => {
-                      setDate(e.target.value);
-                      setTime('');
-                      markTouched('date');
+                      let val = e.target.value;
+                      if (val) {
+                        const parts = val.split('-');
+                        if (parts.length === 3 && parts[0].length > 4) {
+                          val = `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}`;
+                        }
+                      }
+                      handleDateChange(val);
                     }}
                     onBlur={() => markTouched('date')}
-                    className={`${inputClass} ${shouldShowError('date') ? 'border-rose-400' : ''}`}
+                    className={`${inputClass} ${fieldBorder('date')}`}
                   />
                   {shouldShowError('date') && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.date}</p>
                   )}
                 </div>
+
                 <div className="space-y-2">
                   <label className={labelClass}>
                     Time Slot <span className="text-red-500">*</span>
@@ -1059,30 +1470,47 @@ export function PatientAppointmentsPage() {
                     <p className="text-[10px] text-neutral-400 italic">
                       Select a doctor and date to view available slots.
                     </p>
-                  ) : (selectedDoctor?.availableSlots?.length ?? 0) === 0 ? (
-                    <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
-                      No slots available for this doctor. Please choose another doctor.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {selectedDoctor!.availableSlots.map((slot) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => {
-                            setTime(slot);
-                            markTouched('slot');
-                          }}
-                          className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all ${
-                            time === slot
-                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
-                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      ))}
+                  ) : loadingSlots ? (
+                    <div className="flex items-center gap-2 py-3">
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                      <span className="text-xs text-neutral-500">Loading available time slots...</span>
                     </div>
+                  ) : slotStatus === 'available' ? (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        {availableSlots.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={isBookingSubmitting}
+                            onClick={() => {
+                              setTime(slot);
+                              markTouched('slot');
+                            }}
+                            className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${
+                              time === slot
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
+                                : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                      {usingStandardSlots && (
+                        <p className="text-[10px] text-neutral-400">
+                          Standard clinic hours shown for this date.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+                      {slotStatus === 'on_leave'
+                        ? 'Selected doctor is currently on leave. Please choose another doctor or date.'
+                        : slotStatus === 'fully_booked'
+                          ? 'All slots for this date are booked. Please choose another date.'
+                          : 'No slots available for this date. Please select a different date.'}
+                    </p>
                   )}
                   {shouldShowError('slot') && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.slot}</p>
@@ -1090,15 +1518,31 @@ export function PatientAppointmentsPage() {
                 </div>
               </div>
 
+              {/* Optional Fields */}
               <div className="space-y-3">
                 <span className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider block">
                   Optional
                 </span>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
+                    <label className={labelClass}>Appointment Type</label>
+                    <select
+                      value={appointmentCategory}
+                      disabled={isBookingSubmitting}
+                      onChange={(e) => setAppointmentCategory(e.target.value as AppointmentCategory)}
+                      className={inputClass}
+                    >
+                      <option value="OPD">OPD</option>
+                      <option value="IPD">IPD</option>
+                      <option value="Emergency">Emergency</option>
+                      <option value="Follow-up">Follow-up</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
                     <label className={labelClass}>Consultation Type</label>
                     <select
                       value={appointmentType}
+                      disabled={isBookingSubmitting}
                       onChange={(e) => setAppointmentType(e.target.value as ConsultationType)}
                       className={inputClass}
                     >
@@ -1109,27 +1553,16 @@ export function PatientAppointmentsPage() {
                       ))}
                     </select>
                   </div>
-                  <div className="space-y-1">
-                    <label className={labelClass}>Upload Document</label>
-                    <input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={(e) => setDocumentName(e.target.files?.[0]?.name ?? '')}
-                      className={inputClass}
-                    />
-                    {documentName && (
-                      <p className="text-[10px] text-neutral-500 mt-0.5">Selected: {documentName}</p>
-                    )}
-                  </div>
                 </div>
                 <div className="space-y-1">
                   <label className={labelClass}>Patient Notes</label>
                   <textarea
                     rows={2}
                     value={reason}
+                    disabled={isBookingSubmitting}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="Additional notes (optional)"
-                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 resize-none"
+                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 resize-none disabled:opacity-50"
                   />
                 </div>
               </div>
@@ -1152,22 +1585,40 @@ export function PatientAppointmentsPage() {
                     <strong>Date / Time:</strong> {date || '—'} {time ? `· ${time}` : ''}
                   </p>
                   <p>
-                    <strong>Fee:</strong> Rs. {selectedDoctor.fee}
+                    <strong>Fee:</strong> {selectedDoctor.fee > 0 ? `₹${selectedDoctor.fee}` : 'Standard consultation fee'}
                   </p>
+                </div>
+              )}
+
+              {bookingError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+                >
+                  {bookingError}
                 </div>
               )}
 
               <div className="flex gap-2 pt-2 sticky bottom-0 bg-white pb-1">
                 <button
                   type="submit"
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer"
+                  disabled={isBookingSubmitting}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 disabled:opacity-50 transition-all font-bold text-xs text-white cursor-pointer"
                 >
-                  Book Appointment
+                  {isBookingSubmitting ? (
+                    <>
+                      <RefreshCw size={14} className="animate-spin" />
+                      Booking...
+                    </>
+                  ) : (
+                    'Book Appointment'
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={handleCloseDrawer}
-                  className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 font-bold text-xs transition-all"
+                  disabled={isBookingSubmitting}
+                  className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-50 font-bold text-xs transition-all disabled:opacity-50 cursor-pointer"
                 >
                   Cancel
                 </button>

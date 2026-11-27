@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Eye, Download, FlaskConical, Stethoscope, Calendar, Search } from 'lucide-react';
 import type { LabReport } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { downloadLabReportAsset, extractAssetErrorMessage } from '../services/patientPortalApi';
 import {
   PatientPageHeader,
   EmptyState,
@@ -14,15 +15,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
 
 const STATUS_OPTIONS = ['All Status', 'Pending', 'Completed'] as const;
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
@@ -39,17 +31,29 @@ function formatDate(value: string | null): string {
 }
 
 export function PatientLabReportsPage() {
-  const { labReports, isLoading, showToast } = usePatientPortal();
+  const { labReports, isLoading, isRefreshing, refreshPortalData, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
   const [viewReport, setViewReport] = useState<LabReport | null>(null);
-  const [page, setPage] = useState(1);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const filterKey = `${search}|${statusFilter}|${dateFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter, dateFilter]);
+  const handleDownloadPdf = async (report: LabReport) => {
+    try {
+      setDownloadingId(report.id);
+      await downloadLabReportAsset(report);
+      showToast('Lab report opened for download');
+    } catch (err) {
+      showToast(extractAssetErrorMessage(err, 'Unable to download lab report PDF'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -102,7 +106,7 @@ export function PatientLabReportsPage() {
       <PatientPageHeader
         title="Lab Reports"
         subtitle="View your test results"
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
       <div className={`${patientCard} p-4`}>
@@ -303,10 +307,10 @@ export function PatientLabReportsPage() {
                             variant="outline"
                             size="sm"
                             className="h-8 border-neutral-200 bg-white px-2 text-xs"
-                            disabled={isPending}
-                            onClick={() => showToast('PDF downloaded (demo)')}
+                            disabled={isPending || downloadingId === report.id}
+                            onClick={() => void handleDownloadPdf(report)}
                           >
-                            <Download size={12} /> PDF
+                            <Download size={12} /> {downloadingId === report.id ? 'Saving...' : 'PDF'}
                           </Button>
                         </div>
                       </td>
@@ -385,10 +389,8 @@ export function PatientLabReportsPage() {
                   variant="outline"
                   size="sm"
                   className="border-neutral-200 bg-white"
-                  onClick={() => {
-                    showToast('PDF downloaded (demo)');
-                    setViewReport(null);
-                  }}
+                  disabled={viewReport.status === 'Pending' || downloadingId === viewReport.id}
+                  onClick={() => void handleDownloadPdf(viewReport)}
                 >
                   <Download size={12} /> Download PDF
                 </Button>
