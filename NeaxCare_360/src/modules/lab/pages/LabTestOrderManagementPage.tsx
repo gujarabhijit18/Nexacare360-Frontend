@@ -161,6 +161,7 @@ export function LabTestOrderManagementPage() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
 
   useEffect(() => {
@@ -614,18 +615,24 @@ export function LabTestOrderManagementPage() {
       toast.error(t('labTestOrderManagementPage.createModal.selectTestType', 'Select Test Type'));
       return;
     }
+    if (!selectedAppointmentId) {
+      toast.error(t('labTestOrderManagementPage.createModal.selectAppointment', 'Select Appointment'));
+      return;
+    }
+    if (!selectedDoctorId) {
+      toast.error(t('labTestOrderManagementPage.createModal.selectDoctor', 'Select Doctor'));
+      return;
+    }
 
     try {
-      const finalNotes = selectedAppointmentId
-        ? `[Appointment: #${selectedAppointmentId}] ${prescriptionNotes}`.trim()
-        : prescriptionNotes;
-
       await createOrderFromPrescription({
         patientName: prescriptionPatientName,
         doctorName: prescriptionDoctorName,
         testType: prescriptionTestType,
         priority: prescriptionPriority,
-        notes: finalNotes,
+        notes: prescriptionNotes,
+        doctorId: Number(selectedDoctorId),
+        appointmentId: Number(selectedAppointmentId),
       });
 
       toast.success(t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!'));
@@ -638,6 +645,7 @@ export function LabTestOrderManagementPage() {
       setPrescriptionPriority('Normal');
       setPrescriptionNotes('');
       setSelectedAppointmentId('');
+      setSelectedDoctorId('');
     } catch (err) {
       showApiError(err, t('labTestOrderManagementPage.toasts.orderCreateFailed', 'Failed to create test order.'));
     }
@@ -1350,6 +1358,7 @@ export function LabTestOrderManagementPage() {
                     const newPatient = e.target.value;
                     setPrescriptionPatientName(newPatient);
                     setSelectedAppointmentId('');
+                    setSelectedDoctorId('');
                     setPrescriptionDoctorName('');
                   }}
                   required
@@ -1370,67 +1379,88 @@ export function LabTestOrderManagementPage() {
                 )}
               </div>
 
-              {/* 2. Appointment Selection - Only shown when patient is selected */}
-              {prescriptionPatientName && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                    {t('labTestOrderManagementPage.createModal.appointmentLabel', 'Select Appointment')}
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                    value={selectedAppointmentId}
-                    onChange={(e) => {
-                      const apptId = e.target.value;
-                      setSelectedAppointmentId(apptId);
-                      if (apptId) {
-                        const appt = patientAppointments.find(a => String(a.id) === String(apptId));
-                        let docName = appt?.doctorName || '';
-                        if (!docName || docName === 'Unknown Doctor') {
-                          const docId = appt?.doctorId || (appt as any)?.doctor_id;
-                          if (docId && doctorsList.length > 0) {
-                            const foundDoc = doctorsList.find(d => String(d.id) === String(docId));
-                            if (foundDoc) {
-                              docName = `Dr. ${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
-                            }
-                          }
+              {/* 2. Appointment Selection — appointment_id is required by POST /lab/orders */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  {t('labTestOrderManagementPage.createModal.appointmentLabel', 'Select Appointment *')}
+                </label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={selectedAppointmentId}
+                  onChange={(e) => {
+                    const apptId = e.target.value;
+                    setSelectedAppointmentId(apptId);
+                    if (apptId) {
+                      const appt = patientAppointments.find(a => String(a.id) === String(apptId));
+                      const docId = String(appt?.doctorId || (appt as any)?.doctor_id || '').trim();
+                      let docName = appt?.doctorName || '';
+                      if (docId && doctorsList.length > 0) {
+                        const foundDoc = doctorsList.find(d => String(d.id) === String(docId));
+                        if (foundDoc) {
+                          docName = `Dr. ${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
                         }
-                        setPrescriptionDoctorName(docName);
-                      } else {
-                        setPrescriptionDoctorName('');
                       }
-                    }}
-                  >
-                    <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
-                      {(patientAppointments || []).length === 0
+                      setSelectedDoctorId(docId);
+                      setPrescriptionDoctorName(docName);
+                    } else {
+                      setSelectedDoctorId('');
+                      setPrescriptionDoctorName('');
+                    }
+                  }}
+                  required
+                  disabled={!prescriptionPatientName}
+                >
+                  <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
+                    {!prescriptionPatientName
+                      ? t('labTestOrderManagementPage.createModal.selectPatientFirst', '-- Select Patient First --')
+                      : (patientAppointments || []).length === 0
                         ? t('labTestOrderManagementPage.createModal.noAppointments', '-- No Appointments Found --')
                         : t('labTestOrderManagementPage.createModal.selectAppointmentPlaceholder', '-- Select Appointment --')}
+                  </option>
+                  {(patientAppointments || []).filter(Boolean).map(appt => (
+                    <option key={appt?.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={appt?.id}>
+                      {appt?.date || 'N/A'}{appt?.time ? ` ${appt.time}` : ''} - {appt?.type || 'Consultation'}{appt?.doctorName ? ` (${appt.doctorName})` : ''}
                     </option>
-                    {(patientAppointments || []).filter(Boolean).map(appt => (
-                      <option key={appt?.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={appt?.id}>
-                        {appt?.date || 'N/A'}{appt?.time ? ` ${appt.time}` : ''} - {appt?.type || 'Consultation'}{appt?.doctorName ? ` (${appt.doctorName})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                  ))}
+                </select>
+              </div>
 
-              {/* 3. Doctor Name - Auto-fetched from selected appointment */}
-              {prescriptionPatientName && selectedAppointmentId && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                    {t('labTestOrderManagementPage.createModal.doctorLabel', 'Doctor Name')}
-                  </label>
-                  <Input
-                    className="w-full h-9 rounded-lg bg-neutral-50 dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-700 dark:text-neutral-300 font-medium disabled:opacity-90 disabled:cursor-not-allowed shadow-sm"
-                    value={prescriptionDoctorName || t('labTestOrderManagementPage.createModal.noDoctorAssigned', 'No doctor assigned to this appointment')}
-                    disabled
-                    readOnly
-                  />
-                  <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    {t('labTestOrderManagementPage.createModal.doctorAutoFetched', 'Automatically fetched from selected appointment')}
-                  </span>
-                </div>
-              )}
+              {/* 3. Doctor Selection — doctor_id is required by POST /lab/orders */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  {t('labTestOrderManagementPage.createModal.doctorLabel', 'Select Doctor *')}
+                </label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={selectedDoctorId}
+                  onChange={(e) => {
+                    const docId = e.target.value;
+                    setSelectedDoctorId(docId);
+                    const foundDoc = doctorsList.find(d => String(d.id) === String(docId));
+                    if (foundDoc) {
+                      setPrescriptionDoctorName(`Dr. ${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim());
+                    } else {
+                      setPrescriptionDoctorName('');
+                    }
+                  }}
+                  required
+                >
+                  <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
+                    {t('labTestOrderManagementPage.createModal.selectDoctorPlaceholder', '-- Select Doctor --')}
+                  </option>
+                  {(doctorsList || []).filter(Boolean).map(doc => {
+                    const label = `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() || doc.name || `Doctor #${doc.id}`;
+                    return (
+                      <option key={doc.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={String(doc.id)}>
+                        {label}
+                      </option>
+                    );
+                  })}
+                </select>
+                <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                  {t('labTestOrderManagementPage.createModal.doctorAutoFetched', 'Automatically fetched from selected appointment')}
+                </span>
+              </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">

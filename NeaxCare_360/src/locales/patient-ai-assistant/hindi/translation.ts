@@ -2,7 +2,7 @@ import type { PatientAIAssistantTranslations } from '../types';
 
 const hindiTranslation = {
   header: {
-    badge: '360 AI',
+    badge: 'NEXA360AI',
     subtitle: 'स्वतंत्र रोगी AI सहायक पोर्टल',
     dispatch: 'AI स्वास्थ्य डिस्पैच सक्रिय',
     langEn: 'English',

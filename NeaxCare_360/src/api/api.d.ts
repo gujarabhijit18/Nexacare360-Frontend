@@ -127,6 +127,8 @@ export interface Patient {
   medical_history?: string | null;
   chronic_disease?: string | null;
   diagnosis?: string | null;
+  weight?: number | null;
+  blood_pressure?: string | null;
   preferred_language?: string | null;
   insurance_provider?: string | null;
   insurance_number?: string | null;
@@ -219,6 +221,8 @@ export interface CreatePatientPayload {
   medical_history?: string;
   chronic_disease?: string;
   diagnosis?: string;
+  weight?: number | null;
+  blood_pressure?: string | null;
   preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
@@ -1935,6 +1939,7 @@ export interface LabTest {
   category: string;
   department?: string;
   department_id?: number | null;
+  doctor_id?: number | null;
   description: string;
   price: number;
   sample_type: string;
@@ -1974,7 +1979,12 @@ export declare const deleteLabTestApi: (
 ) => Promise<ApiResponse<unknown>>;
 
 export declare const createLabTestApi: (
-  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & { is_active?: boolean }
+  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & {
+    is_active?: boolean;
+    department_id: number;
+    doctor_id: number;
+    test_code?: string;
+  }
 ) => Promise<ApiResponse<LabTest>>;
 
 export interface LabOrder {

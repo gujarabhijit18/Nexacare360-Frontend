@@ -5138,8 +5138,22 @@ export const updateLabTestApi = async (id, payload) =>
 export const deleteLabTestApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/tests/${id}`));
 
-export const createLabTestApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/tests", payload));
+export const createLabTestApi = async (payload) => {
+  const formatted = {
+    test_name: String(payload.test_name || "").trim(),
+    category: String(payload.category || "").trim(),
+    description: String(payload.description || "").trim(),
+    price: Number(payload.price) || 0,
+    sample_type: String(payload.sample_type || payload.sampleType || "blood"),
+    turnaround_hours: Number(payload.turnaround_hours) || 24,
+    normal_range: String(payload.normal_range || ""),
+    department_id: Number(payload.department_id),
+    doctor_id: Number(payload.doctor_id),
+  };
+  if (payload.test_code) formatted.test_code = String(payload.test_code).trim();
+  if (payload.is_active !== undefined) formatted.is_active = Boolean(payload.is_active);
+  return handleApiRequest(() => api.post("/lab/tests", formatted));
+};
 
 // LAB ORDERS
 export const listLabOrdersApi = async (params = {}) =>
