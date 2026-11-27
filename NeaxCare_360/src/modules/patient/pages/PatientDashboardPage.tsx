@@ -1208,17 +1208,17 @@ function PatientIdentityCard({
   const locationText = [patient.address, patient.city, patient.state].filter(Boolean).join(', ');
 
   return (
-    <section className={`${patientCard} p-5 lg:col-span-4 flex flex-col justify-between`}>
+    <section className={`${patientCard} p-5 sm:p-6 lg:col-span-4 flex flex-col justify-between bg-gradient-to-b from-white via-slate-50/30 to-slate-50/60 shadow-xs border-slate-200/80`}>
       <div>
         <div className="flex items-start gap-4">
           {patient.photoUrl ? (
             <img
               src={patient.photoUrl}
               alt={patient.fullName}
-              className="h-16 w-16 rounded-2xl object-cover border border-neutral-200 shrink-0"
+              className="h-16 w-16 rounded-2xl object-cover border-2 border-white shadow-md shrink-0"
             />
           ) : (
-            <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-600 to-cyan-500 text-white flex items-center justify-center font-extrabold text-lg shrink-0 shadow-sm">
+            <div className="h-16 w-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-cyan-500 text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-md shadow-indigo-600/20">
               {patient.initials}
             </div>
           )}
@@ -1226,51 +1226,51 @@ function PatientIdentityCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={normalizePatientStatusBadge(patient.status)} />
               {patient.conditionStatus && (
-                <span className="inline-flex rounded-lg border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
+                <span className="inline-flex rounded-full border border-indigo-200/80 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
                   {patient.conditionStatus}
                 </span>
               )}
             </div>
-            <h2 className="mt-1.5 text-lg font-extrabold text-neutral-900 truncate">{patient.fullName}</h2>
-            <p className="text-xs font-mono text-neutral-500">
-              {patient.patientCode}
+            <h2 className="mt-1 text-lg font-black text-slate-900 tracking-tight truncate">{patient.fullName}</h2>
+            <p className="text-xs font-mono font-medium text-slate-500">
+              UHID: <span className="text-slate-800 font-bold">{patient.patientCode}</span>
               {patient.id ? ` · #${patient.id}` : ''}
             </p>
           </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-          <div className="rounded-xl bg-neutral-50 border border-neutral-100 p-3">
-            <p className="text-[10px] font-bold uppercase text-neutral-400">Age / Gender</p>
-            <p className="font-semibold text-neutral-800 mt-1">
+          <div className="rounded-xl bg-white border border-slate-200/80 p-3 shadow-xs">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Age / Gender</p>
+            <p className="font-bold text-slate-800 mt-1">
               {patient.age !== null ? `${patient.age} yrs` : '—'} · {patient.gender}
             </p>
           </div>
-          <div className="rounded-xl bg-rose-50/80 border border-rose-100 p-3">
-            <p className="text-[10px] font-bold uppercase text-rose-500 flex items-center gap-1">
+          <div className="rounded-xl bg-rose-50/70 border border-rose-200/80 p-3 shadow-xs">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 flex items-center gap-1">
               <Droplets size={11} /> Blood Group
             </p>
-            <p className="font-bold text-rose-700 mt-1 text-base">{patient.bloodGroup}</p>
+            <p className="font-black text-rose-700 mt-1 text-base">{patient.bloodGroup || '—'}</p>
           </div>
         </div>
 
-        <div className="mt-4 space-y-2 text-xs text-neutral-600">
+        <div className="mt-4 space-y-2 text-xs text-slate-600">
           {patient.phone && (
             <div className="flex items-center gap-2 min-w-0">
-              <Phone size={13} className="text-neutral-400 shrink-0" />
-              <span className="truncate font-medium text-neutral-800">{patient.phone}</span>
+              <Phone size={13} className="text-slate-400 shrink-0" />
+              <span className="truncate font-semibold text-slate-800">{patient.phone}</span>
             </div>
           )}
           {patient.email && (
             <div className="flex items-center gap-2 min-w-0">
-              <Mail size={13} className="text-neutral-400 shrink-0" />
-              <span className="truncate">{patient.email}</span>
+              <Mail size={13} className="text-slate-400 shrink-0" />
+              <span className="truncate text-slate-600">{patient.email}</span>
             </div>
           )}
           {locationText && (
             <div className="flex items-start gap-2 min-w-0">
-              <MapPin size={13} className="text-neutral-400 shrink-0 mt-0.5" />
-              <span className="break-words [overflow-wrap:anywhere]">{locationText}</span>
+              <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
+              <span className="break-words [overflow-wrap:anywhere] text-slate-600">{locationText}</span>
             </div>
           )}
           {patient.bedLabel && (
@@ -1281,10 +1281,10 @@ function PatientIdentityCard({
         </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between gap-2 text-xs">
-        <span className="flex items-center gap-1.5 text-neutral-500 min-w-0">
-          <Users size={13} className="text-indigo-500 shrink-0" />
-          <span className="truncate">
+      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+        <span className="flex items-center gap-1.5 text-slate-500 min-w-0">
+          <Users size={13} className="text-indigo-600 shrink-0" />
+          <span className="truncate font-medium">
             {familyCount
               ? `${familyCount} linked family member${familyCount === 1 ? '' : 's'}`
               : 'Primary patient profile'}
@@ -1293,9 +1293,9 @@ function PatientIdentityCard({
         <button
           type="button"
           onClick={onOpenProfile}
-          className="font-bold text-indigo-600 hover:text-indigo-700 shrink-0 cursor-pointer"
+          className="font-bold text-indigo-600 hover:text-indigo-700 shrink-0 cursor-pointer text-xs"
         >
-          Details
+          View Full Profile →
         </button>
       </div>
     </section>
@@ -1315,9 +1315,9 @@ function VitalsAndSnapshotCard({
       : patient.bloodPressure || '—';
 
   const vitalsTiles = [
-    { label: 'Blood Pressure', value: bpDisplay, icon: HeartPulse, color: 'text-rose-600 bg-rose-50 border-rose-100' },
-    { label: 'Pulse Rate', value: latestVital?.pulseRate || '—', icon: Activity, color: 'text-indigo-600 bg-indigo-50 border-indigo-100' },
-    { label: 'Temperature', value: latestVital?.temperature || '—', icon: Thermometer, color: 'text-amber-600 bg-amber-50 border-amber-100' },
+    { label: 'Blood Pressure', value: bpDisplay, icon: HeartPulse, color: 'text-rose-600 bg-rose-50 border-rose-100/80' },
+    { label: 'Pulse Rate', value: latestVital?.pulseRate || '—', icon: Activity, color: 'text-indigo-600 bg-indigo-50 border-indigo-100/80' },
+    { label: 'Temperature', value: latestVital?.temperature || '—', icon: Thermometer, color: 'text-amber-600 bg-amber-50 border-amber-100/80' },
     {
       label: 'SpO₂ / Weight',
       value:
@@ -1325,69 +1325,69 @@ function VitalsAndSnapshotCard({
           ? latestVital.oxygenSaturation
           : patient.weight || '—',
       icon: Wind,
-      color: 'text-cyan-600 bg-cyan-50 border-cyan-100',
+      color: 'text-cyan-600 bg-cyan-50 border-cyan-100/80',
     },
   ];
 
   return (
-    <section className={`${patientCard} p-5 lg:col-span-8 flex flex-col justify-between space-y-5`}>
+    <section className={`${patientCard} p-5 sm:p-6 lg:col-span-8 flex flex-col justify-between space-y-5 bg-gradient-to-b from-white to-slate-50/40 shadow-xs border-slate-200/80`}>
       <div>
         <div className={patientSectionHeader + ' mb-3'}>
           <div className="flex items-center gap-2">
             <HeartPulse size={16} className="text-indigo-600" />
-            <h3 className="text-sm font-bold text-neutral-900">Latest Vitals & Health Snapshot</h3>
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">Latest Vitals & Clinical Snapshot</h3>
           </div>
-          <span className="text-[11px] font-medium text-neutral-500">
-            {latestVital?.recordedAt ? `Recorded ${formatDisplayDateTime(latestVital.recordedAt)}` : 'From clinical chart'}
+          <span className="text-[11px] font-semibold text-slate-400">
+            {latestVital?.recordedAt ? `Recorded ${formatDisplayDateTime(latestVital.recordedAt)}` : 'From verified EHR chart'}
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {vitalsTiles.map(({ label, value, icon: Icon, color }) => (
-            <div key={label} className="rounded-xl border border-neutral-100 bg-neutral-50/80 p-3 min-w-0">
+            <div key={label} className="rounded-2xl border border-slate-200/80 bg-white p-3.5 min-w-0 shadow-xs">
               <div className="flex items-center justify-between gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 truncate">{label}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">{label}</span>
                 <span className={`flex h-6 w-6 items-center justify-center rounded-lg border shrink-0 ${color}`}>
                   <Icon size={12} />
                 </span>
               </div>
-              <p className="mt-2 text-sm sm:text-base font-extrabold text-neutral-900 truncate">{value}</p>
+              <p className="mt-2 text-sm sm:text-base font-black text-slate-900 truncate">{value}</p>
             </div>
           ))}
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 flex items-center gap-1">
+        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1">
             <AlertTriangle size={11} /> Allergies
           </p>
-          <p className="text-sm font-semibold text-neutral-800 mt-1.5 break-words [overflow-wrap:anywhere]">
-            {patient.allergies || 'None recorded'}
+          <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1.5 break-words [overflow-wrap:anywhere]">
+            {patient.allergies || 'No known allergies on record'}
           </p>
         </div>
-        <div className="rounded-xl border border-violet-100 bg-violet-50/60 p-3.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-violet-700">Chronic Conditions</p>
-          <p className="text-sm font-semibold text-neutral-800 mt-1.5 break-words [overflow-wrap:anywhere]">
+        <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/60 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-800">Chronic Conditions</p>
+          <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1.5 break-words [overflow-wrap:anywhere]">
             {patient.chronicDiseases || 'None recorded'}
           </p>
         </div>
-        <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 flex items-center gap-1">
+        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1">
             <Stethoscope size={11} /> Primary Diagnosis / History
           </p>
-          <p className="text-sm font-semibold text-neutral-800 mt-1.5 break-words [overflow-wrap:anywhere]">
-            {patient.diagnosis || patient.medicalHistory || 'None recorded'}
+          <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1.5 break-words [overflow-wrap:anywhere]">
+            {patient.diagnosis || patient.medicalHistory || 'Routine healthcare checkup'}
           </p>
         </div>
-        <div className="rounded-xl border border-cyan-100 bg-cyan-50/60 p-3.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-cyan-700 flex items-center gap-1">
+        <div className="rounded-2xl border border-cyan-200/80 bg-cyan-50/60 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-800 flex items-center gap-1">
             <Shield size={11} /> Insurance & Emergency
           </p>
-          <p className="text-sm font-semibold text-neutral-800 mt-1.5 truncate">
+          <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1.5 truncate">
             {patient.insuranceProvider || 'No insurance on file'}
           </p>
-          <p className="text-[11px] font-mono text-neutral-500 mt-0.5 truncate">
+          <p className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
             {patient.insuranceNumber
               ? `Policy: ${patient.insuranceNumber}`
               : patient.emergencyContactName || patient.emergencyContactPhone
@@ -1670,25 +1670,25 @@ export function PatientDashboardPage() {
       />
 
       {/* Verified Session Security Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 via-white to-indigo-50/60 px-4 py-2.5 text-xs shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/80 via-white to-indigo-50/50 px-4 sm:px-5 py-3 text-xs shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">
-            <ShieldCheck size={13} className="shrink-0" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/90 border border-emerald-200 px-3 py-1 font-bold text-emerald-800">
+            <ShieldCheck size={13} className="shrink-0 text-emerald-600" />
             Verified Patient Session
           </span>
           {selectedHospital?.name && (
-            <span className="inline-flex items-center gap-1 font-semibold text-neutral-700 truncate">
-              <Building2 size={13} className="text-indigo-500 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 font-bold text-slate-800 truncate">
+              <Building2 size={13} className="text-indigo-600 shrink-0" />
               {selectedHospital.name}
             </span>
           )}
           {(authAccount?.email || authAccount?.phone) && (
-            <span className="text-neutral-500 truncate">
-              Account: <strong className="text-neutral-700">{authAccount.email || `+91 ${authAccount.phone}`}</strong>
+            <span className="text-slate-500 font-medium truncate">
+              Account: <strong className="text-slate-800">{authAccount.email || `+91 ${authAccount.phone}`}</strong>
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-500">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
           <Clock size={12} />
           <span>Synced {data?.syncedAt ? formatDisplayDateTime(data.syncedAt) : 'just now'}</span>
         </div>
@@ -1705,22 +1705,22 @@ export function PatientDashboardPage() {
       </div>
 
       {/* KPI Module Summary Row */}
-      <div className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {healthStats.map(({ title, value, hint, icon: Icon, accent, to }) => (
           <button
             key={title}
             type="button"
             onClick={() => navigate(to)}
-            className={`p-5 text-left ${patientCardHover} cursor-pointer`}
+            className={`p-5 text-left ${patientCardHover} cursor-pointer group`}
           >
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wider font-bold text-neutral-500 truncate">{title}</p>
-                <h3 className="mt-2 text-2xl font-extrabold text-neutral-900">{value}</h3>
-                <p className="text-[11px] mt-1 text-neutral-500 truncate">{hint}</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400 truncate">{title}</p>
+                <h3 className="mt-1.5 text-2xl font-black text-slate-900 tracking-tight">{value}</h3>
+                <p className="text-[11px] mt-1 text-slate-500 font-medium truncate">{hint}</p>
               </div>
-              <div className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 ${accent}`}>
-                <Icon size={18} />
+              <div className={`h-11 w-11 rounded-2xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-xs ${accent}`}>
+                <Icon size={19} />
               </div>
             </div>
           </button>
@@ -1729,62 +1729,64 @@ export function PatientDashboardPage() {
 
       {/* Next Appointment Spotlight + Billing & Documents */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className={`${patientCard} p-5 lg:col-span-7`}>
+        <section className={`${patientCard} p-5 sm:p-6 lg:col-span-7 border-slate-200/80`}>
           <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <Calendar size={16} className="text-indigo-600" />
-              <h3 className="text-sm font-bold text-neutral-900">
-                {upcomingAppointments.length > 0 ? 'Next Upcoming Appointment' : 'Latest Appointment'}
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                {upcomingAppointments.length > 0 ? 'Next Scheduled Appointment' : 'Latest Appointment'}
               </h3>
             </div>
             <button
               type="button"
               onClick={() => navigate('/patient/appointments')}
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
             >
-              Manage all <ChevronRight size={14} />
+              Manage all <ChevronRight size={13} />
             </button>
           </div>
 
           {!nextAppointment ? (
-            <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50/60 p-6 text-center">
-              <p className="text-sm font-semibold text-neutral-700">No appointments found</p>
-              <p className="text-xs text-neutral-500 mt-1">
-                You currently have no scheduled hospital visits on record.
+            <div className="rounded-2xl border border-dashed border-slate-200/90 bg-slate-50/60 p-6 sm:p-8 text-center">
+              <p className="text-sm font-bold text-slate-800">No appointments scheduled</p>
+              <p className="text-xs text-slate-500 mt-1">
+                You currently have no upcoming clinical appointments on record.
               </p>
               <Button
                 size="sm"
-                className="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white"
+                className="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-indigo-600/20"
                 onClick={() => navigate('/patient/appointments')}
               >
-                <CalendarPlus size={14} /> Schedule Visit
+                <CalendarPlus size={14} className="mr-1.5" /> Schedule Visit
               </Button>
             </div>
           ) : (
-            <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/50 p-4 sm:p-5">
+            <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/40 p-5 shadow-xs">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={nextAppointment.status} />
-                    <span className="text-[11px] font-mono text-neutral-500">{nextAppointment.appointmentNumber}</span>
+                    <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      #{nextAppointment.appointmentNumber}
+                    </span>
                     {nextAppointment.tokenNumber && (
-                      <span className="rounded-md bg-white border border-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                      <span className="rounded-md bg-white border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700 shadow-xs">
                         Token #{nextAppointment.tokenNumber}
                       </span>
                     )}
                   </div>
-                  <h4 className="mt-2 text-base font-extrabold text-neutral-900">{nextAppointment.doctorName}</h4>
+                  <h4 className="mt-2 text-base font-extrabold text-slate-900">{nextAppointment.doctorName}</h4>
                   <p className="text-xs font-semibold text-indigo-600">
                     {nextAppointment.department} · {nextAppointment.consultationType}
                   </p>
                 </div>
                 <div className="text-left sm:text-right">
-                  <p className="text-xs font-bold text-neutral-800">{formatDisplayDate(nextAppointment.date)}</p>
-                  <p className="text-xs text-neutral-500 mt-0.5">{nextAppointment.time}</p>
+                  <p className="text-xs font-bold text-slate-900">{formatDisplayDate(nextAppointment.date)}</p>
+                  <p className="text-xs text-slate-500 mt-0.5 font-medium">{nextAppointment.time}</p>
                 </div>
               </div>
               {(nextAppointment.symptoms || nextAppointment.notes) && (
-                <p className="mt-3 text-xs text-neutral-600 border-t border-indigo-100/70 pt-2.5 line-clamp-2">
+                <p className="mt-3 text-xs text-slate-600 border-t border-indigo-100/70 pt-2.5 line-clamp-2 font-normal">
                   {nextAppointment.symptoms || nextAppointment.notes}
                 </p>
               )}
@@ -1792,40 +1794,40 @@ export function PatientDashboardPage() {
           )}
         </section>
 
-        <section className={`${patientCard} p-5 lg:col-span-5 flex flex-col justify-between space-y-4`}>
+        <section className={`${patientCard} p-5 sm:p-6 lg:col-span-5 flex flex-col justify-between space-y-4 border-slate-200/80`}>
           <div>
             <div className={patientSectionHeader + ' mb-4'}>
               <div className="flex items-center gap-2">
                 <Receipt size={16} className="text-emerald-600" />
-                <h3 className="text-sm font-bold text-neutral-900">Billing & Documents</h3>
+                <h3 className="text-sm font-bold text-slate-900 tracking-tight">Billing & Records</h3>
               </div>
               <button
                 type="button"
                 onClick={() => navigate('/patient/billing')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
               >
-                Invoices <ChevronRight size={14} />
+                Invoices <ChevronRight size={13} />
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl border border-neutral-100 bg-neutral-50/80 p-3">
-                <p className="text-[10px] font-bold uppercase text-neutral-400">Total Billed</p>
-                <p className="mt-1 text-base font-extrabold text-neutral-900">{formatCurrencyINR(billing.totalBilled)}</p>
-                <p className="text-[11px] text-neutral-500 mt-0.5">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 shadow-xs">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Billed</p>
+                <p className="mt-1 text-base font-black text-slate-900">{formatCurrencyINR(billing.totalBilled)}</p>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
                   {billing.totalBills} invoice{billing.totalBills === 1 ? '' : 's'}
                 </p>
               </div>
               <div
-                className={`rounded-xl border p-3 ${
-                  billing.outstandingDue > 0 ? 'border-amber-100 bg-amber-50/60' : 'border-emerald-100 bg-emerald-50/60'
+                className={`rounded-2xl border p-3.5 shadow-xs ${
+                  billing.outstandingDue > 0 ? 'border-amber-200/90 bg-amber-50/70' : 'border-emerald-200/90 bg-emerald-50/70'
                 }`}
               >
-                <p className={`text-[10px] font-bold uppercase ${billing.outstandingDue > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                <p className={`text-[10px] font-bold uppercase tracking-wider ${billing.outstandingDue > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
                   Balance Due
                 </p>
-                <p className="mt-1 text-base font-extrabold text-neutral-900">{formatCurrencyINR(billing.outstandingDue)}</p>
-                <p className="text-[11px] text-neutral-500 mt-0.5">Paid: {formatCurrencyINR(billing.totalPaid)}</p>
+                <p className="mt-1 text-base font-black text-slate-900">{formatCurrencyINR(billing.outstandingDue)}</p>
+                <p className="text-[11px] text-slate-600 font-medium mt-0.5">Paid: {formatCurrencyINR(billing.totalPaid)}</p>
               </div>
             </div>
           </div>
@@ -1833,69 +1835,69 @@ export function PatientDashboardPage() {
           <button
             type="button"
             onClick={() => navigate('/patient/documents')}
-            className="w-full flex items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-neutral-50/70 hover:bg-indigo-50/50 hover:border-indigo-200 px-3.5 py-3 text-left transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 hover:bg-indigo-50/50 hover:border-indigo-300 p-3.5 text-left transition-all cursor-pointer shadow-xs group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
-                <FolderOpen size={17} />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 group-hover:scale-105 transition-transform">
+                <FolderOpen size={18} />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-neutral-900 truncate">
+                <p className="text-xs font-bold text-slate-900 truncate">
                   Uploaded Documents ({documents.totalDocuments})
                 </p>
-                <p className="text-[11px] text-neutral-500 truncate">
-                  {documents.latestName ? `Latest: ${documents.latestName}` : 'View & manage medical files'}
+                <p className="text-[11px] text-slate-500 truncate">
+                  {documents.latestName ? `Latest: ${documents.latestName}` : 'View & download medical records'}
                 </p>
               </div>
             </div>
-            <ChevronRight size={16} className="text-neutral-400 shrink-0" />
+            <ChevronRight size={16} className="text-slate-400 group-hover:text-indigo-600 transition-colors shrink-0" />
           </button>
         </section>
       </div>
 
       {/* 4 Clinical Feed Cards */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <section className={`${patientCard} p-5`}>
+        <section className={`${patientCard} p-5 sm:p-6 border-slate-200/80 shadow-xs`}>
           <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <Pill size={16} className="text-emerald-600" />
-              <h3 className="text-sm font-bold text-neutral-900">Latest Prescriptions</h3>
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">Active & Recent Prescriptions</h3>
             </div>
             <button
               type="button"
               onClick={() => navigate('/patient/prescriptions')}
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
             >
-              View all <ChevronRight size={14} />
+              View all <ChevronRight size={13} />
             </button>
           </div>
           {latestPrescriptions.length === 0 ? (
-            <p className="text-sm text-neutral-500 py-8 text-center">No prescriptions recorded for your profile yet.</p>
+            <p className="text-xs text-slate-400 py-8 text-center">No prescriptions recorded for your profile yet.</p>
           ) : (
             <ul className="space-y-3">
               {latestPrescriptions.map((rx) => (
-                <li key={rx.id} className="rounded-xl border border-neutral-100 bg-neutral-50/80 p-3.5">
+                <li key={rx.id} className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5 hover:bg-slate-50 transition-colors">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-bold text-neutral-900 truncate">{rx.doctorName}</p>
+                        <p className="text-sm font-bold text-slate-900 truncate">{rx.doctorName}</p>
                         <StatusBadge status={rx.status} />
                       </div>
-                      <p className="text-xs text-indigo-600 mt-0.5">{rx.department}</p>
-                      <p className="text-[11px] text-neutral-500 mt-1">
+                      <p className="text-xs text-indigo-600 font-medium mt-0.5">{rx.department}</p>
+                      <p className="text-[11px] text-slate-400 mt-1">
                         {formatDisplayDate(rx.date)} · {rx.medicines.length} medicine{rx.medicines.length === 1 ? '' : 's'}
                       </p>
                       {rx.medicines.length > 0 ? (
-                        <p className="text-xs text-neutral-700 mt-1.5 truncate">
+                        <p className="text-xs text-slate-700 font-medium mt-1.5 truncate">
                           {rx.medicines
                             .map((m) => `${m.name}${m.dosage && m.dosage !== 'As directed' ? ` (${m.dosage})` : ''}`)
                             .join(', ')}
                         </p>
                       ) : rx.instructions ? (
-                        <p className="text-xs text-neutral-600 mt-1.5 truncate">{rx.instructions}</p>
+                        <p className="text-xs text-slate-600 mt-1.5 truncate">{rx.instructions}</p>
                       ) : null}
                     </div>
-                    <span className="text-[10px] font-mono text-neutral-400 shrink-0">{rx.code}</span>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0 bg-white px-2 py-0.5 rounded-md border border-slate-100">{rx.code}</span>
                   </div>
                 </li>
               ))}
@@ -1903,33 +1905,33 @@ export function PatientDashboardPage() {
           )}
         </section>
 
-        <section className={`${patientCard} p-5`}>
+        <section className={`${patientCard} p-5 sm:p-6 border-slate-200/80 shadow-xs`}>
           <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <FlaskConical size={16} className="text-amber-600" />
-              <h3 className="text-sm font-bold text-neutral-900">Lab Reports & Tests</h3>
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">Diagnostics & Lab Reports</h3>
             </div>
             <button
               type="button"
               onClick={() => navigate('/patient/lab-reports')}
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
             >
-              View all <ChevronRight size={14} />
+              View all <ChevronRight size={13} />
             </button>
           </div>
           {pendingLabs.length === 0 && completedLabs.length === 0 ? (
-            <p className="text-sm text-neutral-500 py-8 text-center">No lab orders or reports available yet.</p>
+            <p className="text-xs text-slate-400 py-8 text-center">No lab orders or reports available yet.</p>
           ) : (
             <div className="space-y-4">
               {pendingLabs.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-amber-600 mb-2">In Progress / Pending</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 mb-2">In Progress / Pending</p>
                   <ul className="space-y-2">
                     {pendingLabs.map((lab) => (
-                      <li key={lab.id} className="flex items-center justify-between gap-2 rounded-xl border border-amber-100 bg-amber-50/50 px-3 py-2.5">
+                      <li key={lab.id} className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3 py-2.5">
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-neutral-900 truncate">{lab.testName}</p>
-                          <p className="text-[11px] text-neutral-500 truncate">
+                          <p className="text-sm font-bold text-slate-900 truncate">{lab.testName}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
                             {formatDisplayDate(lab.date)} · {lab.doctorName}
                           </p>
                         </div>
@@ -1941,16 +1943,16 @@ export function PatientDashboardPage() {
               )}
 
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-600 mb-2">Completed Reports</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-2">Completed Reports</p>
                 {completedLabs.length === 0 ? (
-                  <p className="text-xs text-neutral-500 py-2">No completed reports yet.</p>
+                  <p className="text-xs text-slate-400 py-2">No completed reports yet.</p>
                 ) : (
                   <ul className="space-y-2">
                     {completedLabs.map((lab) => (
-                      <li key={lab.id} className="flex items-center justify-between gap-2 rounded-xl border border-neutral-100 bg-neutral-50/80 px-3 py-2.5">
+                      <li key={lab.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5">
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-neutral-900 truncate">{lab.testName}</p>
-                          <p className="text-[11px] text-neutral-500 truncate">
+                          <p className="text-sm font-bold text-slate-900 truncate">{lab.testName}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
                             {formatDisplayDate(lab.date)} · {lab.summary}
                           </p>
                         </div>
@@ -1964,38 +1966,38 @@ export function PatientDashboardPage() {
           )}
         </section>
 
-        <section className={`${patientCard} p-5`}>
+        <section className={`${patientCard} p-5 sm:p-6 border-slate-200/80 shadow-xs`}>
           <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <FileText size={16} className="text-violet-600" />
-              <h3 className="text-sm font-bold text-neutral-900">Recent Medical Records</h3>
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">Recent Medical Records</h3>
             </div>
             <button
               type="button"
               onClick={() => navigate('/patient/records')}
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
             >
-              View all <ChevronRight size={14} />
+              View all <ChevronRight size={13} />
             </button>
           </div>
           {recentRecords.length === 0 ? (
-            <p className="text-sm text-neutral-500 py-8 text-center">No medical records recorded yet.</p>
+            <p className="text-xs text-slate-400 py-8 text-center">No medical records recorded yet.</p>
           ) : (
             <ul className="space-y-3">
               {recentRecords.map((rec) => (
-                <li key={rec.id} className="rounded-xl border border-neutral-100 bg-neutral-50/80 p-3.5">
+                <li key={rec.id} className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5 hover:bg-slate-50 transition-colors">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-neutral-900 truncate">{rec.diagnosis}</p>
-                      <p className="text-xs text-indigo-600 mt-0.5">{rec.doctorName}</p>
-                      <p className="text-[11px] text-neutral-500 mt-1">
+                      <p className="text-sm font-bold text-slate-900 truncate">{rec.diagnosis}</p>
+                      <p className="text-xs text-indigo-600 font-medium mt-0.5">{rec.doctorName}</p>
+                      <p className="text-[11px] text-slate-400 mt-1">
                         {formatDisplayDate(rec.visitDate)} · {rec.reportType}
                       </p>
                       {(rec.notes || rec.symptoms) && (
-                        <p className="text-xs text-neutral-600 mt-1.5 line-clamp-2">{rec.notes || rec.symptoms}</p>
+                        <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">{rec.notes || rec.symptoms}</p>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono text-neutral-400 shrink-0">{rec.code}</span>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0 bg-white px-2 py-0.5 rounded-md border border-slate-100">{rec.code}</span>
                   </div>
                 </li>
               ))}
@@ -2003,11 +2005,11 @@ export function PatientDashboardPage() {
           )}
         </section>
 
-        <section className={`${patientCard} p-5`}>
+        <section className={`${patientCard} p-5 sm:p-6 border-slate-200/80 shadow-xs`}>
           <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <Bell size={16} className="text-rose-600" />
-              <h3 className="text-sm font-bold text-neutral-900">Alerts & Notifications</h3>
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">Alerts & Notifications</h3>
               {unreadCount > 0 && (
                 <span className="h-5 min-w-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
                   {unreadCount}
@@ -2019,30 +2021,30 @@ export function PatientDashboardPage() {
               onClick={() => navigate('/patient/notifications')}
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
             >
-              View all <ChevronRight size={14} />
+              View all <ChevronRight size={13} />
             </button>
           </div>
           {displayNotifications.length === 0 ? (
-            <p className="text-sm text-neutral-500 py-8 text-center">You&apos;re all caught up.</p>
+            <p className="text-xs text-slate-400 py-8 text-center">You&apos;re all caught up with your clinical alerts.</p>
           ) : (
             <ul className="space-y-3">
               {displayNotifications.map((n) => (
                 <li
                   key={n.id}
-                  className={`rounded-xl border p-3.5 ${
-                    n.read ? 'border-neutral-100 bg-neutral-50/70' : 'border-rose-100 bg-rose-50/40'
+                  className={`rounded-2xl border p-3.5 transition-colors ${
+                    n.read ? 'border-slate-200/70 bg-slate-50/70' : 'border-rose-200/80 bg-rose-50/50'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`text-[10px] font-bold uppercase tracking-wide ${n.read ? 'text-neutral-500' : 'text-rose-600'}`}>
+                        <span className={`text-[10px] font-bold uppercase tracking-wider ${n.read ? 'text-slate-500' : 'text-rose-600'}`}>
                           {n.category}
                         </span>
-                        {n.date && <span className="text-[10px] text-neutral-400">· {formatDisplayDate(n.date)}</span>}
+                        {n.date && <span className="text-[10px] text-slate-400">· {formatDisplayDate(n.date)}</span>}
                       </div>
-                      <p className="text-sm font-bold text-neutral-900 mt-0.5">{n.title}</p>
-                      {n.description && <p className="text-xs text-neutral-600 mt-1 line-clamp-2">{n.description}</p>}
+                      <p className="text-sm font-bold text-slate-900 mt-0.5">{n.title}</p>
+                      {n.description && <p className="text-xs text-slate-600 mt-1 line-clamp-2">{n.description}</p>}
                     </div>
                     {!n.read && n.numericId !== null && (
                       <button

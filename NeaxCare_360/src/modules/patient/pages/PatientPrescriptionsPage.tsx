@@ -136,23 +136,24 @@ export function PatientPrescriptionsPage() {
   if (isLoading) return <SkeletonList count={3} />;
 
   return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
       <PatientPageHeader
-        title="Prescriptions"
-        subtitle="Your medication history"
+        title="Prescriptions & Medications"
+        subtitle="Active regimens, dosage instructions & downloadable clinical prescriptions"
+        badge="Medication Management"
         action={<RefreshButton onRefresh={refreshPortalData} isRefreshing={isRefreshing} />}
       />
 
-      <div className={`${patientCard} p-4`}>
+      <div className={`${patientCard} p-4 sm:p-5 border-slate-200/80 shadow-xs`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by doctor, medicine, or ID..."
+              placeholder="Search by doctor, medicine, or Rx ID..."
               aria-label="Search prescriptions"
-              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-9 pr-3 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-9 pr-3 text-xs sm:text-sm text-slate-900 shadow-none placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
@@ -203,7 +204,7 @@ export function PatientPrescriptionsPage() {
                   setDepartmentFilter('All Departments');
                   setDateFilter('All Dates');
                 }}
-                className="whitespace-nowrap text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                className="whitespace-nowrap text-xs font-bold text-indigo-600 hover:text-indigo-700"
               >
                 Clear filters
               </button>
@@ -214,134 +215,132 @@ export function PatientPrescriptionsPage() {
 
       {filtered.length === 0 ? (
         <EmptyState
-          title="No prescriptions"
+          title="No prescriptions found"
           message={
             hasActiveFilters
-              ? 'No prescriptions match your search or filter.'
+              ? 'No prescriptions match your current search or filter criteria.'
               : 'You have no prescriptions on record.'
           }
         />
       ) : (
-        <div className={`${patientCard} overflow-hidden`}>
-          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                  <Pill size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-neutral-900">Medication History</p>
-                  <p className="text-[11px] text-neutral-500">
-                    {filtered.length > 0 ? (
-                      <>
-                        Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} prescription
-                        {filtered.length === 1 ? '' : 's'}
-                      </>
-                    ) : (
-                      <>
-                        Showing 0 of {prescriptions.length} prescription
-                        {prescriptions.length === 1 ? '' : 's'}
-                      </>
-                    )}
-                    {' · '}
-                    <span className="font-medium text-neutral-600">{departmentFilter}</span>
-                    {' · '}
-                    <span className="font-medium text-neutral-600">{dateFilter}</span>
-                  </p>
-                </div>
+        <div className={`${patientCard} overflow-hidden border-slate-200/80 shadow-xs`}>
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100">
+                <Pill size={16} />
               </div>
+              <div>
+                <p className="text-sm font-bold text-slate-900">Medication History</p>
+                <p className="text-[11px] text-slate-400">
+                  {filtered.length > 0 ? (
+                    <>
+                      Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} prescription
+                      {filtered.length === 1 ? '' : 's'}
+                    </>
+                  ) : (
+                    <>
+                      Showing 0 of {prescriptions.length} prescription
+                      {prescriptions.length === 1 ? '' : 's'}
+                    </>
+                  )}
+                  {' · '}
+                  <span className="font-semibold text-slate-600">{departmentFilter}</span>
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className={patientTableWrap}>
             <table className="w-full min-w-[980px] text-left">
               <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50">
-                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                    Sr No
+                <tr className="border-b border-slate-100 bg-slate-50/80">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    #
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Rx ID
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Date
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Doctor
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Department
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                    Medicines
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Medicines Prescribed
                   </th>
-                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Actions
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                  {paginatedData.map((rx, index) => (
                    <tr
                      key={rx.id}
-                     className="border-b border-neutral-100 last:border-0 transition-colors hover:bg-neutral-50/80"
-                     >
-                     <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-600">
+                     className="transition-colors hover:bg-slate-50/70"
+                   >
+                     <td className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold text-slate-400">
                        {(safePage - 1) * pageSize + index + 1}
                      </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-neutral-500">
-                      {rx.id}
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[11px] font-mono text-slate-500 font-bold">
+                      #{rx.id}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-700">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
-                        <Calendar size={12} className="text-neutral-400" />
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                        <Calendar size={12} className="text-slate-400" />
                         {formatDate(rx.date)}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-neutral-900">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-sm font-bold text-slate-900">
                       <span className="inline-flex items-center gap-1.5">
-                        <Stethoscope size={12} className="text-indigo-500" />
+                        <Stethoscope size={13} className="text-indigo-600" />
                         {rx.doctor}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-indigo-600">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold text-indigo-600">
                       <span className="inline-flex items-center gap-1.5">
-                        <Building2 size={12} className="text-neutral-400" />
+                        <Building2 size={12} className="text-slate-400" />
                         {rx.department}
                       </span>
                     </td>
-                    <td className="max-w-[260px] px-4 py-3 text-xs text-neutral-600">
-                      <span className="font-semibold text-neutral-800">
+                    <td className="max-w-[280px] px-4 py-3.5 text-xs text-slate-600">
+                      <span className="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md inline-block mb-1">
                         {rx.medicines.length} medicine{rx.medicines.length === 1 ? '' : 's'}
                       </span>
-                      <span className="mt-0.5 block line-clamp-1 text-neutral-500" title={rx.medicines.map((m) => m.medicine).join(', ')}>
+                      <span className="block line-clamp-1 text-slate-500 font-medium" title={rx.medicines.map((m) => m.medicine).join(', ')}>
                         {rx.medicines.map((m) => m.medicine).join(', ')}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          className="h-8 border-slate-200 bg-white hover:bg-slate-50 px-2.5 text-xs rounded-lg text-slate-700"
                           onClick={() => setViewRx(rx)}
                         >
-                          <Eye size={12} /> View
+                          <Eye size={12} className="mr-1" /> View
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          className="h-8 border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 px-2.5 text-xs rounded-lg font-semibold"
                           disabled={downloadingId === rx.id || !rx.numericId}
                           onClick={() => void handleDownloadPdf(rx)}
                         >
-                          <Download size={12} /> {downloadingId === rx.id ? 'Saving...' : 'PDF'}
+                          <Download size={12} className="mr-1" /> {downloadingId === rx.id ? 'Saving...' : 'PDF'}
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 border-neutral-200 bg-white px-2 text-xs"
+                          className="h-8 border-slate-200 bg-white hover:bg-slate-50 px-2.5 text-xs rounded-lg text-slate-700 hidden sm:inline-flex"
                           onClick={handlePrint}
                         >
-                          <Printer size={12} /> Print
+                          <Printer size={12} className="mr-1" /> Print
                         </Button>
                       </div>
                     </td>

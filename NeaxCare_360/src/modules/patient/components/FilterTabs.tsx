@@ -1,11 +1,3 @@
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
 interface FilterTabsProps {
   tabs: string[];
   active: string;
@@ -14,21 +6,24 @@ interface FilterTabsProps {
 
 export function FilterTabs({ tabs, active, onChange }: FilterTabsProps) {
   return (
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((tab) => (
-        <button
-          key={tab}
-          type="button"
-          onClick={() => onChange(tab)}
-          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 ${
-            active === tab
-              ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-200'
-              : 'bg-white text-neutral-600 border border-neutral-200 hover:border-indigo-200 hover:bg-indigo-50/50'
-          }`}
-        >
-          {tab}
-        </button>
-      ))}
+    <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100/80 rounded-2xl border border-slate-200/70 select-none">
+      {tabs.map((tab) => {
+        const isActive = active === tab;
+        return (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => onChange(tab)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-150 shrink-0 ${
+              isActive
+                ? 'bg-white text-indigo-700 shadow-sm shadow-slate-200'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            {tab}
+          </button>
+        );
+      })}
     </div>
   );
 }
