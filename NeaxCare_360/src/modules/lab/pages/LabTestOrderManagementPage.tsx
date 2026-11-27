@@ -21,7 +21,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi,
   getTodayAppointmentsApi, downloadLabOrdersBulkTemplateApi, uploadLabOrdersBulkApi, exportLabOrdersApi,
-  listLabOrdersApi, deleteLabOrderApi, updateLabOrderApi, getLabDashboardApi
+  listLabOrdersApi, deleteLabOrderApi, updateLabOrderApi
 } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -65,6 +65,25 @@ function mapApiStatus(status?: string): string {
   if (s.includes('completed')) return 'Completed';
   if (s.includes('progress') || s.includes('processing') || s.includes('collected')) return 'In Progress';
   return 'Pending';
+}
+
+function extractOrdersListTotal(res: any): number {
+  const n = Number(res?.data?.total ?? res?.total);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function countOrdersByUiStatus(orders: Array<{ status?: string }>) {
+  return orders.reduce(
+    (acc, order) => {
+      const status = mapApiStatus(order.status);
+      if (status === 'Approved') acc.approved += 1;
+      else if (status === 'Completed') acc.completed += 1;
+      else if (status === 'In Progress') acc.inProgress += 1;
+      else acc.pending += 1;
+      return acc;
+    },
+    { pending: 0, inProgress: 0, completed: 0, approved: 0 }
+  );
 }
 
 function priorityClass(priority: string) {
@@ -188,23 +207,27 @@ export function LabTestOrderManagementPage() {
     approved: 0,
   });
 
+  const applyLiveOrderStats = useCallback((orders: Array<{ status?: string }>, total?: number) => {
+    const counts = countOrdersByUiStatus(orders);
+    setStats({
+      total: total ?? orders.length,
+      pending: counts.pending,
+      inProgress: counts.inProgress,
+      completed: counts.completed,
+      approved: counts.approved,
+    });
+  }, []);
+
   const fetchStats = useCallback(async () => {
     if (!hasApiAccessToken()) {
       if (testOrders && testOrders.length > 0) {
-        setStats({
-          total: testOrders.length,
-          pending: testOrders.filter(o => o.status === 'Pending').length,
-          inProgress: testOrders.filter(o => o.status === 'In Progress').length,
-          completed: testOrders.filter(o => o.status === 'Completed').length,
-          approved: testOrders.filter(o => o.status === 'Approved').length,
-        });
+        applyLiveOrderStats(testOrders, testOrders.length);
       }
       return;
     }
 
     try {
-      const [dashRes, allRes, orderedRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
-        getLabDashboardApi().catch(() => null),
+      const [allRes, orderedRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
         listLabOrdersApi({ page: 1, size: 1 }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'ordered' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'pending' }).catch(() => null),
@@ -213,15 +236,19 @@ export function LabTestOrderManagementPage() {
         listLabOrdersApi({ page: 1, size: 1, status: 'approved' }).catch(() => null),
       ]);
 
-      const dash = (dashRes as any)?.data || dashRes || {};
-      const totalCount = (allRes as any)?.data?.total ?? dash?.total_tests ?? dash?.total_orders ?? (testOrders?.length || 0);
-      const pendingCount = Math.max(
-        ((orderedRes as any)?.data?.total || 0) + ((pendingRes as any)?.data?.total || 0),
-        dash?.pending_tests ?? 0
-      );
-      const inProgCount = (inProgRes as any)?.data?.total ?? dash?.tests_in_progress ?? 0;
-      const compCount = (compRes as any)?.data?.total ?? dash?.completed_tests ?? 0;
-      const appCount = (appRes as any)?.data?.total ?? dash?.approved_reports ?? 0;
+      const totalCount = extractOrdersListTotal(allRes);
+      const pendingApi = extractOrdersListTotal(pendingRes);
+      const orderedApi = extractOrdersListTotal(orderedRes);
+      const inProgCount = extractOrdersListTotal(inProgRes);
+      const compCount = extractOrdersListTotal(compRes);
+      const appCount = extractOrdersListTotal(appRes);
+
+      // UI Pending maps both "ordered" and "pending". If the API returns the same
+      // live list for both filters, adding them doubles the card (e.g. 22 + 22 = 44).
+      const combinedPending = pendingApi + orderedApi;
+      const pendingCount = totalCount > 0 && combinedPending > totalCount
+        ? Math.max(0, totalCount - inProgCount - compCount - appCount)
+        : combinedPending;
 
       setStats({
         total: totalCount,
@@ -233,7 +260,7 @@ export function LabTestOrderManagementPage() {
     } catch (err) {
       console.error('Failed to fetch order stats:', err);
     }
-  }, [testOrders]);
+  }, [applyLiveOrderStats, testOrders]);
 
   useEffect(() => {
     fetchStats();
@@ -269,9 +296,12 @@ export function LabTestOrderManagementPage() {
           });
         }
 
-        setApiOrders(allItems.filter(Boolean));
-        setTotalItems(res.data?.total ?? allItems.length);
+        const liveOrders = allItems.filter(Boolean);
+        setApiOrders(liveOrders);
+        const liveTotal = res.data?.total ?? liveOrders.length;
+        setTotalItems(liveTotal);
         setTotalPages(totalPagesCount);
+        applyLiveOrderStats(liveOrders, liveTotal);
       } else {
         setApiOrders([]);
       }
@@ -660,6 +690,7 @@ export function LabTestOrderManagementPage() {
         if (res?.success) {
           toast.success(t('labTestOrderManagementPage.toasts.orderCancelled', 'Test order cancelled.'));
           refreshOrders();
+          fetchOrders();
           fetchStats();
         } else {
           toast.error(res?.message || t('labTestOrderManagementPage.toasts.orderCancelFailed', 'Failed to cancel test order.'));
@@ -1126,7 +1157,8 @@ export function LabTestOrderManagementPage() {
                   {paginatedOrders.map((order, index) => (
                     <tr
                       key={order.dbId ?? order.id}
-                      className="hover:bg-neutral-50 dark:hover:bg-slate-800/50 transition-colors"
+                      className="hover:bg-neutral-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                      onClick={() => handleViewDetail(order)}
                     >
                       <td className="py-3 px-3 sm:px-4 text-center text-neutral-500 dark:text-neutral-400 font-medium text-xs sm:text-sm">
                         {(currentPage - 1) * pageSize + index + 1}
@@ -1156,7 +1188,7 @@ export function LabTestOrderManagementPage() {
                       <td className="py-3 px-3 sm:px-4 text-neutral-500 dark:text-neutral-400 whitespace-nowrap text-xs sm:text-sm">
                         {order.orderDate}
                       </td>
-                      <td className="py-3 px-3 sm:px-4 text-right whitespace-nowrap pr-4 sm:pr-6">
+                      <td className="py-3 px-3 sm:px-4 text-right whitespace-nowrap pr-4 sm:pr-6" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1 shrink-0">
                           <button
                             onClick={() => handleViewDetail(order)}
