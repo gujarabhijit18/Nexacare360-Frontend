@@ -1780,7 +1780,8 @@
     "modals": {
       "generateBillTitle": "मरीज़ बिल जनरेट करें",
       "patientSelection": "मरीज़ चयन *",
-      "appointment": "अपॉइंटमेंट *",
+      "appointment": "अपॉइंटमेंट",
+      "appointmentOptional": "अपॉइंटमेंट चुनें (वैकल्पिक)",
       "patient": "मरीज़",
       "selectPatient": "मरीज़ चुनें",
       "dueDate": "नियत तिथि",
