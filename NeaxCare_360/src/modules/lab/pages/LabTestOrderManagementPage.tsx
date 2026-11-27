@@ -226,10 +226,15 @@ export function LabTestOrderManagementPage() {
       return;
     }
 
+    // Live /lab/orders records are the source of truth for KPI cards.
+    if (apiOrders.length > 0) {
+      applyLiveOrderStats(apiOrders, totalItems || apiOrders.length);
+      return;
+    }
+
     try {
-      const [allRes, orderedRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
+      const [allRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
         listLabOrdersApi({ page: 1, size: 1 }).catch(() => null),
-        listLabOrdersApi({ page: 1, size: 1, status: 'ordered' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'pending' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'in_progress' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'completed' }).catch(() => null),
@@ -238,17 +243,15 @@ export function LabTestOrderManagementPage() {
 
       const totalCount = extractOrdersListTotal(allRes);
       const pendingApi = extractOrdersListTotal(pendingRes);
-      const orderedApi = extractOrdersListTotal(orderedRes);
       const inProgCount = extractOrdersListTotal(inProgRes);
       const compCount = extractOrdersListTotal(compRes);
       const appCount = extractOrdersListTotal(appRes);
 
-      // UI Pending maps both "ordered" and "pending". If the API returns the same
-      // live list for both filters, adding them doubles the card (e.g. 22 + 22 = 44).
-      const combinedPending = pendingApi + orderedApi;
-      const pendingCount = totalCount > 0 && combinedPending > totalCount
-        ? Math.max(0, totalCount - inProgCount - compCount - appCount)
-        : combinedPending;
+      // Pending card = live pending orders. Fall back to remaining orders if the
+      // pending filter is empty because the API stores new orders as "ordered".
+      const pendingCount = pendingApi > 0
+        ? pendingApi
+        : Math.max(0, totalCount - inProgCount - compCount - appCount);
 
       setStats({
         total: totalCount,
@@ -260,7 +263,7 @@ export function LabTestOrderManagementPage() {
     } catch (err) {
       console.error('Failed to fetch order stats:', err);
     }
-  }, [applyLiveOrderStats, testOrders]);
+  }, [apiOrders, applyLiveOrderStats, testOrders, totalItems]);
 
   useEffect(() => {
     fetchStats();
@@ -304,6 +307,7 @@ export function LabTestOrderManagementPage() {
         applyLiveOrderStats(liveOrders, liveTotal);
       } else {
         setApiOrders([]);
+        applyLiveOrderStats([], 0);
       }
     } catch (err) {
       console.error('Failed to fetch orders:', err);
@@ -312,7 +316,7 @@ export function LabTestOrderManagementPage() {
     } finally {
       setIsApiLoading(false);
     }
-  }, []);
+  }, [applyLiveOrderStats]);
 
   useEffect(() => {
     fetchOrders();
@@ -574,7 +578,7 @@ export function LabTestOrderManagementPage() {
     if (!hasApiAccessToken()) return;
     setIsRefreshing(true);
     try {
-      await Promise.all([refreshOrders(), fetchStats(), fetchOrders()]);
+      await Promise.all([refreshOrders(), fetchOrders()]);
       toast.success('Orders refreshed successfully.');
     } catch (err) {
       showApiError(err, 'Failed to refresh orders.');
@@ -667,6 +671,7 @@ export function LabTestOrderManagementPage() {
 
       toast.success(t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!'));
       setShowCreateModal(false);
+      fetchOrders();
 
       // Reset form
       setPrescriptionPatientName('');
@@ -691,7 +696,6 @@ export function LabTestOrderManagementPage() {
           toast.success(t('labTestOrderManagementPage.toasts.orderCancelled', 'Test order cancelled.'));
           refreshOrders();
           fetchOrders();
-          fetchStats();
         } else {
           toast.error(res?.message || t('labTestOrderManagementPage.toasts.orderCancelFailed', 'Failed to cancel test order.'));
         }
@@ -699,6 +703,7 @@ export function LabTestOrderManagementPage() {
         cancelOrder(selectedOrder.id);
         toast.success(t('labTestOrderManagementPage.toasts.orderCancelled', 'Test order cancelled.'));
         fetchStats();
+        fetchOrders();
       }
       setShowCancelModal(false);
       setSelectedOrder(null);
@@ -734,6 +739,7 @@ export function LabTestOrderManagementPage() {
         toast.success(t('labTestOrderManagementPage.toasts.orderUpdated', 'Order updated successfully.'));
         setShowEditModal(false);
         refreshOrders();
+        fetchOrders();
       } else {
         toast.error(res?.message || t('labTestOrderManagementPage.toasts.orderUpdateFailed', 'Failed to update test order.'));
       }
@@ -919,6 +925,7 @@ export function LabTestOrderManagementPage() {
       setBulkFile(null);
       setShowBulkActions(false);
       await refreshOrders();
+      await fetchOrders();
     } catch (err) {
       showApiError(err, t('labTestOrderManagementPage.toasts.uploadFailed', 'Failed to upload lab orders.'));
     } finally {
