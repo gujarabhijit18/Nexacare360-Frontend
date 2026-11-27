@@ -1780,7 +1780,8 @@
     "modals": {
       "generateBillTitle": "रुग्ण बिल तयार करा",
       "patientSelection": "रुग्ण निवड *",
-      "appointment": "अपॉइंटमेंट *",
+      "appointment": "अपॉइंटमेंट",
+      "appointmentOptional": "अपॉइंटमेंट निवडा (ऐच्छिक)",
       "patient": "रुग्ण",
       "selectPatient": "रुग्ण निवडा",
       "dueDate": "देय तारीख",
