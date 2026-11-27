@@ -2860,7 +2860,7 @@ export const listMedicinesApi = async (params = {}) => {
                 ? raw.data
                 : (Array.isArray(raw?.data?.items) ? raw.data.items : [])));
 
-          if (items.length > 0 || resp?.status === 200) {
+          if (items.length > 0 || resp?.status === 200 || resp?.success === true) {
             return resp;
           }
         } catch (err) {
@@ -3858,7 +3858,46 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 };
 
 // PHARMACY & INVENTORY - ALERTS & REPORTS
-export const getLowStockAlertsApi = async (params = {}) => getReorderAlertsApi(params);
+// GET /api/v1/pharmacy/low-stock (Swagger: Low Stock Alerts)
+export const getLowStockAlertsApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    try {
+      const res = await api.get("/pharmacy/low-stock", {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const raw = res?.data ?? res;
+      const items = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : Array.isArray(raw?.items)
+            ? raw.items
+            : Array.isArray(raw?.alerts)
+              ? raw.alerts
+              : [];
+      const parsedTotal = Number(
+        raw?.total_count ?? raw?.total ?? raw?.count ?? res?.total_count ?? res?.total ?? items.length
+      );
+      const totalCount = !isNaN(parsedTotal) && parsedTotal >= 0 ? parsedTotal : items.length;
+      return {
+        success: true,
+        data: items,
+        items,
+        total: totalCount,
+        total_count: totalCount,
+        count: totalCount,
+      };
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status !== 404 && status !== 405) {
+        console.warn("[API] /pharmacy/low-stock error:", err?.message || err);
+      }
+      if (status === 404 || status === 405) {
+        return await getReorderAlertsApi(params);
+      }
+      throw err;
+    }
+  });
 
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -5157,13 +5196,17 @@ export const createLabTestApi = async (payload) => {
 
 // LAB ORDERS
 export const listLabOrdersApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/orders", { params }));
+  handleApiRequest(() =>
+    api.get("/lab/orders", { params, headers: { "Cache-Control": "no-cache" } })
+  );
 
 export const createLabOrderApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/orders", payload));
 
 export const getLabOrderByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/lab/orders/${id}`));
+  handleApiRequest(() =>
+    api.get(`/lab/orders/${id}`, { headers: { "Cache-Control": "no-cache" } })
+  );
 
 export const updateLabOrderApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/orders/${id}`, payload));
@@ -5255,11 +5298,15 @@ export const collectSampleApi = async (payload) => {
 };
 
 export const listLabSamplesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/samples", { params }));
+  handleApiRequest(() =>
+    api.get("/lab/samples", { params, headers: { "Cache-Control": "no-cache" } })
+  );
 
 export const getLabSampleByIdApi = async (id) => {
   const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
-  return handleApiRequest(() => api.get(`/lab/samples/${cleanId}`));
+  return handleApiRequest(() =>
+    api.get(`/lab/samples/${cleanId}`, { headers: { "Cache-Control": "no-cache" } })
+  );
 };
 
 export const updateLabSampleApi = async (id, payload) => {

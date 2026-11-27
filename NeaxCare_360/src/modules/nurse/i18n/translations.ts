@@ -545,7 +545,7 @@ export const englishTranslations: NurseTranslations = {
     thLogId: 'LOG ID',
     thMedicationId: 'MEDICATION ID',
     thPatient: 'PATIENT',
-    thMedicineDosage: 'MEDICINE & DOSAGE',
+    thMedicineDosage: 'MEDICINE & DOSE',
     thFrequency: 'FREQUENCY',
     thScheduledTime: 'SCHEDULED TIME',
     thGivenBy: 'GIVEN BY',

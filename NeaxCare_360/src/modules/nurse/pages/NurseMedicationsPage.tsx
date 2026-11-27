@@ -51,7 +51,6 @@ import {
   listNursesApi,
   listNursePatientsApi,
   listMedicinesApi,
-  listInventoryItemsApi,
   getMedicineByIdApi,
   parseNurseId,
   clearApiCache,
@@ -573,13 +572,12 @@ export function NurseMedicationsPage() {
     let isMounted = true;
     async function loadMetadata() {
       try {
-        const [nursesRes, patRes, docRes, nursePatRes, medRes, invRes] = await Promise.allSettled([
+        const [nursesRes, patRes, docRes, nursePatRes, medRes] = await Promise.allSettled([
           listNursesApi({ page: 1, size: 100 }),
           listPatientsApi({ page: 1, size: 200 }),
           listDoctorsApi({ page: 1, size: 200 }),
           listNursePatientsApi(effectiveNurseId, { page: 1, size: 200 }),
           listMedicinesApi({ page: 1, size: 200 }),
-          listInventoryItemsApi({ page: 1, size: 200, fetchAll: true }),
         ]);
 
         if (!isMounted) return;
@@ -636,10 +634,6 @@ export function NurseMedicationsPage() {
         if (medRes.status === 'fulfilled') {
           const medItems = unwrapList(medRes.value);
           combinedMeds.push(...medItems);
-        }
-        if (invRes.status === 'fulfilled') {
-          const invItems = unwrapList(invRes.value);
-          combinedMeds.push(...invItems);
         }
         if (combinedMeds.length > 0) {
           setBackendMedicines(prev => {
@@ -2863,7 +2857,7 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thMedicineDosage}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thFrequency || 'FREQUENCY'}</th>
-                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thSessionOfDay', 'Session of Day')}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thTimeOfDay', 'Time of Day')}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thStartDate', 'Start Date')}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenBy}</th>

@@ -102,6 +102,7 @@ import {
   enrichTopMedicinesWithCatalog,
   normalizePharmacySalesReport,
 } from '../services/pharmacySalesReportMapper';
+import { resolveBackendLowStockCount } from '../services/pharmacyInventoryMixRules';
 import type { Invoice, InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -167,6 +168,7 @@ export function PharmacyInventoryPage() {
     fetchInventoryOverview,
     lowStockAlerts,
     lowStockCount: contextLowStockCount,
+    lowStockApiSynced,
     fetchLowStockAlerts,
     expiryAlerts,
     expiryCount: contextExpiryCount,
@@ -356,6 +358,7 @@ export function PharmacyInventoryPage() {
   } | null>(null);
   const [apiReorderAlerts, setApiReorderAlerts] = useState<any[]>([]);
   const [apiReorderAlertsLoaded, setApiReorderAlertsLoaded] = useState<boolean>(false);
+  const [apiLowStockTotal, setApiLowStockTotal] = useState<number | null>(null);
   const [apiStockSummary, setApiStockSummary] = useState<any | null>(null);
   const [apiConsumptionReport, setApiConsumptionReport] = useState<any[]>([]);
   const [apiInventoryOverview, setApiInventoryOverview] = useState<InventoryOverview | null>(null);
@@ -554,8 +557,9 @@ export function PharmacyInventoryPage() {
 
   const loadReorderAlerts = async () => {
     try {
+      clearApiCache('/pharmacy/low-stock');
       clearApiCache('/inventory/reorder-alerts');
-      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const res: any = await getLowStockAlertsApi({ page: 1, size: 500 });
       const raw = res?.data ?? res;
       let items: any[] = [];
       if (Array.isArray(raw)) {
@@ -573,6 +577,37 @@ export function PharmacyInventoryPage() {
       } else if (Array.isArray(res?.items)) {
         items = res.items;
       }
+
+      const parsedTotal = Number(
+        res?.total_count ??
+          res?.total ??
+          res?.count ??
+          raw?.total_count ??
+          raw?.total ??
+          raw?.count ??
+          items.length
+      );
+      if (!isNaN(parsedTotal) && parsedTotal >= 0) {
+        setApiLowStockTotal(parsedTotal);
+      }
+
+      if (items.length === 0) {
+        try {
+          const reorderRes: any = await getReorderAlertsApi({ page: 1, size: 50 });
+          const reorderRaw = reorderRes?.data ?? reorderRes;
+          const reorderItems = Array.isArray(reorderRaw)
+            ? reorderRaw
+            : Array.isArray(reorderRaw?.items)
+              ? reorderRaw.items
+              : Array.isArray(reorderRaw?.data)
+                ? reorderRaw.data
+                : [];
+          if (reorderItems.length > 0) {
+            items = reorderItems;
+          }
+        } catch {}
+      }
+
       setApiReorderAlerts(items || []);
       setApiReorderAlertsLoaded(true);
     } catch (err) {
@@ -2630,27 +2665,17 @@ export function PharmacyInventoryPage() {
       inStock = 0;
     }
 
-    // 2. Low Stock Count (Swagger: low_stock_medicines / low_stock_count)
-    let lowStock = 0;
-    if (apiLowStock !== null) {
-      lowStock = apiLowStock;
-    } else if (apiReorderAlertsLoaded) {
-      lowStock = activeLowStockAlerts.length;
-    } else if (activeLowStockAlerts.length > 0) {
-      lowStock = activeLowStockAlerts.length;
-    } else if ((Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any)?.total || 0)) > 0) {
-      lowStock = Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any).total);
-    } else if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
-      lowStock = contextLowStockCount;
-    } else if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      lowStock = lowStockAlerts.length;
-    } else if (liveItemsLowStock > 0) {
-      lowStock = liveItemsLowStock;
-    } else if (liveMedsLowStock > 0) {
-      lowStock = liveMedsLowStock;
-    } else {
-      lowStock = 0;
-    }
+    // 2. Low Stock Count (Authoritative Swagger GET /api/v1/pharmacy/low-stock -> pharmacy/dashboard/summary -> pharmacy/inventory/overview)
+    const lowStock = resolveBackendLowStockCount({
+      lowStockApiTotal: apiLowStockTotal,
+      contextLowStockCount,
+      contextLowStockSynced: lowStockApiSynced,
+      dashboardSummary: rawSum,
+      inventoryOverview: overview,
+      lowStockAlerts: activeLowStockAlerts.length > 0 ? activeLowStockAlerts : lowStockAlerts,
+      medicines,
+      isApiMode: hasApiAccessToken(),
+    });
 
     // 3. Out of Stock Count (Swagger: out_of_stock_medicines / out_of_stock_count)
     const apiOutOfStock = getVal('out_of_stock_medicines', ['out_of_stock_count', 'outOfStockCount', 'out_of_stock', 'outOfStock']);
@@ -2775,7 +2800,9 @@ export function PharmacyInventoryPage() {
     suppliers,
     apiReorderAlerts,
     apiReorderAlertsLoaded,
+    apiLowStockTotal,
     contextLowStockCount,
+    lowStockApiSynced,
     lowStockAlerts,
   ]);
 

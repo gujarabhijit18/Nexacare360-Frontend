@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  unwrapApiObject,
+  unwrapApiPaginated,
+  isCollectedSampleStatus,
+  resolveLabOrderEffectiveStatus,
+  formatLabStatusLabel,
+  selectBestSampleForOrder,
+  buildLabOrdersQueryParams,
+  matchesLabOrderPriority,
+  matchesLabOrderStatus,
+  matchesLabOrderFilters,
+} from '../src/modules/nurse/services/nurseLabStatusRules.ts';
+
+test('unwrapApiObject extracts object across single and double envelopes', () => {
+  const single = { success: true, data: { id: 1, status: 'collected', collected_by: 13 } };
+  assert.deepEqual(unwrapApiObject(single), { id: 1, status: 'collected', collected_by: 13 });
+
+  const doubleWrapped = {
+    data: {
+      success: true,
+      message: 'Retrieved',
+      data: { id: 24, status: 'collected', sample_code: 'SMP-1' },
+    },
+  };
+  assert.deepEqual(unwrapApiObject(doubleWrapped), {
+    id: 24,
+    status: 'collected',
+    sample_code: 'SMP-1',
+  });
+
+  const plain = { id: 5, status: 'ordered' };
+  assert.deepEqual(unwrapApiObject(plain), { id: 5, status: 'ordered' });
+
+  assert.equal(unwrapApiObject(null), null);
+  assert.equal(unwrapApiObject([1, 2, 3]), null);
+});
+
+test('unwrapApiPaginated handles standard, double-wrapped, and flat arrays', () => {
+  const paged = {
+    success: true,
+    data: {
+      items: [{ id: 1 }, { id: 2 }],
+      total: 45,
+      page: 1,
+      size: 20,
+      pages: 3,
+    },
+  };
+  assert.deepEqual(unwrapApiPaginated(paged), {
+    items: [{ id: 1 }, { id: 2 }],
+    total: 45,
+    page: 1,
+    pages: 3,
+    size: 20,
+  });
+
+  const directItems = { items: [{ id: 10 }], total: 1, page: 1, size: 20, pages: 1 };
+  assert.equal(unwrapApiPaginated(directItems).items.length, 1);
+
+  const flatArray = [{ id: 7 }, { id: 8 }];
+  const flatResult = unwrapApiPaginated(flatArray);
+  assert.equal(flatResult.items.length, 2);
+  assert.equal(flatResult.pages, 1);
+});
+
+test('resolveLabOrderEffectiveStatus prevents ordered/pending from overwriting collected sample', () => {
+  assert.equal(
+    resolveLabOrderEffectiveStatus({
+      orderStatus: 'ordered',
+      sampleStatus: 'collected',
+      sampleCollected: true,
+    }),
+    'collected'
+  );
+
+  assert.equal(
+    resolveLabOrderEffectiveStatus({
+      orderStatus: 'ordered',
+      sampleStatus: undefined,
+      sampleCollected: true,
+    }),
+    'collected'
+  );
+
+  assert.equal(
+    resolveLabOrderEffectiveStatus({
+      orderStatus: 'ordered',
+      sampleStatus: 'in_transit',
+      sampleCollected: true,
+    }),
+    'in_transit'
+  );
+
+  assert.equal(
+    resolveLabOrderEffectiveStatus({
+      orderStatus: 'completed',
+      sampleStatus: 'collected',
+      sampleCollected: true,
+    }),
+    'completed'
+  );
+
+  assert.equal(
+    resolveLabOrderEffectiveStatus({
+      orderStatus: 'ordered',
+      sampleStatus: undefined,
+      sampleCollected: false,
+    }),
+    'ordered'
+  );
+
+  assert.equal(isCollectedSampleStatus('collected'), true);
+  assert.equal(isCollectedSampleStatus('ordered'), false);
+});
+
+test('formatLabStatusLabel formats lab status tokens consistently', () => {
+  assert.equal(formatLabStatusLabel('collected'), 'Collected');
+  assert.equal(formatLabStatusLabel('in_transit'), 'In Transit');
+  assert.equal(formatLabStatusLabel('in_progress'), 'In Progress');
+  assert.equal(formatLabStatusLabel('ordered'), 'Ordered');
+  assert.equal(formatLabStatusLabel('pending'), 'Pending');
+  assert.equal(formatLabStatusLabel(''), 'Pending');
+});
+
+test('selectBestSampleForOrder selects most recent matching sample for order', () => {
+  const samples = [
+    { id: 1, test_order_id: 24, sample_code: 'SMP-OLD', collected_at: '2026-11-27T10:00:00Z' },
+    { id: 3, test_order_id: 24, sample_code: 'SMP-NEW', collected_at: '2026-11-27T16:38:26Z' },
+    { id: 2, test_order_id: 99, sample_code: 'SMP-OTHER', collected_at: '2026-11-27T17:00:00Z' },
+  ];
+
+  const selected = selectBestSampleForOrder(samples, 24);
+  assert.equal(selected?.id, 3);
+  assert.equal(selected?.sample_code, 'SMP-NEW');
+
+  const byCode = selectBestSampleForOrder(samples, 999, 'SMP-OTHER');
+  assert.equal(byCode?.id, 2);
+});
+
+test('buildLabOrdersQueryParams includes search, priority, and status only when active', () => {
+  assert.deepEqual(
+    buildLabOrdersQueryParams({ page: 1, size: 20, search: '  bh  ', priority: 'All', status: 'All' }),
+    { page: 1, size: 20, search: 'bh' }
+  );
+
+  assert.deepEqual(
+    buildLabOrdersQueryParams({ page: 2, size: 20, search: '', priority: 'Urgent', status: 'Collected' }),
+    { page: 2, size: 20, priority: 'urgent', status: 'collected' }
+  );
+});
+
+test('matchesLabOrderPriority handles normal/routine, urgent, and stat/critical', () => {
+  assert.equal(matchesLabOrderPriority('routine', 'normal'), true);
+  assert.equal(matchesLabOrderPriority('normal', 'normal'), true);
+  assert.equal(matchesLabOrderPriority('urgent', 'urgent'), true);
+  assert.equal(matchesLabOrderPriority('stat', 'stat'), true);
+  assert.equal(matchesLabOrderPriority('critical', 'stat'), true);
+  assert.equal(matchesLabOrderPriority('normal', 'urgent'), false);
+});
+
+test('matchesLabOrderStatus matches pending/ordered vs collected vs chain-of-custody statuses', () => {
+  assert.equal(
+    matchesLabOrderStatus({ status: 'ordered', sampleStatus: 'ordered', sampleCollected: false }, 'pending'),
+    true
+  );
+  assert.equal(
+    matchesLabOrderStatus({ status: 'ordered', sampleStatus: 'collected', sampleCollected: true }, 'pending'),
+    false
+  );
+  assert.equal(
+    matchesLabOrderStatus({ status: 'ordered', sampleStatus: 'collected', sampleCollected: true }, 'collected'),
+    true
+  );
+  assert.equal(
+    matchesLabOrderStatus({ status: 'ordered', sampleStatus: 'in_transit', sampleCollected: true }, 'in_transit'),
+    true
+  );
+  assert.equal(
+    matchesLabOrderStatus({ status: 'completed', sampleStatus: 'completed', sampleCollected: true }, 'completed'),
+    true
+  );
+});
+
+test('matchesLabOrderFilters combines search query, priority, and status filters', () => {
+  const order = {
+    id: '24',
+    orderNumber: 'LAB-20261127EFC6DF',
+    patientName: 'Harshal Sule',
+    patientCode: 'PAT-202611264F3E43',
+    testType: 'Blood Hemoglobin (BH)',
+    testCode: 'TST-BH01',
+    doctorName: 'Dr. Anand',
+    sampleType: 'Blood',
+    priority: 'urgent',
+    status: 'collected',
+    sampleStatus: 'collected',
+    sampleCollected: true,
+  };
+
+  assert.equal(matchesLabOrderFilters(order, { search: 'bh', priority: 'urgent', status: 'collected' }), true);
+  assert.equal(matchesLabOrderFilters(order, { search: 'harshal', priority: 'normal', status: 'collected' }), false);
+  assert.equal(matchesLabOrderFilters(order, { search: 'bh', priority: 'urgent', status: 'pending' }), false);
+});
