@@ -73,6 +73,17 @@ import {
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
 import { matchLoggedInNurse, resolveValidEntityId } from '../services/nurseIdentityRules';
+import {
+  unwrapApiObject,
+  unwrapApiPaginated,
+  isCollectedSampleStatus,
+  resolveLabOrderEffectiveStatus,
+  formatLabStatusLabel,
+  selectBestSampleForOrder,
+  buildLabOrdersQueryParams,
+  matchesLabOrderPriority,
+  matchesLabOrderFilters,
+} from '../services/nurseLabStatusRules';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -108,7 +119,7 @@ interface EnhancedTestOrder {
   testType: string;
   testCode?: string;
   department?: string;
-  priority: 'routine' | 'urgent' | 'stat';
+  priority: string;
   status?: string;
   orderDate?: string;
   orderedAt?: string;
@@ -198,11 +209,19 @@ function priorityBadgeClass(priority?: string) {
 }
 
 function statusBadgeClass(status?: string) {
-  const s = (status || 'pending').toLowerCase();
-  if (s.includes('reject') || s.includes('declin') || s.includes('cancel')) return 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400';
-  if (s.includes('appr')) return 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400';
-  if (s.includes('complete')) return 'bg-purple-50 dark:bg-purple-500/10 border-purple-200 dark:border-purple-500/20 text-purple-700 dark:text-purple-400';
-  if (s.includes('progress') || s.includes('collect')) return 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20 text-blue-700 dark:text-blue-400';
+  const s = (status || 'pending').toLowerCase().trim();
+  if (s.includes('reject') || s.includes('declin') || s.includes('cancel')) {
+    return 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400';
+  }
+  if (s.includes('collect') || s.includes('appr') || s.includes('verif')) {
+    return 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400';
+  }
+  if (s.includes('complete')) {
+    return 'bg-purple-50 dark:bg-purple-500/10 border-purple-200 dark:border-purple-500/20 text-purple-700 dark:text-purple-400';
+  }
+  if (s.includes('progress') || s.includes('transit') || s.includes('receiv') || s.includes('process')) {
+    return 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20 text-blue-700 dark:text-blue-400';
+  }
   return 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400';
 }
 
@@ -326,8 +345,12 @@ export function NurseLabPage() {
   const [tab, setTab] = useState<'requests' | 'reports'>('requests');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
+  const [priorityFilter, setPriorityFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [searchingOrders, setSearchingOrders] = useState(false);
+  const [searchedOrders, setSearchedOrders] = useState<EnhancedTestOrder[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -347,6 +370,20 @@ export function NurseLabPage() {
   const [loadingReports, setLoadingReports] = useState(false);
   const [reportScope, setReportScope] = useState<'all' | 'assigned'>('all');
 
+  const assignedPatientsRef = useRef<any[]>([]);
+  assignedPatientsRef.current = assignedPatients;
+  const backendPatientsRef = useRef<any[]>([]);
+  backendPatientsRef.current = backendPatients;
+  const ordersRef = useRef<EnhancedTestOrder[]>([]);
+  ordersRef.current = orders;
+  const samplesRef = useRef<EnhancedLabSample[]>([]);
+  samplesRef.current = samples;
+  const rawSampleLookupRef = useRef<Map<number, any>>(new Map());
+  const orderQuerySeqRef = useRef(0);
+  const hasActiveOrderQueryRef = useRef(false);
+  const reportQuerySeqRef = useRef(0);
+  const hasActiveReportQueryRef = useRef(false);
+
   // Sample Detail Modal state - GET /api/v1/lab/samples/{sample_id}
   const [selectedSample, setSelectedSample] = useState<EnhancedLabSample | null>(null);
   const [isSampleDetailModalOpen, setIsSampleDetailModalOpen] = useState(false);
@@ -360,6 +397,10 @@ export function NurseLabPage() {
   const labTestsByNameRef = useRef<Map<string, any>>(new Map());
   const doctorsLookupRef = useRef<Map<number, string>>(new Map());
   const departmentsLookupRef = useRef<Map<number, string>>(new Map());
+  const availableNursesRef = useRef<any[]>([]);
+  availableNursesRef.current = availableNurses;
+  // Preserves newly collected samples against momentary stale refresh responses
+  const recentlyCollectedSamplesRef = useRef<Map<number, any>>(new Map());
 
   // Sample Collection Modal state - POST /api/v1/lab/samples
   const [collectingOrder, setCollectingOrder] = useState<EnhancedTestOrder | null>(null);
@@ -441,6 +482,220 @@ export function NurseLabPage() {
 
 
 
+  const fetchAllPages = useCallback(
+    async (
+      fetcher: (params: { page: number; size: number }) => Promise<any>,
+      maxPages = 10
+    ): Promise<any[]> => {
+      const firstRes = await fetcher({ page: 1, size: 20 });
+      const firstPage = unwrapApiPaginated(firstRes);
+      const allItems = [...firstPage.items];
+      const totalPages = Math.min(firstPage.pages, maxPages);
+      if (totalPages > 1) {
+        const rest = await Promise.allSettled(
+          Array.from({ length: totalPages - 1 }, (_, i) => fetcher({ page: i + 2, size: 20 }))
+        );
+        rest.forEach((entry) => {
+          if (entry.status === 'fulfilled' && entry.value) {
+            allItems.push(...unwrapApiPaginated(entry.value).items);
+          }
+        });
+      }
+      const seenIds = new Set<string>();
+      return allItems.filter((item) => {
+        const key = item?.id !== undefined && item?.id !== null ? String(item.id) : '';
+        if (!key) return true;
+        if (seenIds.has(key)) return false;
+        seenIds.add(key);
+        return true;
+      });
+    },
+    []
+  );
+
+  const patchOrderInLists = useCallback(
+    (updater: (list: EnhancedTestOrder[]) => EnhancedTestOrder[]) => {
+      setOrders(updater);
+      setSearchedOrders((prev) => (prev ? updater(prev) : null));
+    },
+    []
+  );
+
+  const mapRawLabOrders = useCallback(
+    (
+      rawOrdersList: any[],
+      sampleMap: Map<number, any>,
+      assignedPatList: any[],
+      hospPatList: any[]
+    ): EnhancedTestOrder[] => {
+      const resolvePat = (pId: any) => {
+        if (!pId) return { name: '', code: '', room: '—' };
+        const sId = String(pId);
+        const found =
+          assignedPatList.find((p) => String(p.id || (p as any).dbId) === sId) ||
+          hospPatList.find((p) => String(p.id || (p as any).dbId) === sId);
+        if (found) {
+          const fullName = `${found.first_name || ''} ${found.last_name || ''}`.trim() || found.name;
+          const code = found.patient_code || `P-${found.id || (found as any).dbId}`;
+          const room =
+            found.bed_allocation?.bed_number ||
+            found.room ||
+            found.ward ||
+            (found.bed_allocation ? `Bed ${found.bed_allocation.bed_id}` : '—');
+          return { name: fullName || `Patient #${sId}`, code, room };
+        }
+        return { name: `Patient #${sId}`, code: `P-${sId}`, room: '—' };
+      };
+
+      return rawOrdersList.map((item, idx) => {
+        const pInfo = resolvePat(item.patient_id);
+        const orderIdNum = Number(
+          item.id || item.order_id || item.test_order_id || (item as any).orderId || (item as any).testOrderId || 0
+        );
+        const recentSample = orderIdNum ? recentlyCollectedSamplesRef.current.get(orderIdNum) : undefined;
+        const linkedSample =
+          recentSample ||
+          (orderIdNum ? sampleMap.get(orderIdNum) : sampleMap.get(Number(item.id)));
+
+        const testId = Number(item?.lab_test_id || item?.test_id || linkedSample?.lab_test_id || 0);
+        const candidateTestName =
+          item?.lab_test?.test_name ||
+          item?.test_name ||
+          item?.test_type ||
+          item?.testType ||
+          linkedSample?.test_name ||
+          linkedSample?.test_type ||
+          '';
+        const matchedTest =
+          item?.lab_test ||
+          (testId ? labTestsByIdRef.current.get(testId) : undefined) ||
+          (candidateTestName
+            ? labTestsByNameRef.current.get(String(candidateTestName).trim().toLowerCase())
+            : undefined);
+
+        const testName = matchedTest?.test_name || candidateTestName || 'Laboratory Test';
+        const testCode =
+          item?.lab_test?.test_code ||
+          matchedTest?.test_code ||
+          item?.test_code ||
+          linkedSample?.test_code ||
+          '—';
+
+        const deptId = Number(item?.department_id || matchedTest?.department_id || 0);
+        const department =
+          item?.department_name ||
+          item?.department ||
+          item?.lab_test?.department ||
+          matchedTest?.department ||
+          (deptId ? departmentsLookupRef.current.get(deptId) : undefined) ||
+          item?.lab_test?.category ||
+          matchedTest?.category ||
+          linkedSample?.department ||
+          '—';
+
+        const rawTurnaroundHours =
+          item?.lab_test?.turnaround_hours ??
+          matchedTest?.turnaround_hours ??
+          item?.turnaround_hours;
+        const turnaroundTime =
+          rawTurnaroundHours !== undefined && rawTurnaroundHours !== null && rawTurnaroundHours !== ''
+            ? `${rawTurnaroundHours} hrs`
+            : item?.turnaround_time || item?.eta || linkedSample?.turnaround_time || '—';
+
+        const docId = Number(item?.doctor_id || linkedSample?.doctor_id || 0);
+        const orderedBy =
+          item?.doctor_name ||
+          item?.ordered_by ||
+          (docId ? doctorsLookupRef.current.get(docId) : undefined) ||
+          item?.doctor?.name ||
+          linkedSample?.doctor_name ||
+          item?.created_by_name ||
+          '—';
+        const doctorCode =
+          item?.doctor_code ||
+          item?.doctor?.doctor_code ||
+          linkedSample?.doctor_code ||
+          '';
+        const rawCreatedById = item?.created_by ?? linkedSample?.created_by;
+        const createdBy =
+          item?.created_by_name ||
+          linkedSample?.created_by_name ||
+          (rawCreatedById !== undefined && rawCreatedById !== null && rawCreatedById !== ''
+            ? `#${rawCreatedById}`
+            : '—');
+
+        const orderedAt =
+          item?.ordered_at ||
+          item?.created_at ||
+          item?.order_date ||
+          linkedSample?.ordered_at ||
+          linkedSample?.created_at ||
+          '—';
+        const appointmentId =
+          item?.appointment_id !== undefined && item?.appointment_id !== null
+            ? item.appointment_id
+            : linkedSample?.appointment_id !== undefined && linkedSample?.appointment_id !== null
+            ? linkedSample.appointment_id
+            : '—';
+        const sampleType =
+          linkedSample?.sample_type ||
+          item?.sample_type ||
+          item?.lab_test?.sample_type ||
+          matchedTest?.sample_type ||
+          '—';
+        const priority = String(item?.priority || linkedSample?.priority || 'normal').toLowerCase();
+
+        const isSampleCollected =
+          Boolean(linkedSample) ||
+          isCollectedSampleStatus(item.status) ||
+          Boolean(item.sample_collected) ||
+          Boolean(item.sample_id || item.sampleId || item.sample_code);
+        const effectiveStatus = resolveLabOrderEffectiveStatus({
+          orderStatus: item.status,
+          sampleStatus: linkedSample?.status,
+          sampleCollected: isSampleCollected,
+        });
+
+        return {
+          id: String(item.id || item.order_id || item.test_order_id || `TO-${100 + idx}`),
+          testOrderId: orderIdNum || undefined,
+          orderNumber: item.order_number,
+          patientId: String(item.patient_id || ''),
+          patientName: item.patient_name || item.patientName || pInfo.name,
+          patientCode: item.patient_code || pInfo.code,
+          testType: testName,
+          testCode,
+          department,
+          priority,
+          status: effectiveStatus,
+          orderDate: item.order_date || (item.created_at ? item.created_at.split('T')[0] : '2026-10-21'),
+          orderedAt,
+          orderedBy,
+          doctorCode,
+          createdBy,
+          appointmentId,
+          turnaroundTime,
+          createdAt: item.created_at || item.order_date || new Date().toISOString(),
+          sampleCollected: isSampleCollected,
+          sampleId: linkedSample?.id || item.sample_id || item.sampleId,
+          sampleCode: linkedSample?.sample_code || item.sample_code,
+          sampleStatus: effectiveStatus,
+          sampleVolume: linkedSample?.volume,
+          sampleNotes: linkedSample?.notes || item.notes || item.instructions,
+          eta: turnaroundTime,
+          doctorName: orderedBy,
+          doctorInstruction: item.instructions || item.clinical_notes || item.notes || '—',
+          room: pInfo.room || item.room || '—',
+          sampleType,
+          collectedAt: linkedSample?.collected_at
+            ? new Date(linkedSample.collected_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : undefined,
+        };
+      });
+    },
+    []
+  );
+
   // Fetch live assigned patients, orders, samples & reports in one deduplicated API batch
   const handleRefresh = useCallback(
     async (isManual = false) => {
@@ -451,15 +706,7 @@ export function NurseLabPage() {
         setLoading(true);
       }
 
-      const unwrapItems = (res: any): any[] => {
-        const d: any = res?.data ?? res;
-        if (Array.isArray(d?.data?.items)) return d.data.items;
-        if (Array.isArray(d?.items)) return d.items;
-        if (Array.isArray(res?.items)) return res.items;
-        if (Array.isArray(d?.data)) return d.data;
-        if (Array.isArray(d)) return d;
-        return [];
-      };
+      const unwrapItems = (res: any): any[] => unwrapApiPaginated(res).items;
 
       try {
         // Fetch all core datasets in a single parallel batch instead of sequential waves or N+1 per-patient calls
@@ -475,11 +722,11 @@ export function NurseLabPage() {
         ] = await Promise.allSettled([
           listNursePatientsApi(nurseId, { page: 1, size: 100 }),
           listPatientsApi({ page: 1, size: 200 }),
-          listLabOrdersApi({ page: 1, size: 200 }),
+          fetchAllPages((p) => listLabOrdersApi(p)),
           listLabTestsApi({ page: 1, size: 200 }),
           listDoctorsApi({ page: 1, size: 200 }),
           listDepartmentsApi({ page: 1, size: 200 }),
-          listLabSamplesApi({ page: 1, size: 200 }),
+          fetchAllPages((p) => listLabSamplesApi(p)),
           listLabReportsApi({ page: 1, size: 200 }),
         ]);
 
@@ -730,13 +977,50 @@ export function NurseLabPage() {
         };
 
         // 4. Samples mapping
-        const rawSamplesList: any[] = resSamplesSettled.status === 'fulfilled' ? unwrapItems(resSamplesSettled.value) : [];
-        const sampleLookup = new Map<number, any>();
-        rawSamplesList.forEach(s => {
-          if (s.test_order_id) {
-            sampleLookup.set(Number(s.test_order_id), s);
+        const fetchedSamplesList: any[] =
+          resSamplesSettled.status === 'fulfilled'
+            ? (Array.isArray(resSamplesSettled.value)
+                ? resSamplesSettled.value
+                : unwrapItems(resSamplesSettled.value))
+            : [];
+
+        // Reconcile newly collected local samples against backend list
+        const rawSamplesList: any[] = [...fetchedSamplesList];
+        const fetchedOrderIds = new Set(
+          fetchedSamplesList.map((s) => Number(s.test_order_id || 0)).filter((id) => id > 0)
+        );
+        recentlyCollectedSamplesRef.current.forEach((cachedSample, cachedOrderId) => {
+          if (fetchedOrderIds.has(cachedOrderId)) {
+            recentlyCollectedSamplesRef.current.delete(cachedOrderId);
+          } else {
+            rawSamplesList.push(cachedSample);
           }
         });
+
+        const sampleLookup = new Map<number, any>();
+        rawSamplesList.forEach(s => {
+          const sOrderId = Number(s.test_order_id || 0);
+          if (sOrderId > 0 && !sampleLookup.has(sOrderId)) {
+            const best = selectBestSampleForOrder(rawSamplesList, sOrderId) || s;
+            sampleLookup.set(sOrderId, best);
+          }
+        });
+        rawSampleLookupRef.current = sampleLookup;
+
+        const resolveSampleNurseLabel = (collectedByVal: any): string => {
+          if (collectedByVal === undefined || collectedByVal === null || collectedByVal === '' || collectedByVal === '—') {
+            return nurseDisplayNameRef.current;
+          }
+          const num = Number(String(collectedByVal).replace(/\D/g, ''));
+          if (!isNaN(num) && num > 0) {
+            const matchedNurse = availableNursesRef.current.find(
+              (n) => Number(n.id) === num || Number(n.user_id) === num
+            );
+            if (matchedNurse?.name) return matchedNurse.name;
+            return `Nurse #${num}`;
+          }
+          return String(collectedByVal);
+        };
 
         const mappedSamples: EnhancedLabSample[] = rawSamplesList.map((s, idx) => {
           const linkedOrder = orderLookup.get(Number(s.test_order_id));
@@ -756,6 +1040,12 @@ export function NurseLabPage() {
             s.patient_code ||
             (pInfo.patientObj ? pInfo.code : '') ||
             (effectivePatientId ? `P-${effectivePatientId}` : `SMP-${s.id || idx + 100}`);
+
+          const resolvedSampleStatus = resolveLabOrderEffectiveStatus({
+            orderStatus: linkedOrder?.status,
+            sampleStatus: s.status,
+            sampleCollected: true,
+          });
 
           return {
             id: Number(s.id) || String(s.id || `SMP-${idx + 1}`),
@@ -783,8 +1073,8 @@ export function NurseLabPage() {
               ? new Date(s.collection_date).toLocaleString()
               : '—',
             collectionDate: s.collection_date || s.collected_at || '',
-            collectedBy: s.collected_by ? `Nurse #${s.collected_by}` : nurseDisplayNameRef.current,
-            status: s.status?.toLowerCase() || linkedOrder?.status?.toLowerCase() || 'collected',
+            collectedBy: resolveSampleNurseLabel(s.collected_by),
+            status: resolvedSampleStatus,
             volume: s.volume || '—',
             notes: s.notes || linkedOrder?.notes || linkedOrder?.instructions || '—',
             doctorName: meta.orderedBy,
@@ -796,57 +1086,12 @@ export function NurseLabPage() {
         // 5. Orders mapping + synthetic fallback from orphan samples
         let combinedOrders: EnhancedTestOrder[] = [];
         if (rawOrdersList.length > 0) {
-          combinedOrders = rawOrdersList.map((item, idx) => {
-            const pInfo = resolvePatientInfo(item.patient_id);
-            const orderIdNum = Number(item.id || item.order_id || item.test_order_id || (item as any).orderId || (item as any).testOrderId || 0);
-            const linkedSample = orderIdNum ? sampleLookup.get(orderIdNum) : sampleLookup.get(Number(item.id));
-            const meta = extractOrderMeta(item, linkedSample);
-            const isSampleCollected =
-              Boolean(linkedSample) ||
-              item.status?.toLowerCase() === 'collected' ||
-              item.status?.toLowerCase() === 'in_progress' ||
-              Boolean(item.sample_collected);
-
-            return {
-              id: String(item.id || item.order_id || item.test_order_id || `TO-${100 + idx}`),
-              testOrderId: orderIdNum || undefined,
-              orderNumber: item.order_number,
-              patientId: String(item.patient_id || ''),
-              patientName: item.patient_name || item.patientName || pInfo.name,
-              patientCode: item.patient_code || pInfo.code,
-              testType: meta.testName,
-              testCode: meta.testCode,
-              department: meta.department,
-              priority: (meta.priority || 'routine') as 'routine' | 'urgent' | 'stat',
-              status: item.status || (isSampleCollected ? 'In Progress' : 'Pending'),
-              orderDate: item.order_date || (item.created_at ? item.created_at.split('T')[0] : '2026-10-21'),
-              orderedAt: meta.orderedAt,
-              orderedBy: meta.orderedBy,
-              doctorCode: meta.doctorCode,
-              createdBy: meta.createdBy,
-              appointmentId: meta.appointmentId,
-              turnaroundTime: meta.turnaroundTime,
-              createdAt: item.created_at || item.order_date || new Date().toISOString(),
-              sampleCollected: isSampleCollected,
-              sampleId: linkedSample?.id || item.sample_id || item.sampleId,
-              sampleCode: linkedSample?.sample_code,
-              sampleStatus: linkedSample?.status || item.status || (isSampleCollected ? 'collected' : 'pending'),
-              sampleVolume: linkedSample?.volume,
-              sampleNotes: linkedSample?.notes || item.notes || item.instructions,
-              eta: meta.turnaroundTime,
-              doctorName: meta.orderedBy,
-              doctorInstruction:
-                item.instructions ||
-                item.clinical_notes ||
-                item.notes ||
-                '—',
-              room: pInfo.room || item.room || '—',
-              sampleType: meta.sampleType,
-              collectedAt: linkedSample?.collected_at
-                ? new Date(linkedSample.collected_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                : undefined,
-            };
-          });
+          combinedOrders = mapRawLabOrders(
+            rawOrdersList,
+            sampleLookup,
+            mergedAssigned,
+            fetchedHospitalPatients
+          );
         }
 
         if (rawSamplesList.length > 0) {
@@ -855,6 +1100,10 @@ export function NurseLabPage() {
             if (orderIdNum && !orderLookup.has(orderIdNum)) {
               const pInfo = resolvePatientInfo(s.patient_id);
               const meta = extractOrderMeta(null, s);
+              const effectiveStatus = resolveLabOrderEffectiveStatus({
+                sampleStatus: s.status,
+                sampleCollected: true,
+              });
               combinedOrders.push({
                 id: String(orderIdNum),
                 testOrderId: orderIdNum,
@@ -866,7 +1115,7 @@ export function NurseLabPage() {
                 testCode: meta.testCode,
                 department: meta.department,
                 priority: (meta.priority || 'routine') as 'routine' | 'urgent' | 'stat',
-                status: s.status || 'In Progress',
+                status: effectiveStatus,
                 orderDate: s.collection_date || (s.collected_at ? s.collected_at.split('T')[0] : '2026-10-21'),
                 orderedAt: meta.orderedAt,
                 orderedBy: meta.orderedBy,
@@ -876,8 +1125,9 @@ export function NurseLabPage() {
                 turnaroundTime: meta.turnaroundTime,
                 createdAt: s.created_at || s.collected_at || new Date().toISOString(),
                 sampleCollected: true,
+                sampleId: s.id,
                 sampleCode: s.sample_code,
-                sampleStatus: s.status || 'collected',
+                sampleStatus: effectiveStatus,
                 sampleVolume: s.volume,
                 sampleNotes: s.notes,
                 eta: meta.turnaroundTime,
@@ -893,6 +1143,7 @@ export function NurseLabPage() {
           });
         }
         setOrders(combinedOrders);
+        setSearchedOrders(null);
 
         // 6. Reports mapping from the single initial batch
         const reportItems: any[] = resReportsSettled.status === 'fulfilled' ? unwrapItems(resReportsSettled.value) : [];
@@ -1034,7 +1285,7 @@ export function NurseLabPage() {
         }
       }
     },
-    [nurseId]
+    [nurseId, fetchAllPages, mapRawLabOrders]
   );
 
   // Dedicated function to fetch live lab reports directly from GET /api/v1/lab/reports
@@ -1180,6 +1431,214 @@ export function NurseLabPage() {
     handleRefresh(false);
   }, [nursesLoaded, nurseId, handleRefresh]);
 
+  // Live API search & filters for Test Requests (GET /api/v1/lab/orders?search=...&priority=...&status=...)
+  useEffect(() => {
+    if (!nursesLoaded || tab !== 'requests') return;
+
+    const trimmedSearch = search.trim();
+    const isDefaultQuery = !trimmedSearch && priorityFilter === 'All' && statusFilter === 'All';
+
+    if (isDefaultQuery && !hasActiveOrderQueryRef.current) {
+      return;
+    }
+
+    hasActiveOrderQueryRef.current = !isDefaultQuery;
+    const seq = ++orderQuerySeqRef.current;
+
+    const timer = window.setTimeout(async () => {
+      setSearchingOrders(true);
+      try {
+        // Backend stores initial orders as "ordered"; map UI "pending" filter accordingly
+        const apiStatusParam =
+          statusFilter === 'pending'
+            ? 'ordered'
+            : statusFilter !== 'All'
+            ? statusFilter
+            : undefined;
+
+        const baseParams = buildLabOrdersQueryParams({
+          page: 1,
+          size: 20,
+          search: trimmedSearch,
+          priority: priorityFilter,
+          status: apiStatusParam,
+        });
+
+        const [ordersResSettled, samplesResSettled] = await Promise.allSettled([
+          fetchAllPages((p) => listLabOrdersApi({ ...baseParams, page: p.page, size: p.size })),
+          statusFilter === 'collected'
+            ? fetchAllPages((p) => listLabSamplesApi({ ...p, status: 'collected' }))
+            : Promise.resolve(null),
+        ]);
+
+        if (seq !== orderQuerySeqRef.current) return;
+
+        // Merge any freshly fetched samples into rawSampleLookupRef
+        const mergedSampleMap = new Map(rawSampleLookupRef.current);
+        if (samplesResSettled.status === 'fulfilled' && Array.isArray(samplesResSettled.value)) {
+          samplesResSettled.value.forEach((s: any) => {
+            const sOrderId = Number(s?.test_order_id || 0);
+            if (sOrderId > 0) {
+              mergedSampleMap.set(sOrderId, s);
+            }
+          });
+        }
+
+        const rawItems =
+          ordersResSettled.status === 'fulfilled' && Array.isArray(ordersResSettled.value)
+            ? ordersResSettled.value
+            : null;
+
+        if (rawItems !== null) {
+          // If backend returned 0 orders for status=collected because test_orders.status stays "ordered",
+          // keep collected orders resolved from full orders + collected samples so the filtered view works accurately.
+          if (statusFilter === 'collected' && rawItems.length === 0 && ordersRef.current.length > 0) {
+            const collectedFromKnown = ordersRef.current.filter((o) =>
+              matchesLabOrderFilters(o, {
+                search: trimmedSearch,
+                priority: priorityFilter,
+                status: 'collected',
+              })
+            );
+            setSearchedOrders(collectedFromKnown);
+            return;
+          }
+
+          const mapped = mapRawLabOrders(
+            rawItems,
+            mergedSampleMap,
+            assignedPatientsRef.current,
+            backendPatientsRef.current
+          );
+
+          if (isDefaultQuery) {
+            setOrders((prev) => {
+              // Preserve synthetic orphan sample orders if any
+              const mappedIds = new Set(mapped.map((m) => m.id));
+              const extras = prev.filter((p) => !mappedIds.has(p.id) && p.orderNumber?.startsWith('ORD-'));
+              return [...mapped, ...extras];
+            });
+            setSearchedOrders(null);
+          } else {
+            setSearchedOrders(mapped);
+          }
+        }
+      } catch (err) {
+        console.warn('Lab order search API error:', err);
+      } finally {
+        if (seq === orderQuerySeqRef.current) {
+          setSearchingOrders(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [tab, search, priorityFilter, statusFilter, nursesLoaded, fetchAllPages, mapRawLabOrders]);
+
+  // Live API search & status filter for Lab Reports (GET /api/v1/lab/reports)
+  useEffect(() => {
+    if (!nursesLoaded || tab !== 'reports' || !hasLoadedReportsRef.current) return;
+
+    const trimmedSearch = search.trim();
+    const isDefaultQuery = !trimmedSearch && filter === 'All';
+
+    if (isDefaultQuery && !hasActiveReportQueryRef.current) {
+      return;
+    }
+
+    hasActiveReportQueryRef.current = !isDefaultQuery;
+    const seq = ++reportQuerySeqRef.current;
+
+    const timer = window.setTimeout(async () => {
+      setLoadingReports(true);
+      try {
+        const reportParams: Record<string, any> = { page: 1, size: 20 };
+        if (trimmedSearch) reportParams.search = trimmedSearch;
+        if (filter !== 'All' && filter !== 'Critical') {
+          reportParams.status = filter.toLowerCase();
+        }
+        const resReports = await listLabReportsApi(reportParams);
+        if (seq !== reportQuerySeqRef.current) return;
+
+        const reportItems = unwrapApiPaginated(resReports).items;
+        if (Array.isArray(reportItems) && (reportItems.length > 0 || isDefaultQuery)) {
+          const mappedReports: EnhancedLabReport[] = reportItems.map((r: any, idx: number) => {
+            const linkedOrder = ordersRef.current.find(
+              (o) => Number(o.id) === Number(r.test_order_id) || o.testOrderId === Number(r.test_order_id)
+            );
+            const linkedSample = samplesRef.current.find((s) => Number(s.testOrderId) === Number(r.test_order_id));
+            const effectivePatientId = r.patient_id || linkedOrder?.patientId || '';
+            const displayPatientName =
+              r.patient_name ||
+              linkedOrder?.patientName ||
+              linkedSample?.patientName ||
+              (effectivePatientId ? `Patient #${effectivePatientId}` : '—');
+            const displayPatientCode =
+              r.patient_code ||
+              linkedOrder?.patientCode ||
+              linkedSample?.patientCode ||
+              (effectivePatientId ? `P-${effectivePatientId}` : '—');
+            const displayResult =
+              r.summary ||
+              r.remarks ||
+              r.result ||
+              r.findings ||
+              (r.status === 'completed' || r.status === 'approved' ? 'Verified Diagnostic Report' : 'Specimen in analysis');
+            const statusVal = r.status?.toLowerCase() || 'pending';
+            const isCritical = Boolean(
+              r.is_critical ||
+                r.critical ||
+                statusVal === 'critical' ||
+                (displayResult && String(displayResult).toLowerCase().includes('critical')) ||
+                (r.remarks && String(r.remarks).toLowerCase().includes('critical'))
+            );
+            const rawDate = r.approved_at || r.generated_at || r.created_at || r.report_date;
+            return {
+              id: String(r.id || r.report_id || `LAB-${100 + idx}`),
+              reportNumber: r.report_number || `REP-2026-${String(r.id || idx + 100).padStart(4, '0')}`,
+              testOrderId: Number(r.test_order_id || linkedOrder?.id || 0),
+              patientId: String(effectivePatientId || ''),
+              patientName: displayPatientName,
+              patientCode: displayPatientCode,
+              room: linkedOrder?.room || linkedSample?.room || '—',
+              testType: r.test_name || r.test_type || linkedOrder?.testType || linkedSample?.testType || 'Diagnostic Investigation',
+              orderedBy: r.doctor_name || r.ordered_by || linkedOrder?.doctorName || linkedSample?.doctorName || '—',
+              status: statusVal,
+              result: displayResult,
+              remarks: r.remarks || '',
+              date: rawDate ? (String(rawDate).includes('T') ? rawDate.split('T')[0] : new Date(rawDate).toLocaleDateString()) : '—',
+              critical: isCritical,
+              technicianVerifiedBy: r.technician_verified_by,
+              technicianVerifiedAt: r.technician_verified_at,
+              technicianRemarks: r.technician_remarks,
+              doctorVerifiedBy: r.doctor_verified_by,
+              doctorVerifiedAt: r.doctor_verified_at,
+              doctorRemarks: r.doctor_remarks,
+              approvedBy: r.approved_by,
+              approvedAt: r.approved_at,
+              generatedAt: r.generated_at,
+              createdAt: r.created_at,
+              reportPath: r.report_path,
+            };
+          });
+          setReports(mappedReports);
+        }
+      } catch (err) {
+        console.warn('Lab report search API error:', err);
+      } finally {
+        if (seq === reportQuerySeqRef.current) {
+          setLoadingReports(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [tab, search, filter, nursesLoaded]);
+
   // Open Sample Collection Modal with intelligent doctor instruction handling
   const handleOpenCollectModal = (order: EnhancedTestOrder) => {
     setCollectingOrder(order);
@@ -1294,23 +1753,54 @@ export function NurseLabPage() {
     try {
       // 1. Trigger official Swagger API: POST /api/v1/lab/samples
       const res = await collectSampleApi(payload);
-      const resData = (res as any)?.data ?? res;
+      const resData = unwrapApiObject(res) || {};
       const sampleCode = resData?.sample_code || `SMP-${orderIdNum}`;
       const sampleId = resData?.id || Date.now();
+      const collectedStatus = resolveLabOrderEffectiveStatus({
+        sampleStatus: resData?.status,
+        sampleCollected: true,
+      });
+      const collectedByRaw = resData?.collected_by ?? nurseId;
+      const collectedAtIso = resData?.collected_at || isoDate;
+      const resolvedVolume = resData?.volume || defaultVolume;
+      const resolvedSampleType = resData?.sample_type || sampleType;
+      const resolvedNotes = resData?.notes ?? payload.notes ?? '—';
+
+      recentlyCollectedSamplesRef.current.set(orderIdNum, {
+        ...resData,
+        id: sampleId,
+        test_order_id: orderIdNum,
+        sample_code: sampleCode,
+        sample_type: resolvedSampleType,
+        status: collectedStatus,
+        collected_by: collectedByRaw,
+        collected_at: collectedAtIso,
+        collection_date: resData?.collection_date || isoDate,
+        volume: resolvedVolume,
+        notes: resolvedNotes,
+      });
+
+      const resolvedCollectorName = collectedByRaw
+        ? (availableNurses.find(
+            (n) => Number(n.id) === Number(collectedByRaw) || Number(n.user_id) === Number(collectedByRaw)
+          )?.name || `Nurse #${collectedByRaw}`)
+        : nurseDisplayName;
 
       // 2. Optimistically update local orders state so UI reflects collected immediately
-      setOrders(prev =>
+      patchOrderInLists(prev =>
         prev.map(o => {
           if (o.id === order.id || o.testOrderId === orderIdNum) {
             return {
               ...o,
+              status: collectedStatus,
               sampleCollected: true,
               sampleId,
               sampleCode,
-              sampleStatus: 'collected',
-              sampleType,
-              sampleVolume: defaultVolume,
-              collectedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              sampleStatus: collectedStatus,
+              sampleType: resolvedSampleType,
+              sampleVolume: resolvedVolume,
+              sampleNotes: resolvedNotes,
+              collectedAt: new Date(collectedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             };
           }
           return o;
@@ -1328,17 +1818,41 @@ export function NurseLabPage() {
         patientCode: order.patientCode || '',
         room: order.room,
         testType: order.testType,
-        sampleType,
-        collectedAt: new Date().toLocaleString(),
-        collectionDate: isoDate,
-        collectedBy: nurseId ? `Nurse #${nurseId}` : nurseDisplayName,
-        status: 'collected',
-        volume: defaultVolume,
-        notes: payload.notes || '—',
+        testCode: order.testCode,
+        department: order.department,
+        priority: order.priority,
+        turnaroundTime: order.turnaroundTime,
+        orderedBy: order.orderedBy,
+        doctorCode: order.doctorCode,
+        createdBy: order.createdBy,
+        orderedAt: order.orderedAt,
+        appointmentId: order.appointmentId,
+        sampleType: resolvedSampleType,
+        collectedAt: new Date(collectedAtIso).toLocaleString(),
+        collectionDate: resData?.collection_date || isoDate,
+        collectedBy: resolvedCollectorName,
+        status: collectedStatus,
+        volume: resolvedVolume,
+        notes: resolvedNotes || '—',
         doctorName: order.doctorName,
-        createdAt: isoDate,
+        createdAt: resData?.created_at || isoDate,
       };
       setSamples(prev => [newSample, ...prev.filter(s => s.testOrderId !== orderIdNum)]);
+      setSelectedSample(prev =>
+        prev && (Number(prev.testOrderId) === orderIdNum || prev.orderNumber === order.orderNumber)
+          ? {
+              ...prev,
+              id: sampleId,
+              sampleCode,
+              status: collectedStatus,
+              sampleType: resolvedSampleType,
+              volume: resolvedVolume,
+              notes: resolvedNotes || prev.notes,
+              collectedBy: resolvedCollectorName,
+              collectedAt: newSample.collectedAt,
+            }
+          : prev
+      );
 
       toast.success(
         `Sample collected & registered successfully! Specimen ID: ${sampleCode} (Order #${order.orderNumber || orderIdNum})`
@@ -1386,24 +1900,54 @@ export function NurseLabPage() {
 
     try {
       const res = await collectSampleApi(payload);
-      const resData = (res as any)?.data ?? res;
+      const resData = unwrapApiObject(res) || {};
       const sampleCode = resData?.sample_code || `SMP-${orderIdNum}`;
       const sampleId = resData?.id || Date.now();
+      const collectedStatus = resolveLabOrderEffectiveStatus({
+        sampleStatus: resData?.status,
+        sampleCollected: true,
+      });
+      const collectedByRaw = resData?.collected_by ?? nurseId;
+      const collectedAtIso = resData?.collected_at || isoDate;
+      const resolvedVolume = resData?.volume || sampleForm.volume?.trim() || '5 ml';
+      const resolvedSampleType = resData?.sample_type || sampleForm.sampleType;
+      const resolvedNotes = resData?.notes ?? sampleForm.notes ?? '';
+
+      recentlyCollectedSamplesRef.current.set(orderIdNum, {
+        ...resData,
+        id: sampleId,
+        test_order_id: orderIdNum,
+        sample_code: sampleCode,
+        sample_type: resolvedSampleType,
+        status: collectedStatus,
+        collected_by: collectedByRaw,
+        collected_at: collectedAtIso,
+        collection_date: resData?.collection_date || isoDate,
+        volume: resolvedVolume,
+        notes: resolvedNotes,
+      });
+
+      const resolvedCollectorName = collectedByRaw
+        ? (availableNurses.find(
+            (n) => Number(n.id) === Number(collectedByRaw) || Number(n.user_id) === Number(collectedByRaw)
+          )?.name || `Nurse #${collectedByRaw}`)
+        : nurseDisplayName;
 
       // Immediately reflect collection in local orders state
-      setOrders(prev =>
+      patchOrderInLists(prev =>
         prev.map(o => {
           if (o.id === collectingOrder.id || o.testOrderId === orderIdNum) {
             return {
               ...o,
+              status: collectedStatus,
               sampleCollected: true,
               sampleId: sampleId,
               sampleCode: sampleCode,
-              sampleStatus: 'collected',
-              sampleType: sampleForm.sampleType,
-              sampleVolume: sampleForm.volume,
-              sampleNotes: sampleForm.notes,
-              collectedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              sampleStatus: collectedStatus,
+              sampleType: resolvedSampleType,
+              sampleVolume: resolvedVolume,
+              sampleNotes: resolvedNotes,
+              collectedAt: new Date(collectedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             };
           }
           return o;
@@ -1421,36 +1965,61 @@ export function NurseLabPage() {
         patientCode: collectingOrder.patientCode || '',
         room: collectingOrder.room,
         testType: collectingOrder.testType,
-        sampleType: sampleForm.sampleType,
-        collectedAt: new Date().toLocaleString(),
-        collectionDate: isoDate,
-        collectedBy: nurseId ? `Nurse #${nurseId}` : 'Ward Nurse',
-        status: 'collected',
-        volume: sampleForm.volume || '5 ml',
-        notes: sampleForm.notes || '—',
+        testCode: collectingOrder.testCode,
+        department: collectingOrder.department,
+        priority: collectingOrder.priority,
+        turnaroundTime: collectingOrder.turnaroundTime,
+        orderedBy: collectingOrder.orderedBy,
+        doctorCode: collectingOrder.doctorCode,
+        createdBy: collectingOrder.createdBy,
+        orderedAt: collectingOrder.orderedAt,
+        appointmentId: collectingOrder.appointmentId,
+        sampleType: resolvedSampleType,
+        collectedAt: new Date(collectedAtIso).toLocaleString(),
+        collectionDate: resData?.collection_date || isoDate,
+        collectedBy: resolvedCollectorName,
+        status: collectedStatus,
+        volume: resolvedVolume,
+        notes: resolvedNotes || '—',
         doctorName: collectingOrder.doctorName,
-        createdAt: isoDate,
+        createdAt: resData?.created_at || isoDate,
       };
       setSamples(prev => [newSample, ...prev.filter(s => s.testOrderId !== orderIdNum)]);
+      setSelectedSample(prev =>
+        prev && (Number(prev.testOrderId) === orderIdNum || prev.orderNumber === collectingOrder.orderNumber)
+          ? {
+              ...prev,
+              id: sampleId,
+              sampleCode,
+              status: collectedStatus,
+              sampleType: resolvedSampleType,
+              volume: resolvedVolume,
+              notes: resolvedNotes || prev.notes,
+              collectedBy: resolvedCollectorName,
+              collectedAt: newSample.collectedAt,
+            }
+          : prev
+      );
 
       toast.success(
         `Sample collected & registered successfully! Specimen ID: ${sampleCode} (Order #${orderIdNum})`
       );
+
+      // Refresh live samples and orders immediately from backend
+      await handleRefresh(false);
     } catch (err: any) {
       console.warn('Backend collect sample API note:', err?.message || err);
       toast.error(err?.response?.data?.detail || err?.message || 'Failed to register sample collection. Please try again.');
     } finally {
       setIsSubmitting(false);
       setCollectingOrder(null);
-
-      // Refresh live samples and orders immediately from backend
-      await handleRefresh(false);
     }
   };
 
   // View and track sample for a specific test request (GET /api/v1/lab/samples/{sample_id} + GET /api/v1/lab/orders/{order_id})
   const handleTrackOrderSample = async (order: EnhancedTestOrder) => {
     const orderIdNum = Number(order.testOrderId || order.id || 0);
+    const cachedRecentSample = orderIdNum > 0 ? recentlyCollectedSamplesRef.current.get(orderIdNum) : undefined;
     const linkedSample = samples.find(
       s => s.testOrderId === orderIdNum ||
            s.testOrderId === Number(order.id) ||
@@ -1463,7 +2032,7 @@ export function NurseLabPage() {
       if (collectedByVal !== undefined && collectedByVal !== null && collectedByVal !== '' && collectedByVal !== '—') {
         const num = Number(String(collectedByVal).replace(/\D/g, ''));
         if (!isNaN(num) && num > 0) {
-          const matchedNurse = availableNurses.find(n => n.id === num || n.user_id === num);
+          const matchedNurse = availableNurses.find(n => Number(n.id) === num || Number(n.user_id) === num);
           if (matchedNurse?.name) return matchedNurse.name;
           return `Nurse #${num}`;
         }
@@ -1476,14 +2045,29 @@ export function NurseLabPage() {
     };
 
     const initialNotes =
+      (cachedRecentSample?.notes && String(cachedRecentSample.notes).trim() && cachedRecentSample.notes !== '—' ? cachedRecentSample.notes : '') ||
       (linkedSample?.notes && linkedSample.notes !== '—' ? linkedSample.notes : '') ||
       (order.sampleNotes && order.sampleNotes !== '—' ? order.sampleNotes : '') ||
       (order.doctorInstruction && order.doctorInstruction !== '—' ? order.doctorInstruction : '');
+
+    const initialHasSample = Boolean(
+      linkedSample ||
+      cachedRecentSample ||
+      order.sampleCollected ||
+      isCollectedSampleStatus(order.sampleStatus) ||
+      isCollectedSampleStatus(order.status)
+    );
+    const initialEffectiveStatus = resolveLabOrderEffectiveStatus({
+      orderStatus: order.status,
+      sampleStatus: cachedRecentSample?.status ?? linkedSample?.status ?? order.sampleStatus,
+      sampleCollected: initialHasSample,
+    });
 
     let baseSample: EnhancedLabSample;
     if (linkedSample) {
       baseSample = {
         ...linkedSample,
+        status: initialEffectiveStatus,
         testType: (!linkedSample.testType || linkedSample.testType === '—') ? order.testType : linkedSample.testType,
         testCode: (linkedSample.testCode && linkedSample.testCode !== '—') ? linkedSample.testCode : (order.testCode || '—'),
         department: (linkedSample.department && linkedSample.department !== '—') ? linkedSample.department : (order.department || '—'),
@@ -1505,17 +2089,20 @@ export function NurseLabPage() {
           linkedSample.appointmentId !== undefined && linkedSample.appointmentId !== null && linkedSample.appointmentId !== '—'
             ? linkedSample.appointmentId
             : (order.appointmentId ?? '—'),
-        sampleType: (linkedSample.sampleType && linkedSample.sampleType !== '—')
+        sampleType: (cachedRecentSample?.sample_type) || ((linkedSample.sampleType && linkedSample.sampleType !== '—')
           ? linkedSample.sampleType
-          : (order.sampleType && order.sampleType !== '—' ? order.sampleType : '—'),
+          : (order.sampleType && order.sampleType !== '—' ? order.sampleType : '—')),
         doctorName: (!linkedSample.doctorName || linkedSample.doctorName === '—') ? (order.doctorName || '—') : linkedSample.doctorName,
         notes: initialNotes,
         collectedAt: order.collectedAt || linkedSample.collectedAt || new Date().toISOString(),
+        collectedBy: cachedRecentSample?.collected_by
+          ? resolveNurseLabel(cachedRecentSample.collected_by, true)
+          : linkedSample.collectedBy,
       };
     } else {
       baseSample = {
-        id: order.sampleId || (order.sampleCode ? order.sampleCode : `SMP-${order.id}`),
-        sampleCode: order.sampleCode || `SMP-${order.id}`,
+        id: cachedRecentSample?.id || order.sampleId || (order.sampleCode ? order.sampleCode : `SMP-${order.id}`),
+        sampleCode: cachedRecentSample?.sample_code || order.sampleCode || `SMP-${order.id}`,
         testOrderId: orderIdNum,
         orderNumber: order.orderNumber,
         patientId: order.patientId,
@@ -1532,15 +2119,15 @@ export function NurseLabPage() {
         createdBy: order.createdBy || '—',
         orderedAt: order.orderedAt || order.createdAt || order.orderDate || '—',
         appointmentId: order.appointmentId ?? '—',
-        sampleType: order.sampleType && order.sampleType !== '—' ? order.sampleType : 'Blood (Venous / Whole Blood)',
-        collectedAt: order.collectedAt || ((order as any).collectionDate ? (order as any).collectionDate : new Date().toISOString()),
-        collectionDate: (order as any).collectionDate || new Date().toISOString(),
-        collectedBy: resolveNurseLabel(undefined, Boolean(order.sampleCollected)),
-        status: order.sampleStatus || order.status || (order.sampleCollected ? 'collected' : 'pending'),
-        volume: order.sampleVolume && order.sampleVolume !== '—' ? order.sampleVolume : '5 ml',
+        sampleType: cachedRecentSample?.sample_type || (order.sampleType && order.sampleType !== '—' ? order.sampleType : 'Blood (Venous / Whole Blood)'),
+        collectedAt: cachedRecentSample?.collected_at || order.collectedAt || ((order as any).collectionDate ? (order as any).collectionDate : new Date().toISOString()),
+        collectionDate: cachedRecentSample?.collection_date || (order as any).collectionDate || new Date().toISOString(),
+        collectedBy: resolveNurseLabel(cachedRecentSample?.collected_by, initialHasSample),
+        status: initialEffectiveStatus,
+        volume: cachedRecentSample?.volume || (order.sampleVolume && order.sampleVolume !== '—' ? order.sampleVolume : '5 ml'),
         notes: initialNotes,
         doctorName: order.doctorName,
-        createdAt: order.createdAt || new Date().toISOString(),
+        createdAt: cachedRecentSample?.created_at || order.createdAt || new Date().toISOString(),
       };
     }
 
@@ -1550,19 +2137,36 @@ export function NurseLabPage() {
     setIsSampleDetailModalOpen(true);
     setLoadingSampleDetail(true);
 
-    let rawSampleId = order.sampleId || linkedSample?.id;
+    let rawSampleId = cachedRecentSample?.id || order.sampleId || linkedSample?.id;
     let numericId = typeof rawSampleId === 'number' ? rawSampleId : parseInt(String(rawSampleId).replace(/\D/g, ''), 10);
+    let fallbackFoundSample: any = null;
 
     if (isNaN(numericId) || numericId <= 0) {
       try {
-        const listRes = await listLabSamplesApi({ page: 1, size: 200 });
-        const listData: any = (listRes as any)?.data ?? listRes;
-        const items = Array.isArray(listData?.items) ? listData.items : Array.isArray(listData) ? listData : [];
-        const found = items.find(
-          (s: any) => Number(s.test_order_id) === orderIdNum || Number(s.test_order_id) === Number(order.id) || (order.sampleCode && s.sample_code === order.sampleCode)
+        const firstListRes = await listLabSamplesApi({ page: 1, size: 20 });
+        const firstPage = unwrapApiPaginated(firstListRes);
+        const collectedPages = [...firstPage.items];
+        const totalPages = Math.min(firstPage.pages, 10);
+        if (totalPages > 1) {
+          const rest = await Promise.allSettled(
+            Array.from({ length: totalPages - 1 }, (_, i) => listLabSamplesApi({ page: i + 2, size: 20 }))
+          );
+          rest.forEach((entry) => {
+            if (entry.status === 'fulfilled' && entry.value) {
+              collectedPages.push(...unwrapApiPaginated(entry.value).items);
+            }
+          });
+        }
+        const found = selectBestSampleForOrder(
+          collectedPages,
+          orderIdNum || Number(order.id) || 0,
+          order.sampleCode
         );
-        if (found && found.id) {
-          numericId = Number(found.id);
+        if (found) {
+          fallbackFoundSample = found;
+          if (found.id) {
+            numericId = Number(found.id);
+          }
         }
       } catch (e) {
         console.warn('Could not locate sample by order id:', e);
@@ -1575,15 +2179,19 @@ export function NurseLabPage() {
     await Promise.allSettled([
       orderIdNum > 0
         ? getLabOrderByIdApi(orderIdNum).then(res => {
-            orderDetail = (res as any)?.data ?? res;
+            orderDetail = unwrapApiObject(res);
           })
         : Promise.resolve(),
       !isNaN(numericId) && numericId > 0
         ? getLabSampleByIdApi(numericId).then(res => {
-            sampleDetail = (res as any)?.data ?? res;
+            sampleDetail = unwrapApiObject(res);
           })
         : Promise.resolve(),
     ]);
+
+    if (!sampleDetail) {
+      sampleDetail = fallbackFoundSample || cachedRecentSample || null;
+    }
 
     if (orderDetail || sampleDetail) {
       const testId = Number(orderDetail?.lab_test_id || orderDetail?.test_id || sampleDetail?.lab_test_id || 0);
@@ -1668,12 +2276,18 @@ export function NurseLabPage() {
         baseSample.sampleType ||
         '—';
 
-      const resolvedStatus = (
-        sampleDetail?.status ||
-        orderDetail?.status ||
-        baseSample.status ||
-        'pending'
-      ).toLowerCase();
+      const hasCollectedSample = Boolean(
+        sampleDetail ||
+        linkedSample ||
+        order.sampleCollected ||
+        isCollectedSampleStatus(baseSample.status)
+      );
+
+      const resolvedStatus = resolveLabOrderEffectiveStatus({
+        orderStatus: orderDetail?.status,
+        sampleStatus: sampleDetail?.status ?? linkedSample?.status ?? (hasCollectedSample ? baseSample.status : undefined),
+        sampleCollected: hasCollectedSample,
+      });
 
       const resolvedNotes =
         (sampleDetail?.notes && String(sampleDetail.notes).trim() && sampleDetail.notes !== '—' ? sampleDetail.notes : '') ||
@@ -1685,7 +2299,9 @@ export function NurseLabPage() {
       const resolvedCollectedBy =
         sampleDetail?.collected_by !== undefined && sampleDetail?.collected_by !== null
           ? resolveNurseLabel(sampleDetail.collected_by, true)
-          : baseSample.collectedBy || '—';
+          : baseSample.collectedBy && baseSample.collectedBy !== '—'
+          ? baseSample.collectedBy
+          : resolveNurseLabel(undefined, hasCollectedSample);
 
       setSampleNotesInput(resolvedNotes);
       setSelectedSample(prev => ({
@@ -1716,6 +2332,35 @@ export function NurseLabPage() {
         patientName: orderDetail?.patient_name || order.patientName || baseSample.patientName,
         patientCode: order.patientCode || baseSample.patientCode,
       }));
+
+      // Keep orders table & KPIs synchronized if backend returned a collected sample not yet reflected in row state
+      if (hasCollectedSample) {
+        patchOrderInLists(prev =>
+          prev.map(o => {
+            const matchOrder =
+              (orderIdNum > 0 && (o.testOrderId === orderIdNum || Number(o.id) === orderIdNum)) ||
+              o.id === order.id;
+            if (!matchOrder) return o;
+            const needsSync =
+              !o.sampleCollected ||
+              o.status !== resolvedStatus ||
+              o.sampleStatus !== resolvedStatus ||
+              (!o.sampleCode && Boolean(sampleDetail?.sample_code));
+            if (!needsSync) return o;
+            return {
+              ...o,
+              status: resolvedStatus,
+              sampleCollected: true,
+              sampleId: sampleDetail?.id || o.sampleId,
+              sampleCode: sampleDetail?.sample_code || o.sampleCode,
+              sampleStatus: resolvedStatus,
+              sampleType: resolvedSampleType !== '—' ? resolvedSampleType : o.sampleType,
+              sampleVolume: sampleDetail?.volume || o.sampleVolume,
+              sampleNotes: resolvedNotes || o.sampleNotes,
+            };
+          })
+        );
+      }
     }
 
     setLoadingSampleDetail(false);
@@ -1761,12 +2406,23 @@ export function NurseLabPage() {
     try {
       await updateLabSampleApi(numericId, { status: 'in_transit' });
       const res = await getLabSampleByIdApi(numericId);
-      const detail: any = (res as any)?.data ?? res;
+      const detail = unwrapApiObject(res);
+      const nextStatus = resolveLabOrderEffectiveStatus({
+        sampleStatus: detail?.status || 'in_transit',
+        sampleCollected: true,
+      });
       setSelectedSample(prev => ({
         ...(prev || sample),
-        status: (detail?.status || 'in_transit').toLowerCase(),
+        status: nextStatus,
       }));
-      toast.success(`Specimen ${sample.sampleCode} dispatched! Status updated to In Transit`);
+      patchOrderInLists(prev =>
+        prev.map(o =>
+          o.testOrderId === sample.testOrderId || Number(o.id) === sample.testOrderId
+            ? { ...o, status: nextStatus, sampleStatus: nextStatus }
+            : o
+        )
+      );
+      toast.success(`Specimen ${sample.sampleCode} dispatched! Status updated to ${formatLabStatusLabel(nextStatus)}`);
       handleRefresh(false);
     } catch (err: any) {
       console.warn('Backend update sample API error:', err?.message || err);
@@ -1887,7 +2543,9 @@ export function NurseLabPage() {
   // Request KPI metrics
   const pendingCollection = assignedOrders.filter(o => !o.sampleCollected).length;
   const collectedCount = assignedOrders.filter(o => o.sampleCollected).length;
-  const statCount = assignedOrders.filter(o => o.priority === 'stat' || o.priority === 'urgent').length;
+  const statCount = assignedOrders.filter(
+    o => matchesLabOrderPriority(o.priority, 'stat') || matchesLabOrderPriority(o.priority, 'urgent')
+  ).length;
   const totalRequests = assignedOrders.length;
 
   // Report KPI metrics - accurately computed from displayReportsPool
@@ -1910,27 +2568,21 @@ export function NurseLabPage() {
       (r.remarks && (r.remarks.toLowerCase().includes('critical') || r.remarks.toLowerCase().includes('abnormal')))
   ).length;
 
-  // Filtered orders with search
+  // Filtered orders with live API search, Priority, Status & card filters
   const filteredOrders = useMemo(() => {
-    return assignedOrders.filter(o => {
-      const matchSearch =
-        o.patientName.toLowerCase().includes(search.toLowerCase()) ||
-        (o.patientCode && o.patientCode.toLowerCase().includes(search.toLowerCase())) ||
-        (o.sampleCode && o.sampleCode.toLowerCase().includes(search.toLowerCase())) ||
-        o.testType.toLowerCase().includes(search.toLowerCase()) ||
-        (o.doctorName && o.doctorName.toLowerCase().includes(search.toLowerCase())) ||
-        (o.doctorInstruction && o.doctorInstruction.toLowerCase().includes(search.toLowerCase()));
+    const sourceOrders =
+      searchedOrders !== null
+        ? searchedOrders.filter((o) => isPatientAssigned(o.patientId, o.patientCode, o.patientName))
+        : assignedOrders;
 
-      const matchFilter =
-        filter === 'All' ||
-        (filter === 'Pending' && !o.sampleCollected) ||
-        (filter === 'Collected' && o.sampleCollected) ||
-        (filter === 'STAT' && o.priority === 'stat') ||
-        (filter === 'Urgent' && o.priority === 'urgent');
-
-      return matchSearch && matchFilter;
-    });
-  }, [assignedOrders, search, filter]);
+    return sourceOrders.filter((o) =>
+      matchesLabOrderFilters(o, {
+        search,
+        priority: priorityFilter,
+        status: statusFilter,
+      })
+    );
+  }, [assignedOrders, searchedOrders, isPatientAssigned, search, priorityFilter, statusFilter]);
 
   // Filtered reports with search & status filters (All, Approved, Rejected, Pending, Critical, Completed)
   const filteredReports = useMemo(() => {
@@ -2045,6 +2697,10 @@ export function NurseLabPage() {
               onClick={() => {
                 setTab('requests');
                 setFilter('All');
+                setPriorityFilter('All');
+                setStatusFilter('All');
+                setSearchedOrders(null);
+                hasActiveOrderQueryRef.current = false;
                 setSearch('');
                 setCurrentPage(1);
               }}
@@ -2075,6 +2731,11 @@ export function NurseLabPage() {
               onClick={async () => {
                 setTab('reports');
                 setFilter('All');
+                setPriorityFilter('All');
+                setStatusFilter('All');
+                setSearchedOrders(null);
+                hasActiveOrderQueryRef.current = false;
+                hasActiveReportQueryRef.current = false;
                 setSearch('');
                 setCurrentPage(1);
                 if (!hasLoadedReportsRef.current) {
@@ -2119,11 +2780,14 @@ export function NurseLabPage() {
                   showAlertDot={pendingCollection > 0}
                   className={cn(
                     "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                    filter === 'Pending' && "ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20"
+                    statusFilter === 'pending' && "ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20"
                   )}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFilter(filter === 'Pending' ? 'All' : 'Pending')}
+                  onClick={() => {
+                    setStatusFilter(prev => (prev === 'pending' ? 'All' : 'pending'));
+                    setCurrentPage(1);
+                  }}
                 />
               </BentoCell>
 
@@ -2136,11 +2800,14 @@ export function NurseLabPage() {
                   color="emerald"
                   className={cn(
                     "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                    filter === 'Collected' && "ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20"
+                    statusFilter === 'collected' && "ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20"
                   )}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFilter(filter === 'Collected' ? 'All' : 'Collected')}
+                  onClick={() => {
+                    setStatusFilter(prev => (prev === 'collected' ? 'All' : 'collected'));
+                    setCurrentPage(1);
+                  }}
                 />
               </BentoCell>
 
@@ -2154,11 +2821,18 @@ export function NurseLabPage() {
                   showAlertDot={statCount > 0}
                   className={cn(
                     "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                    filter === 'STAT' && "ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20"
+                    (priorityFilter === 'stat' || priorityFilter === 'urgent') && "ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20"
                   )}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFilter(filter === 'STAT' ? 'All' : 'STAT')}
+                  onClick={() => {
+                    const hasStatOrders = assignedOrders.some(o => matchesLabOrderPriority(o.priority, 'stat'));
+                    const targetPriority = hasStatOrders ? 'stat' : 'urgent';
+                    setPriorityFilter(prev =>
+                      prev === 'stat' || prev === 'urgent' ? 'All' : targetPriority
+                    );
+                    setCurrentPage(1);
+                  }}
                 />
               </BentoCell>
 
@@ -2171,11 +2845,15 @@ export function NurseLabPage() {
                   color="blue"
                   className={cn(
                     "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                    filter === 'All' && "ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/50 dark:bg-blue-900/20"
+                    priorityFilter === 'All' && statusFilter === 'All' && "ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/50 dark:bg-blue-900/20"
                   )}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFilter('All')}
+                  onClick={() => {
+                    setPriorityFilter('All');
+                    setStatusFilter('All');
+                    setCurrentPage(1);
+                  }}
                 />
               </BentoCell>
             </BentoGrid>
@@ -2183,30 +2861,101 @@ export function NurseLabPage() {
             {/* Test Orders Table Container matching Lab UI */}
             <div className="w-full transition-colors overflow-hidden rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] shadow-xs">
               {/* Search & Filter Header */}
-              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 px-4 sm:px-5 py-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
-                <div className="relative flex-1 max-w-md">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
-                  <Input
-                    className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-sm placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                    placeholder="Search order, patient, test type..."
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                  />
+              <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-3 px-4 sm:px-5 py-4 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
+                    <Input
+                      className="pl-9 pr-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-sm placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      placeholder="Search order, patient, test type..."
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                    />
+                    {searchingOrders ? (
+                      <Loader2 size={14} className="absolute right-3 top-2.5 text-blue-600 dark:text-blue-400 animate-spin" />
+                    ) : search ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch('');
+                          setCurrentPage(1);
+                        }}
+                        className="absolute right-2.5 top-2 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 p-0.5 cursor-pointer"
+                        title="Clear search"
+                      >
+                        <X size={14} />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="nurse-lab-orders-priority-filter"
+                        className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0"
+                      >
+                        PRIORITY
+                      </label>
+                      <select
+                        id="nurse-lab-orders-priority-filter"
+                        value={priorityFilter}
+                        onChange={(e) => {
+                          setPriorityFilter(e.target.value);
+                          setCurrentPage(1);
+                        }}
+                        className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                      >
+                        <option value="All">All Priorities</option>
+                        <option value="normal">Normal</option>
+                        <option value="urgent">Urgent</option>
+                        <option value="stat">STAT / Critical</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="nurse-lab-orders-status-filter"
+                        className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0"
+                      >
+                        STATUS
+                      </label>
+                      <select
+                        id="nurse-lab-orders-status-filter"
+                        value={statusFilter}
+                        onChange={(e) => {
+                          setStatusFilter(e.target.value);
+                          setCurrentPage(1);
+                        }}
+                        className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                      >
+                        <option value="All">All Statuses</option>
+                        <option value="pending">Pending / Ordered</option>
+                        <option value="collected">Collected</option>
+                        <option value="in_transit">In Transit</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="approved">Approved</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                {filter !== 'All' && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-                      Filter: <span className="font-bold text-neutral-800 dark:text-white">{filter}</span>
-                    </span>
+
+                {(search.trim() !== '' || priorityFilter !== 'All' || statusFilter !== 'All') && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => { setFilter('All'); setCurrentPage(1); }}
+                      onClick={() => {
+                        setSearch('');
+                        setPriorityFilter('All');
+                        setStatusFilter('All');
+                        setCurrentPage(1);
+                      }}
                       className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold cursor-pointer underline"
                     >
-                      Reset to All
+                      Reset Filters
                     </button>
                   </div>
                 )}
@@ -2303,9 +3052,23 @@ export function NurseLabPage() {
                     key: 'status',
                     header: 'STATUS',
                     className: 'whitespace-nowrap min-w-[110px]',
-                    render: (r: EnhancedTestOrder) => (
-                      <StatusBadge status={r.sampleCollected ? 'Collected' : 'Pending'} />
-                    ),
+                    render: (r: EnhancedTestOrder) => {
+                      const effectiveStatus = resolveLabOrderEffectiveStatus({
+                        orderStatus: r.status,
+                        sampleStatus: r.sampleStatus,
+                        sampleCollected: r.sampleCollected,
+                      });
+                      return (
+                        <span
+                          className={cn(
+                            'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap',
+                            statusBadgeClass(effectiveStatus)
+                          )}
+                        >
+                          {formatLabStatusLabel(effectiveStatus)}
+                        </span>
+                      );
+                    },
                   },
                   {
                     key: 'actions',
@@ -3134,8 +3897,8 @@ export function NurseLabPage() {
 
                     <div>
                       <span className="text-neutral-500 dark:text-slate-400 block text-[10px] font-semibold uppercase mb-1">Status</span>
-                      <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize inline-flex items-center', statusBadgeClass(selectedSample.status))}>
-                        {selectedSample.status || '—'}
+                      <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-semibold border inline-flex items-center', statusBadgeClass(selectedSample.status))}>
+                        {formatLabStatusLabel(selectedSample.status)}
                       </span>
                     </div>
 

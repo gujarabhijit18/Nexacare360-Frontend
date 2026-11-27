@@ -30,6 +30,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import { resolveBackendLowStockCount } from '../services/pharmacyInventoryMixRules';
 import * as ApiModule from '@/api/api';
 
 const apiAny = ApiModule as any;
@@ -64,7 +65,20 @@ import {
 
 export function PharmacyReportsPage() {
   const { t } = useTranslation();
-  const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading, loadAllData, expiryCount: contextExpiryCount } = usePharmacy() as any;
+  const {
+    medicines,
+    invoices,
+    salesReport,
+    fetchSalesReport,
+    lowStockAlerts,
+    lowStockCount: contextLowStockCount,
+    lowStockApiSynced,
+    inventoryOverview,
+    fetchLowStockAlerts,
+    loading: contextLoading,
+    loadAllData,
+    expiryCount: contextExpiryCount,
+  } = usePharmacy() as any;
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [selectedReportType, setSelectedReportType] = useState<'sales' | 'inventory' | 'expiry' | 'profit_loss'>('sales');
   const [startDate, setStartDate] = useState<string>('');
@@ -870,6 +884,28 @@ export function PharmacyReportsPage() {
     }));
   }, [sortedCategories]);
 
+  const resolvedLowStockCount = useMemo(
+    () =>
+      resolveBackendLowStockCount({
+        lowStockApiTotal: lowStockApiSynced ? contextLowStockCount : null,
+        contextLowStockCount,
+        contextLowStockSynced: lowStockApiSynced,
+        dashboardSummary: inventoryApiData,
+        inventoryOverview,
+        lowStockAlerts,
+        medicines,
+        isApiMode: ApiModule.hasApiAccessToken(),
+      }),
+    [
+      lowStockApiSynced,
+      contextLowStockCount,
+      inventoryApiData,
+      inventoryOverview,
+      lowStockAlerts,
+      medicines,
+    ]
+  );
+
   // Inventory Status Distribution (Swagger PharmacyInventoryResponse > Items > Medicines)
   const liveInventoryReport = useMemo(() => {
     if (inventoryApiData?.status_distribution && Array.isArray(inventoryApiData.status_distribution) && inventoryApiData.status_distribution.length > 0) {
@@ -894,7 +930,7 @@ export function PharmacyReportsPage() {
     if (inventoryApiData && inventoryApiData.total_medicines !== undefined) {
       return [
         { name: 'Active', count: Number(inventoryApiData.active_medicines ?? 0) },
-        { name: 'Low Stock', count: Number(inventoryApiData.low_stock_medicines ?? 0) },
+        { name: 'Low Stock', count: resolvedLowStockCount },
         { name: 'Out of Stock', count: Number(inventoryApiData.out_of_stock_medicines ?? 0) },
         { name: 'Inactive', count: Number(inventoryApiData.inactive_medicines ?? 0) },
       ];
@@ -912,7 +948,7 @@ export function PharmacyReportsPage() {
       counts[st] = (counts[st] || 0) + 1;
     });
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
-  }, [inventoryApiData, inventoryItemsRows, medicines]);
+  }, [inventoryApiData, inventoryItemsRows, medicines, resolvedLowStockCount]);
 
   // Inventory Stock Metrics (API > Calculated)
   const inventoryCounts = useMemo(() => {
@@ -937,13 +973,13 @@ export function PharmacyReportsPage() {
       totalMedicines: Number(inventoryApiData?.total_medicines ?? inventoryApiData?.totalMedicines ?? inventoryApiData?.total_items_count ?? totalItems),
       activeMedicines: Number(inventoryApiData?.active_medicines ?? inventoryApiData?.activeMedicines ?? inventoryApiData?.in_stock_count ?? inStock),
       inactiveMedicines: Number(inventoryApiData?.inactive_medicines ?? inventoryApiData?.inactiveMedicines ?? 0),
-      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_alerts ?? inventoryApiData?.low_stock_count ?? inventoryApiData?.low_stock ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
+      lowStockMedicines: resolvedLowStockCount,
       outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
       totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
       expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? inventoryApiData?.expiring_soon ?? (expiryAlertsList && expiryAlertsList.length > 0 ? expiryAlertsList.length : expiringSoon)),
       expired: Number(inventoryApiData?.expired_count ?? inventoryApiData?.expired ?? expired),
     };
-  }, [inventoryApiData, medicines, lowStockAlerts, expiryAlertsList]);
+  }, [inventoryApiData, medicines, resolvedLowStockCount, expiryAlertsList]);
 
   // Expiry Pipeline & Expiration Risk (Swagger PharmacyExpiryResponse.items > Alerts > Medicines)
   const liveExpiryRows = useMemo(() => {

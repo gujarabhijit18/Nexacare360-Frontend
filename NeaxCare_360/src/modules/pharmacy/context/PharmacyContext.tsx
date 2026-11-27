@@ -92,6 +92,7 @@ interface PharmacyContextType {
   inventoryItems: any[];
   lowStockAlerts: LowStockAlertItem[];
   lowStockCount: number;
+  lowStockApiSynced: boolean;
   expiryAlerts: ExpiryAlertItem[];
   expiryCount: number;
   totalMedicinesCount: number;
@@ -1445,6 +1446,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     : pathPage;
   const isApi = hasApiAccessToken();
   const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const medicinesRef = useRef<Medicine[]>(medicines);
+  medicinesRef.current = medicines;
   const [totalMedicinesCount, setTotalMedicinesCount] = useState<number>(0);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -1462,6 +1465,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [inventoryOverview, setInventoryOverview] = useState<InventoryOverview | null>(null);
   const [lowStockAlerts, setLowStockAlerts] = useState<LowStockAlertItem[]>([]);
   const [lowStockCount, setLowStockCount] = useState<number>(0);
+  const [lowStockApiSynced, setLowStockApiSynced] = useState<boolean>(false);
   const [expiryAlerts, setExpiryAlerts] = useState<ExpiryAlertItem[]>([]);
   const [expiryCount, setExpiryCount] = useState<number>(0);
   const [isApiOffline, setIsApiOffline] = useState(false);
@@ -1485,11 +1489,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let apiItems: any[] = [];
     let warehouseItems: any[] = [];
     let apiTotal: number | null = null;
+    let apiFetched = false;
     if (hasApiAccessToken()) {
       try {
+        clearApiCache('/pharmacy/low-stock');
         clearApiCache('/inventory/reorder-alerts');
         const [lowStockRes, invItemsRes] = await Promise.allSettled([
-          (getReorderAlertsApi as any) ? (getReorderAlertsApi as any)({ page: 1, size: 50 }) : Promise.resolve(null),
+          (getLowStockAlertsApi as any) ? (getLowStockAlertsApi as any)({ page: 1, size: 500 }) : Promise.resolve(null),
           (listInventoryItemsApi as any) ? (listInventoryItemsApi as any)({ page: 1, size: 200 }) : Promise.resolve(null),
         ]);
 
@@ -1519,18 +1525,21 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (lowStockRes.status === 'fulfilled' && lowStockRes.value) {
+          apiFetched = true;
           const raw: any = lowStockRes.value?.data ?? lowStockRes.value;
           const parsed = Number(
-            raw?.total ??
-            raw?.total_count ??
-            raw?.totalCount ??
-            raw?.count ??
-            (lowStockRes.value as any)?.total ??
             (lowStockRes.value as any)?.total_count ??
-            (lowStockRes.value as any)?.count
+            (lowStockRes.value as any)?.total ??
+            (lowStockRes.value as any)?.count ??
+            raw?.total_count ??
+            raw?.total ??
+            raw?.totalCount ??
+            raw?.count
           );
           if (!isNaN(parsed) && parsed >= 0) {
             apiTotal = parsed;
+          } else {
+            apiTotal = apiItems.length;
           }
         }
       } catch (err) {
@@ -1538,11 +1547,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
 
-    const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicines;
+    const medsToUse = apiFetched ? [] : (overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicinesRef.current);
     const unified = buildUnifiedLowStockAlerts(medsToUse, [], apiItems);
     setLowStockAlerts(unified);
-    const finalCount = apiTotal != null && apiTotal > 0 ? apiTotal : unified.length;
+    const finalCount = apiFetched && apiTotal != null ? apiTotal : (apiTotal != null && apiTotal > 0 ? apiTotal : unified.length);
     setLowStockCount(finalCount);
+    if (apiFetched) {
+      setLowStockApiSynced(true);
+    }
     return unified;
   };
 
@@ -1579,7 +1591,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
 
-    const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicines;
+    const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicinesRef.current;
     const unified = buildUnifiedExpiryAlerts(medsToUse, apiItems, days, apiFetched);
     setExpiryAlerts(unified);
     const finalCount = apiTotal != null && apiTotal >= 0
@@ -1681,8 +1693,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch (err) {
           console.error('Failed to load pharmacy medicines from API', err);
           setIsApiOffline(true);
-          setMedicines(applyMedicineOverrides([]));
-          setTotalMedicinesCount(0);
+          if (medicinesRef.current.length === 0) {
+            setMedicines(applyMedicineOverrides([]));
+            setTotalMedicinesCount(0);
+          }
         }
       };
 
@@ -3209,11 +3223,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         inventoryOverview,
         inventoryItems,
         lowStockAlerts,
-        lowStockCount: lowStockCount > 0
+        lowStockApiSynced,
+        lowStockCount: lowStockApiSynced
           ? lowStockCount
-          : (lowStockAlerts.length > 0
-              ? lowStockAlerts.length
-              : medicines.filter(m => m.status === 'Low Stock' || m.status === 'Out of Stock' || Number(m.quantity ?? 0) <= Number(m.reorderLevel || 10)).length),
+          : (lowStockCount > 0
+            ? lowStockCount
+            : (lowStockAlerts.length > 0
+                ? lowStockAlerts.length
+                : medicines.filter(m => m.status === 'Low Stock' || m.status === 'Out of Stock' || Number(m.quantity ?? 0) <= Number(m.reorderLevel || 10)).length)),
         expiryAlerts,
         expiryCount: expiryCount > 0 ? expiryCount : expiryAlerts.length,
         totalMedicinesCount: totalMedicinesCount > 0 ? totalMedicinesCount : medicines.length,

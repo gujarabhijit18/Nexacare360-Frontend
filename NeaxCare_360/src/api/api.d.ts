@@ -2013,6 +2013,7 @@ export declare const listLabOrdersApi: (params?: {
   size?: number;
   sort_by?: string;
   sort_order?: string;
+  search?: string;
   q?: string;
   status?: string;
   patient_id?: number;
@@ -2201,6 +2202,7 @@ export declare const createLabReportApi: (payload: {
 export declare const listLabReportsApi: (params?: {
   page?: number;
   size?: number;
+  search?: string;
   status?: string;
   doctor_id?: number | string;
 }) => Promise<ApiResponse<{
