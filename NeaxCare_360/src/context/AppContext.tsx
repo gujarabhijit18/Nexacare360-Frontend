@@ -37,7 +37,7 @@ import {
   setStoredAuthSource,
 } from '../offline/offlineAuth';
 import { isBrowserOffline } from '../utils/networkConnectivity';
-import { replaceOfflinePatients, saveOfflineAppointments } from '../offline';
+import { readOfflineAppointments, readOfflinePatients, replaceOfflinePatients, saveOfflineAppointments } from '../offline';
 
 export type PageId =
   | 'dashboard'
@@ -286,6 +286,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (window.location.pathname.startsWith('/patients')) {
       return;
     }
+    if (isBrowserOffline()) {
+      const cached = await readOfflineAppointments();
+      if (cached.length) setAppointments(cached);
+      return;
+    }
     try {
       const [res, docRes] = await Promise.allSettled([
         listAppointmentsApi({ page: 1, size: 1000 }),
@@ -315,6 +320,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch (error) {
       console.error('Failed to refresh appointments in context:', error);
+      const cached = await readOfflineAppointments();
+      if (cached.length) setAppointments(cached);
     }
   }, [currentUser]);
 
@@ -324,43 +331,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (path.startsWith('/patients') || path.startsWith('/patient/login')) {
       return;
     }
-    try {
-      const res = await listPatientsApi({ page: 1, size: 100 });
-      const rawObj: any = res?.data ?? res;
-      let items = Array.isArray(rawObj)
-        ? rawObj
-        : (Array.isArray(rawObj?.items)
-          ? rawObj.items
-          : (Array.isArray(rawObj?.data) ? rawObj.data : []));
-
-      const totalPages = rawObj?.pages || 1;
-      if (totalPages > 1) {
-        const promises = [];
-        for (let p = 2; p <= totalPages; p++) {
-          promises.push(listPatientsApi({ page: p, size: 100 }));
-        }
-        const results = await Promise.allSettled(promises);
-        results.forEach((r) => {
-          if (r.status === 'fulfilled' && r.value) {
-            const pData = r.value.data ?? r.value;
-            const pItems = Array.isArray(pData?.items)
-              ? pData.items
-              : Array.isArray(pData)
-                ? pData
-                : [];
-            items = items.concat(pItems);
-          }
-        });
-      }
-
-      if (items.length > 0) {
-        const map = new Map<string | number, any>();
-        items.forEach((item: any) => {
-          if (item && item.id) map.set(item.id, item);
-        });
-        const uniqueItems = Array.from(map.values());
-
-        const mapped = uniqueItems.map((item: any) => {
+    const mapApiPatientsToContext = (uniqueItems: any[]) =>
+      uniqueItems.map((item: any) => {
           const fName = item.first_name || '';
           const lName = item.last_name || '';
           const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;
@@ -407,13 +379,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             medications: []
           };
         });
-        setPatients(mapped);
+
+    if (isBrowserOffline()) {
+      const cached = await readOfflinePatients();
+      if (cached.length) setPatients(mapApiPatientsToContext(cached));
+      return;
+    }
+    try {
+      const res = await listPatientsApi({ page: 1, size: 100 });
+      const rawObj: any = res?.data ?? res;
+      let items = Array.isArray(rawObj)
+        ? rawObj
+        : (Array.isArray(rawObj?.items)
+          ? rawObj.items
+          : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+      const totalPages = rawObj?.pages || 1;
+      if (totalPages > 1) {
+        const promises = [];
+        for (let p = 2; p <= totalPages; p++) {
+          promises.push(listPatientsApi({ page: p, size: 100 }));
+        }
+        const results = await Promise.allSettled(promises);
+        results.forEach((r) => {
+          if (r.status === 'fulfilled' && r.value) {
+            const pData = r.value.data ?? r.value;
+            const pItems = Array.isArray(pData?.items)
+              ? pData.items
+              : Array.isArray(pData)
+                ? pData
+                : [];
+            items = items.concat(pItems);
+          }
+        });
+      }
+
+      if (items.length > 0) {
+        const map = new Map<string | number, any>();
+        items.forEach((item: any) => {
+          if (item && item.id) map.set(item.id, item);
+        });
+        const uniqueItems = Array.from(map.values());
+        setPatients(mapApiPatientsToContext(uniqueItems));
         if (!isBrowserOffline()) {
           void replaceOfflinePatients(uniqueItems);
         }
       }
     } catch (error) {
       console.error('Failed to refresh patients in context:', error);
+      const cached = await readOfflinePatients();
+      if (cached.length) setPatients(mapApiPatientsToContext(cached));
     }
   }, []);
 

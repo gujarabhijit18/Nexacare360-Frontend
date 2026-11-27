@@ -80,10 +80,14 @@ import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
 import {
+  createTempPatientId,
+  deleteOfflinePatient,
+  enqueueOfflineMutation,
   getOfflineMetadata,
   readOfflinePatients,
   replaceOfflinePatients,
   saveOfflinePatients,
+  serializeFormData,
 } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -2511,6 +2515,97 @@ export function PatientsPage() {
     setSubmitting(true);
     try {
       const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
+      const applyOfflinePatientWrite = async () => {
+        const now = new Date().toISOString();
+        if (modalMode === 'add') {
+          const localId = createTempPatientId();
+          const localPatient: PatientApi = {
+            id: localId,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            weight: weight ? Number(weight) : null,
+            blood_pressure: bloodPressure,
+            preferred_language: preferredLanguage,
+            status: (patientStatus || 'active') as PatientApi['status'],
+            created_at: now,
+            updated_at: now,
+          };
+          await saveOfflinePatients([localPatient]);
+          await enqueueOfflineMutation({
+            entity: 'patients',
+            action: 'create',
+            apiKind: 'create',
+            localId,
+            payload: serializeFormData(payload),
+          });
+        } else if (editingPatientId != null) {
+          const existing =
+            patients.find((p) => p.id === editingPatientId) ||
+            allPatients.find((p) => p.id === editingPatientId) ||
+            editingPatientSnapshotRef.current;
+          const updated: PatientApi = {
+            ...(existing as PatientApi),
+            id: editingPatientId,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            weight: weight ? Number(weight) : null,
+            blood_pressure: bloodPressure,
+            preferred_language: preferredLanguage,
+            status: (patientStatus || existing?.status || 'active') as PatientApi['status'],
+            updated_at: now,
+          };
+          await saveOfflinePatients([updated]);
+          await enqueueOfflineMutation({
+            entity: 'patients',
+            action: 'update',
+            apiKind: 'update',
+            localId: editingPatientId,
+            payload: serializeFormData(payload),
+          });
+        }
+        showToast('Saved on this device. It will sync when you are back online.', 'success');
+        setShowModal(false);
+        resetForm();
+        await fetchPatients(true);
+      };
+
+      if (isBrowserOffline()) {
+        await applyOfflinePatientWrite();
+        return;
+      }
+
       if (modalMode === 'add') {
         const res = await createPatientApi(payload);
         const patient = normalizePatientRecord(res?.data ?? res);
@@ -2591,7 +2686,54 @@ export function PatientsPage() {
         openPatientDrawer(editingPatientId);
       }
     } catch (err) {
-      showApiError(err);
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        try {
+          const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
+          const now = new Date().toISOString();
+          if (modalMode === 'add') {
+            const localId = createTempPatientId();
+            await saveOfflinePatients([{
+              id: localId,
+              first_name: firstName,
+              last_name: lastName,
+              gender,
+              dob,
+              phone,
+              email,
+              address,
+              city,
+              state,
+              pincode,
+              status: (patientStatus || 'active') as PatientApi['status'],
+              created_at: now,
+            } as PatientApi]);
+            await enqueueOfflineMutation({
+              entity: 'patients',
+              action: 'create',
+              apiKind: 'create',
+              localId,
+              payload: serializeFormData(payload),
+            });
+          } else if (editingPatientId != null) {
+            await enqueueOfflineMutation({
+              entity: 'patients',
+              action: 'update',
+              apiKind: 'update',
+              localId: editingPatientId,
+              payload: serializeFormData(payload),
+            });
+          }
+          showToast('Saved on this device. It will sync when you are back online.', 'success');
+          setShowModal(false);
+          resetForm();
+          await fetchPatients(true);
+          return;
+        } catch {
+          showApiError(err);
+        }
+      } else {
+        showApiError(err);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -2686,7 +2828,41 @@ export function PatientsPage() {
     if (!deleteConfirm) return;
     const targetPatient = patients.find((p) => p.id === deleteConfirm.id) || (selectedPatientId === deleteConfirm.id ? patientDetail : null);
     setIsDeletingPatient(true);
+    const applyLocalDelete = async () => {
+      await deleteOfflinePatient(deleteConfirm.id);
+      await enqueueOfflineMutation({
+        entity: 'patients',
+        action: 'delete',
+        apiKind: 'delete',
+        localId: deleteConfirm.id,
+      });
+      setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      setAllPatientsForCount((prev) => {
+        const next = prev.filter((p) => p.id !== deleteConfirm.id);
+        allPatientsForCountRef.current = next;
+        return next;
+      });
+      if (selectedPatientId === deleteConfirm.id) {
+        setSelectedPatientId(null);
+        setPatientDetail(null);
+      }
+      if (targetPatient) {
+        setSuccessPopupConfig({
+          title: 'Patient Removed Successfully!',
+          type: 'delete',
+          patientInfo: targetPatient,
+        });
+        setSuccessPopupOpen(true);
+      } else {
+        showToast('Removed on this device. It will sync when you are back online.', 'success');
+      }
+    };
     try {
+      if (isBrowserOffline()) {
+        await applyLocalDelete();
+        return;
+      }
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
       setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
@@ -2709,8 +2885,18 @@ export function PatientsPage() {
       } else {
         showToast(res?.message ?? 'Patient removed', 'success');
       }
+      await deleteOfflinePatient(deleteConfirm.id);
     } catch (err) {
-      showApiError(err);
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        try {
+          await applyLocalDelete();
+          return;
+        } catch {
+          showApiError(err);
+        }
+      } else {
+        showApiError(err);
+      }
     } finally {
       setIsDeletingPatient(false);
       setDeleteConfirm(null);
@@ -2726,6 +2912,20 @@ export function PatientsPage() {
       if (!patient) return;
 
       const formData = fillPatientFormData(new FormData(), { ...patient, status: newStatus });
+      if (isBrowserOffline()) {
+        await saveOfflinePatients([{ ...patient, status: newStatus }]);
+        await enqueueOfflineMutation({
+          entity: 'patients',
+          action: 'update',
+          apiKind: 'update',
+          localId: id,
+          payload: serializeFormData(formData),
+        });
+        setPatients((prev) => prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
+        setAllPatients((prev) => prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
+        showToast(t('patientsPage.toasts.statusUpdated', { status: newStatus }), 'success');
+        return;
+      }
       const res = await updatePatientApi(id, formData);
       const updated = normalizePatientRecord(res?.data ?? res);
       showToast(res?.message ?? t('patientsPage.toasts.statusUpdated', { status: newStatus }), 'success');
