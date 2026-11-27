@@ -14,7 +14,9 @@
     "test:reception": "node --test scripts/test-reception-billing.mjs scripts/test-reception-token-status.mjs",
     "test:pharmacy-invoice": "node --test scripts/test-pharmacy-invoice-payload.mjs",
     "test:stock-transaction": "node --test scripts/test-stock-transaction-payload.mjs",
-    "test:nurse-identity": "node --test scripts/test-nurse-identity.mjs"
+    "test:pharmacy-sales-report": "node --test scripts/test-pharmacy-sales-report.mjs",
+    "test:nurse-identity": "node --test scripts/test-nurse-identity.mjs",
+    "test:nurse-tasks": "node --test scripts/test-nurse-tasks.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.11",

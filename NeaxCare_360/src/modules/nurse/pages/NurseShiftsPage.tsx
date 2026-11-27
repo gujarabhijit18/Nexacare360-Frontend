@@ -69,10 +69,13 @@ import {
   type PatientHandoverItemResponse,
 } from '@/api/api';
 import {
+  buildWeeklySlotsFromNurseShifts,
+  formatLocalIsoDate,
   isNurseProfileForUser,
   isStaffProfileForUser,
   matchLoggedInNurse,
   matchLoggedInStaff,
+  normalizeScheduleDayOfWeek,
   resolveValidEntityId,
 } from '../services/nurseIdentityRules';
 import { 
@@ -405,12 +408,18 @@ function extractScheduleSlots(res: any): StaffScheduleSlot[] {
   const unique: StaffScheduleSlot[] = [];
   for (const slot of rawList) {
     if (!slot) continue;
-    const key = slot.id
-      ? `id-${slot.id}`
-      : `${slot.day_of_week}-${slot.start_time}-${slot.end_time}`;
+    const normalizedDay = normalizeScheduleDayOfWeek((slot as any).day_of_week);
+    if (normalizedDay === null) continue;
+    const normalizedSlot: StaffScheduleSlot = {
+      ...slot,
+      day_of_week: normalizedDay,
+    };
+    const key = normalizedSlot.id
+      ? `id-${normalizedSlot.id}`
+      : `${normalizedSlot.day_of_week}-${normalizedSlot.start_time}-${normalizedSlot.end_time}`;
     if (!seen.has(key)) {
       seen.add(key);
-      unique.push(slot);
+      unique.push(normalizedSlot);
     }
   }
   return unique.sort((a, b) =>
@@ -631,13 +640,11 @@ export function NurseShiftsPage() {
     let validNurseId: number =
       cachedForCurrentUser?.nurseId ||
       (!isManualRefresh ? userCachedNurseId : null) ||
-      resolveValidEntityId((currentUser as any)?.nurseId ?? (currentUser as any)?.nurse_id) ||
       0;
 
     let validStaffId: number | null =
       cachedForCurrentUser?.staffId ??
       (!isManualRefresh ? userCachedStaffId : null) ??
-      userIdentity.explicitStaffId ??
       null;
 
     const fetchAllRegisteredNurses = async (): Promise<any[]> => {
@@ -729,15 +736,21 @@ export function NurseShiftsPage() {
     };
 
     let matchedNurseFromDirectory: any = null;
+    let dashShiftDetails: any[] = [];
+    let dashboardLookupTried = false;
     const needsIdentityResolution =
       isManualRefresh || !cachedForCurrentUser || !validNurseId || validStaffId === null;
 
     if (needsIdentityResolution) {
       try {
-        // 1. Authoritative nurse_id for logged-in JWT via GET /api/v1/nurses/dashboard
+        // 1. Authoritative nurse_id + shift_details for logged-in JWT via GET /api/v1/nurses/dashboard
         try {
+          dashboardLookupTried = true;
           const dashRes = await getNurseDashboardApi();
           const dashPayload: any = (dashRes as any)?.data?.data ?? (dashRes as any)?.data ?? dashRes;
+          if (Array.isArray(dashPayload?.shift_details)) {
+            dashShiftDetails = dashPayload.shift_details;
+          }
           const dashNurseId = resolveValidEntityId(dashPayload?.nurse_id);
           if (dashNurseId !== null) {
             validNurseId = dashNurseId;
@@ -765,6 +778,8 @@ export function NurseShiftsPage() {
           localStorage.setItem('nexacare_current_nurse_db_id', String(validNurseId));
           localStorage.setItem('nexacare_current_nurse_numeric_id', String(validNurseId));
           if (userKey) localStorage.setItem(userKey, String(validNurseId));
+        } else {
+          if (userKey) localStorage.removeItem(userKey);
         }
 
         // 3. Resolve matching staff_id by email / code / name (NEVER by authUserId === staff.id)
@@ -785,11 +800,41 @@ export function NurseShiftsPage() {
       }
     }
 
-    if (!validNurseId && activeNurseId > 0) {
+    if (!validNurseId && !dashboardLookupTried && activeNurseId > 0) {
       validNurseId = activeNurseId;
     }
 
     try {
+      const fetchNurseBundle = (targetNurseId: number) =>
+        Promise.allSettled([
+          targetNurseId > 0 ? getNurseByIdApi(targetNurseId) : Promise.resolve(null),
+          targetNurseId > 0 ? getNurseShiftDetailsApi(targetNurseId) : Promise.resolve(null),
+          targetNurseId > 0
+            ? listNurseShiftsApi(targetNurseId, {
+                page: 1,
+                size: 50,
+                sort_by: 'shift_date',
+                sort_order: 'desc',
+              })
+            : Promise.resolve(null),
+          targetNurseId > 0
+            ? listNurseAttendanceApi(targetNurseId, {
+                page: 1,
+                size: 50,
+                sort_by: 'attendance_date',
+                sort_order: 'desc',
+              })
+            : Promise.resolve(null),
+          targetNurseId > 0
+            ? listNurseHandoverNotesApi(targetNurseId, {
+                page: 1,
+                size: 50,
+                sort_by: 'handover_date',
+                sort_order: 'desc',
+              })
+            : Promise.resolve(null),
+        ]);
+
       // Execute relevant Swagger shift management API calls in parallel
       const [
         nurseResResult,
@@ -830,6 +875,11 @@ export function NurseShiftsPage() {
           : Promise.resolve(null),
       ]);
 
+      let effectiveShiftDetailsResult: PromiseSettledResult<any> = shiftDetailsResResult;
+      let effectiveShiftsResult: PromiseSettledResult<any> = shiftsResResult;
+      let effectiveAttendanceResult: PromiseSettledResult<any> = attendanceResResult;
+      let effectiveNotesResult: PromiseSettledResult<any> = notesResResult;
+
       // 1. Nurse Profile (GET /api/v1/nurses/{nurse_id}) — verify it actually belongs to logged-in user
       let nurseProfile: any = null;
       if (nurseResResult.status === 'fulfilled' && nurseResResult.value) {
@@ -837,26 +887,82 @@ export function NurseShiftsPage() {
           (nurseResResult.value as any)?.data?.data ??
           (nurseResResult.value as any)?.data ??
           nurseResResult.value;
-        if (rawNurse && (rawNurse.id || rawNurse.full_name)) {
+        if (rawNurse && (rawNurse.id || rawNurse.full_name || rawNurse.nurse_code)) {
           if (isNurseProfileForUser(rawNurse, userIdentity)) {
             nurseProfile = rawNurse;
           } else {
-            // Self-heal poisoned nurse ID by resolving strictly from /nurses directory
-            const nurseItems = await fetchAllRegisteredNurses();
-            const correctedNurse = matchLoggedInNurse(nurseItems, userIdentity);
-            const correctedId = resolveValidEntityId(correctedNurse?.id);
+            // Self-heal poisoned nurse ID via dashboard (if not tried) then /nurses directory
+            let correctedNurse: any = null;
+            let correctedId: number | null = null;
+
+            if (!dashboardLookupTried) {
+              try {
+                dashboardLookupTried = true;
+                const dashRes = await getNurseDashboardApi();
+                const dashPayload: any = (dashRes as any)?.data?.data ?? (dashRes as any)?.data ?? dashRes;
+                if (Array.isArray(dashPayload?.shift_details)) {
+                  dashShiftDetails = dashPayload.shift_details;
+                }
+                const dashNurseId = resolveValidEntityId(dashPayload?.nurse_id);
+                if (dashNurseId !== null) {
+                  correctedId = dashNurseId;
+                  correctedNurse = {
+                    id: dashNurseId,
+                    nurse_code: dashPayload?.nurse_code,
+                    full_name: dashPayload?.nurse_name,
+                  };
+                }
+              } catch {
+                // fallback to directory below
+              }
+            }
+
+            if (!correctedId) {
+              const nurseItems = await fetchAllRegisteredNurses();
+              correctedNurse = matchLoggedInNurse(nurseItems, userIdentity);
+              correctedId = resolveValidEntityId(correctedNurse?.id);
+            }
+
             if (correctedId && correctedId !== validNurseId) {
               validNurseId = correctedId;
               localStorage.setItem('nexacare_current_nurse_db_id', String(validNurseId));
               localStorage.setItem('nexacare_current_nurse_numeric_id', String(validNurseId));
               if (userKey) localStorage.setItem(userKey, String(validNurseId));
-              try {
-                const retryRes = await getNurseByIdApi(validNurseId);
-                const retryData = (retryRes as any)?.data?.data ?? (retryRes as any)?.data ?? retryRes;
+
+              // Re-fetch ALL nurse-dependent shift endpoints for the corrected nurse ID
+              const [
+                retryNurseRes,
+                retryShiftDetailsRes,
+                retryShiftsRes,
+                retryAttendanceRes,
+                retryNotesRes,
+              ] = await fetchNurseBundle(validNurseId);
+
+              if (retryNurseRes.status === 'fulfilled' && retryNurseRes.value) {
+                const retryData =
+                  (retryNurseRes.value as any)?.data?.data ??
+                  (retryNurseRes.value as any)?.data ??
+                  retryNurseRes.value;
                 nurseProfile = isNurseProfileForUser(retryData, userIdentity) ? retryData : correctedNurse;
-              } catch {
+              } else {
                 nurseProfile = correctedNurse;
               }
+              effectiveShiftDetailsResult = retryShiftDetailsRes;
+              effectiveShiftsResult = retryShiftsRes;
+              effectiveAttendanceResult = retryAttendanceRes;
+              effectiveNotesResult = retryNotesRes;
+            } else {
+              // Verified mismatch with no valid replacement — clear poisoned data so another nurse is never shown
+              validNurseId = 0;
+              nurseProfile = null;
+              localStorage.removeItem('nexacare_current_nurse_db_id');
+              localStorage.removeItem('nexacare_current_nurse_numeric_id');
+              if (userKey) localStorage.removeItem(userKey);
+              const emptyFulfilled: PromiseSettledResult<any> = { status: 'fulfilled', value: null };
+              effectiveShiftDetailsResult = emptyFulfilled;
+              effectiveShiftsResult = emptyFulfilled;
+              effectiveAttendanceResult = emptyFulfilled;
+              effectiveNotesResult = emptyFulfilled;
             }
           }
         }
@@ -882,13 +988,14 @@ export function NurseShiftsPage() {
         }
       }
 
-      // If cached/initial staff didn't match verified nurse email/name, re-resolve staff once by email/name
-      let dutyScheduleSlots: StaffScheduleSlot[] =
+      // Only accept staff schedule slots when staffProfile passed identity verification
+      let staffScheduleSlots: StaffScheduleSlot[] =
         staffProfile && scheduleResResult.status === 'fulfilled'
           ? extractScheduleSlots(scheduleResResult.value)
           : [];
 
-      if (!staffProfile && (verifiedIdentity.email || verifiedIdentity.name)) {
+      if (!staffProfile && (verifiedIdentity.email || verifiedIdentity.name || verifiedIdentity.userCode)) {
+        if (staffUserKey) localStorage.removeItem(staffUserKey);
         const correctedStaffId = await findMatchingStaffInBackend(
           verifiedIdentity.email,
           verifiedIdentity.name,
@@ -911,11 +1018,14 @@ export function NurseShiftsPage() {
               staffProfile = rawRetryStaff;
             }
           }
-          if (retrySchedRes.status === 'fulfilled') {
-            dutyScheduleSlots = extractScheduleSlots(retrySchedRes.value);
+          if (staffProfile && retrySchedRes.status === 'fulfilled') {
+            staffScheduleSlots = extractScheduleSlots(retrySchedRes.value);
+          } else {
+            staffScheduleSlots = [];
           }
         } else {
           validStaffId = null;
+          staffScheduleSlots = [];
           if (staffUserKey) localStorage.removeItem(staffUserKey);
         }
       }
@@ -928,14 +1038,11 @@ export function NurseShiftsPage() {
         nurseId: validNurseId,
         staffId: validStaffId,
       };
-      resolvedDbIdsRef.current = nextCache;
-      cachedNurseStaffIds = nextCache;
+      resolvedDbIdsRef.current = validNurseId > 0 ? nextCache : null;
+      cachedNurseStaffIds = validNurseId > 0 ? nextCache : null;
       setResolvedStaffId(validStaffId);
 
-      // 3. Weekly Staff Schedule Slots (GET /api/v1/staff/{staff_id}/schedule)
-      setDutySchedule(dutyScheduleSlots);
-
-      // 4. Nurse Shifts (GET /api/v1/nurses/{nurse_id}/shifts)
+      // 4. Nurse Shifts (GET /api/v1/nurses/{nurse_id}/shifts + verified dashboard shift_details)
       const resolvedDepartment =
         nurseProfile?.department?.department_name ||
         nurseProfile?.department?.name ||
@@ -944,12 +1051,11 @@ export function NurseShiftsPage() {
         (staffProfile as any)?.department_name ||
         '';
 
-      let shiftItems: any[] = [];
-      let mappedShifts: ShiftEntryRecord[] = [];
-      if (shiftsResResult.status === 'fulfilled') {
-        const resData: any = (shiftsResResult.value as any)?.data ?? shiftsResResult.value;
+      let rawShiftItems: any[] = [];
+      if (effectiveShiftsResult.status === 'fulfilled' && effectiveShiftsResult.value) {
+        const resData: any = (effectiveShiftsResult.value as any)?.data ?? effectiveShiftsResult.value;
         const innerShiftData: any = resData?.data ?? resData;
-        shiftItems = Array.isArray(innerShiftData?.items)
+        rawShiftItems = Array.isArray(innerShiftData?.items)
           ? innerShiftData.items
           : Array.isArray(resData?.items)
           ? resData.items
@@ -958,38 +1064,58 @@ export function NurseShiftsPage() {
           : Array.isArray(resData)
           ? resData
           : [];
+      }
 
-        if (shiftItems.length > 0) {
-          setApiShifts(
-            shiftItems
-              .filter((s) => s?.id !== undefined && s?.id !== null && Number(s.id) > 0)
-              .map((s) => ({
-                id: Number(s.id),
-                shift_name: s.shift_name || 'Shift',
-                shift_date: s.shift_date || (s.created_at ? String(s.created_at).split('T')[0] : ''),
-                start_time: s.start_time,
-                end_time: s.end_time,
-                ward: s.ward || s.department || resolvedDepartment || undefined,
-              }))
-          );
-          mappedShifts = shiftItems.map((s, idx) => {
-            const startStr = s.start_time ? formatShiftTime(s.start_time) : '';
-            const endStr = s.end_time ? formatShiftTime(s.end_time) : '';
-            const shiftNameStr = s.shift_name || '—';
-            const timingLabel = startStr && endStr ? `${shiftNameStr} (${startStr} - ${endStr})` : shiftNameStr;
-
-            return {
-              id: String(s.id ?? idx + 1),
-              date: s.shift_date || (s.created_at ? String(s.created_at).split('T')[0] : '—'),
-              shift: timingLabel,
-              ward: s.ward || s.department || resolvedDepartment || '—',
-              status: String(s.status || 'Scheduled'),
-              notes: s.notes || null,
-            };
-          });
-        } else {
-          setApiShifts([]);
+      // Merge any shift_details returned by GET /api/v1/nurses/dashboard belonging to validNurseId
+      const verifiedDashShifts =
+        validNurseId > 0
+          ? dashShiftDetails.filter(
+              (s) => s && (s.nurse_id == null || resolveValidEntityId(s.nurse_id) === validNurseId)
+            )
+          : [];
+      const seenShiftKeys = new Set<string>();
+      const shiftItems: any[] = [];
+      for (const s of [...rawShiftItems, ...verifiedDashShifts]) {
+        if (!s) continue;
+        const shiftKey =
+          s.id !== undefined && s.id !== null && Number(s.id) > 0
+            ? `id-${s.id}`
+            : `${s.shift_date || ''}|${s.start_time || ''}|${s.end_time || ''}|${s.shift_name || ''}`;
+        if (!seenShiftKeys.has(shiftKey)) {
+          seenShiftKeys.add(shiftKey);
+          shiftItems.push(s);
         }
+      }
+
+      let mappedShifts: ShiftEntryRecord[] = [];
+      if (shiftItems.length > 0) {
+        setApiShifts(
+          shiftItems
+            .filter((s) => s?.id !== undefined && s?.id !== null && Number(s.id) > 0)
+            .map((s) => ({
+              id: Number(s.id),
+              shift_name: s.shift_name || 'Shift',
+              shift_date: s.shift_date || (s.created_at ? String(s.created_at).split('T')[0] : ''),
+              start_time: s.start_time,
+              end_time: s.end_time,
+              ward: s.ward || s.department || resolvedDepartment || undefined,
+            }))
+        );
+        mappedShifts = shiftItems.map((s, idx) => {
+          const startStr = s.start_time ? formatShiftTime(s.start_time) : '';
+          const endStr = s.end_time ? formatShiftTime(s.end_time) : '';
+          const shiftNameStr = s.shift_name || '—';
+          const timingLabel = startStr && endStr ? `${shiftNameStr} (${startStr} - ${endStr})` : shiftNameStr;
+
+          return {
+            id: String(s.id ?? idx + 1),
+            date: s.shift_date || (s.created_at ? String(s.created_at).split('T')[0] : '—'),
+            shift: timingLabel,
+            ward: s.ward || s.department || resolvedDepartment || '—',
+            status: String(s.status || 'Scheduled'),
+            notes: s.notes || null,
+          };
+        });
       } else {
         setApiShifts([]);
       }
@@ -997,16 +1123,28 @@ export function NurseShiftsPage() {
 
       // 5. Current Shift Details (GET /api/v1/nurses/{nurse_id}/shift-details)
       let shiftDetailsData: any = null;
-      if (shiftDetailsResResult.status === 'fulfilled' && shiftDetailsResResult.value) {
-        shiftDetailsData = (shiftDetailsResResult.value as any)?.data?.data ?? (shiftDetailsResResult.value as any)?.data ?? shiftDetailsResResult.value;
+      if (effectiveShiftDetailsResult.status === 'fulfilled' && effectiveShiftDetailsResult.value) {
+        shiftDetailsData =
+          (effectiveShiftDetailsResult.value as any)?.data?.data ??
+          (effectiveShiftDetailsResult.value as any)?.data ??
+          effectiveShiftDetailsResult.value;
       }
 
       const now = new Date();
-      const todayIso = now.toISOString().split('T')[0];
+      const todayIso = formatLocalIsoDate(now);
       const jsDay = now.getDay();
       const apiDay = jsDay === 0 ? 6 : jsDay - 1;
+
+      // 3. Weekly Staff Schedule Slots: prefer active staff schedule, otherwise derive from nurse shifts
+      const dutyScheduleSlots: StaffScheduleSlot[] = staffScheduleSlots.some(
+        (s) => s.is_active !== false
+      )
+        ? staffScheduleSlots
+        : (buildWeeklySlotsFromNurseShifts(shiftItems, shiftDetailsData, now) as StaffScheduleSlot[]);
+      setDutySchedule(dutyScheduleSlots);
+
       const todaySlot =
-        dutyScheduleSlots.find((s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false) ||
+        dutyScheduleSlots.find((s) => s.day_of_week === apiDay && s.is_active !== false) ||
         dutyScheduleSlots.find((s) => s.is_active !== false);
       const todayShift = shiftItems.find((s) => s.shift_date === todayIso) || shiftItems[0] || null;
 
@@ -1065,8 +1203,8 @@ export function NurseShiftsPage() {
         return timeStr;
       };
 
-      if (attendanceResResult.status === 'fulfilled') {
-        const rawAttendance: any = (attendanceResResult.value as any)?.data ?? attendanceResResult.value;
+      if (effectiveAttendanceResult.status === 'fulfilled' && effectiveAttendanceResult.value) {
+        const rawAttendance: any = (effectiveAttendanceResult.value as any)?.data ?? effectiveAttendanceResult.value;
         const innerData: any = rawAttendance?.data ?? rawAttendance;
         const attendanceItems: any[] = Array.isArray(innerData?.items)
           ? innerData.items
@@ -1092,8 +1230,8 @@ export function NurseShiftsPage() {
       }
 
       // 7. Handover Notes (GET /api/v1/nurses/{nurse_id}/handover-notes)
-      if (notesResResult.status === 'fulfilled') {
-        const rawNotes: any = (notesResResult.value as any)?.data ?? notesResResult.value;
+      if (effectiveNotesResult.status === 'fulfilled' && effectiveNotesResult.value) {
+        const rawNotes: any = (effectiveNotesResult.value as any)?.data ?? effectiveNotesResult.value;
         const innerNotes: any = rawNotes?.data ?? rawNotes;
         const noteItems: any[] = Array.isArray(innerNotes?.items)
           ? innerNotes.items
@@ -1150,7 +1288,7 @@ export function NurseShiftsPage() {
   }, [currentUser?.id, fetchShiftData]);
 
   // Determine current attendance state
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalIsoDate();
   const todayAttendance = attendance.find(a => a.date === todayStr);
   const isCheckedIn = !!todayAttendance && !todayAttendance.checkOut;
   const isCompletedToday = !!todayAttendance && !!todayAttendance.checkOut;
@@ -1162,7 +1300,7 @@ export function NurseShiftsPage() {
     const apiDay = jsDay === 0 ? 6 : jsDay - 1;
 
     const todaySlot =
-      dutySchedule.find((s) => (s.day_of_week === apiDay || s.day_of_week === jsDay) && s.is_active !== false) ||
+      dutySchedule.find((s) => s.day_of_week === apiDay && s.is_active !== false) ||
       dutySchedule.find((s) => s.is_active !== false);
     const todayApiShift = apiShifts.find((s) => s.shift_date === todayStr) || apiShifts[0];
 
@@ -2372,12 +2510,12 @@ export function NurseShiftsPage() {
                         : 'bg-neutral-50/40 dark:bg-neutral-900/40 border-dashed border-neutral-200 dark:border-neutral-800/60 opacity-80'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5 flex-wrap mb-2 min-w-0">
+                    <div className="flex items-center justify-between gap-1 min-w-0 mb-2">
                       <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200 min-w-0 truncate">
                         {DAY_FULL_NAMES[dayKey]}
                       </span>
                       {isToday && (
-                        <span className="shrink-0 text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
+                        <span className="shrink-0 leading-none text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
                           Today
                         </span>
                       )}
@@ -2397,7 +2535,7 @@ export function NurseShiftsPage() {
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-1.5 flex-wrap mt-1.5 min-w-0 text-[11px] text-neutral-500 dark:text-neutral-400">
-                              <span className="min-w-0 break-words">{shiftTitle}</span>
+                              <span className="min-w-0 break-words">{(slot as any).shift_name || shiftTitle}</span>
                               <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-600 dark:text-emerald-400">
                                 {formatSlotDuration(slot)}
                               </span>
@@ -2431,7 +2569,9 @@ export function NurseShiftsPage() {
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff ID / Code</span>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">
+                    {resolvedStaffId || staffDetails?.id ? 'Staff ID / Code' : 'Nurse ID / Code'}
+                  </span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {resolvedStaffId || staffDetails?.id
                       ? `#${resolvedStaffId || staffDetails?.id}`

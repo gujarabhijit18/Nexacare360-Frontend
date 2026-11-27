@@ -2460,6 +2460,11 @@ export declare const listNurseTasksApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<PaginatedNurseTasks & NurseTaskListWithCountsResponse>>;
 
+export declare const listAllNurseTasksApi: (
+  nurseId?: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<PaginatedNurseTasks & NurseTaskListWithCountsResponse>>;
+
 export interface Nurse {
   id: number;
   nurse_code: string;
