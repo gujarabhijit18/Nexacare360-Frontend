@@ -126,6 +126,36 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineMedicalRecordFile;
     indexes: { 'by-scope': string };
   };
+  lab_orders: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  lab_tests: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  expenses: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  expense_categories: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  expense_vendors: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  departments: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
   metadata: {
     key: string;
     value: OfflineMetadataRecord;
@@ -192,6 +222,30 @@ function ensureOfflineStores(
     const medicalRecordFiles = db.createObjectStore('medical_record_files', { keyPath: 'cacheKey' });
     medicalRecordFiles.createIndex('by-scope', 'scopeKey');
   }
+  if (!db.objectStoreNames.contains('lab_orders')) {
+    const labOrders = db.createObjectStore('lab_orders', { keyPath: 'cacheKey' });
+    labOrders.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('lab_tests')) {
+    const labTests = db.createObjectStore('lab_tests', { keyPath: 'cacheKey' });
+    labTests.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('departments')) {
+    const departments = db.createObjectStore('departments', { keyPath: 'cacheKey' });
+    departments.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expenses')) {
+    const expenses = db.createObjectStore('expenses', { keyPath: 'cacheKey' });
+    expenses.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expense_categories')) {
+    const expenseCategories = db.createObjectStore('expense_categories', { keyPath: 'cacheKey' });
+    expenseCategories.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expense_vendors')) {
+    const expenseVendors = db.createObjectStore('expense_vendors', { keyPath: 'cacheKey' });
+    expenseVendors.createIndex('by-scope', 'scopeKey');
+  }
   if (!db.objectStoreNames.contains('metadata')) {
     db.createObjectStore('metadata', { keyPath: 'key' });
   }
@@ -211,6 +265,22 @@ function ensureOfflineStores(
   }
 }
 
+const REQUIRED_ENTITY_STORES: OfflineStoreName[] = [
+  'patients',
+  'appointments',
+  'doctors',
+  'prescriptions',
+  'medicines',
+  'medical_records',
+  'medical_record_files',
+  'lab_orders',
+  'lab_tests',
+  'departments',
+  'expenses',
+  'expense_categories',
+  'expense_vendors',
+];
+
 export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | null> {
   if (!isIndexedDbAvailable()) return null;
   if (!dbPromise) {
@@ -218,11 +288,39 @@ export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | 
       upgrade(db, _oldVersion, _newVersion, transaction) {
         ensureOfflineStores(db, transaction);
       },
-    }).catch((err) => {
-      console.warn('Failed to open offline IndexedDB:', err);
-      dbPromise = null;
-      throw err;
-    });
+      blocking(_currentVersion, _blockedVersion, event) {
+        try {
+          (event.target as IDBDatabase | null)?.close();
+        } catch {
+          /* ignore */
+        }
+        dbPromise = null;
+      },
+    })
+      .then(async (db) => {
+        const missingStore = REQUIRED_ENTITY_STORES.some((s) => !db.objectStoreNames.contains(s));
+        if (!missingStore) return db;
+        const nextVersion = db.version + 1;
+        db.close();
+        return openDB<NexaCareOfflineDB>(OFFLINE_DB_NAME, nextVersion, {
+          upgrade(upgradedDb, _oldVersion, _newVersion, transaction) {
+            ensureOfflineStores(upgradedDb, transaction);
+          },
+          blocking(_currentVersion, _blockedVersion, event) {
+            try {
+              (event.target as IDBDatabase | null)?.close();
+            } catch {
+              /* ignore */
+            }
+            dbPromise = null;
+          },
+        });
+      })
+      .catch((err) => {
+        console.warn('Failed to open offline IndexedDB:', err);
+        dbPromise = null;
+        throw err;
+      });
   }
   try {
     return await dbPromise;
@@ -431,7 +529,17 @@ export async function deleteOfflineAppointment(recordId: string | number): Promi
   }
 }
 
-type GenericEntityStore = 'doctors' | 'prescriptions' | 'medicines' | 'medical_records';
+type GenericEntityStore =
+  | 'doctors'
+  | 'prescriptions'
+  | 'medicines'
+  | 'medical_records'
+  | 'lab_orders'
+  | 'lab_tests'
+  | 'departments'
+  | 'expenses'
+  | 'expense_categories'
+  | 'expense_vendors';
 
 async function saveScopedEntityRecords(
   store: GenericEntityStore,
@@ -826,6 +934,9 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('medicines'),
       db.clear('medical_records'),
       db.clear('medical_record_files'),
+      db.clear('lab_orders'),
+      db.clear('lab_tests'),
+      db.clear('departments'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
       db.clear('sync_queue'),
