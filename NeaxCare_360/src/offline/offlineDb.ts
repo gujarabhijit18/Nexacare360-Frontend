@@ -10,8 +10,8 @@ import {
 } from './offlineScope';
 
 export const OFFLINE_DB_NAME = 'nexacare_offline_db';
-/** Must be >= any version already in the browser (v6 adds medical_records/medical_record_files). */
-export const OFFLINE_DB_VERSION = 6;
+/** Must be >= any version already in the browser (v9 ensures expenses/expense_categories/expense_vendors). */
+export const OFFLINE_DB_VERSION = 9;
 
 export type OfflineStoreName =
   | 'patients'
@@ -19,8 +19,21 @@ export type OfflineStoreName =
   | 'doctors'
   | 'prescriptions'
   | 'medicines'
-  | 'medical_records';
-export type OfflineSyncEntity = 'patients' | 'appointments' | 'prescriptions' | 'medical_records';
+  | 'medical_records'
+  | 'medical_record_files'
+  | 'lab_orders'
+  | 'lab_tests'
+  | 'departments'
+  | 'expenses'
+  | 'expense_categories'
+  | 'expense_vendors';
+export type OfflineSyncEntity =
+  | 'patients'
+  | 'appointments'
+  | 'prescriptions'
+  | 'medical_records'
+  | 'lab_orders'
+  | 'expenses';
 export type OfflineSyncAction = 'create' | 'update' | 'delete';
 export type OfflineSyncStatus = 'pending' | 'syncing' | 'failed';
 
@@ -108,6 +121,36 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineMedicalRecordFile;
     indexes: { 'by-scope': string };
   };
+  lab_orders: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  lab_tests: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  expenses: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  expense_categories: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  expense_vendors: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
+  departments: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
   metadata: {
     key: string;
     value: OfflineMetadataRecord;
@@ -166,6 +209,30 @@ function ensureOfflineStores(
     const medicalRecordFiles = db.createObjectStore('medical_record_files', { keyPath: 'cacheKey' });
     medicalRecordFiles.createIndex('by-scope', 'scopeKey');
   }
+  if (!db.objectStoreNames.contains('lab_orders')) {
+    const labOrders = db.createObjectStore('lab_orders', { keyPath: 'cacheKey' });
+    labOrders.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('lab_tests')) {
+    const labTests = db.createObjectStore('lab_tests', { keyPath: 'cacheKey' });
+    labTests.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('departments')) {
+    const departments = db.createObjectStore('departments', { keyPath: 'cacheKey' });
+    departments.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expenses')) {
+    const expenses = db.createObjectStore('expenses', { keyPath: 'cacheKey' });
+    expenses.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expense_categories')) {
+    const expenseCategories = db.createObjectStore('expense_categories', { keyPath: 'cacheKey' });
+    expenseCategories.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('expense_vendors')) {
+    const expenseVendors = db.createObjectStore('expense_vendors', { keyPath: 'cacheKey' });
+    expenseVendors.createIndex('by-scope', 'scopeKey');
+  }
   if (!db.objectStoreNames.contains('metadata')) {
     db.createObjectStore('metadata', { keyPath: 'key' });
   }
@@ -185,6 +252,22 @@ function ensureOfflineStores(
   }
 }
 
+const REQUIRED_ENTITY_STORES: OfflineStoreName[] = [
+  'patients',
+  'appointments',
+  'doctors',
+  'prescriptions',
+  'medicines',
+  'medical_records',
+  'medical_record_files',
+  'lab_orders',
+  'lab_tests',
+  'departments',
+  'expenses',
+  'expense_categories',
+  'expense_vendors',
+];
+
 export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | null> {
   if (!isIndexedDbAvailable()) return null;
   if (!dbPromise) {
@@ -192,11 +275,39 @@ export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | 
       upgrade(db, _oldVersion, _newVersion, transaction) {
         ensureOfflineStores(db, transaction);
       },
-    }).catch((err) => {
-      console.warn('Failed to open offline IndexedDB:', err);
-      dbPromise = null;
-      throw err;
-    });
+      blocking(_currentVersion, _blockedVersion, event) {
+        try {
+          (event.target as IDBDatabase | null)?.close();
+        } catch {
+          /* ignore */
+        }
+        dbPromise = null;
+      },
+    })
+      .then(async (db) => {
+        const missingStore = REQUIRED_ENTITY_STORES.some((s) => !db.objectStoreNames.contains(s));
+        if (!missingStore) return db;
+        const nextVersion = db.version + 1;
+        db.close();
+        return openDB<NexaCareOfflineDB>(OFFLINE_DB_NAME, nextVersion, {
+          upgrade(upgradedDb, _oldVersion, _newVersion, transaction) {
+            ensureOfflineStores(upgradedDb, transaction);
+          },
+          blocking(_currentVersion, _blockedVersion, event) {
+            try {
+              (event.target as IDBDatabase | null)?.close();
+            } catch {
+              /* ignore */
+            }
+            dbPromise = null;
+          },
+        });
+      })
+      .catch((err) => {
+        console.warn('Failed to open offline IndexedDB:', err);
+        dbPromise = null;
+        throw err;
+      });
   }
   try {
     return await dbPromise;
@@ -405,7 +516,17 @@ export async function deleteOfflineAppointment(recordId: string | number): Promi
   }
 }
 
-type GenericEntityStore = 'doctors' | 'prescriptions' | 'medicines' | 'medical_records';
+type GenericEntityStore =
+  | 'doctors'
+  | 'prescriptions'
+  | 'medicines'
+  | 'medical_records'
+  | 'lab_orders'
+  | 'lab_tests'
+  | 'departments'
+  | 'expenses'
+  | 'expense_categories'
+  | 'expense_vendors';
 
 async function saveScopedEntityRecords(
   store: GenericEntityStore,
@@ -586,6 +707,70 @@ export async function deleteOfflineMedicalRecordFile(recordId: string | number):
   }
 }
 
+export const saveOfflineLabOrders = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('lab_orders', records, (r) => (r.order_id ?? r._localId ?? r.id) as string | number | undefined);
+export const replaceOfflineLabOrders = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('lab_orders', records, (r) => (r.order_id ?? r._localId ?? r.id) as string | number | undefined);
+export const readOfflineLabOrders = () =>
+  readScopedEntityRecords<Record<string, any>>('lab_orders');
+
+export async function deleteOfflineLabOrder(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('lab_orders', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached lab order:', err);
+  }
+}
+
+export const saveOfflineLabTests = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('lab_tests', records, (r) => r.id as string | number | undefined);
+export const replaceOfflineLabTests = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('lab_tests', records, (r) => r.id as string | number | undefined);
+export const readOfflineLabTests = () =>
+  readScopedEntityRecords<Record<string, any>>('lab_tests');
+
+export const saveOfflineDepartments = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('departments', records, (r) => (r.department_id ?? r.id) as string | number | undefined);
+export const replaceOfflineDepartments = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('departments', records, (r) => (r.department_id ?? r.id) as string | number | undefined);
+export const readOfflineDepartments = () =>
+  readScopedEntityRecords<Record<string, any>>('departments');
+
+export const saveOfflineExpenses = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('expenses', records, (r) => (r._localId ?? r.id) as string | number | undefined);
+export const replaceOfflineExpenses = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('expenses', records, (r) => (r._localId ?? r.id) as string | number | undefined);
+export const readOfflineExpenses = () =>
+  readScopedEntityRecords<Record<string, any>>('expenses');
+
+export async function deleteOfflineExpense(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('expenses', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached expense:', err);
+  }
+}
+
+export const saveOfflineExpenseCategories = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('expense_categories', records, (r) => r.id as string | number | undefined);
+export const replaceOfflineExpenseCategories = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('expense_categories', records, (r) => r.id as string | number | undefined);
+export const readOfflineExpenseCategories = () =>
+  readScopedEntityRecords<Record<string, any>>('expense_categories');
+
+export const saveOfflineExpenseVendors = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('expense_vendors', records, (r) => (r.dbId ?? r.id) as string | number | undefined);
+export const replaceOfflineExpenseVendors = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('expense_vendors', records, (r) => (r.dbId ?? r.id) as string | number | undefined);
+export const readOfflineExpenseVendors = () =>
+  readScopedEntityRecords<Record<string, any>>('expense_vendors');
+
 function idMapKey(entity: OfflineSyncEntity, localId: string, scopeKey: string): string {
   return `${scopeKey}::${entity}::${localId}`;
 }
@@ -688,6 +873,9 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('medicines'),
       db.clear('medical_records'),
       db.clear('medical_record_files'),
+      db.clear('lab_orders'),
+      db.clear('lab_tests'),
+      db.clear('departments'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
       db.clear('sync_queue'),

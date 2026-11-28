@@ -17,6 +17,15 @@ export function isTempMedicalRecordId(id: string | number | null | undefined): b
   return clean.startsWith('tmp_mr_');
 }
 
+export function isTempLabOrderId(id: string | number | null | undefined): boolean {
+  return String(id || '').startsWith('tmp_lo_');
+}
+
+export function isTempExpenseId(id: string | number | null | undefined): boolean {
+  const clean = String(id || '').replace(/^EXP-/, '');
+  return clean.startsWith('tmp_exp_');
+}
+
 export function createTempPatientId(): number {
   return -Date.now();
 }
@@ -31,6 +40,14 @@ export function createTempPrescriptionId(): string {
 
 export function createTempMedicalRecordId(): string {
   return `tmp_mr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempLabOrderId(): string {
+  return `tmp_lo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempExpenseId(): string {
+  return `tmp_exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function serializeFormData(formData: FormData): Record<string, string> {

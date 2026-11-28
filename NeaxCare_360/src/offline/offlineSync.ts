@@ -3,6 +3,8 @@ import { getOfflineDataScope, isOfflineScopeAuthenticated } from './offlineScope
 import {
   countPendingSyncItems,
   deleteOfflineAppointment,
+  deleteOfflineExpense,
+  deleteOfflineLabOrder,
   deleteOfflineMedicalRecord,
   deleteOfflineMedicalRecordFile,
   deleteOfflinePatient,
@@ -14,6 +16,8 @@ import {
   rememberOfflineIdMap,
   resolveOfflineServerId,
   saveOfflineAppointments,
+  saveOfflineExpenses,
+  saveOfflineLabOrders,
   saveOfflineMedicalRecordFile,
   saveOfflineMedicalRecords,
   saveOfflinePatients,
@@ -22,7 +26,13 @@ import {
   type OfflineSyncEntity,
   type OfflineSyncQueueItem,
 } from './offlineDb';
-import { isTempMedicalRecordId, isTempPrescriptionId, payloadToFormData } from './offlineIds';
+import {
+  isTempExpenseId,
+  isTempLabOrderId,
+  isTempMedicalRecordId,
+  isTempPrescriptionId,
+  payloadToFormData,
+} from './offlineIds';
 
 export interface OfflineSyncResultEvent {
   entity: OfflineSyncEntity;
@@ -420,6 +430,168 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       await deleteOfflineMedicalRecord(targetId);
       await deleteOfflineMedicalRecordFile(item.localId);
       await deleteOfflineMedicalRecordFile(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'lab_orders') {
+    const cleanPayload: Record<string, unknown> = { ...payload };
+    delete cleanPayload._localId;
+    delete cleanPayload._offlineSyncStatus;
+    delete cleanPayload._offlineSyncError;
+
+    const buildApiPayload = (includeStatus: boolean) => {
+      const next: Record<string, unknown> = {};
+      if (cleanPayload.patient_id != null) next.patient_id = Number(cleanPayload.patient_id);
+      if (cleanPayload.lab_test_id != null) next.lab_test_id = Number(cleanPayload.lab_test_id);
+      if (cleanPayload.priority != null) next.priority = String(cleanPayload.priority);
+      if (cleanPayload.doctor_id !== undefined) {
+        next.doctor_id = cleanPayload.doctor_id != null ? Number(cleanPayload.doctor_id) : null;
+      }
+      if (cleanPayload.appointment_id !== undefined) {
+        next.appointment_id =
+          cleanPayload.appointment_id != null ? Number(cleanPayload.appointment_id) : null;
+      }
+      if (typeof cleanPayload.notes === 'string' && cleanPayload.notes.trim()) {
+        next.notes = cleanPayload.notes.trim();
+      }
+      if (includeStatus && cleanPayload.status != null) {
+        next.status = String(cleanPayload.status);
+      }
+      return next;
+    };
+
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempLabOrderId(targetId)) {
+        await deleteOfflineLabOrder(item.localId);
+        return;
+      }
+
+      const apiPayload = buildApiPayload(false);
+      let res: any;
+      try {
+        res = await api.createLabOrderApi(apiPayload as any);
+      } catch (err: any) {
+        const errMsg = String(
+          err?.response?.data?.detail || err?.response?.data?.message || err?.message || ''
+        ).toLowerCase();
+        if (errMsg.includes('completed') && apiPayload.appointment_id) {
+          await api.updateAppointmentApi(Number(apiPayload.appointment_id), {
+            appointment_status: 'completed',
+          });
+          res = await api.createLabOrderApi(apiPayload as any);
+        } else {
+          throw err;
+        }
+      }
+
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempLabOrderId(serverId)) {
+        throw new Error('Server did not return a valid lab order ID');
+      }
+
+      item.serverId = serverId;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('lab_orders', item.localId, serverId);
+      await deleteOfflineLabOrder(item.localId);
+      const created = res?.data || { ...apiPayload, id: Number(serverId) || serverId };
+      await saveOfflineLabOrders([{ ...created, id: Number(serverId) || created.id }]);
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempLabOrderId(targetId)) {
+        throw new Error('Lab test order is waiting for initial creation sync');
+      }
+      const apiPayload = buildApiPayload(true);
+      const res: any = await api.updateLabOrderApi(targetId, apiPayload as any);
+      const updated = res?.data || { ...apiPayload, id: Number(targetId) || targetId };
+      await saveOfflineLabOrders([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempLabOrderId(targetId)) {
+        try {
+          await api.deleteLabOrderApi(targetId);
+        } catch (err: any) {
+          const status = err?.response?.status ?? err?.status;
+          if (status !== 404) {
+            throw err;
+          }
+        }
+      }
+      await deleteOfflineLabOrder(item.localId);
+      await deleteOfflineLabOrder(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'expenses') {
+    const cleanPayload: Record<string, unknown> = { ...payload };
+    delete cleanPayload._localId;
+    delete cleanPayload._offlineSyncStatus;
+    delete cleanPayload._offlineSyncError;
+
+    const apiPayload: Record<string, unknown> = {
+      category_id: Number(cleanPayload.category_id),
+      vendor_id: cleanPayload.vendor_id != null ? Number(cleanPayload.vendor_id) : null,
+      amount: Number(cleanPayload.amount),
+      description: String(cleanPayload.description || ''),
+      expense_date: String(cleanPayload.expense_date || ''),
+      status: String(cleanPayload.status || 'Pending'),
+    };
+
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempExpenseId(targetId)) {
+        await deleteOfflineExpense(item.localId);
+        return;
+      }
+
+      const res: any = await api.createExpenseApi(apiPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to create expense on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempExpenseId(serverId)) {
+        throw new Error('Server did not return a valid expense ID');
+      }
+
+      item.serverId = serverId;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('expenses', item.localId, serverId);
+      await deleteOfflineExpense(item.localId);
+      const created = res?.data || { ...apiPayload, id: Number(serverId) || serverId };
+      await saveOfflineExpenses([{ ...created, id: Number(serverId) || created.id }]);
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempExpenseId(targetId)) {
+        throw new Error('Expense is waiting for initial creation sync');
+      }
+      const res: any = await api.updateExpenseApi(targetId, apiPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to update expense on server');
+      }
+      const updated = res?.data || { ...apiPayload, id: Number(targetId) || targetId };
+      await saveOfflineExpenses([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempExpenseId(targetId)) {
+        try {
+          await api.deleteExpenseApi(targetId);
+        } catch (err: any) {
+          const status = err?.response?.status ?? err?.status;
+          if (status !== 404) {
+            throw err;
+          }
+        }
+      }
+      await deleteOfflineExpense(item.localId);
+      await deleteOfflineExpense(targetId);
       return;
     }
   }
