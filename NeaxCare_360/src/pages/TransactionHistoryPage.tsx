@@ -64,8 +64,32 @@ import {
     downloadTransactionsBulkTemplateApi,
     uploadTransactionsBulkApi,
     exportTransactionsApi,
+    hasApiAccessToken,
     TransactionItem,
 } from '../api/api';
+import {
+    isBrowserOffline,
+    isNetworkFailureError,
+    subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+    saveOfflineTransactions,
+    replaceOfflineTransactions,
+    readOfflineTransactions,
+    deleteOfflineTransaction,
+    saveOfflineBills,
+    replaceOfflineBills,
+    readOfflineBills,
+    readScopeSyncQueue,
+    enqueueOfflineMutation,
+    drainOfflineSyncQueue,
+    retryFailedOfflineEntity,
+    subscribeOfflineSyncResult,
+    isOfflineScopeAuthenticated,
+    isOfflineVerifiedMode,
+    createTempTransactionId,
+    isTempTransactionId,
+} from '@/offline';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -339,6 +363,20 @@ const getEventCardStyle = (title: string) => {
     };
 };
 
+type OfflineTransactionItem = Omit<TransactionItem, 'id'> & {
+    id: number | string;
+    _offlineSyncStatus?: 'pending' | 'failed';
+    _offlineSyncError?: string;
+    _requiresReconciliation?: boolean;
+};
+
+const isOfflineOrNetworkFailure = (err?: unknown): boolean =>
+    isBrowserOffline() || isNetworkFailureError(err);
+
+const shouldUseOfflineTransactions = (): boolean =>
+    isOfflineScopeAuthenticated() &&
+    (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken());
+
 export const TransactionHistoryPage: React.FC = () => {
     const { t } = useTranslation();
     const location = useLocation();
@@ -357,7 +395,7 @@ export const TransactionHistoryPage: React.FC = () => {
     }, [location]);
 
     // ── Live Backend Transactions State (GET /api/v1/transactions) ───────────
-    const [txnItems, setTxnItems] = useState<TransactionItem[]>([]);
+    const [txnItems, setTxnItems] = useState<OfflineTransactionItem[]>([]);
     const [loadingTxns, setLoadingTxns] = useState(false);
     const [totalTxnItems, setTotalTxnItems] = useState(0);
     const [totalTxnPages, setTotalTxnPages] = useState(1);
@@ -370,7 +408,7 @@ export const TransactionHistoryPage: React.FC = () => {
     const [txnStatusFilter, setTxnStatusFilter] = useState('All');
     const [txnStartDate, setTxnStartDate] = useState('');
     const [txnEndDate, setTxnEndDate] = useState('');
-    const [selectedTxn, setSelectedTxn] = useState<TransactionItem | null>(null);
+    const [selectedTxn, setSelectedTxn] = useState<OfflineTransactionItem | null>(null);
     const [loadingTxnDetail, setLoadingTxnDetail] = useState(false);
     const [deletingTxnTabId, setDeletingTxnTabId] = useState<number | null>(null);
     const [activeTxnBulkAction, setActiveTxnBulkAction] = useState<'download' | 'upload' | 'export' | 'export-excel' | 'export-pdf' | null>(null);
@@ -429,10 +467,14 @@ export const TransactionHistoryPage: React.FC = () => {
                 const paidAmt = selectedBill.paid_amount ?? selectedBill.amount_paid ?? selectedBill.paid ?? 0;
                 const calculatedDue = Math.max(0, totalAmt - paidAmt);
                 const rawDue = selectedBill.due_amount ?? selectedBill.balance_due ?? selectedBill.pending_amount;
-                maxBalanceDue = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                const baseDue = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                const queuedOfflinePaid = queuedPaymentsByBillId[String(selectedBill.id)] || 0;
+                maxBalanceDue = Math.max(0, baseDue - queuedOfflinePaid);
 
                 if (maxBalanceDue <= 0 && totalAmt > 0) {
-                    errors.createBillingId = 'Selected bill is already fully paid.';
+                    errors.createBillingId = queuedOfflinePaid > 0
+                        ? 'Selected bill has no remaining balance after queued offline payments.'
+                        : 'Selected bill is already fully paid.';
                 }
             }
         }
@@ -472,6 +514,7 @@ export const TransactionHistoryPage: React.FC = () => {
     // Available Bills for Create Transaction Dropdown
     const [availableBills, setAvailableBills] = useState<any[]>([]);
     const [loadingBills, setLoadingBills] = useState(false);
+    const [queuedPaymentsByBillId, setQueuedPaymentsByBillId] = useState<Record<string, number>>({});
 
     // Create Transaction History State (POST /api/v1/transaction-history)
     const [showCreateHistoryModal, setShowCreateHistoryModal] = useState(false);
@@ -575,7 +618,7 @@ export const TransactionHistoryPage: React.FC = () => {
     };
 
     // Edit Transaction State (PATCH /api/v1/transactions/{id})
-    const [editingTxn, setEditingTxn] = useState<TransactionItem | null>(null);
+    const [editingTxn, setEditingTxn] = useState<OfflineTransactionItem | null>(null);
     const [editAmount, setEditAmount] = useState('');
     const [editPaymentMethod, setEditPaymentMethod] = useState('');
     const [editTransactionRef, setEditTransactionRef] = useState('');
@@ -625,10 +668,150 @@ export const TransactionHistoryPage: React.FC = () => {
         else toast.error(message);
     }, [toast]);
 
+    const mergeTransactionsWithQueue = useCallback(async (serverItems: any[]): Promise<OfflineTransactionItem[]> => {
+        if (!isOfflineScopeAuthenticated()) return serverItems;
+        const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'transactions');
+        const cachedAll = await readOfflineTransactions();
+
+        const queuedByBill: Record<string, number> = {};
+        for (const q of queue) {
+            if (q.action === 'create' && !q.payload?.is_refund && q.payload?.billing_id != null) {
+                const bKey = String(q.payload.billing_id);
+                queuedByBill[bKey] = (queuedByBill[bKey] || 0) + (Number(q.payload.amount) || 0);
+            }
+        }
+        setQueuedPaymentsByBillId(queuedByBill);
+
+        const deletedIds = new Set(
+            queue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+        );
+        const updateByTargetId = new Map(
+            queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+        );
+        const pendingCreates = queue.filter((q) => q.action === 'create');
+
+        const merged = serverItems
+            .filter((item) => !deletedIds.has(String(item._localId ?? item.id)))
+            .map((item) => {
+                const pendingUpdate = updateByTargetId.get(String(item._localId ?? item.id));
+                if (!pendingUpdate) return item;
+                const p = pendingUpdate.payload || {};
+                return {
+                    ...item,
+                    ...(p.transaction_ref !== undefined ? { transaction_ref: String(p.transaction_ref) } : {}),
+                    ...(p.payment_date !== undefined ? { payment_date: String(p.payment_date) } : {}),
+                    ...(p.payment_method !== undefined ? { payment_method: String(p.payment_method) } : {}),
+                    _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+                    _offlineSyncError: pendingUpdate.error,
+                    _requiresReconciliation: Boolean(pendingUpdate.requiresReconciliation),
+                };
+            });
+
+        const existingIds = new Set(merged.map((item) => String(item._localId ?? item.id)));
+        const localPending: any[] = [];
+        for (const q of pendingCreates) {
+            if (existingIds.has(String(q.localId))) continue;
+            const cached = cachedAll.find(
+                (c) => String(c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+            );
+            const p = q.payload || {};
+            const base = cached || {
+                id: q.localId,
+                _localId: q.localId,
+                billing_id: p.billing_id ?? null,
+                amount: Number(p.amount) || 0,
+                payment_method: String(p.payment_method || 'cash'),
+                transaction_ref: p.transaction_ref ? String(p.transaction_ref) : undefined,
+                payment_date: p.payment_date ? String(p.payment_date) : new Date(q.createdAt).toISOString(),
+                status: String(p.status || 'pending'),
+                is_refund: Boolean(p.is_refund),
+                refund_reason: p.refund_reason ? String(p.refund_reason) : undefined,
+                created_at: new Date(q.createdAt).toISOString(),
+            };
+            localPending.push({
+                ...base,
+                ...(p.payment_method !== undefined ? { payment_method: String(p.payment_method) } : {}),
+                ...(p.transaction_ref !== undefined ? { transaction_ref: String(p.transaction_ref) } : {}),
+                ...(p.payment_date !== undefined ? { payment_date: String(p.payment_date) } : {}),
+                _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+                _offlineSyncError: q.error,
+                _requiresReconciliation: Boolean(q.requiresReconciliation),
+            });
+        }
+
+        return [...localPending, ...merged];
+    }, []);
+
+    const filterCachedTransactions = useCallback((items: OfflineTransactionItem[]) => {
+        const q = txnSearch.trim().toLowerCase();
+        const billFilter = txnBillingId.trim();
+        const methodFilter = txnPaymentFilter.toLowerCase();
+        const statFilter = txnStatusFilter.toLowerCase();
+
+        return items
+            .filter((txn) => {
+                if (q) {
+                    const refMatch = String(txn.transaction_ref || '').toLowerCase().includes(q);
+                    const idMatch = String(txn.id ?? '').toLowerCase().includes(q);
+                    const billMatch = String(txn.billing_id ?? '').toLowerCase().includes(q);
+                    if (!refMatch && !idMatch && !billMatch) return false;
+                }
+                if (billFilter && String(txn.billing_id ?? '') !== billFilter) return false;
+                if (txnPaymentFilter !== 'All' && String(txn.payment_method || '').toLowerCase() !== methodFilter) {
+                    return false;
+                }
+                if (txnStatusFilter !== 'All' && String(txn.status || '').toLowerCase() !== statFilter) {
+                    return false;
+                }
+                const rawDate = String(txn.payment_date || txn.created_at || '').slice(0, 10);
+                if (txnStartDate && (!rawDate || rawDate < txnStartDate)) return false;
+                if (txnEndDate && (!rawDate || rawDate > txnEndDate)) return false;
+                return true;
+            })
+            .sort((a, b) => {
+                const ta = new Date(a.created_at || a.payment_date || 0).getTime();
+                const tb = new Date(b.created_at || b.payment_date || 0).getTime();
+                return tb - ta;
+            });
+    }, [txnSearch, txnBillingId, txnPaymentFilter, txnStatusFilter, txnStartDate, txnEndDate]);
+
     // ── Fetch Live Transactions List (GET /api/v1/transactions) ───────────────
     const fetchTransactions = useCallback(async () => {
+        if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+            setTxnItems([]);
+            setTotalTxnItems(0);
+            setTotalTxnPages(1);
+            return;
+        }
+
+        const loadOfflineTransactions = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                setTxnItems([]);
+                setTotalTxnItems(0);
+                setTotalTxnPages(1);
+                return;
+            }
+            const cached = await readOfflineTransactions();
+            const merged = await mergeTransactionsWithQueue(cached);
+            const filtered = filterCachedTransactions(merged);
+
+            const totalCount = filtered.length;
+            const totalPages = Math.max(1, Math.ceil(totalCount / TXN_PAGE_SIZE));
+            const safePage = Math.min(Math.max(1, txnPage), totalPages);
+            const start = (safePage - 1) * TXN_PAGE_SIZE;
+
+            setTxnItems(filtered.slice(start, start + TXN_PAGE_SIZE));
+            setTotalTxnItems(totalCount);
+            setTotalTxnPages(totalPages);
+        };
+
         setLoadingTxns(true);
         try {
+            if (shouldUseOfflineTransactions()) {
+                await loadOfflineTransactions();
+                return;
+            }
+
             const params: Record<string, any> = {
                 page: txnPage,
                 size: TXN_PAGE_SIZE,
@@ -645,21 +828,82 @@ export const TransactionHistoryPage: React.FC = () => {
             const res = await listTransactionsApi(params);
             if (res?.success && res?.data) {
                 const data = res.data;
-                setTxnItems(data.items || []);
+                const rawItems = data.items || [];
+                const isPossibleFallback =
+                    rawItems.length === 0 &&
+                    (data.total ?? 0) === 0 &&
+                    isBrowserOffline();
+
+                if (isPossibleFallback && isOfflineScopeAuthenticated()) {
+                    await loadOfflineTransactions();
+                    return;
+                }
+
+                const isUnfilteredFirstPage =
+                    !txnSearch.trim() &&
+                    !txnBillingId.trim() &&
+                    txnPaymentFilter === 'All' &&
+                    txnStatusFilter === 'All' &&
+                    !txnStartDate &&
+                    !txnEndDate &&
+                    txnPage === 1 &&
+                    (data.total ?? rawItems.length) <= rawItems.length;
+
+                if (isUnfilteredFirstPage && rawItems.length > 0) {
+                    await replaceOfflineTransactions(rawItems as unknown as Record<string, unknown>[]).catch(() => undefined);
+                } else if (rawItems.length > 0) {
+                    await saveOfflineTransactions(rawItems as unknown as Record<string, unknown>[]).catch(() => undefined);
+                }
+
+                const merged = await mergeTransactionsWithQueue(rawItems);
+                setTxnItems(merged);
                 setTotalTxnItems(data.total || 0);
                 setTotalTxnPages(data.pages || 1);
+            } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+                await loadOfflineTransactions();
             }
         } catch (err) {
-            console.error('Failed to fetch transactions list:', err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await loadOfflineTransactions();
+            } else {
+                console.error('Failed to fetch transactions list:', err);
+            }
         } finally {
             setLoadingTxns(false);
         }
-    }, [txnPage, txnSearch, txnBillingId, txnPaymentFilter, txnStatusFilter, txnStartDate, txnEndDate]);
+    }, [txnPage, txnSearch, txnBillingId, txnPaymentFilter, txnStatusFilter, txnStartDate, txnEndDate, mergeTransactionsWithQueue, filterCachedTransactions]);
 
     useEffect(() => {
         if (activeTab === 'transactions') {
             fetchTransactions();
         }
+    }, [activeTab, fetchTransactions]);
+
+    useEffect(() => {
+        let wasOffline = isBrowserOffline();
+        const unsubNet = subscribeNetworkStatus((status) => {
+            if (status === 'offline') {
+                wasOffline = true;
+            } else if (status === 'online' && wasOffline) {
+                wasOffline = false;
+                if (activeTab === 'transactions') {
+                    void fetchTransactions();
+                }
+            }
+        });
+        const unsubSync = subscribeOfflineSyncResult((event) => {
+            if (event.entity === 'transactions') {
+                if (!event.success && event.error) {
+                    showToast(event.error, 'error');
+                }
+                void fetchTransactions();
+                void fetchAvailableBills();
+            }
+        });
+        return () => {
+            unsubNet();
+            unsubSync();
+        };
     }, [activeTab, fetchTransactions]);
 
     const triggerBlobDownload = useCallback((blob: Blob, filename: string) => {
@@ -687,6 +931,10 @@ export const TransactionHistoryPage: React.FC = () => {
 
     const handleTxnBulkDownloadOrExport = useCallback(async (action: 'download' | 'export', format: 'excel' | 'pdf' = 'excel') => {
         const bulkActionKey = action === 'export' ? (format === 'pdf' ? 'export-pdf' : 'export-excel') : action;
+        if (action === 'download' && (isBrowserOffline() || isOfflineVerifiedMode())) {
+            showToast('Downloading transaction template requires an internet connection.', 'error');
+            return;
+        }
         setActiveTxnBulkAction(bulkActionKey);
         try {
             if (action === 'download') {
@@ -695,7 +943,22 @@ export const TransactionHistoryPage: React.FC = () => {
                 showToast('Template downloaded successfully', 'success');
             } else {
                 const exportFormat = format === 'pdf' ? 'pdf' : 'excel';
+                const isOfflineExport = isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken();
+                let offlineExportItems: OfflineTransactionItem[] = txnItems;
+                if (isOfflineExport && isOfflineScopeAuthenticated()) {
+                    const cached = await readOfflineTransactions();
+                    const merged = await mergeTransactionsWithQueue(cached);
+                    offlineExportItems = filterCachedTransactions(merged);
+                }
+
                 try {
+                    if (isOfflineExport) {
+                        if (offlineExportItems.length === 0) {
+                            showToast('No cached transactions available to export.', 'error');
+                            return;
+                        }
+                        throw new Error('Offline client-side export');
+                    }
                     const { blob, filename } = await exportTransactionsApi({
                         ...buildTxnExportParams(),
                         format: exportFormat,
@@ -710,8 +973,9 @@ export const TransactionHistoryPage: React.FC = () => {
                     showToast(`Transactions exported successfully as ${exportFormat.toUpperCase()}`, 'success');
                     return;
                 } catch (apiErr) {
+                    const exportSource = isOfflineExport ? offlineExportItems : txnItems;
                     console.error('Transaction export failed, attempting client-side fallback:', apiErr);
-                    if (exportFormat === 'pdf' && txnItems.length > 0) {
+                    if (exportFormat === 'pdf' && exportSource.length > 0) {
                         try {
                             const { default: jsPDF } = await import('jspdf');
                             const autoTable = (await import('jspdf-autotable')).default;
@@ -724,7 +988,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             doc.setFontSize(10);
                             doc.setTextColor(100, 116, 139);
                             doc.text(
-                                `Generated Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Transactions: ${totalTxnItems || txnItems.length}`,
+                                `Generated Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}   |   Total Transactions: ${isOfflineExport ? exportSource.length : (totalTxnItems || exportSource.length)}`,
                                 14,
                                 22
                             );
@@ -736,8 +1000,8 @@ export const TransactionHistoryPage: React.FC = () => {
                             autoTable(doc, {
                                 startY: 29,
                                 head: [['#', 'Billing ID', 'Transaction ID', 'Payment Method', 'Amount', 'Payment Date', 'Refund Status', 'Status']],
-                                body: txnItems.map((txn, idx) => [
-                                    (txnPage - 1) * TXN_PAGE_SIZE + idx + 1,
+                                body: exportSource.map((txn, idx) => [
+                                    (isOfflineExport ? idx : (txnPage - 1) * TXN_PAGE_SIZE + idx) + 1,
                                     txn.billing_id ? `Bill #${txn.billing_id}` : '—',
                                     txn.id != null ? `#${txn.id}` : '—',
                                     formatPaymentMethod(txn.payment_method),
@@ -770,11 +1034,11 @@ export const TransactionHistoryPage: React.FC = () => {
                         }
                     }
 
-                    if (exportFormat === 'excel' && txnItems.length > 0) {
+                    if (exportFormat === 'excel' && exportSource.length > 0) {
                         try {
                             const XLSX = await import('xlsx');
-                            const exportData = txnItems.map((txn, idx) => ({
-                                '#': (txnPage - 1) * TXN_PAGE_SIZE + idx + 1,
+                            const exportData = exportSource.map((txn, idx) => ({
+                                '#': (isOfflineExport ? idx : (txnPage - 1) * TXN_PAGE_SIZE + idx) + 1,
                                 'Billing ID': txn.billing_id ? `Bill #${txn.billing_id}` : '—',
                                 'Transaction ID': txn.id != null ? `#${txn.id}` : '—',
                                 'Payment Method': formatPaymentMethod(txn.payment_method),
@@ -803,21 +1067,29 @@ export const TransactionHistoryPage: React.FC = () => {
         } finally {
             setActiveTxnBulkAction(null);
         }
-    }, [buildTxnExportParams, showToast, triggerBlobDownload, txnItems, txnPage, totalTxnItems]);
+    }, [buildTxnExportParams, filterCachedTransactions, mergeTransactionsWithQueue, showToast, triggerBlobDownload, txnItems, txnPage, totalTxnItems]);
 
     const handleTxnBulkActionClick = useCallback((action: 'download' | 'upload' | 'export', format: 'excel' | 'pdf' = 'excel') => {
         if (activeTxnBulkAction) return;
         if (action === 'upload') {
+            if (isBrowserOffline() || isOfflineVerifiedMode()) {
+                showToast('Bulk upload requires an internet connection.', 'error');
+                return;
+            }
             txnBulkUploadInputRef.current?.click();
             return;
         }
         void handleTxnBulkDownloadOrExport(action, format);
-    }, [activeTxnBulkAction, handleTxnBulkDownloadOrExport]);
+    }, [activeTxnBulkAction, handleTxnBulkDownloadOrExport, showToast]);
 
     const handleTxnBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        e.target.value = '';
         if (!file) return;
+        if (isBrowserOffline() || isOfflineVerifiedMode()) {
+            showToast('Bulk upload requires an internet connection.', 'error');
+            return;
+        }
+        e.target.value = '';
 
         setActiveTxnBulkAction('upload');
         try {
@@ -841,37 +1113,80 @@ export const TransactionHistoryPage: React.FC = () => {
     }, [fetchTransactions, showToast]);
 
     const fetchAvailableBills = useCallback(async () => {
+        if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+            setAvailableBills([]);
+            return;
+        }
         setLoadingBills(true);
         try {
-            const res = await listBillsApi({ page: 1, size: 100 });
-            const data = res?.data ?? res;
-            const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
-            setAvailableBills(items);
+            if (shouldUseOfflineTransactions()) {
+                if (isOfflineScopeAuthenticated()) {
+                    setAvailableBills(await readOfflineBills());
+                }
+                return;
+            }
+
+            const allItems: any[] = [];
+            let pageNum = 1;
+            let totalPages = 1;
+            const MAX_PAGES = 10;
+            do {
+                const res = await listBillsApi({ page: pageNum, size: 100 });
+                const data = res?.data ?? res;
+                const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+                allItems.push(...items);
+                totalPages = !Array.isArray(data) && data?.pages ? Number(data.pages) : 1;
+                if (Array.isArray(data) || items.length === 0) break;
+                pageNum += 1;
+            } while (pageNum <= totalPages && pageNum <= MAX_PAGES);
+
+            if (allItems.length > 0) {
+                await replaceOfflineBills(allItems as Record<string, unknown>[]).catch(() => undefined);
+                setAvailableBills(allItems);
+            } else if (isOfflineScopeAuthenticated()) {
+                const cachedBills = await readOfflineBills();
+                setAvailableBills(cachedBills);
+            } else {
+                setAvailableBills([]);
+            }
         } catch (err) {
-            console.error('Failed to fetch bills for dropdown:', err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                setAvailableBills(await readOfflineBills());
+            } else {
+                console.error('Failed to fetch bills for dropdown:', err);
+            }
         } finally {
             setLoadingBills(false);
         }
     }, []);
 
     useEffect(() => {
-        if (showCreateTxnModal) {
+        if (activeTab === 'transactions' || showCreateTxnModal) {
             fetchAvailableBills();
         }
-    }, [showCreateTxnModal, fetchAvailableBills]);
+    }, [activeTab, showCreateTxnModal, fetchAvailableBills]);
 
     // ── Fetch Single Transaction Detail (GET /api/v1/transactions/{id}) ────────
-    const handleViewTxnDetail = async (txn: TransactionItem) => {
+    const handleViewTxnDetail = async (txn: OfflineTransactionItem) => {
         setSelectedTxn(txn);
+        if (shouldUseOfflineTransactions()) {
+            return;
+        }
         setLoadingTxnDetail(true);
         try {
             const res = await getTransactionByIdApi(txn.id);
             if (res?.success && res?.data) {
-                setSelectedTxn(res.data);
+                setSelectedTxn({
+                    ...res.data,
+                    _offlineSyncStatus: txn._offlineSyncStatus,
+                    _offlineSyncError: txn._offlineSyncError,
+                });
             }
         } catch (err) {
-            console.error('Failed to fetch transaction detail by ID:', err);
-            showApiError(err, 'Failed to load live transaction detail.');
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to fetch transaction detail by ID:', err);
+                showApiError(err, 'Failed to load live transaction detail.');
+            }
         } finally {
             setLoadingTxnDetail(false);
         }
@@ -945,20 +1260,71 @@ export const TransactionHistoryPage: React.FC = () => {
             return;
         }
 
+        const payload = {
+            billing_id: Number(createBillingId.trim()),
+            amount: Number(createAmount) || 0,
+            payment_method: createPaymentMethod,
+            transaction_ref: createTransactionRef.trim() || undefined,
+            payment_date: createPaymentDate || new Date().toISOString(),
+            status: createStatus,
+            is_refund: createIsRefund,
+            refund_reason: createRefundReason.trim() || undefined,
+        };
+
+        const saveOfflineTransactionCreate = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                showToast('Offline session not authenticated.', 'error');
+                return;
+            }
+            if (createIsRefund) {
+                showToast('Internet connection is required to process refunds.', 'error');
+                return;
+            }
+            const localId = createTempTransactionId();
+            const nowIso = new Date().toISOString();
+            const localRaw: OfflineTransactionItem & { _localId: string } = {
+                id: localId,
+                _localId: localId,
+                billing_id: payload.billing_id,
+                amount: payload.amount,
+                payment_method: payload.payment_method,
+                transaction_ref: payload.transaction_ref,
+                payment_date: payload.payment_date,
+                status: 'pending',
+                is_refund: false,
+                created_at: nowIso,
+                _offlineSyncStatus: 'pending',
+            };
+            await saveOfflineTransactions([localRaw as unknown as Record<string, unknown>]);
+            await enqueueOfflineMutation({
+                entity: 'transactions',
+                action: 'create',
+                apiKind: 'createTransaction',
+                localId,
+                payload: {
+                    ...payload,
+                    is_refund: false,
+                },
+            });
+            setTxnItems((prev) => [localRaw, ...prev]);
+            setTotalTxnItems((c) => c + 1);
+            setQueuedPaymentsByBillId((prev) => {
+                const key = String(payload.billing_id);
+                return { ...prev, [key]: (prev[key] || 0) + payload.amount };
+            });
+            setShowCreateTxnModal(false);
+            resetCreateTxnForm();
+            showToast('Transaction saved offline and queued for sync', 'success');
+        };
+
         setSubmittingCreate(true);
         setCreateTxnFormErrors({});
 
         try {
-            const payload = {
-                billing_id: Number(createBillingId.trim()),
-                amount: Number(createAmount) || 0,
-                payment_method: createPaymentMethod,
-                transaction_ref: createTransactionRef.trim() || undefined,
-                payment_date: createPaymentDate || new Date().toISOString(),
-                status: createStatus,
-                is_refund: createIsRefund,
-                refund_reason: createRefundReason.trim() || undefined,
-            };
+            if (shouldUseOfflineTransactions()) {
+                await saveOfflineTransactionCreate();
+                return;
+            }
 
             const res = await createTransactionApi(payload);
             if (res?.success) {
@@ -966,6 +1332,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 setShowCreateTxnModal(false);
                 resetCreateTxnForm();
                 fetchTransactions();
+                fetchAvailableBills();
             } else {
                 const apiErr = extractApiError(res);
                 setCreateTxnFormErrors((prev) => ({
@@ -976,6 +1343,10 @@ export const TransactionHistoryPage: React.FC = () => {
                 showToast(apiErr.message || 'Failed to create transaction', 'error');
             }
         } catch (err: any) {
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await saveOfflineTransactionCreate();
+                return;
+            }
             console.error('Failed to create transaction:', err);
             const apiErr = extractApiError(err);
             setCreateTxnFormErrors((prev) => ({
@@ -990,11 +1361,55 @@ export const TransactionHistoryPage: React.FC = () => {
     };
 
     // ── Delete Transaction Handler (DELETE /api/v1/transactions/{id}) ─────────
-    const handleDeleteTxnFromTab = async (txnId: number) => {
+    const handleDeleteTxnFromTab = async (txnId: number | string) => {
+        if (isTempTransactionId(txnId)) {
+            const removedItem = txnItems.find((t) => String(t.id) === String(txnId));
+            const queueItems = await readScopeSyncQueue();
+            const matchingQueue = queueItems.find(
+                (q) => q.entity === 'transactions' && String(q.localId) === String(txnId)
+            );
+            if (removedItem?._requiresReconciliation || matchingQueue?.requiresReconciliation) {
+                showToast(
+                    'This transaction may already exist on the server and requires manual reconciliation before removal.',
+                    'error'
+                );
+                return;
+            }
+            if (!window.confirm(`Are you sure you want to remove unsynced Transaction #${txnId}?`)) {
+                return;
+            }
+            setTxnItems((prev) => prev.filter((t) => String(t.id) !== String(txnId)));
+            setTotalTxnItems((c) => Math.max(0, c - 1));
+            if (selectedTxn && String(selectedTxn.id) === String(txnId)) {
+                setSelectedTxn(null);
+            }
+            await deleteOfflineTransaction(txnId);
+            await enqueueOfflineMutation({
+                entity: 'transactions',
+                action: 'delete',
+                apiKind: 'deleteTransaction',
+                localId: String(txnId),
+            });
+            if (removedItem && !removedItem.is_refund && removedItem.billing_id != null) {
+                setQueuedPaymentsByBillId((prev) => {
+                    const key = String(removedItem.billing_id);
+                    return { ...prev, [key]: Math.max(0, (prev[key] || 0) - (Number(removedItem.amount) || 0)) };
+                });
+            }
+            showToast('Unsynced transaction removed', 'success');
+            return;
+        }
+        if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+            showToast(
+                'Only unsynced offline transactions can be deleted offline. Server-confirmed transactions require an internet connection.',
+                'error'
+            );
+            return;
+        }
         if (!window.confirm(`Are you sure you want to delete Transaction #${txnId}?`)) {
             return;
         }
-        setDeletingTxnTabId(txnId);
+        setDeletingTxnTabId(Number(txnId));
         try {
             const res = await deleteTransactionApi(txnId);
             if (res?.success) {
@@ -1002,6 +1417,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 if (selectedTxn && selectedTxn.id === txnId) {
                     setSelectedTxn(null);
                 }
+                void deleteOfflineTransaction(txnId);
                 fetchTransactions();
             } else {
                 showToast(res?.message || 'Failed to delete transaction', 'error');
@@ -1015,7 +1431,7 @@ export const TransactionHistoryPage: React.FC = () => {
     };
 
     // ── Edit Transaction Handler (PATCH /api/v1/transactions/{id}) ────────────
-    const handleOpenEditTxn = (txn: TransactionItem) => {
+    const handleOpenEditTxn = (txn: OfflineTransactionItem) => {
         setEditingTxn(txn);
         setEditAmount(String(txn.amount || 0));
         const rawPm = (txn.payment_method || 'cash').trim().toLowerCase();
@@ -1023,7 +1439,7 @@ export const TransactionHistoryPage: React.FC = () => {
         setEditPaymentMethod(mappedPm);
         setEditTransactionRef(txn.transaction_ref || '');
         setEditPaymentDate(txn.payment_date ? txn.payment_date.substring(0, 16) : new Date().toISOString().substring(0, 16));
-        setEditStatus(txn.status || 'completed');
+        setEditStatus((txn.status || 'completed').trim().toLowerCase());
         setEditIsRefund(Boolean(txn.is_refund));
         setEditRefundReason(txn.refund_reason || '');
     };
@@ -1031,6 +1447,57 @@ export const TransactionHistoryPage: React.FC = () => {
     const handleUpdateTxnSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingTxn) return;
+
+        const hasFinancialChange =
+            Number(editAmount || 0) !== Number(editingTxn.amount || 0) ||
+            String(editStatus || '').trim().toLowerCase() !== String(editingTxn.status || '').trim().toLowerCase() ||
+            Boolean(editIsRefund) !== Boolean(editingTxn.is_refund) ||
+            (Boolean(editIsRefund) && String(editRefundReason || '') !== String(editingTxn.refund_reason || ''));
+
+        const queueOfflineMetadataUpdate = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                showToast('Offline session not authenticated.', 'error');
+                return;
+            }
+            if (editingTxn._requiresReconciliation) {
+                showToast('This transaction requires manual reconciliation before editing.', 'error');
+                return;
+            }
+            if (hasFinancialChange) {
+                showToast('Amount, status, and refund changes require an internet connection.', 'error');
+                return;
+            }
+            const whitelistedPayload = {
+                transaction_ref: editTransactionRef,
+                payment_date: editPaymentDate,
+                payment_method: editPaymentMethod,
+            };
+            await enqueueOfflineMutation({
+                entity: 'transactions',
+                action: 'update',
+                apiKind: 'updateTransaction',
+                localId: String(editingTxn.id),
+                payload: whitelistedPayload,
+            });
+            const updatedUi: OfflineTransactionItem = {
+                ...editingTxn,
+                ...whitelistedPayload,
+                _offlineSyncStatus: 'pending',
+                _offlineSyncError: undefined,
+            };
+            setTxnItems((prev) => prev.map((t) => (t.id === editingTxn.id ? updatedUi : t)));
+            if (selectedTxn && selectedTxn.id === editingTxn.id) {
+                setSelectedTxn(updatedUi);
+            }
+            setEditingTxn(null);
+            showToast('Transaction metadata updated offline and queued for sync', 'success');
+        };
+
+        if (shouldUseOfflineTransactions()) {
+            await queueOfflineMetadataUpdate();
+            return;
+        }
+
         setSubmittingUpdate(true);
         try {
             const payload = {
@@ -1046,6 +1513,9 @@ export const TransactionHistoryPage: React.FC = () => {
             const res = await updateTransactionApi(editingTxn.id, payload);
             if (res?.success) {
                 showToast(res?.message || 'Transaction updated successfully', 'success');
+                if (res.data && res.data.id != null) {
+                    await saveOfflineTransactions([res.data as unknown as Record<string, unknown>]).catch(() => undefined);
+                }
                 setEditingTxn(null);
                 if (selectedTxn && selectedTxn.id === editingTxn.id) {
                     setSelectedTxn(res.data || { ...editingTxn, ...payload });
@@ -1055,8 +1525,12 @@ export const TransactionHistoryPage: React.FC = () => {
                 showToast(res?.message || 'Failed to update transaction', 'error');
             }
         } catch (err) {
-            console.error('Failed to update transaction:', err);
-            showApiError(err, 'An error occurred while updating the transaction.');
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await queueOfflineMetadataUpdate();
+            } else {
+                console.error('Failed to update transaction:', err);
+                showApiError(err, 'An error occurred while updating the transaction.');
+            }
         } finally {
             setSubmittingUpdate(false);
         }
@@ -1077,7 +1551,13 @@ export const TransactionHistoryPage: React.FC = () => {
     const txnSummary = useMemo(() => {
         const totalAmount = txnItems.reduce((acc, t) => acc + (t.amount || 0), 0);
         const completedAmount = txnItems
-            .filter((t) => String(t.status).toLowerCase() === 'completed' || String(t.status).toLowerCase() === 'paid')
+            .filter(
+                (t) =>
+                    !isTempTransactionId(t.id) &&
+                    t._offlineSyncStatus !== 'pending' &&
+                    t._offlineSyncStatus !== 'failed' &&
+                    (String(t.status).toLowerCase() === 'completed' || String(t.status).toLowerCase() === 'paid')
+            )
             .reduce((acc, t) => acc + (t.amount || 0), 0);
         const refundCount = txnItems.filter((t) => t.is_refund).length;
         return { totalAmount, completedAmount, refundCount };
@@ -1258,12 +1738,15 @@ export const TransactionHistoryPage: React.FC = () => {
 
     const handleManualRefresh = useCallback(async () => {
         if (activeTab === 'transactions') {
+            if (!isBrowserOffline() && hasApiAccessToken()) {
+                await drainOfflineSyncQueue();
+            }
             await fetchTransactions();
         } else {
             await Promise.all([fetchSummary(), fetchTransactionHistories()]);
         }
         showToast('Data refreshed', 'success');
-    }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories]);
+    }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories, showToast]);
 
     return (
         <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800" fullWidth padding="none" noOverflow>
@@ -1607,13 +2090,54 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     )}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
-                                                    <span
-                                                        className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${getTxnStatusColor(
-                                                            txn.status
-                                                        )}`}
-                                                    >
-                                                        {txn.status}
-                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span
+                                                            className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${getTxnStatusColor(
+                                                                txn.status
+                                                            )}`}
+                                                        >
+                                                            {txn.status}
+                                                        </span>
+                                                        {txn._requiresReconciliation ? (
+                                                            <span
+                                                                title={txn._offlineSyncError || 'Uncertain server response; manual reconciliation required'}
+                                                                className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                            >
+                                                                Needs Reconciliation
+                                                            </span>
+                                                        ) : (
+                                                            <>
+                                                                {txn._offlineSyncStatus === 'pending' && (
+                                                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
+                                                                        Pending Sync
+                                                                    </span>
+                                                                )}
+                                                                {txn._offlineSyncStatus === 'failed' && (
+                                                                    <span
+                                                                        title={txn._offlineSyncError || 'Synchronization failed'}
+                                                                        className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                                    >
+                                                                        Sync Failed
+                                                                    </span>
+                                                                )}
+                                                                {txn._offlineSyncStatus === 'failed' && !shouldUseOfflineTransactions() && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={async () => {
+                                                                            const retried = await retryFailedOfflineEntity('transactions', txn.id);
+                                                                            if (!retried) {
+                                                                                showToast('Unable to retry sync right now.', 'error');
+                                                                            }
+                                                                        }}
+                                                                        title={txn._offlineSyncError || 'Retry synchronization'}
+                                                                        className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 cursor-pointer"
+                                                                    >
+                                                                        Retry
+                                                                    </button>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="py-3 px-3 text-right whitespace-nowrap">
                                                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -1713,6 +2237,14 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     String(selectedTxn.status).toLowerCase() === 'paid'
                                                 }
                                             />
+                                            {selectedTxn._offlineSyncStatus && (
+                                                <DetailViewField
+                                                    label="Sync Status"
+                                                    value={selectedTxn._offlineSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync'}
+                                                    variant="badge"
+                                                    badgeActive={false}
+                                                />
+                                            )}
                                             <DetailViewField
                                                 label="Transaction Reference"
                                                 value={selectedTxn.transaction_ref || '—'}
@@ -1828,7 +2360,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                         const paidAmt = selectedBill.paid_amount ?? selectedBill.amount_paid ?? selectedBill.paid ?? 0;
                                                         const calculatedDue = Math.max(0, totalAmt - paidAmt);
                                                         const rawDue = selectedBill.due_amount ?? selectedBill.balance_due ?? selectedBill.pending_amount;
-                                                        const dueAmt = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                                                        const baseDue = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                                                        const dueAmt = Math.max(0, baseDue - (queuedPaymentsByBillId[String(selectedBill.id)] || 0));
                                                         const autoAmt = dueAmt > 0 ? dueAmt : totalAmt;
                                                         setCreateAmount(String(autoAmt));
                                                         if (createTxnFormErrors.createAmount) {
@@ -1850,7 +2383,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 const paidAmt = b.paid_amount ?? b.amount_paid ?? b.paid ?? 0;
                                                 const calculatedDue = Math.max(0, totalAmt - paidAmt);
                                                 const rawDue = b.due_amount ?? b.balance_due ?? b.pending_amount;
-                                                const dueAmt = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                                                const baseDue = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                                                const dueAmt = Math.max(0, baseDue - (queuedPaymentsByBillId[String(b.id)] || 0));
                                                 const patientName = b.patient_name || b.patient?.full_name || (b.patient?.first_name ? `${b.patient.first_name} ${b.patient.last_name || ''}` : '');
                                                 const isFullyPaid = dueAmt <= 0 && totalAmt > 0;
                                                 return (
@@ -2101,6 +2635,11 @@ export const TransactionHistoryPage: React.FC = () => {
                             <SheetBody className="p-6">
                                 {editingTxn && (
                                     <form onSubmit={handleUpdateTxnSubmit} className="space-y-4">
+                                        {shouldUseOfflineTransactions() && (
+                                            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] text-amber-800 font-medium">
+                                                Offline mode: only Payment Method, Transaction Reference, and Payment Date can be updated. Amount, status, and refund fields require an internet connection.
+                                            </div>
+                                        )}
                                         {/* Amount */}
                                         <div>
                                             <label className="block text-xs font-bold text-neutral-700 mb-1">
@@ -2110,9 +2649,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 type="number"
                                                 step="any"
                                                 required
+                                                disabled={shouldUseOfflineTransactions()}
                                                 value={editAmount}
                                                 onChange={(e) => setEditAmount(e.target.value)}
-                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed"
                                             />
                                         </div>
 
@@ -2165,9 +2705,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 Status
                                             </label>
                                             <select
+                                                disabled={shouldUseOfflineTransactions()}
                                                 value={editStatus}
                                                 onChange={(e) => setEditStatus(e.target.value)}
-                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed"
                                             >
                                                 <option value="completed">Completed</option>
                                                 <option value="pending">Pending</option>
@@ -2181,9 +2722,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                             <input
                                                 id="edit-is-refund"
                                                 type="checkbox"
+                                                disabled={shouldUseOfflineTransactions()}
                                                 checked={editIsRefund}
                                                 onChange={(e) => setEditIsRefund(e.target.checked)}
-                                                className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500"
+                                                className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                             />
                                             <label htmlFor="edit-is-refund" className="text-xs font-bold text-neutral-700 cursor-pointer">
                                                 Is Refund Transaction?
@@ -2198,10 +2740,11 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 </label>
                                                 <textarea
                                                     rows={2}
+                                                    disabled={shouldUseOfflineTransactions()}
                                                     value={editRefundReason}
                                                     onChange={(e) => setEditRefundReason(e.target.value)}
                                                     placeholder="Enter reason for refund..."
-                                                    className="w-full bg-white border border-neutral-200 rounded-xl p-3 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
+                                                    className="w-full bg-white border border-neutral-200 rounded-xl p-3 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed"
                                                 />
                                             </div>
                                         )}
