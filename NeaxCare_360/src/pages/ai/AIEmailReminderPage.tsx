@@ -36,6 +36,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import { SearchableMultiSelect } from '@/components/ui/SearchableMultiSelect';
 
 type EmailStatus = 'Sent' | 'Delivered' | 'Opened' | 'Failed' | 'Pending' | 'Cancelled';
 
@@ -263,7 +264,7 @@ export function AIEmailReminderPage() {
   const [selectedEmail, setSelectedEmail] = useState<EmailReminder | null>(null);
 
   // Form State: 1. Send Template
-  const [tplPatientId, setTplPatientId] = useState('');
+  const [tplPatientIds, setTplPatientIds] = useState<string[]>([]);
   const [tplEmail, setTplEmail] = useState('');
   const [tplName, setTplName] = useState('EMLT-1');
   const [tplLanguage, setTplLanguage] = useState<TemplateLang>('en');
@@ -275,7 +276,7 @@ export function AIEmailReminderPage() {
   const [submittingTpl, setSubmittingTpl] = useState(false);
 
   // Form State: 2. Send Media
-  const [mediaPatientId, setMediaPatientId] = useState('');
+  const [mediaPatientIds, setMediaPatientIds] = useState<string[]>([]);
   const [mediaEmail, setMediaEmail] = useState('');
   const [mediaType, setMediaType] = useState('PDF');
   const [mediaUrl, setMediaUrl] = useState('');
@@ -283,7 +284,7 @@ export function AIEmailReminderPage() {
   const [submittingMedia, setSubmittingMedia] = useState(false);
 
   // Form State: 3. Send Reminder
-  const [remPatientId, setRemPatientId] = useState('');
+  const [remPatientIds, setRemPatientIds] = useState<string[]>([]);
   const [remApptId, setRemApptId] = useState('');
   const [remEmail, setRemEmail] = useState('');
   const [submittingRem, setSubmittingRem] = useState(false);
@@ -319,6 +320,25 @@ export function AIEmailReminderPage() {
 
   const templates = EMAIL_TEMPLATES[templateLang];
   const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
+
+  const patientSelectOptions = useMemo(
+    () =>
+      patients.map((p) => ({
+        value: String(p.id),
+        label: patientName(p),
+        details: p.email || 'No email',
+      })),
+    [patients]
+  );
+
+  const emailsForPatientIds = useCallback(
+    (ids: string[]) =>
+      ids
+        .map((id) => patients.find((p) => String(p.id) === id)?.email)
+        .filter((email): email is string => Boolean(email && String(email).trim()))
+        .join(', '),
+    [patients]
+  );
 
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
@@ -371,17 +391,17 @@ export function AIEmailReminderPage() {
     toast.success(`${template.name} applied to Send Template`);
   };
 
-  const handleTplPatientChange = (pidStr: string) => {
-    setTplPatientId(pidStr);
-    if (!pidStr) {
-      setTplEmail('');
-      return;
+  const handleTplPatientsChange = (ids: string[]) => {
+    setTplPatientIds(ids);
+    setTplEmail(emailsForPatientIds(ids));
+    if (ids.length === 1) {
+      const patientObj = patients.find((p) => String(p.id) === ids[0]);
+      setTplVariables((prev) =>
+        prev.map((v) => (v.key === 'name' ? { ...v, value: patientName(patientObj) } : v))
+      );
+    } else {
+      setTplVariables((prev) => prev.map((v) => (v.key === 'name' ? { ...v, value: '' } : v)));
     }
-    const patientObj = patients.find((p) => String(p.id) === pidStr);
-    setTplEmail(patientObj?.email || '');
-    setTplVariables((prev) =>
-      prev.map((v) => (v.key === 'name' ? { ...v, value: patientName(patientObj) } : v))
-    );
   };
 
   const addVariableRow = () => setTplVariables([...tplVariables, { key: '', value: '' }]);
@@ -394,12 +414,13 @@ export function AIEmailReminderPage() {
 
   const handleSendTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tplPatientId || !tplName.trim()) {
-      toast.error('Select a patient and template.');
+    if (tplPatientIds.length === 0 || !tplName.trim()) {
+      toast.error('Select at least one patient and a template.');
       return;
     }
-    if (tplEmail.trim() && !isValidEmail(tplEmail)) {
-      toast.error('Enter a valid email address.');
+    const tplEmails = tplEmail.split(',').map((e) => e.trim()).filter(Boolean);
+    if (tplEmails.some((email) => !isValidEmail(email))) {
+      toast.error('Enter a valid email address for each recipient.');
       return;
     }
     setSubmittingTpl(true);
@@ -409,14 +430,14 @@ export function AIEmailReminderPage() {
         if (item.key.trim()) varsObj[item.key.trim()] = item.value;
       });
       const res = await sendTemplateEmailApi({
-        patient_ids: [Number(tplPatientId)],
+        patient_ids: tplPatientIds.map(Number),
         template_name: tplName.trim(),
         language: tplLanguage,
         variables: varsObj,
       });
       if (res?.success !== false) {
-        toast.success(res?.message || 'Template email sent successfully!');
-        setTplPatientId('');
+        toast.success(res?.message || `Template email sent to ${tplPatientIds.length} patient(s)!`);
+        setTplPatientIds([]);
         setTplEmail('');
         setTplVariables([
           { key: 'name', value: '' },
@@ -432,38 +453,34 @@ export function AIEmailReminderPage() {
     }
   };
 
-  const handleMediaPatientChange = (pidStr: string) => {
-    setMediaPatientId(pidStr);
-    if (!pidStr) {
-      setMediaEmail('');
-      return;
-    }
-    const patientObj = patients.find((p) => String(p.id) === pidStr);
-    setMediaEmail(patientObj?.email || '');
+  const handleMediaPatientsChange = (ids: string[]) => {
+    setMediaPatientIds(ids);
+    setMediaEmail(emailsForPatientIds(ids));
   };
 
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mediaPatientId || !mediaUrl.trim()) {
-      toast.error('Select a patient and enter a media URL.');
+    if (mediaPatientIds.length === 0 || !mediaUrl.trim()) {
+      toast.error('Select at least one patient and enter a media URL.');
       return;
     }
-    if (mediaEmail.trim() && !isValidEmail(mediaEmail)) {
-      toast.error('Enter a valid email address.');
+    const mediaEmails = mediaEmail.split(',').map((e) => e.trim()).filter(Boolean);
+    if (mediaEmails.some((email) => !isValidEmail(email))) {
+      toast.error('Enter a valid email address for each recipient.');
       return;
     }
     setSubmittingMedia(true);
     try {
       const caption = mediaCaption.trim() || `Please find the attached ${mediaType.toLowerCase()}.`;
       const res = await sendMediaEmailApi({
-        patient_ids: [Number(mediaPatientId)],
+        patient_ids: mediaPatientIds.map(Number),
         media_url: mediaUrl.trim(),
         message_type: mapMediaType(mediaType),
         caption,
       });
       if (res?.success !== false) {
-        toast.success(res?.message || 'Media email sent successfully!');
-        setMediaPatientId('');
+        toast.success(res?.message || `Media email sent to ${mediaPatientIds.length} patient(s)!`);
+        setMediaPatientIds([]);
         setMediaEmail('');
         setMediaUrl('');
         setMediaCaption('');
@@ -476,19 +493,17 @@ export function AIEmailReminderPage() {
     }
   };
 
-  const handleRemPatientChange = async (pidStr: string) => {
-    setRemPatientId(pidStr);
+  const handleRemPatientsChange = async (ids: string[]) => {
+    setRemPatientIds(ids);
+    setRemEmail(emailsForPatientIds(ids));
     setRemApptId('');
-    if (!pidStr) {
-      setRemEmail('');
+    if (ids.length !== 1) {
       setPatientAppointments([]);
       return;
     }
-    const patientObj = patients.find((p) => String(p.id) === pidStr);
-    setRemEmail(patientObj?.email || '');
     setLoadingPatientAppts(true);
     try {
-      const res = await listAppointmentsApi({ patient_id: pidStr, page: 1, size: 50 });
+      const res = await listAppointmentsApi({ patient_id: ids[0], page: 1, size: 50 });
       const items = res?.data?.items || [];
       setPatientAppointments(items);
     } catch (err) {
@@ -501,34 +516,42 @@ export function AIEmailReminderPage() {
 
   const handleSendReminder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!remPatientId || !remApptId) {
+    if (remPatientIds.length === 0) {
+      toast.error('Select at least one patient.');
+      return;
+    }
+    if (remPatientIds.length === 1 && !remApptId) {
       toast.error('Patient and appointment are required.');
       return;
     }
-    if (remEmail.trim() && !isValidEmail(remEmail)) {
-      toast.error('Enter a valid email address.');
+    const remEmails = remEmail.split(',').map((e) => e.trim()).filter(Boolean);
+    if (remEmails.some((email) => !isValidEmail(email))) {
+      toast.error('Enter a valid email address for each recipient.');
       return;
     }
     setSubmittingRem(true);
     try {
-      const patientObj = patients.find((p) => String(p.id) === remPatientId);
+      const patientObj = patients.find((p) => String(p.id) === remPatientIds[0]);
       const appt = patientAppointments.find((a) => String(a.id) === remApptId);
-      const notes = [
-        `Appointment #${remApptId}`,
-        appointmentDate(appt) ? `date ${appointmentDate(appt)}` : '',
-        appointmentTime(appt) ? `at ${appointmentTime(appt)}` : '',
-        appointmentDoctor(appt) ? `with ${appointmentDoctor(appt)}` : '',
-        patientName(patientObj) ? `patient ${patientName(patientObj)}` : '',
-      ]
-        .filter(Boolean)
-        .join(', ');
+      const notes =
+        remPatientIds.length === 1
+          ? [
+              remApptId ? `Appointment #${remApptId}` : '',
+              appointmentDate(appt) ? `date ${appointmentDate(appt)}` : '',
+              appointmentTime(appt) ? `at ${appointmentTime(appt)}` : '',
+              appointmentDoctor(appt) ? `with ${appointmentDoctor(appt)}` : '',
+              patientName(patientObj) ? `patient ${patientName(patientObj)}` : '',
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : `Appointment reminder for ${remPatientIds.length} patients`;
       const res = await sendEmailReminderApi({
-        patient_ids: [Number(remPatientId)],
+        patient_ids: remPatientIds.map(Number),
         custom_notes: notes,
       });
       if (res?.success !== false) {
-        toast.success(res?.message || 'Appointment reminder emailed successfully!');
-        setRemPatientId('');
+        toast.success(res?.message || `Appointment reminder emailed to ${remPatientIds.length} patient(s)!`);
+        setRemPatientIds([]);
         setRemApptId('');
         setRemEmail('');
         setPatientAppointments([]);
@@ -707,27 +730,23 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendTemplate} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patient</label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      value={tplPatientId}
-                      onChange={(e) => handleTplPatientChange(e.target.value)}
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <SearchableMultiSelect
+                      options={patientSelectOptions}
+                      values={tplPatientIds}
+                      onChange={handleTplPatientsChange}
                       disabled={loadingPatients}
-                    >
-                      <option value="">-- Direct Input / Select Patient --</option>
-                      {patients.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.first_name} {p.last_name} ({p.email || 'No email'})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select one or more patients..."
+                      searchPlaceholder="Search patient by name or email..."
+                      emptyText="No matching patients found"
+                    />
                   </div>
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
                     <input
-                      type="email"
+                      type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="e.g. patient@example.com"
+                      placeholder="Selected patient emails"
                       value={tplEmail}
                       onChange={(e) => setTplEmail(e.target.value)}
                       required
@@ -824,27 +843,23 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendMedia} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patient</label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      value={mediaPatientId}
-                      onChange={(e) => handleMediaPatientChange(e.target.value)}
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <SearchableMultiSelect
+                      options={patientSelectOptions}
+                      values={mediaPatientIds}
+                      onChange={handleMediaPatientsChange}
                       disabled={loadingPatients}
-                    >
-                      <option value="">-- Direct Input / Select Patient --</option>
-                      {patients.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.first_name} {p.last_name} ({p.email || 'No email'})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select one or more patients..."
+                      searchPlaceholder="Search patient by name or email..."
+                      emptyText="No matching patients found"
+                    />
                   </div>
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
                     <input
-                      type="email"
+                      type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="e.g. patient@example.com"
+                      placeholder="Selected patient emails"
                       value={mediaEmail}
                       onChange={(e) => setMediaEmail(e.target.value)}
                       required
@@ -911,47 +926,44 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendReminder} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patient *</label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      value={remPatientId}
-                      onChange={(e) => handleRemPatientChange(e.target.value)}
-                      required
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <SearchableMultiSelect
+                      options={patientSelectOptions}
+                      values={remPatientIds}
+                      onChange={handleRemPatientsChange}
                       disabled={loadingPatients}
-                    >
-                      <option value="">-- Select Target Patient --</option>
-                      {patients.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.first_name} {p.last_name} ({p.email || 'No email'})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select one or more patients..."
+                      searchPlaceholder="Search patient by name or email..."
+                      emptyText="No matching patients found"
+                    />
                   </div>
-                  <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">
-                      Patient Appointment * {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
-                    </label>
-                    <select
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 disabled:opacity-50 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      value={remApptId}
-                      onChange={(e) => setRemApptId(e.target.value)}
-                      required
-                      disabled={!remPatientId || patientAppointments.length === 0}
-                    >
-                      <option value="">-- Choose Active Slot --</option>
-                      {patientAppointments.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          ID: #{a.id} - Date: {a.appointment_date || a.date} at {a.appointment_time || a.time} ({a.status})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {remPatientIds.length <= 1 && (
+                    <div>
+                      <label className="font-semibold text-neutral-600 block mb-1">
+                        Patient Appointment * {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
+                      </label>
+                      <select
+                        className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 disabled:opacity-50 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                        value={remApptId}
+                        onChange={(e) => setRemApptId(e.target.value)}
+                        required={remPatientIds.length === 1}
+                        disabled={remPatientIds.length !== 1 || patientAppointments.length === 0}
+                      >
+                        <option value="">-- Choose Active Slot --</option>
+                        {patientAppointments.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            ID: #{a.id} - Date: {a.appointment_date || a.date} at {a.appointment_time || a.time} ({a.status})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
                     <input
-                      type="email"
+                      type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="Autofilled email..."
+                      placeholder="Selected patient emails"
                       value={remEmail}
                       onChange={(e) => setRemEmail(e.target.value)}
                       required
@@ -960,7 +972,7 @@ export function AIEmailReminderPage() {
                   <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">
                     <button
                       type="submit"
-                      disabled={submittingRem || !remApptId}
+                      disabled={submittingRem || remPatientIds.length === 0 || (remPatientIds.length === 1 && !remApptId)}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition duration-200 disabled:opacity-50 cursor-pointer"
                     >
                       {submittingRem ? (
