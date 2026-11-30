@@ -80,7 +80,8 @@ import {
   downloadInventoryBulkTemplateApi,
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
-  getPharmacySalesReportApi,
+  getSalesReportsApi,
+  listInvoicesApi,
   clearApiCache,
   hasApiAccessToken,
 } from '@/api/api';
@@ -89,6 +90,19 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { PharmacySuppliersPage } from './PharmacySuppliersPage';
 import { PharmacyVendorsPage } from './PharmacyVendorsPage';
 import { weeklyStockTrend } from '../data';
+import {
+  buildCreateStockTransactionPayload,
+  buildUpdateStockTransactionPayload,
+  STOCK_REFERENCE_TYPES,
+  STOCK_TRANSACTION_TYPES,
+} from '../services/stockTransactionPayload';
+import {
+  aggregateTopMedicinesFromInvoices,
+  buildMedicineNameLookup,
+  enrichTopMedicinesWithCatalog,
+  normalizePharmacySalesReport,
+} from '../services/pharmacySalesReportMapper';
+import { resolveBackendLowStockCount } from '../services/pharmacyInventoryMixRules';
 import type { Invoice, InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -154,6 +168,7 @@ export function PharmacyInventoryPage() {
     fetchInventoryOverview,
     lowStockAlerts,
     lowStockCount: contextLowStockCount,
+    lowStockApiSynced,
     fetchLowStockAlerts,
     expiryAlerts,
     expiryCount: contextExpiryCount,
@@ -192,6 +207,7 @@ export function PharmacyInventoryPage() {
   }, [searchParams]);
   const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'>('monthly');
   const [salesReportData, setSalesReportData] = useState<SalesReportData | null>(null);
+  const [salesInvoices, setSalesInvoices] = useState<any[]>([]);
   const [loadingSalesReport, setLoadingSalesReport] = useState<boolean>(false);
   const [salesReportError, setSalesReportError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -295,6 +311,7 @@ export function PharmacyInventoryPage() {
   const [txUnitCost, setTxUnitCost] = useState(45.50);
   const [txWarehouseId, setTxWarehouseId] = useState<string | number>('1');
   const [txTargetWarehouseId, setTxTargetWarehouseId] = useState<string | number>('');
+  const [txBatchId, setTxBatchId] = useState<string | number>('');
   const [txReferenceType, setTxReferenceType] = useState('ADJUSTMENT');
   const [txReferenceId, setTxReferenceId] = useState<string | number>('');
   const [txNotes, setTxNotes] = useState('');
@@ -341,6 +358,7 @@ export function PharmacyInventoryPage() {
   } | null>(null);
   const [apiReorderAlerts, setApiReorderAlerts] = useState<any[]>([]);
   const [apiReorderAlertsLoaded, setApiReorderAlertsLoaded] = useState<boolean>(false);
+  const [apiLowStockTotal, setApiLowStockTotal] = useState<number | null>(null);
   const [apiStockSummary, setApiStockSummary] = useState<any | null>(null);
   const [apiConsumptionReport, setApiConsumptionReport] = useState<any[]>([]);
   const [apiInventoryOverview, setApiInventoryOverview] = useState<InventoryOverview | null>(null);
@@ -539,8 +557,9 @@ export function PharmacyInventoryPage() {
 
   const loadReorderAlerts = async () => {
     try {
+      clearApiCache('/pharmacy/low-stock');
       clearApiCache('/inventory/reorder-alerts');
-      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const res: any = await getLowStockAlertsApi({ page: 1, size: 500 });
       const raw = res?.data ?? res;
       let items: any[] = [];
       if (Array.isArray(raw)) {
@@ -558,6 +577,37 @@ export function PharmacyInventoryPage() {
       } else if (Array.isArray(res?.items)) {
         items = res.items;
       }
+
+      const parsedTotal = Number(
+        res?.total_count ??
+          res?.total ??
+          res?.count ??
+          raw?.total_count ??
+          raw?.total ??
+          raw?.count ??
+          items.length
+      );
+      if (!isNaN(parsedTotal) && parsedTotal >= 0) {
+        setApiLowStockTotal(parsedTotal);
+      }
+
+      if (items.length === 0) {
+        try {
+          const reorderRes: any = await getReorderAlertsApi({ page: 1, size: 50 });
+          const reorderRaw = reorderRes?.data ?? reorderRes;
+          const reorderItems = Array.isArray(reorderRaw)
+            ? reorderRaw
+            : Array.isArray(reorderRaw?.items)
+              ? reorderRaw.items
+              : Array.isArray(reorderRaw?.data)
+                ? reorderRaw.data
+                : [];
+          if (reorderItems.length > 0) {
+            items = reorderItems;
+          }
+        } catch {}
+      }
+
       setApiReorderAlerts(items || []);
       setApiReorderAlertsLoaded(true);
     } catch (err) {
@@ -1579,17 +1629,20 @@ export function PharmacyInventoryPage() {
       const matchedWarehouse = warehouses.find((w: any) => String(w.id) === String(whId)) || warehouses[0];
       const validWarehouseId = matchedWarehouse && Number(matchedWarehouse.id) > 0 ? Number(matchedWarehouse.id) : undefined;
 
-      // 4. Primary Inward Stock Transaction: POST /api/v1/inventory/transactions
+      // 4. Primary Inward Stock Transaction: POST /api/v1/inventory/transactions (Swagger StockTransactionCreate)
       const txPayload = {
         item_id: Number(realInventoryItemId || itemNumericId),
-        warehouse_id: validWarehouseId,
+        warehouse_id: validWarehouseId ?? null,
+        batch_id: null,
         item_name: itemName,
         transaction_type: 'INWARD',
         type: 'INWARD',
         quantity: addQty,
         unit_cost: unitCost,
-        notes: notes,
         reference_type: 'PURCHASE_ORDER',
+        reference_id: null,
+        notes: notes || null,
+        target_warehouse_id: null,
       };
 
       // 5. Clean InventoryItemUpdate payload matching Swagger schema
@@ -2018,16 +2071,18 @@ export function PharmacyInventoryPage() {
   };
 
   const resetTxForm = () => {
-    const firstItem = inventoryItems[0] || medicines[0];
-    const initialItemId = firstItem ? (firstItem.id || firstItem.dbId || 1) : 1;
+    const firstInv = inventoryItems[0];
+    const fallbackMed = medicines[0];
+    const initialItemId = firstInv ? (firstInv.id ?? firstInv.item_id ?? 1) : (fallbackMed?.dbId ?? fallbackMed?.id ?? 1);
     setTxItemId(initialItemId);
     setTxType('INWARD');
     setTxQuantity(100);
-    const initialCost = Number(firstItem?.unit_cost ?? firstItem?.unitPrice ?? (firstItem as any)?.price ?? 45.50);
+    const initialCost = Number(firstInv?.unit_cost ?? firstInv?.unitPrice ?? fallbackMed?.price ?? 45.50);
     setTxUnitCost(initialCost > 0 ? initialCost : 45.50);
     const autoWh = getWarehouseForItem(initialItemId);
-    setTxWarehouseId(autoWh?.id != null && autoWh.id !== '' ? autoWh.id : (warehouses[0]?.id || 1));
+    setTxWarehouseId(autoWh?.id != null && autoWh.id !== '' ? autoWh.id : (warehouses[0]?.id ?? ''));
     setTxTargetWarehouseId('');
+    setTxBatchId('');
     setTxReferenceType('ADJUSTMENT');
     setTxReferenceId('');
     setTxNotes('');
@@ -2039,12 +2094,13 @@ export function PharmacyInventoryPage() {
     setSelectedTxId(tx.id);
     const targetItemId = tx.item_id || inventoryItems[0]?.id || 1;
     setTxItemId(targetItemId);
-    setTxType(tx.transaction_type || 'INWARD');
+    setTxType((tx.transaction_type || tx.type || 'INWARD').toUpperCase());
     setTxQuantity(tx.quantity ?? 100);
     setTxUnitCost(tx.unit_cost ?? 45.50);
     const fallbackWh = getWarehouseForItem(targetItemId);
-    setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || 1);
+    setTxWarehouseId(tx.warehouse_id || fallbackWh?.id || warehouses[0]?.id || '');
     setTxTargetWarehouseId(tx.target_warehouse_id || '');
+    setTxBatchId(tx.batch_id || '');
     setTxReferenceType(tx.reference_type || 'ADJUSTMENT');
     setTxReferenceId(tx.reference_id || '');
     setTxNotes(tx.notes || '');
@@ -2054,39 +2110,73 @@ export function PharmacyInventoryPage() {
   const handleCreateOrUpdateTx = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingTx) return;
-    setSavingTx(true);
 
-    const resolvedItem = inventoryItems.find((i) => String(i.id) === String(txItemId)) ||
-      medicines.find((m) => String(m.id) === String(txItemId) || String(m.dbId) === String(txItemId));
-    const resolvedWh = warehouses.find((w) => String(w.id) === String(txWarehouseId)) || getWarehouseForItem(txItemId);
-
-    const payload = {
-      item_id: Number(txItemId || inventoryItems[0]?.id || 1),
-      item_name: resolvedItem?.name || `Item #${txItemId}`,
+    const formInput = {
+      item_id: txItemId,
+      warehouse_id: txWarehouseId,
+      batch_id: txBatchId,
       transaction_type: txType,
-      quantity: Math.max(1, Math.floor(Number(txQuantity || 1))),
-      unit_cost: Math.max(0, Number(txUnitCost || 0)),
-      warehouse_id: Number(txWarehouseId || warehouses[0]?.id || 1),
-      warehouse_name: resolvedWh?.name || `Warehouse #${txWarehouseId}`,
-      ...(txTargetWarehouseId ? { target_warehouse_id: Number(txTargetWarehouseId) } : {}),
+      type: txType,
+      quantity: txQuantity,
+      unit_cost: txUnitCost,
       reference_type: txReferenceType,
-      ...(txReferenceId ? { reference_id: Number(txReferenceId) } : {}),
-      notes: txNotes.trim() || undefined,
+      reference_id: txReferenceId,
+      notes: txNotes,
+      target_warehouse_id: txTargetWarehouseId,
     };
 
-    try {
-      if (txModalMode === 'edit' && selectedTxId) {
-        await updateStockTransactionApi(selectedTxId, payload);
+    if (txModalMode === 'edit' && selectedTxId) {
+      const { payload: updatePayload, errors } = buildUpdateStockTransactionPayload(formInput);
+      if (errors.length > 0) {
+        toast.error(errors[0]);
+        return;
+      }
+
+      setSavingTx(true);
+      try {
+        await updateStockTransactionApi(selectedTxId, updatePayload);
         setTransactions((prev) =>
-          prev.map((t) => (String(t.id) === String(selectedTxId) ? { ...t, ...payload } : t))
+          prev.map((t) => (String(t.id) === String(selectedTxId) ? { ...t, ...updatePayload } : t))
         );
         toast.success(`Stock transaction #${selectedTxId} updated successfully`);
-      } else {
-        const res: any = await createStockTransactionApi(payload);
-        const newTx = res?.data ?? res ?? { id: Date.now(), ...payload, created_at: new Date().toISOString() };
-        setTransactions((prev) => [newTx, ...prev]);
-        toast.success('Stock transaction recorded successfully');
+        setShowTxModal(false);
+        resetTxForm();
+        await loadTransactions();
+        loadInventoryItems();
+        loadStockSummary();
+        loadInventoryOverview();
+      } catch (err: any) {
+        console.error('Failed to update stock transaction:', err);
+        toast.error(err?.message || 'Failed to update stock transaction');
+      } finally {
+        setSavingTx(false);
       }
+      return;
+    }
+
+    const { payload: createPayload, errors } = buildCreateStockTransactionPayload(formInput);
+    if (errors.length > 0) {
+      toast.error(errors[0]);
+      return;
+    }
+
+    const resolvedItem =
+      inventoryItems.find((i) => String(i.id) === String(createPayload.item_id)) ||
+      medicines.find((m) => String(m.id) === String(createPayload.item_id) || String(m.dbId) === String(createPayload.item_id));
+    const resolvedWh =
+      warehouses.find((w) => String(w.id) === String(createPayload.warehouse_id)) ||
+      getWarehouseForItem(createPayload.item_id);
+
+    setSavingTx(true);
+    try {
+      const res: any = await createStockTransactionApi({
+        ...createPayload,
+        item_name: resolvedItem?.name || `Item #${createPayload.item_id}`,
+        warehouse_name: resolvedWh?.name || (createPayload.warehouse_id ? `Warehouse #${createPayload.warehouse_id}` : 'Main Warehouse'),
+      });
+      const newTx = res?.data ?? res ?? { id: Date.now(), ...createPayload, created_at: new Date().toISOString() };
+      setTransactions((prev) => [newTx, ...prev]);
+      toast.success('Stock transaction recorded successfully');
       setShowTxModal(false);
       resetTxForm();
       await loadTransactions();
@@ -2094,11 +2184,8 @@ export function PharmacyInventoryPage() {
       loadStockSummary();
       loadInventoryOverview();
     } catch (err: any) {
-      console.error('Failed to save stock transaction:', err);
+      console.error('Failed to create stock transaction:', err);
       toast.error(err?.message || 'Failed to save stock transaction');
-      setShowTxModal(false);
-      resetTxForm();
-      loadTransactions();
     } finally {
       setSavingTx(false);
     }
@@ -2260,222 +2347,89 @@ export function PharmacyInventoryPage() {
     loadConsumptionReports(selectedPeriod);
   }, []);
 
-  // Helper to filter invoices accurately by period
-  const filterInvoicesByPeriod = useCallback((
-    invoicesList: Invoice[],
-    period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'
-  ): Invoice[] => {
-    if (period === 'all') return invoicesList;
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
-    const currentDate = now.getDate();
-
-    return invoicesList.filter((inv) => {
-      const rawDate = inv.date || (inv as any).created_at || (inv as any).createdAt || (inv as any).invoice_date || (inv as any).created_date;
-      if (!rawDate) return false;
-      const invDate = new Date(rawDate);
-      if (isNaN(invDate.getTime())) return false;
-
-      if (period === 'daily') {
-        return (
-          invDate.getFullYear() === currentYear &&
-          invDate.getMonth() === currentMonth &&
-          invDate.getDate() === currentDate
-        );
-      }
-      if (period === 'weekly') {
-        const oneWeekAgo = new Date(currentYear, currentMonth, currentDate - 6, 0, 0, 0, 0);
-        const endOfToday = new Date(currentYear, currentMonth, currentDate, 23, 59, 59, 999);
-        return invDate >= oneWeekAgo && invDate <= endOfToday;
-      }
-      if (period === 'monthly') {
-        return invDate.getMonth() === currentMonth && invDate.getFullYear() === currentYear;
-      }
-      if (period === 'yearly') {
-        return invDate.getFullYear() === currentYear;
-      }
-      return true;
-    });
-  }, []);
-
   const computeSalesReportFromInvoices = useCallback((
     invoicesList: Invoice[],
     period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'
   ): SalesReportData => {
-    const filtered = filterInvoicesByPeriod(invoicesList, period);
-    const totalSales = filtered.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
-    const invoiceCount = filtered.length;
-
-    const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
-    filtered.forEach((inv) => {
-      let invItems: any[] = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items : [];
-      if (invItems.length === 0 && (inv.medicines || (inv as any).medicine_name)) {
-        const medName = String((inv as any).medicine_name || inv.medicines || 'Prescribed Medicine');
-        const matchQty = medName.match(/\((\d+)\)/);
-        const parsedQ = matchQty ? Number(matchQty[1]) : 1;
-        const cleanName = medName.replace(/\(\d+\)/, '').trim();
-        const tot = Number(inv.totalAmount || (inv as any).total_amount || 0);
-        invItems = [{
-          medicineName: cleanName || medName,
-          quantity: parsedQ,
-          lineTotal: tot,
-          totalPrice: tot,
-          unitPrice: tot > 0 ? tot / parsedQ : 0,
-        }];
-      }
-
-      const invTotal = Number(inv.totalAmount || (inv as any).total_amount || 0);
-
-      invItems.forEach((item: any) => {
-        const name = String(item.medicineName || item.medicine_name || item.name || item.item_name || `Medicine #${item.medicineId || item.medicine_id || 1}`);
-        const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
-        const q = Number(item.quantity ?? item.qty ?? item.quantity_sold ?? item.units ?? item.count ?? 1) || 1;
-        let p = Number(item.totalPrice ?? item.lineTotal ?? item.total_price ?? item.total ?? item.amount ?? 0);
-        const u = Number(item.unitPrice ?? item.unit_price ?? item.price ?? item.rate ?? 0);
-
-        if (p <= 0 && u > 0) {
-          p = u * q;
-        } else if (p <= 0 && invTotal > 0 && invItems.length === 1) {
-          p = invTotal;
-        }
-        existing.quantity_sold += q;
-        existing.total_revenue += p;
-        medMap.set(name, existing);
-      });
-    });
-
-    const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
-
+    const lookup = buildMedicineNameLookup(medicines, inventoryItems);
+    const computed = aggregateTopMedicinesFromInvoices(invoicesList, period, lookup);
     return {
       period,
-      total_sales: Math.round(totalSales * 100) / 100,
-      invoice_count: invoiceCount,
-      top_medicines: topMeds,
+      total_sales: computed.totalSales,
+      invoice_count: computed.invoiceCount,
+      top_medicines: computed.topMedicines,
     };
-  }, [filterInvoicesByPeriod]);
+  }, [medicines, inventoryItems]);
+
+  const fetchAllSalesInvoices = useCallback(async (): Promise<any[]> => {
+    const collected: any[] = [];
+    for (let page = 1; page <= 10; page += 1) {
+      try {
+        const res: any = await listInvoicesApi({ page, size: 500 });
+        const raw = res?.data ?? res;
+        const pageItems = Array.isArray(raw)
+          ? raw
+          : (Array.isArray(raw?.items)
+            ? raw.items
+            : (Array.isArray(raw?.data?.items)
+              ? raw.data.items
+              : (Array.isArray(raw?.data) ? raw.data : [])));
+        if (pageItems.length === 0) break;
+        collected.push(...pageItems);
+        const total = Number(raw?.total ?? raw?.total_count ?? raw?.count ?? res?.total ?? 0);
+        const totalPages = Number(raw?.pages ?? raw?.total_pages ?? 0);
+        if ((total > 0 && collected.length >= total) || (totalPages > 0 && page >= totalPages) || pageItems.length < 500) {
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+    return collected;
+  }, []);
 
   const fetchSalesReportDirect = useCallback(async (periodToFetch: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' = selectedPeriod) => {
     setLoadingSalesReport(true);
     setSalesReportError(null);
     try {
-      const res = await getPharmacySalesReportApi({ period: periodToFetch });
-      const raw = (res as any)?.data ?? res;
-      let rawObj = raw;
-      if (rawObj && typeof rawObj === 'object' && 'data' in rawObj && rawObj.data && !Array.isArray(rawObj.data) && typeof rawObj.data === 'object') {
-        rawObj = rawObj.data;
+      clearApiCache('/pharmacy/sales-reports');
+      clearApiCache('/pharmacy/sales-report');
+      clearApiCache('/reports/pharmacy/sales');
+      clearApiCache('/pharmacy/invoices');
+
+      const [res, backendInvoices] = await Promise.all([
+        getSalesReportsApi({ period: periodToFetch }),
+        fetchAllSalesInvoices(),
+      ]);
+
+      if (backendInvoices.length > 0) {
+        setSalesInvoices(backendInvoices);
       }
 
-      const isValidApiReport = Boolean(
-        rawObj &&
-        typeof rawObj === 'object' &&
-        (rawObj.period !== undefined || rawObj.total_sales !== undefined || rawObj.totalSales !== undefined || rawObj.invoice_count !== undefined || rawObj.total_revenue !== undefined)
-      );
+      const effectiveInvoices = backendInvoices.length > 0
+        ? backendInvoices
+        : (invoices && invoices.length > 0 ? invoices : salesInvoices);
 
-      if (isValidApiReport) {
-        let itemsList: any[] = [];
-        if (Array.isArray(rawObj.top_medicines)) {
-          itemsList = rawObj.top_medicines;
-        } else if (Array.isArray(rawObj.topMedicines)) {
-          itemsList = rawObj.topMedicines;
-        } else if (Array.isArray(rawObj.items)) {
-          itemsList = rawObj.items;
-        } else if (Array.isArray(rawObj.sales_by_medicine)) {
-          itemsList = rawObj.sales_by_medicine;
-        } else if (Array.isArray(rawObj)) {
-          itemsList = rawObj;
-        }
+      const reportResult: SalesReportData = normalizePharmacySalesReport({
+        apiResponse: res,
+        period: periodToFetch,
+        invoices: effectiveInvoices,
+        medicines,
+        inventoryItems,
+      });
 
-        const mappedTopMeds = itemsList.map((it: any, idx: number) => {
-          const name = String(it.medicine_name || it.medicineName || it.name || it.item_name || `Medicine #${idx + 1}`);
-          let qty = Number(
-            it.quantity_sold ??
-            it.quantitySold ??
-            it.total_quantity ??
-            it.totalQuantity ??
-            it.quantity ??
-            it.qty ??
-            it.units_sold ??
-            it.units ??
-            it.sold_quantity ??
-            it.count ??
-            0
-          );
-          let rev = Number(
-            it.total_revenue ??
-            it.totalRevenue ??
-            it.total_sales ??
-            it.totalSales ??
-            it.revenue ??
-            it.total_amount ??
-            it.totalAmount ??
-            it.total_price ??
-            it.totalPrice ??
-            it.amount ??
-            it.total ??
-            0
-          );
-          const uPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? it.rate ?? 0);
-
-          if (qty <= 0) {
-            qty = 1;
-          }
-          if (rev <= 0 && uPrice > 0) {
-            rev = uPrice * qty;
-          } else if (rev <= 0 && parsedSales > 0 && itemsList.length === 1) {
-            rev = parsedSales;
-          }
-
-          return {
-            medicine_name: name,
-            quantity_sold: qty,
-            total_revenue: rev,
-          };
-        });
-
-        const parsedSales = Number(
-          rawObj.total_sales ??
-          rawObj.totalSales ??
-          rawObj.total_revenue ??
-          rawObj.totalRevenue ??
-          rawObj.sales ??
-          rawObj.amount ??
-          0
-        );
-
-        const parsedInvoices = Number(
-          rawObj.invoice_count ??
-          rawObj.invoiceCount ??
-          rawObj.total_invoices ??
-          rawObj.totalInvoices ??
-          rawObj.invoices_count ??
-          0
-        );
-
-        const reportResult: SalesReportData = {
-          period: periodToFetch,
-          total_sales: parsedSales,
-          invoice_count: parsedInvoices,
-          top_medicines: mappedTopMeds,
-        };
-
-        setSalesReportData(reportResult);
-        return reportResult;
-      } else {
-        // Backend did not return a structured sales report for this period, compute dynamically from live invoices
-        const computed = computeSalesReportFromInvoices(invoices, periodToFetch);
-        setSalesReportData(computed);
-        return computed;
-      }
+      setSalesReportData(reportResult);
+      return reportResult;
     } catch (err: any) {
       console.error('[PharmacyInventoryPage] Error fetching sales report:', err);
-      const computed = computeSalesReportFromInvoices(invoices, periodToFetch);
+      const effectiveInvoices = invoices && invoices.length > 0 ? invoices : salesInvoices;
+      const computed = computeSalesReportFromInvoices(effectiveInvoices, periodToFetch);
       setSalesReportData(computed);
       return computed;
     } finally {
       setLoadingSalesReport(false);
     }
-  }, [selectedPeriod, invoices, computeSalesReportFromInvoices]);
+  }, [selectedPeriod, invoices, salesInvoices, medicines, inventoryItems, computeSalesReportFromInvoices, fetchAllSalesInvoices]);
 
   const lastFetchedReportRef = useRef<string>('');
 
@@ -2711,27 +2665,17 @@ export function PharmacyInventoryPage() {
       inStock = 0;
     }
 
-    // 2. Low Stock Count (Swagger: low_stock_medicines / low_stock_count)
-    let lowStock = 0;
-    if (apiLowStock !== null) {
-      lowStock = apiLowStock;
-    } else if (apiReorderAlertsLoaded) {
-      lowStock = activeLowStockAlerts.length;
-    } else if (activeLowStockAlerts.length > 0) {
-      lowStock = activeLowStockAlerts.length;
-    } else if ((Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any)?.total || 0)) > 0) {
-      lowStock = Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any).total);
-    } else if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
-      lowStock = contextLowStockCount;
-    } else if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      lowStock = lowStockAlerts.length;
-    } else if (liveItemsLowStock > 0) {
-      lowStock = liveItemsLowStock;
-    } else if (liveMedsLowStock > 0) {
-      lowStock = liveMedsLowStock;
-    } else {
-      lowStock = 0;
-    }
+    // 2. Low Stock Count (Authoritative Swagger GET /api/v1/pharmacy/low-stock -> pharmacy/dashboard/summary -> pharmacy/inventory/overview)
+    const lowStock = resolveBackendLowStockCount({
+      lowStockApiTotal: apiLowStockTotal,
+      contextLowStockCount,
+      contextLowStockSynced: lowStockApiSynced,
+      dashboardSummary: rawSum,
+      inventoryOverview: overview,
+      lowStockAlerts: activeLowStockAlerts.length > 0 ? activeLowStockAlerts : lowStockAlerts,
+      medicines,
+      isApiMode: hasApiAccessToken(),
+    });
 
     // 3. Out of Stock Count (Swagger: out_of_stock_medicines / out_of_stock_count)
     const apiOutOfStock = getVal('out_of_stock_medicines', ['out_of_stock_count', 'outOfStockCount', 'out_of_stock', 'outOfStock']);
@@ -2856,23 +2800,45 @@ export function PharmacyInventoryPage() {
     suppliers,
     apiReorderAlerts,
     apiReorderAlertsLoaded,
+    apiLowStockTotal,
     contextLowStockCount,
+    lowStockApiSynced,
     lowStockAlerts,
   ]);
 
   // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
+    const catalogLookup = buildMedicineNameLookup(medicines, inventoryItems);
+    const effectiveInvoices = invoices && invoices.length > 0 ? invoices : salesInvoices;
+
+    const finalizeReport = (report: SalesReportData): SalesReportData => {
+      const derivedFromInvoices = effectiveInvoices.length > 0
+        ? aggregateTopMedicinesFromInvoices(effectiveInvoices, selectedPeriod, catalogLookup, {
+            allowAllPeriodFallback: Number(report.invoice_count || 0) > 0 || Number(report.total_sales || 0) > 0,
+          }).topMedicines
+        : [];
+      const enrichedMeds = enrichTopMedicinesWithCatalog(
+        report.top_medicines || [],
+        catalogLookup,
+        derivedFromInvoices
+      );
+      return {
+        ...report,
+        top_medicines: enrichedMeds,
+      };
+    };
+
     // 1. Prioritize direct sales report fetched from API specifically for the selected period
-    if (salesReportData && (salesReportData.period === selectedPeriod || selectedPeriod === 'all')) {
-      return salesReportData;
+    if (salesReportData && (String(salesReportData.period || '').toLowerCase() === selectedPeriod || selectedPeriod === 'all')) {
+      return finalizeReport(salesReportData);
     }
     // 2. Next check context sales report if it explicitly matches the selected period
-    if (salesReport && salesReport.period === selectedPeriod) {
-      return salesReport;
+    if (salesReport && String(salesReport.period || '').toLowerCase() === selectedPeriod) {
+      return finalizeReport(salesReport);
     }
     // 3. Fallback: dynamically compute from invoices for the selected period
-    if (invoices && invoices.length > 0) {
-      return computeSalesReportFromInvoices(invoices, selectedPeriod);
+    if (effectiveInvoices.length > 0) {
+      return computeSalesReportFromInvoices(effectiveInvoices, selectedPeriod);
     }
     // 4. Fallback: if no invoices exist, check transactions filtered by period
     if (transactions && transactions.length > 0) {
@@ -2917,7 +2883,7 @@ export function PharmacyInventoryPage() {
         medMap.set(name, existing);
       });
 
-      const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+      const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue);
       return {
         period: selectedPeriod,
         total_sales: Math.round(Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0) * 100) / 100,
@@ -2932,7 +2898,7 @@ export function PharmacyInventoryPage() {
       invoice_count: 0,
       top_medicines: [],
     };
-  }, [salesReportData, salesReport, invoices, transactions, inventoryItems, selectedPeriod, computeSalesReportFromInvoices]);
+  }, [salesReportData, salesReport, invoices, salesInvoices, transactions, medicines, inventoryItems, selectedPeriod, computeSalesReportFromInvoices]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
@@ -3130,12 +3096,15 @@ export function PharmacyInventoryPage() {
         await createStockTransactionApi({
           item_id: numericId > 0 ? numericId : 1,
           warehouse_id: 1,
+          batch_id: null,
           transaction_type: 'OUTWARD',
+          type: 'OUTWARD',
           quantity: item.stock_quantity || 1,
           unit_cost: 0,
           reference_type: 'DISPOSAL',
-          reference_id: 9999,
+          reference_id: null,
           notes: `Expired stock disposal for ${item.name} (SKU: ${item.sku || ''})`,
+          target_warehouse_id: null,
         });
 
         // 2. Call backend DELETE API to delete item
@@ -4627,7 +4596,7 @@ export function PharmacyInventoryPage() {
                     key: 'medicine_name',
                     header: t('pharmacyInventory.salesReport.medicineName', 'Medicine Name'),
                     render: (row: any) => (
-                      <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unknown'}</span>
+                      <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unnamed Medicine'}</span>
                     ),
                   },
                   {
@@ -4640,11 +4609,14 @@ export function PharmacyInventoryPage() {
                   {
                     key: 'total_revenue',
                     header: t('pharmacyInventory.salesReport.totalRevenue', 'Total Revenue'),
-                    render: (row: any) => (
-                      <span className="text-emerald-700 font-bold font-mono">
-                        Rs. {Number(row.total_revenue ?? row.revenue ?? 0).toLocaleString()}
-                      </span>
-                    ),
+                    render: (row: any) => {
+                      const rev = Number(row.total_revenue ?? row.revenue ?? 0) || 0;
+                      return (
+                        <span className="text-emerald-700 font-bold font-mono">
+                          Rs. {Number(rev.toFixed(2)).toLocaleString()}
+                        </span>
+                      );
+                    },
                   },
                   {
                     key: 'avg_price',
@@ -5064,23 +5036,23 @@ export function PharmacyInventoryPage() {
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
                   <DetailViewField label="Warehouse Name" value={viewWhData.name} fullWidth />
-                  <DetailViewField label="Warehouse ID" value={`#${viewWhData.id}`} variant="highlight" />
+                  <DetailViewField label="Warehouse Code" value={viewWhData.code || `WH-${viewWhData.id}`} variant="mono" />
                   <DetailViewField
                     label="Status"
                     value={viewWhData.is_active !== false ? 'Active' : 'Inactive'}
                     variant="badge"
                     badgeActive={viewWhData.is_active !== false}
                   />
-                  <DetailViewField label="Warehouse Code" value={viewWhData.code || `WH-${viewWhData.id}`} variant="mono" />
                   <DetailViewField
                     label="Capacity"
                     value={viewWhData.capacity != null ? `${Number(viewWhData.capacity).toLocaleString('en-IN')} slots` : '—'}
                     variant="mono"
+                    fullWidth={!viewWhData.created_at}
                   />
-                  <DetailViewField label="Location" value={viewWhData.location || '—'} fullWidth />
                   {viewWhData.created_at && (
                     <DetailViewField label="Created At" value={formatDetailDate(viewWhData.created_at)} variant="mono" />
                   )}
+                  <DetailViewField label="Location" value={viewWhData.location || '—'} fullWidth />
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
@@ -6120,39 +6092,15 @@ export function PharmacyInventoryPage() {
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
                     {(() => {
-                      const existingIds = new Set(inventoryItems.map((i) => String(i.id)));
-                      const extraMeds = medicines.filter((m) => !existingIds.has(String(m.dbId || m.id)));
-                      const allOptions = [
-                        ...inventoryItems,
-                        ...extraMeds.map((m) => ({
-                          id: m.dbId || m.id,
-                          name: m.name,
-                          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId,
-                          unit_cost: (m as any).unit_price || m.price,
-                        })),
-                      ];
-                      return allOptions.map((item) => {
-                        const wh = getWarehouseForItem(item.id);
-                        return (
-                          <option key={item.id} value={item.id}>
-                            {item.name} (ID: {item.id}){wh?.name ? ` — [${wh.name}]` : ''}
-                          </option>
-                        );
-                      });
-                    })()}
-                    {(() => {
-                      const existingIds = new Set(inventoryItems.map((i) => String(i.id)));
-                      const extraMeds = medicines.filter((m) => !existingIds.has(String(m.dbId || m.id)));
-                      const allOptions = [
-                        ...inventoryItems,
-                        ...extraMeds.map((m) => ({
-                          id: m.dbId || m.id,
-                          name: m.name,
-                          warehouse_id: (m as any).warehouse_id || (m as any).warehouseId,
-                          unit_cost: (m as any).unit_price || m.price,
-                        })),
-                      ];
-                      return allOptions.map((item) => {
+                      const itemOptions = inventoryItems.length > 0
+                        ? inventoryItems
+                        : medicines.map((m) => ({
+                            id: m.dbId || m.id,
+                            name: m.name,
+                            warehouse_id: (m as any).warehouse_id || (m as any).warehouseId,
+                            unit_cost: (m as any).unit_price || m.price,
+                          }));
+                      return itemOptions.map((item) => {
                         const wh = getWarehouseForItem(item.id);
                         return (
                           <option key={item.id} value={item.id}>
@@ -6173,11 +6121,15 @@ export function PharmacyInventoryPage() {
                     onChange={(e) => setTxType(e.target.value as any)}
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
-                    <option value="INWARD">INWARD (+ Stock In)</option>
-                    <option value="OUTWARD">OUTWARD (- Stock Out)</option>
-                    <option value="ADJUSTMENT">ADJUSTMENT</option>
-                    <option value="TRANSFER">TRANSFER</option>
-                    <option value="RETURN">RETURN</option>
+                    {STOCK_TRANSACTION_TYPES.map((tOpt) => (
+                      <option key={tOpt} value={tOpt}>
+                        {tOpt === 'INWARD'
+                          ? 'INWARD (+ Stock In)'
+                          : tOpt === 'OUTWARD'
+                            ? 'OUTWARD (- Stock Out)'
+                            : tOpt}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -6233,20 +6185,12 @@ export function PharmacyInventoryPage() {
                     onChange={(e) => setTxWarehouseId(e.target.value)}
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
-                    {warehouses.length > 0 ? (
-                      warehouses.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))
-                    ) : (
-                      <option value="" disabled>No warehouses available</option>
-                    )}
-                    {txWarehouseId && !warehouses.some((w) => String(w.id) === String(txWarehouseId)) && (
-                      <option value={txWarehouseId}>
-                        {getWarehouseForItem(txItemId)?.name || `Warehouse #${txWarehouseId}`}
+                    <option value="">None / Unassigned</option>
+                    {warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
                       </option>
-                    )}
+                    ))}
                     {txWarehouseId && !warehouses.some((w) => String(w.id) === String(txWarehouseId)) && (
                       <option value={txWarehouseId}>
                         {getWarehouseForItem(txItemId)?.name || `Warehouse #${txWarehouseId}`}
@@ -6256,7 +6200,7 @@ export function PharmacyInventoryPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
-                    Target Warehouse (for Transfers)
+                    Target Warehouse {txType === 'TRANSFER' && <span className="text-rose-500">*</span>}
                   </label>
                   <select
                     value={txTargetWarehouseId}
@@ -6273,7 +6217,7 @@ export function PharmacyInventoryPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div className="space-y-1">
                   <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
                     Reference Type
@@ -6283,12 +6227,11 @@ export function PharmacyInventoryPage() {
                     onChange={(e) => setTxReferenceType(e.target.value)}
                     className="w-full px-3.5 py-2.5 border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all cursor-pointer font-medium"
                   >
-                    <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
-                    <option value="ADJUSTMENT">ADJUSTMENT</option>
-                    <option value="SALE_INVOICE">SALE_INVOICE</option>
-                    <option value="STOCK_TRANSFER">STOCK_TRANSFER</option>
-                    <option value="DISPOSAL">DISPOSAL</option>
-                    <option value="AUDIT">AUDIT</option>
+                    {STOCK_REFERENCE_TYPES.map((refType) => (
+                      <option key={refType} value={refType}>
+                        {refType}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="space-y-1">
@@ -6297,9 +6240,23 @@ export function PharmacyInventoryPage() {
                   </label>
                   <input
                     type="number"
+                    min={1}
                     value={txReferenceId}
                     onChange={(e) => setTxReferenceId(e.target.value)}
                     placeholder="e.g. 1001"
+                    className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-neutral-700 dark:text-neutral-300 font-bold">
+                    Batch ID
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={txBatchId}
+                    onChange={(e) => setTxBatchId(e.target.value)}
+                    placeholder="Optional"
                     className="w-full px-3.5 py-2.5 font-mono border border-neutral-200 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none transition-all"
                   />
                 </div>

@@ -1,5 +1,16 @@
 import type { QueueToken, TokenStatus } from '../types';
 import {
+  deriveAppointmentStatus,
+  getAppointmentJourneySteps,
+  normalizeStatusToken,
+} from './tokenStatusRules';
+export {
+  deriveAppointmentStatus,
+  getAppointmentJourneySteps,
+  normalizeStatusToken,
+};
+export type { JourneyStep, DeriveAppointmentStatusInput } from './tokenStatusRules';
+import {
   listAppointmentsApi,
   getTodayAppointmentsApi,
   getTodayQueueApi,
@@ -857,64 +868,20 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const apptStatusRaw = (item as any).appointment_status || (item as any).status || appt.status || '';
         const queueStatusRaw = queueMeta.queue_status || (item as any).queue_status || (item as any).token_status || (item as any).token?.status || (item as any).token?.queue_status || '';
         const notesRaw = (item as any).notes || (item as any).visit_status || '';
-
-        const apptStatusLower = String(apptStatusRaw).toLowerCase().trim();
-        const queueStatusLower = String(queueStatusRaw).toLowerCase().trim();
-        const notesLower = String(notesRaw).toLowerCase().trim();
-
-        const backendCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled' || queueStatusLower === 'cancelled' || queueStatusLower === 'canceled';
-        const backendCompleted = apptStatusLower === 'completed' || apptStatusLower === 'done' || apptStatusLower === 'finished' || queueStatusLower === 'completed' || queueStatusLower === 'done' || queueStatusLower === 'finished';
-        const backendCheckedOut = apptStatusLower === 'checked-out' || apptStatusLower === 'checked_out' || apptStatusLower === 'checked out' || queueStatusLower === 'checked_out' || queueStatusLower === 'checked-out' || queueStatusLower === 'checked out' || Boolean((item as any).check_out_time || (item as any).checked_out_at) || notesLower.includes('checked out') || notesLower.includes('visit_status:checked out');
-        const backendInConsultation = apptStatusLower === 'in-progress' || apptStatusLower === 'in_progress' || apptStatusLower === 'in_consultation' || apptStatusLower === 'in consultation' || queueStatusLower === 'in_consultation' || queueStatusLower === 'in consultation' || queueStatusLower === 'in_progress' || queueStatusLower === 'in-progress';
-        const backendCheckedIn = apptStatusLower === 'checked-in' || apptStatusLower === 'checked_in' || apptStatusLower === 'checked in' || queueStatusLower === 'checked_in' || queueStatusLower === 'checked in' || queueStatusLower === 'checked-in' || Boolean((item as any).check_in_time || (item as any).checked_in_at);
-        const backendCalled = apptStatusLower === 'called' || queueStatusLower === 'called' || queueStatusLower === 'calling';
-        const backendConfirmed = apptStatusLower === 'confirmed' || apptStatusLower === 'confirm' || queueStatusLower === 'confirmed' || queueStatusLower === 'confirm';
-        const backendWaiting = apptStatusLower === 'waiting' || queueStatusLower === 'waiting' || queueStatusLower === 'queued';
-
-        const hasExplicitBackendStatus =
-          backendCancelled ||
-          backendCompleted ||
-          backendCheckedOut ||
-          backendInConsultation ||
-          backendCheckedIn ||
-          backendCalled ||
-          backendConfirmed ||
-          backendWaiting ||
-          apptStatusLower === 'pending' ||
-          apptStatusLower === 'scheduled';
-
-        const isApptCancelled = backendCancelled;
-        const isApptCheckedOut =
-          backendCheckedOut ||
-          (!backendCancelled && !backendCompleted && !hasExplicitBackendStatus && isAppointmentCheckedOut(appt.id)) ||
-          (!backendCancelled && !backendCompleted && isAppointmentCheckedOut(appt.id) && (apptStatusLower === 'confirmed' || apptStatusLower === 'checked-in' || apptStatusLower === 'checked_in'));
-        if (isApptCheckedOut) {
+        const derivedApptStatus = deriveAppointmentStatus({
+          appointmentStatus: apptStatusRaw,
+          queueStatus: queueStatusRaw,
+          checkInTime: (item as any).check_in_time || (item as any).checked_in_at,
+          checkOutTime: (item as any).check_out_time || (item as any).checked_out_at,
+          notes: notesRaw,
+          localCheckedOut: isAppointmentCheckedOut(appt.id),
+          localTokenCompleted: isTokenCompletedForAppt(appt.id),
+          localCheckedIn: isPatientCheckedInForAppt(appt.id),
+        });
+        if (derivedApptStatus === 'Checked Out') {
           markAppointmentCheckedOut(appt.id);
         }
-        const isApptCompleted =
-          backendCompleted ||
-          (!isApptCancelled && !isApptCheckedOut && isTokenCompletedForAppt(appt.id));
-        const isApptConfirmed = backendConfirmed;
-        const isApptInConsultation = backendInConsultation;
-        const isApptCheckedIn =
-          backendCheckedIn ||
-          (!isApptCancelled && !isApptCompleted && !isApptCheckedOut && !backendConfirmed && !backendWaiting && apptStatusLower !== 'pending' && apptStatusLower !== 'scheduled' && isPatientCheckedInForAppt(appt.id));
-        const isApptCalled = backendCalled;
-        const isApptWaiting = backendWaiting;
-
-        let derivedApptStatus: TokenStatus = 'Pending';
-        if (isApptCompleted) derivedApptStatus = 'Completed';
-        else if (isApptCancelled) derivedApptStatus = 'Cancelled';
-        else if (isApptCheckedOut) derivedApptStatus = 'Checked Out';
-        else if (isApptConfirmed) derivedApptStatus = 'Confirmed';
-        else if (isApptInConsultation) derivedApptStatus = 'In Consultation';
-        else if (isApptCalled) derivedApptStatus = 'Called';
-        else if (isApptCheckedIn) derivedApptStatus = 'Checked In';
-        else if (isApptWaiting) derivedApptStatus = 'Waiting';
-        else if (apptStatusRaw) {
-          const mapped = mapQueueStatus(apptStatusRaw);
-          derivedApptStatus = mapped === 'Scheduled' ? 'Pending' : mapped;
-        }
+        const isApptCancelled = derivedApptStatus === 'Cancelled';
 
         const createdAtStr = (item as any).createdAt || (item as any).created_at || (item as any).createdDate || (item as any).appointment_date || '';
         const apiQueueToken = queueMeta.queue_token || formatApiQueueToken(item);

@@ -54,6 +54,9 @@ export const handler = async function (event) {
   const acceptHeader = event.headers?.accept || event.headers?.Accept;
   if (acceptHeader) headers.Accept = acceptHeader;
 
+  const hospitalIdHeader = event.headers?.['x-hospital-id'] || event.headers?.['X-Hospital-Id'];
+  if (hospitalIdHeader) headers['X-Hospital-Id'] = hospitalIdHeader;
+
   try {
     const options = {
       method: event.httpMethod,
