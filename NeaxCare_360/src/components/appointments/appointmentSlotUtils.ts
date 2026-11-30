@@ -48,14 +48,29 @@ export function convert24hTo12hSlot(timeStr: string): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${modifier}`;
 }
 
-export function expandDoctorScheduleToSlots(scheduleRows: unknown[], date: string): string[] {
+export interface DoctorScheduleSlotItem {
+  id?: number | string;
+  day_of_week?: number | string;
+  start_time?: string;
+  end_time?: string;
+  slot_duration_minutes?: number | string;
+  is_active?: boolean;
+  [key: string]: unknown;
+}
+
+export function expandDoctorScheduleToSlots(
+  scheduleRows: DoctorScheduleSlotItem[] | unknown[] | null | undefined,
+  date: string
+): string[] {
   if (!Array.isArray(scheduleRows) || !date) return [];
   const dateObj = new Date(date);
   if (Number.isNaN(dateObj.getTime())) return [];
   const jsDay = dateObj.getDay();
   const apiDay0 = (jsDay + 6) % 7;
   const apiDay1 = jsDay === 0 ? 7 : jsDay;
-  const daySlots = scheduleRows.filter((row: any) => row?.day_of_week === apiDay0 || row?.day_of_week === apiDay1);
+  const daySlots = (scheduleRows as DoctorScheduleSlotItem[]).filter(
+    (row) => row?.day_of_week === apiDay0 || row?.day_of_week === apiDay1
+  );
 
   const seen = new Set<string>();
   const rawSlots: string[] = [];
