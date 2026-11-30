@@ -65,9 +65,9 @@ function PhoneMockup() {
             {/* Branding — NexaCare AI 360 */}
             <div className="flex flex-col items-center text-center mb-6">
               <img
-                src="/nexacare-app-logo.svg"
-                alt="NexaCare"
-                className="h-14 w-14 rounded-2xl mb-3 shadow-md"
+                src="/nexacare-app-logo.png"
+                alt="NexaCare 360"
+                className="h-20 w-20 rounded-full mb-3 object-contain"
               />
               <p className="text-[15px] font-bold tracking-[0.12em] text-neutral-900 dark:text-white uppercase leading-tight">
                 NexaCare AI 360
