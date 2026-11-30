@@ -554,7 +554,6 @@ export function AIEmailReminderPage() {
   const tplLangTemplates = EMAIL_TEMPLATES[tplLanguage];
 
   const patientIndex = useMemo(() => buildPatientIndex(patients), [patients]);
-
   const patientSelectOptions = useMemo(
     () =>
       patients.map((p) => ({
