@@ -21,7 +21,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Sparkles,
   Bot,
   UserCheck,
   Bed,
@@ -423,11 +422,11 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           }`}
       >
         <div className={`flex items-center gap-3 min-w-0 ${isCollapsedState ? 'justify-center w-full' : ''}`}>
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-md shadow-indigo-500/20 shrink-0 flex items-center justify-center">
-            <div className="h-full w-full bg-[#0b0f19] rounded-[10px] flex items-center justify-center">
-              <Sparkles className="h-5 w-5 text-indigo-400 animate-pulse" />
-            </div>
-          </div>
+          <img
+            src="/nexacare-app-logo.png"
+            alt="NexaCare 360"
+            className="h-10 w-10 rounded-full object-contain shrink-0"
+          />
           {!isCollapsedState && (
             <div className="flex flex-col truncate">
               <span className={`font-black text-base tracking-tight truncate leading-tight ${isDark ? 'text-white' : 'text-neutral-900'}`}>
