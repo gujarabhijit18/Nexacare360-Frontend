@@ -1226,6 +1226,7 @@ export const ExpensesPage: React.FC = () => {
             setTotalVendorsCount(0);
             return;
         }
+
         const p = targetPage ?? vendorsPage;
         const currentType = typeFilter ?? vendorTypeFilter;
 
