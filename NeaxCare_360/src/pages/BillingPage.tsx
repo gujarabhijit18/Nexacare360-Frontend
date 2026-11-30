@@ -4369,11 +4369,6 @@ export const BillingPage: React.FC = () => {
                       }}
                       className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                     />
-                    {newBillDueDate && newBillDueDate < todayDateString && (
-                      <p className="text-[10px] font-semibold text-rose-600">
-                        ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                      </p>
-                    )}
                   </div>
 
                   <div className="space-y-1">
