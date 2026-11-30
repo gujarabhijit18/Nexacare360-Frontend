@@ -63,6 +63,7 @@ import {
   extractPatientRecord,
   listNursePatientsApi,
   listNursesApi,
+  getPendingAdmissionsApi,
   parseNurseId,
 } from '@/api/api';
 import { getActiveDischargesApi } from '@/api/discharge.api';
@@ -80,10 +81,14 @@ import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
 import {
+  createTempPatientId,
+  deleteOfflinePatient,
+  enqueueOfflineMutation,
   getOfflineMetadata,
   readOfflinePatients,
   replaceOfflinePatients,
   saveOfflinePatients,
+  serializeFormData,
 } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -640,7 +645,94 @@ function isValidCity(city: string | null | undefined): boolean {
   return !invalidPlaceholders.includes(trimmed.toLowerCase());
 }
 
-function mapPatientToTableRow(p: PatientApi) {
+function formatAdmissionStatusLabel(raw?: unknown): string {
+  const token = String(raw ?? '').trim();
+  if (!token) return '';
+  const lower = token.toLowerCase().replace(/[\s-]+/g, '_');
+  if (lower === 'admitted' || lower === 'inpatient' || lower === 'ipd') return 'Admitted';
+  if (lower === 'discharged') return 'Discharged';
+  if (lower === 'pending' || lower === 'pending_admission' || lower === 'awaiting_bed') return 'Pending';
+  if (lower === 'recommended') return 'Recommended';
+  if (lower === 'planned') return 'Planned';
+  if (lower === 'under_observation') return 'Under Observation';
+  if (lower === 'not_admitted') return 'Not Admitted';
+  if (lower === 'opd' || lower === 'outpatient') return 'OPD';
+  return token
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function resolvePatientAdmissionStatus(
+  p: PatientApi,
+  admissionStatusMap?: Record<number, string>
+): string {
+  const pAny = p as any;
+  const direct = formatAdmissionStatusLabel(pAny.admission_status || pAny.admit_status);
+  if (direct) return direct;
+
+  const numericId = Number(p.id);
+  const mappedStatus =
+    Number.isFinite(numericId) && admissionStatusMap ? admissionStatusMap[numericId] : '';
+
+  const histories = [
+    ...(Array.isArray(p.bed_history) ? p.bed_history : []),
+    ...(Array.isArray(pAny.bedHistory) ? pAny.bedHistory : []),
+  ];
+  const hasOpenHistory = histories.some((entry: any) => {
+    const admitted = entry?.admitted_date || entry?.admission_date || entry?.admitted_at;
+    const discharged = entry?.discharged_date || entry?.discharge_date || entry?.discharged_at;
+    return Boolean(admitted) && !discharged;
+  });
+
+  if (hasActiveBedAllocation(p) || hasOpenHistory) {
+    return mappedStatus === 'Under Observation' ? 'Under Observation' : 'Admitted';
+  }
+
+  if (mappedStatus) return mappedStatus;
+
+  if (
+    histories.length > 0 &&
+    histories.every((entry: any) =>
+      Boolean(entry?.discharged_date || entry?.discharge_date || entry?.discharged_at)
+    )
+  ) {
+    return 'Discharged';
+  }
+
+  if (isOpdPatient(p)) return 'OPD';
+
+  return 'Not Admitted';
+}
+
+function getAdmissionStatusBadgeClass(status: string): string {
+  const lower = String(status || '').trim().toLowerCase();
+  if (lower === 'admitted') {
+    return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25';
+  }
+  if (lower === 'pending' || lower === 'recommended') {
+    return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25';
+  }
+  if (lower === 'planned' || lower === 'under observation') {
+    return 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25';
+  }
+  if (lower === 'discharged') {
+    return 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25';
+  }
+  return 'bg-neutral-500/10 text-neutral-600 dark:text-neutral-300 border-neutral-500/20';
+}
+
+function admissionStatusRank(status: string): number {
+  const lower = String(status || '').trim().toLowerCase();
+  if (lower === 'admitted' || lower === 'under observation') return 3;
+  if (lower === 'pending' || lower === 'planned' || lower === 'recommended') return 2;
+  if (lower === 'discharged') return 1;
+  return 0;
+}
+
+function mapPatientToTableRow(
+  p: PatientApi,
+  admissionStatusMap?: Record<number, string>
+) {
   return {
     id: p.patient_code ?? String(p.id),
     numericId: p.id,
@@ -649,6 +741,7 @@ function mapPatientToTableRow(p: PatientApi) {
     gender: p.gender,
     phone: format10DigitPhone(p.phone),
     status: p.status,
+    admissionStatus: resolvePatientAdmissionStatus(p, admissionStatusMap),
     room: p.city || '—',
     doctor: p.blood_group || '—',
     risk: '—',
@@ -711,6 +804,60 @@ function getPincodeError(pincode: string): string | undefined {
   const trimmed = pincode.trim();
   if (!trimmed) return undefined;
   if (!/^\d{6}$/.test(trimmed)) return 'Pincode must be 6 digits.';
+  return undefined;
+}
+
+function getWeightError(value: string, options?: { allowIncomplete?: boolean }): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (options?.allowIncomplete && /^\d+\.$/.test(trimmed)) return undefined;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+    return 'Enter a valid weight in kg (e.g. 72.5).';
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) {
+    return 'Enter a valid weight in kg (e.g. 72.5).';
+  }
+  if (parsed <= 0) {
+    return 'Weight must be greater than 0.';
+  }
+  if (parsed < 0.5 || parsed > 500) {
+    return 'Weight must be between 0.5 and 500 kg.';
+  }
+  return undefined;
+}
+
+function getBloodPressureError(value: string, options?: { allowIncomplete?: boolean }): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/[^0-9/]/.test(trimmed) || trimmed.split('/').length > 2) {
+    return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+  }
+  if (options?.allowIncomplete) {
+    if (!trimmed.includes('/')) {
+      if (trimmed.length <= 3) return undefined;
+      return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+    }
+    if (trimmed.endsWith('/')) return undefined;
+  }
+  if (!/^\d{2,3}\/\d{2,3}$/.test(trimmed)) {
+    return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+  }
+  const [sysRaw, diaRaw] = trimmed.split('/');
+  const systolic = Number(sysRaw);
+  const diastolic = Number(diaRaw);
+  if (!Number.isInteger(systolic) || !Number.isInteger(diastolic)) {
+    return 'Enter blood pressure as systolic/diastolic (e.g. 120/80).';
+  }
+  if (systolic < 50 || systolic > 250) {
+    return 'Systolic pressure must be between 50 and 250.';
+  }
+  if (diastolic < 30 || diastolic > 150) {
+    return 'Diastolic pressure must be between 30 and 150.';
+  }
+  if (systolic <= diastolic) {
+    return 'Systolic must be greater than diastolic.';
+  }
   return undefined;
 }
 
@@ -1199,6 +1346,75 @@ export function PatientsPage() {
   const doctorApiScopedRef = useRef(false);
   const resolvedNurseIdRef = useRef<{ userId: string | number | null; nurseId: number } | null>(null);
   const nurseCountsLoadedRef = useRef<number | null>(null);
+  const [nurseAdmissionStatusMap, setNurseAdmissionStatusMap] = useState<Record<number, string>>({});
+  const nurseAdmissionLoadedRef = useRef<boolean>(false);
+
+  const loadNurseAdmissionStatuses = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh && nurseAdmissionLoadedRef.current) return;
+    nurseAdmissionLoadedRef.current = true;
+    try {
+      const [pendingRes, apptsRes] = await Promise.allSettled([
+        getPendingAdmissionsApi(),
+        listAppointmentsApi({ page: 1, size: 100 }),
+      ]);
+
+      const nextMap: Record<number, string> = {};
+      const recordCandidate = (pidRaw: unknown, candidateRaw: unknown) => {
+        const pid = Number(pidRaw);
+        const label = formatAdmissionStatusLabel(candidateRaw);
+        if (!Number.isFinite(pid) || pid <= 0 || !label) return;
+        const existing = nextMap[pid];
+        if (!existing || admissionStatusRank(label) > admissionStatusRank(existing)) {
+          nextMap[pid] = label;
+        }
+      };
+
+      if (pendingRes.status === 'fulfilled' && pendingRes.value) {
+        const raw: any = (pendingRes.value as any)?.data ?? pendingRes.value;
+        const items: any[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.items)
+          ? raw.items
+          : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
+        items.forEach((item) => {
+          const pid = item?.patient_id ?? item?.patient?.id ?? item?.patientId;
+          const candidate =
+            item?.admission_status || (item?.admission_recommended ? 'Pending' : '');
+          recordCandidate(pid, candidate);
+        });
+      }
+
+      if (apptsRes.status === 'fulfilled' && apptsRes.value) {
+        const raw: any = (apptsRes.value as any)?.data ?? apptsRes.value;
+        const items: any[] = Array.isArray(raw?.items)
+          ? raw.items
+          : Array.isArray(raw?.data?.items)
+          ? raw.data.items
+          : Array.isArray(raw)
+          ? raw
+          : [];
+        items.forEach((appt) => {
+          const pid = appointmentPatientId(appt);
+          const candidate =
+            appt?.admission_status ||
+            (appt?.allocated_bed_id ? 'Admitted' : appt?.admission_recommended ? 'Pending' : '');
+          recordCandidate(pid, candidate);
+        });
+      }
+
+      setNurseAdmissionStatusMap(nextMap);
+    } catch {
+      // Keep patient-record fallback admission status if batch enrichment fails
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isNurseRoleUser(currentUser, activeRole)) {
+      void loadNurseAdmissionStatuses(false);
+    }
+  }, [currentUser, activeRole, loadNurseAdmissionStatuses]);
   const todayNow = new Date();
   const todayStr = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(2, '0')}-${String(todayNow.getDate()).padStart(2, '0')}`;
   const applyNursePatientCounts = useCallback((nursePatients: PatientApi[], totalOverride?: number) => {
@@ -1267,7 +1483,7 @@ export function PatientsPage() {
     type: 'create' | 'update' | 'delete';
     patientInfo: PatientApi | null;
   } | null>(null);
-  const [patientPrintPending, setPatientPrintPending] = useState<(PatientApi & {
+  const [patientPrintPending, setPatientPrintPending] = useState<(Omit<PatientApi, 'weight'> & {
     weight?: string;
     blood_pressure?: string;
   }) | null>(null);
@@ -1532,14 +1748,15 @@ export function PatientsPage() {
   }, [filters.category]);
 
   const tableData = useMemo(() => {
+    const admissionMap = isNurseRoleUser(currentUser, activeRole) ? nurseAdmissionStatusMap : undefined;
     return patients.map((p, idx) => {
-      const baseRow = mapPatientToTableRow(p);
+      const baseRow = mapPatientToTableRow(p, admissionMap);
       return {
         ...baseRow,
         srNo: (pagination.page - 1) * pagination.size + idx + 1
       };
     });
-  }, [patients, pagination.page, pagination.size]);
+  }, [patients, pagination.page, pagination.size, currentUser, activeRole, nurseAdmissionStatusMap]);
 
   const uniqueCities = useMemo(() => {
     const listToUse = allPatients.length > 0 ? allPatients : patients;
@@ -1651,6 +1868,7 @@ export function PatientsPage() {
         if (isManualRefresh) {
           clearApiCache('/nurses');
           nurseCountsLoadedRef.current = null;
+          void loadNurseAdmissionStatuses(true);
         }
         const currentUid = currentUser?.id ?? null;
         let nurseId: number | null =
@@ -2270,6 +2488,8 @@ export function PatientsPage() {
     medical_history?: string | null;
     chronic_disease?: string | null;
     diagnosis?: string | null;
+    weight?: string | number | null;
+    blood_pressure?: string | null;
     preferred_language?: string | null;
     insurance_provider?: string | null;
     insurance_number?: string | null;
@@ -2297,6 +2517,13 @@ export function PatientsPage() {
     appendOptionalField(formData, 'allergies', source.allergies);
     appendOptionalField(formData, 'medical_history', source.medical_history);
     appendOptionalField(formData, 'chronic_disease', source.chronic_disease);
+    if (source.weight !== undefined && source.weight !== null && String(source.weight).trim() !== '') {
+      const parsedWeight = Number(source.weight);
+      if (!Number.isNaN(parsedWeight)) {
+        appendOptionalField(formData, 'weight', parsedWeight);
+      }
+    }
+    appendOptionalField(formData, 'blood_pressure', source.blood_pressure);
     appendOptionalField(formData, 'preferred_language', source.preferred_language);
     appendOptionalField(formData, 'insurance_provider', source.insurance_provider);
     appendOptionalField(formData, 'insurance_number', source.insurance_number);
@@ -2331,6 +2558,8 @@ export function PatientsPage() {
       medical_history: medicalHistory,
       chronic_disease: chronicDisease,
       diagnosis,
+      weight,
+      blood_pressure: bloodPressure,
       preferred_language: preferredLanguage,
       patient_code: existing?.patient_code,
       condition_status: existing?.condition_status,
@@ -2429,6 +2658,8 @@ export function PatientsPage() {
       pincode: getPincodeError(pincode),
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
       diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
+      weight: getWeightError(weight),
+      bloodPressure: getBloodPressureError(bloodPressure),
     };
     if (dob && new Date(dob) > new Date()) {
       errors.dob = 'Date of birth cannot be in the future.';
@@ -2444,6 +2675,97 @@ export function PatientsPage() {
     setSubmitting(true);
     try {
       const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
+      const applyOfflinePatientWrite = async () => {
+        const now = new Date().toISOString();
+        if (modalMode === 'add') {
+          const localId = createTempPatientId();
+          const localPatient: PatientApi = {
+            id: localId,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            weight: weight ? Number(weight) : null,
+            blood_pressure: bloodPressure,
+            preferred_language: preferredLanguage,
+            status: (patientStatus || 'active') as PatientApi['status'],
+            created_at: now,
+            updated_at: now,
+          };
+          await saveOfflinePatients([localPatient]);
+          await enqueueOfflineMutation({
+            entity: 'patients',
+            action: 'create',
+            apiKind: 'create',
+            localId,
+            payload: serializeFormData(payload),
+          });
+        } else if (editingPatientId != null) {
+          const existing =
+            patients.find((p) => p.id === editingPatientId) ||
+            allPatients.find((p) => p.id === editingPatientId) ||
+            editingPatientSnapshotRef.current;
+          const updated: PatientApi = {
+            ...(existing as PatientApi),
+            id: editingPatientId,
+            first_name: firstName,
+            last_name: lastName,
+            gender,
+            dob,
+            phone,
+            email,
+            address,
+            city,
+            state,
+            pincode,
+            blood_group: bloodGroup,
+            marital_status: maritalStatus,
+            emergency_contact_name: emergencyName,
+            emergency_contact_number: emergencyPhone,
+            allergies,
+            medical_history: medicalHistory,
+            chronic_disease: chronicDisease,
+            diagnosis,
+            weight: weight ? Number(weight) : null,
+            blood_pressure: bloodPressure,
+            preferred_language: preferredLanguage,
+            status: (patientStatus || existing?.status || 'active') as PatientApi['status'],
+            updated_at: now,
+          };
+          await saveOfflinePatients([updated]);
+          await enqueueOfflineMutation({
+            entity: 'patients',
+            action: 'update',
+            apiKind: 'update',
+            localId: editingPatientId,
+            payload: serializeFormData(payload),
+          });
+        }
+        showToast('Saved on this device. It will sync when you are back online.', 'success');
+        setShowModal(false);
+        resetForm();
+        await fetchPatients(true);
+      };
+
+      if (isBrowserOffline()) {
+        await applyOfflinePatientWrite();
+        return;
+      }
+
       if (modalMode === 'add') {
         const res = await createPatientApi(payload);
         const patient = normalizePatientRecord(res?.data ?? res);
@@ -2524,7 +2846,54 @@ export function PatientsPage() {
         openPatientDrawer(editingPatientId);
       }
     } catch (err) {
-      showApiError(err);
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        try {
+          const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
+          const now = new Date().toISOString();
+          if (modalMode === 'add') {
+            const localId = createTempPatientId();
+            await saveOfflinePatients([{
+              id: localId,
+              first_name: firstName,
+              last_name: lastName,
+              gender,
+              dob,
+              phone,
+              email,
+              address,
+              city,
+              state,
+              pincode,
+              status: (patientStatus || 'active') as PatientApi['status'],
+              created_at: now,
+            } as PatientApi]);
+            await enqueueOfflineMutation({
+              entity: 'patients',
+              action: 'create',
+              apiKind: 'create',
+              localId,
+              payload: serializeFormData(payload),
+            });
+          } else if (editingPatientId != null) {
+            await enqueueOfflineMutation({
+              entity: 'patients',
+              action: 'update',
+              apiKind: 'update',
+              localId: editingPatientId,
+              payload: serializeFormData(payload),
+            });
+          }
+          showToast('Saved on this device. It will sync when you are back online.', 'success');
+          setShowModal(false);
+          resetForm();
+          await fetchPatients(true);
+          return;
+        } catch {
+          showApiError(err);
+        }
+      } else {
+        showApiError(err);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -2619,7 +2988,41 @@ export function PatientsPage() {
     if (!deleteConfirm) return;
     const targetPatient = patients.find((p) => p.id === deleteConfirm.id) || (selectedPatientId === deleteConfirm.id ? patientDetail : null);
     setIsDeletingPatient(true);
+    const applyLocalDelete = async () => {
+      await deleteOfflinePatient(deleteConfirm.id);
+      await enqueueOfflineMutation({
+        entity: 'patients',
+        action: 'delete',
+        apiKind: 'delete',
+        localId: deleteConfirm.id,
+      });
+      setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      setAllPatientsForCount((prev) => {
+        const next = prev.filter((p) => p.id !== deleteConfirm.id);
+        allPatientsForCountRef.current = next;
+        return next;
+      });
+      if (selectedPatientId === deleteConfirm.id) {
+        setSelectedPatientId(null);
+        setPatientDetail(null);
+      }
+      if (targetPatient) {
+        setSuccessPopupConfig({
+          title: 'Patient Removed Successfully!',
+          type: 'delete',
+          patientInfo: targetPatient,
+        });
+        setSuccessPopupOpen(true);
+      } else {
+        showToast('Removed on this device. It will sync when you are back online.', 'success');
+      }
+    };
     try {
+      if (isBrowserOffline()) {
+        await applyLocalDelete();
+        return;
+      }
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
       setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
@@ -2642,8 +3045,18 @@ export function PatientsPage() {
       } else {
         showToast(res?.message ?? 'Patient removed', 'success');
       }
+      await deleteOfflinePatient(deleteConfirm.id);
     } catch (err) {
-      showApiError(err);
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        try {
+          await applyLocalDelete();
+          return;
+        } catch {
+          showApiError(err);
+        }
+      } else {
+        showApiError(err);
+      }
     } finally {
       setIsDeletingPatient(false);
       setDeleteConfirm(null);
@@ -2659,6 +3072,20 @@ export function PatientsPage() {
       if (!patient) return;
 
       const formData = fillPatientFormData(new FormData(), { ...patient, status: newStatus });
+      if (isBrowserOffline()) {
+        await saveOfflinePatients([{ ...patient, status: newStatus }]);
+        await enqueueOfflineMutation({
+          entity: 'patients',
+          action: 'update',
+          apiKind: 'update',
+          localId: id,
+          payload: serializeFormData(formData),
+        });
+        setPatients((prev) => prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
+        setAllPatients((prev) => prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
+        showToast(t('patientsPage.toasts.statusUpdated', { status: newStatus }), 'success');
+        return;
+      }
       const res = await updatePatientApi(id, formData);
       const updated = normalizePatientRecord(res?.data ?? res);
       showToast(res?.message ?? t('patientsPage.toasts.statusUpdated', { status: newStatus }), 'success');
@@ -3539,7 +3966,7 @@ export function PatientsPage() {
                   { key: 'name', label: t('patientsPage.table.name'), render: (r) => <ExpandableText text={String(r.name)} maxLength={25} /> },
                   { key: 'age', label: t('patientsPage.table.age') },
                   { key: 'gender', label: t('patientsPage.table.gender') },
-                  { key: 'phone', label: t('patientsPage.table.phone') },
+                  ...(!isNurseView ? [{ key: 'phone', label: t('patientsPage.table.phone') }] : []),
                   {
                     key: 'status',
                     label: t('patientsPage.table.status'),
@@ -3564,10 +3991,33 @@ export function PatientsPage() {
                       );
                     },
                   },
-                  { key: 'room', label: t('patientsPage.table.city'), render: (r) => <ExpandableText text={String(r.room)} maxLength={20} /> },
+                  ...(isNurseView
+                    ? [
+                        {
+                          key: 'admissionStatus',
+                          label: t('patientsPage.table.admissionStatus', 'Admission Status'),
+                          render: (r: Record<string, unknown>) => {
+                            const admStatus = String(r.admissionStatus || 'Not Admitted');
+                            return (
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(admStatus)}`}
+                              >
+                                {admStatus}
+                              </span>
+                            );
+                          },
+                        },
+                      ]
+                    : [
+                        {
+                          key: 'room',
+                          label: t('patientsPage.table.city'),
+                          render: (r: Record<string, unknown>) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                        },
+                      ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
                   { key: 'doctor', label: t('patientsPage.table.blood') },
-                  { key: 'lastVisit', label: t('patientsPage.table.registered') },
+                  ...(!isNurseView ? [{ key: 'lastVisit', label: t('patientsPage.table.registered') }] : []),
                   {
                     key: 'actions',
                     label: t('patientsPage.table.actions'),
@@ -4550,13 +5000,23 @@ export function PatientsPage() {
                     {t('patientsPage.form.fields.weight', 'Weight (kg)')} <span className="text-neutral-400">{t('patientsPage.form.optional', '(Optional)')}</span>
                   </label>
                   <Input
-                    type="number"
-                    min="0"
-                    step="0.1"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="72.5"
+                    maxLength={7}
                     value={weight}
-                    onChange={(e) => setWeight(e.target.value)}
-                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setWeight(next);
+                      setFormErrors((prev) => ({ ...prev, weight: getWeightError(next, { allowIncomplete: true }) }));
+                    }}
+                    onBlur={() => setFormErrors((prev) => ({ ...prev, weight: getWeightError(weight) }))}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.weight ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                    aria-invalid={Boolean(formErrors.weight)}
                   />
+                  {formErrors.weight && (
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.weight}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
@@ -4566,10 +5026,20 @@ export function PatientsPage() {
                     type="text"
                     inputMode="numeric"
                     placeholder="120/80"
+                    maxLength={7}
                     value={bloodPressure}
-                    onChange={(e) => setBloodPressure(e.target.value)}
-                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setBloodPressure(next);
+                      setFormErrors((prev) => ({ ...prev, bloodPressure: getBloodPressureError(next, { allowIncomplete: true }) }));
+                    }}
+                    onBlur={() => setFormErrors((prev) => ({ ...prev, bloodPressure: getBloodPressureError(bloodPressure) }))}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.bloodPressure ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                    aria-invalid={Boolean(formErrors.bloodPressure)}
                   />
+                  {formErrors.bloodPressure && (
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.bloodPressure}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.city')}</label>

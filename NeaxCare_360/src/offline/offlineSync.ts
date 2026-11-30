@@ -3,6 +3,7 @@ import { getOfflineDataScope, isOfflineScopeAuthenticated } from './offlineScope
 import {
   countPendingSyncItems,
   deleteOfflineAppointment,
+  deleteOfflineDischarge,
   deleteOfflineExpense,
   deleteOfflineExpenseCategory,
   deleteOfflineExpenseVendor,
@@ -20,6 +21,7 @@ import {
   rememberOfflineIdMap,
   resolveOfflineServerId,
   saveOfflineAppointments,
+  saveOfflineDischarges,
   saveOfflineExpenseCategories,
   saveOfflineExpenseVendors,
   saveOfflineExpenses,
@@ -33,6 +35,7 @@ import {
   type OfflineSyncEntity,
   type OfflineSyncQueueItem,
 } from './offlineDb';
+import { isAppointmentSlotConflictError } from '@/components/appointments/appointmentSlotUtils';
 import {
   isTempExpenseCategoryId,
   isTempExpenseId,
@@ -198,6 +201,9 @@ async function remapPayloadIds(payload: Record<string, unknown>): Promise<Record
     const mapped = await resolveOfflineServerId('appointments', String(next.appointment_id));
     next.appointment_id = Number(mapped) || mapped;
   }
+  if (next.discharge_id != null) {
+    next.discharge_id = Number(await resolveOfflineServerId('discharges', String(next.discharge_id))) || next.discharge_id;
+  }
   if (next.category_id != null) {
     const mapped = await resolveOfflineServerId('expense_categories', String(next.category_id));
     next.category_id = Number(mapped) || mapped;
@@ -252,26 +258,64 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       return;
     }
     if (item.apiKind === 'reschedule') {
-      await api.rescheduleAppointmentApi({
-        ...payload,
-        appointment_id: Number(targetId),
-        appointment_date: String(payload.appointment_date ?? ''),
-        appointment_time: String(payload.appointment_time ?? ''),
-        ...(payload.notes !== undefined ? { notes: String(payload.notes) } : {}),
-      });
+      try {
+        const res: any = await api.rescheduleAppointmentApi({
+          ...payload,
+          appointment_id: Number(targetId),
+          appointment_date: String(payload.appointment_date ?? ''),
+          appointment_time: String(payload.appointment_time ?? ''),
+          ...(payload.notes !== undefined ? { notes: String(payload.notes) } : {}),
+        });
+        if (res?.success === false) {
+          const err = new Error(res?.message || 'Reschedule failed');
+          if (isAppointmentSlotConflictError(err) || isAppointmentSlotConflictError(res)) {
+            throw Object.assign(err, { slotConflict: true });
+          }
+          throw err;
+        }
+      } catch (err) {
+        if (isAppointmentSlotConflictError(err) || (err as { slotConflict?: boolean })?.slotConflict) {
+          throw Object.assign(
+            err instanceof Error
+              ? err
+              : new Error('This time slot is no longer available on the server.'),
+            { slotConflict: true }
+          );
+        }
+        throw err;
+      }
       return;
     }
     if (item.action === 'create') {
-      const res: any = await api.createAppointmentApi({
-        ...payload,
-        patient_id: Number(payload.patient_id),
-        doctor_id: Number(payload.doctor_id),
-        appointment_date: String(payload.appointment_date ?? ''),
-        appointment_time: String(payload.appointment_time ?? ''),
-      });
-      const serverId = extractRecordId(res);
-      if (serverId && serverId !== item.localId) {
-        await rememberOfflineIdMap('appointments', item.localId, serverId);
+      try {
+        const res: any = await api.createAppointmentApi({
+          ...payload,
+          patient_id: Number(payload.patient_id),
+          doctor_id: Number(payload.doctor_id),
+          appointment_date: String(payload.appointment_date ?? ''),
+          appointment_time: String(payload.appointment_time ?? ''),
+        });
+        if (res?.success === false) {
+          const err = new Error(res?.message || 'Booking failed');
+          if (isAppointmentSlotConflictError(err) || isAppointmentSlotConflictError(res)) {
+            throw Object.assign(err, { slotConflict: true });
+          }
+          throw err;
+        }
+        const serverId = extractRecordId(res);
+        if (serverId && serverId !== item.localId) {
+          await rememberOfflineIdMap('appointments', item.localId, serverId);
+        }
+      } catch (err) {
+        if (isAppointmentSlotConflictError(err) || (err as { slotConflict?: boolean })?.slotConflict) {
+          throw Object.assign(
+            err instanceof Error
+              ? err
+              : new Error('This time slot is no longer available on the server.'),
+            { slotConflict: true }
+          );
+        }
+        throw err;
       }
       return;
     }
@@ -283,6 +327,47 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       await api.deleteAppointmentApi(targetId);
       await deleteOfflineAppointment(item.localId);
       await deleteOfflineAppointment(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'discharges') {
+    const dischargeApi = await import('@/api/discharge.api');
+    const numericId = Number(targetId);
+    if (item.action === 'create' || item.apiKind === 'initiate') {
+      const res: any = await dischargeApi.initiateDischargeApi(payload as any);
+      const serverId = extractRecordId(res);
+      if (serverId && serverId !== item.localId) {
+        const created = res?.data || { ...payload, id: Number(serverId) };
+        await deleteOfflineDischarge(item.localId);
+        await saveOfflineDischarges([{ ...created, id: Number(serverId) || created.id }]);
+        await rememberOfflineIdMap('discharges', item.localId, serverId);
+      }
+      return;
+    }
+    if (item.apiKind === 'clearPharmacy') {
+      await dischargeApi.clearPharmacyApi(numericId, payload as any);
+      return;
+    }
+    if (item.apiKind === 'generateBill') {
+      await dischargeApi.generateFinalBillApi(numericId, payload as any);
+      return;
+    }
+    if (item.apiKind === 'clearBilling') {
+      await dischargeApi.clearBillingApi(numericId, payload as any);
+      return;
+    }
+    if (item.apiKind === 'clearPayment') {
+      await dischargeApi.clearPaymentApi(numericId, payload as any);
+      return;
+    }
+    if (item.apiKind === 'approve') {
+      await dischargeApi.approveDischargeiApi(numericId);
+      return;
+    }
+    if (item.action === 'delete') {
+      await deleteOfflineDischarge(item.localId);
+      await deleteOfflineDischarge(targetId);
       return;
     }
   }
@@ -969,6 +1054,7 @@ export async function drainOfflineSyncQueue(): Promise<void> {
     const items = await readScopeSyncQueue(scope);
     for (const item of items) {
       if (!isBrowserOnline()) break;
+      if (item.payload?._slotConflict) continue;
       if (item.requiresReconciliation) continue;
       item.status = 'syncing';
       await putSyncQueueItem(item);
@@ -984,19 +1070,25 @@ export async function drainOfflineSyncQueue(): Promise<void> {
           success: true,
         });
       } catch (err) {
+        const conflict =
+          isAppointmentSlotConflictError(err) || Boolean((err as { slotConflict?: boolean })?.slotConflict);
         const errObj = err && typeof err === 'object' ? (err as Record<string, any>) : null;
-        const message =
-          err instanceof Error && err.message
+        const message = conflict
+          ? 'This time slot is no longer available on the server. The local booking was not overwritten.'
+          : err instanceof Error && err.message
             ? err.message
             : String(
-                errObj?.message ||
-                  errObj?.detail ||
-                  errObj?.response?.data?.detail ||
-                  errObj?.response?.data?.message ||
-                  'Sync failed'
-              );
+              errObj?.message ||
+              errObj?.detail ||
+              errObj?.response?.data?.detail ||
+              errObj?.response?.data?.message ||
+              'Sync failed'
+            );
         item.status = 'failed';
         item.error = message;
+        if (conflict) {
+          item.payload = { ...item.payload, _slotConflict: true };
+        }
         if (errObj?.requiresReconciliation) {
           item.requiresReconciliation = true;
         }

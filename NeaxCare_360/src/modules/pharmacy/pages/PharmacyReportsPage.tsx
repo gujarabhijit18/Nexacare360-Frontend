@@ -30,6 +30,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import { resolveBackendLowStockCount } from '../services/pharmacyInventoryMixRules';
 import * as ApiModule from '@/api/api';
 
 const apiAny = ApiModule as any;
@@ -64,7 +65,20 @@ import {
 
 export function PharmacyReportsPage() {
   const { t } = useTranslation();
-  const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading, loadAllData, expiryCount: contextExpiryCount } = usePharmacy() as any;
+  const {
+    medicines,
+    invoices,
+    salesReport,
+    fetchSalesReport,
+    lowStockAlerts,
+    lowStockCount: contextLowStockCount,
+    lowStockApiSynced,
+    inventoryOverview,
+    fetchLowStockAlerts,
+    loading: contextLoading,
+    loadAllData,
+    expiryCount: contextExpiryCount,
+  } = usePharmacy() as any;
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [selectedReportType, setSelectedReportType] = useState<'sales' | 'inventory' | 'expiry' | 'profit_loss'>('sales');
   const [startDate, setStartDate] = useState<string>('');
@@ -115,12 +129,15 @@ export function PharmacyReportsPage() {
     const salesParams: Record<string, any> = { ...periodParams, limit: 500 };
     const inventoryParams: Record<string, any> = { format: 'json', limit: 1000 };
     const expiryParams: Record<string, any> = { format: 'json' };
-    const plParams: Record<string, any> = { ...periodParams };
+    const plParams: Record<string, any> = { ...periodParams, download: false };
 
     const unwrapPayload = (val: any) => {
       if (!val || typeof val !== 'object') return null;
       if (val.success === false && !val.data) return null;
       if (val.data !== undefined && val.data !== null && typeof val.data === 'object') {
+        if (val.data.data !== undefined && val.data.data !== null && typeof val.data.data === 'object') {
+          return val.data.data;
+        }
         return val.data;
       }
       return val;
@@ -179,6 +196,9 @@ export function PharmacyReportsPage() {
           (data.total_sales !== undefined ||
             data.total_cost !== undefined ||
             data.procurement_purchases !== undefined ||
+            data.costed_sales !== undefined ||
+            data.uncosted_sales !== undefined ||
+            data.cogs !== undefined ||
             data.gross_profit !== undefined ||
             data.net_flow !== undefined ||
             data.invoice_count !== undefined);
@@ -864,6 +884,28 @@ export function PharmacyReportsPage() {
     }));
   }, [sortedCategories]);
 
+  const resolvedLowStockCount = useMemo(
+    () =>
+      resolveBackendLowStockCount({
+        lowStockApiTotal: lowStockApiSynced ? contextLowStockCount : null,
+        contextLowStockCount,
+        contextLowStockSynced: lowStockApiSynced,
+        dashboardSummary: inventoryApiData,
+        inventoryOverview,
+        lowStockAlerts,
+        medicines,
+        isApiMode: ApiModule.hasApiAccessToken(),
+      }),
+    [
+      lowStockApiSynced,
+      contextLowStockCount,
+      inventoryApiData,
+      inventoryOverview,
+      lowStockAlerts,
+      medicines,
+    ]
+  );
+
   // Inventory Status Distribution (Swagger PharmacyInventoryResponse > Items > Medicines)
   const liveInventoryReport = useMemo(() => {
     if (inventoryApiData?.status_distribution && Array.isArray(inventoryApiData.status_distribution) && inventoryApiData.status_distribution.length > 0) {
@@ -888,7 +930,7 @@ export function PharmacyReportsPage() {
     if (inventoryApiData && inventoryApiData.total_medicines !== undefined) {
       return [
         { name: 'Active', count: Number(inventoryApiData.active_medicines ?? 0) },
-        { name: 'Low Stock', count: Number(inventoryApiData.low_stock_medicines ?? 0) },
+        { name: 'Low Stock', count: resolvedLowStockCount },
         { name: 'Out of Stock', count: Number(inventoryApiData.out_of_stock_medicines ?? 0) },
         { name: 'Inactive', count: Number(inventoryApiData.inactive_medicines ?? 0) },
       ];
@@ -906,7 +948,7 @@ export function PharmacyReportsPage() {
       counts[st] = (counts[st] || 0) + 1;
     });
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
-  }, [inventoryApiData, inventoryItemsRows, medicines]);
+  }, [inventoryApiData, inventoryItemsRows, medicines, resolvedLowStockCount]);
 
   // Inventory Stock Metrics (API > Calculated)
   const inventoryCounts = useMemo(() => {
@@ -931,13 +973,13 @@ export function PharmacyReportsPage() {
       totalMedicines: Number(inventoryApiData?.total_medicines ?? inventoryApiData?.totalMedicines ?? inventoryApiData?.total_items_count ?? totalItems),
       activeMedicines: Number(inventoryApiData?.active_medicines ?? inventoryApiData?.activeMedicines ?? inventoryApiData?.in_stock_count ?? inStock),
       inactiveMedicines: Number(inventoryApiData?.inactive_medicines ?? inventoryApiData?.inactiveMedicines ?? 0),
-      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_alerts ?? inventoryApiData?.low_stock_count ?? inventoryApiData?.low_stock ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
+      lowStockMedicines: resolvedLowStockCount,
       outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
       totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
       expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? inventoryApiData?.expiring_soon ?? (expiryAlertsList && expiryAlertsList.length > 0 ? expiryAlertsList.length : expiringSoon)),
       expired: Number(inventoryApiData?.expired_count ?? inventoryApiData?.expired ?? expired),
     };
-  }, [inventoryApiData, medicines, lowStockAlerts, expiryAlertsList]);
+  }, [inventoryApiData, medicines, resolvedLowStockCount, expiryAlertsList]);
 
   // Expiry Pipeline & Expiration Risk (Swagger PharmacyExpiryResponse.items > Alerts > Medicines)
   const liveExpiryRows = useMemo(() => {
@@ -1139,15 +1181,20 @@ export function PharmacyReportsPage() {
     { label: '> 90 Days', count: Math.max(0, expiryMetrics.totalMeds - (expiryMetrics.expiredMeds + expiryMetrics.expiring30 + expiryMetrics.expiring60 + expiryMetrics.expiring90)) },
   ], [expiryMetrics]);
 
+  const formatInr = (val: number) =>
+    `Rs. ${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   // Profit & Loss calculation (Swagger PharmacyProfitLossResponse > Calculated)
   const dynamicSales = invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0);
   const totalSalesVal = Number(profitLossApiData?.total_sales ?? profitLossApiData?.totalSales ?? activeReport.total_sales ?? dynamicSales);
-  const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? profitLossApiData?.procurement_purchases ?? 0);
-  const procurementPurchasesVal = Number(profitLossApiData?.procurement_purchases ?? totalCostVal);
-  const netFlowVal = Number(profitLossApiData?.net_flow ?? (totalSalesVal - procurementPurchasesVal));
-  const costedSalesVal = Number(profitLossApiData?.costed_sales ?? 0);
-  const uncostedSalesVal = Number(profitLossApiData?.uncosted_sales ?? 0);
+  const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? profitLossApiData?.procurement_purchases ?? profitLossApiData?.procurementPurchases ?? 0);
+  const procurementPurchasesVal = Number(profitLossApiData?.procurement_purchases ?? profitLossApiData?.procurementPurchases ?? totalCostVal);
+  const netFlowVal = Number(profitLossApiData?.net_flow ?? profitLossApiData?.netFlow ?? (totalSalesVal - procurementPurchasesVal));
+  const costedSalesVal = Number(profitLossApiData?.costed_sales ?? profitLossApiData?.costedSales ?? 0);
+  const uncostedSalesVal = Number(profitLossApiData?.uncosted_sales ?? profitLossApiData?.uncostedSales ?? 0);
   const cogsVal = profitLossApiData?.cogs !== undefined && profitLossApiData?.cogs !== null ? Number(profitLossApiData.cogs) : null;
+  const plInvoiceCount = Number(profitLossApiData?.invoice_count ?? profitLossApiData?.invoiceCount ?? activeReport.invoice_count ?? 0);
+  const plMedicineCount = Number(profitLossApiData?.medicine_count ?? profitLossApiData?.medicineCount ?? inventoryCounts.activeMedicines ?? 0);
   const liveWastageVal = expiryMetrics.wastageLoss;
 
   const hasExplicitGrossProfit = profitLossApiData?.gross_profit !== undefined && profitLossApiData?.gross_profit !== null;
@@ -1157,6 +1204,7 @@ export function PharmacyReportsPage() {
 
   const rawMargin =
     profitLossApiData?.gross_margin_percentage ??
+    profitLossApiData?.grossMarginPercentage ??
     profitLossApiData?.net_margin_percentage ??
     null;
   const netMarginStr =
@@ -1164,33 +1212,43 @@ export function PharmacyReportsPage() {
       ? `${Number(rawMargin).toFixed(2)}%`
       : (totalSalesVal > 0 ? `${((netProfit / totalSalesVal) * 100).toFixed(1)}%` : '0.0%');
 
-  // Profit & Loss Bar Chart Data (Revenue vs Cost vs Profit vs Wastage)
+  // Profit & Loss Bar Chart Data (Sales, Costed/Uncosted, COGS, Purchases, Net Flow & Gross Profit)
   const profitLossBarData = useMemo(() => {
-    if (totalSalesVal === 0 && totalCostVal === 0 && netProfit === 0 && liveWastageVal === 0) {
+    if (
+      totalSalesVal === 0 &&
+      procurementPurchasesVal === 0 &&
+      costedSalesVal === 0 &&
+      uncostedSalesVal === 0 &&
+      netFlowVal === 0 &&
+      netProfit === 0
+    ) {
       return [];
     }
     return [
-      { label: 'Sales Revenue', amount: totalSalesVal, color: '#6366f1' },
-      { label: 'Procurement Cost', amount: totalCostVal, color: '#f59e0b' },
-      { label: hasExplicitGrossProfit ? 'Gross Profit' : 'Net Flow', amount: netProfit, color: netProfit >= 0 ? '#10b981' : '#ef4444' },
-      { label: 'Wastage Loss', amount: liveWastageVal, color: '#ef4444' },
+      { label: 'Total Sales', amount: totalSalesVal, color: '#6366f1' },
+      { label: 'Costed Sales', amount: costedSalesVal, color: '#3b82f6' },
+      { label: 'Uncosted Sales', amount: uncostedSalesVal, color: '#06b6d4' },
+      { label: 'COGS', amount: Number(cogsVal ?? 0), color: '#f97316' },
+      { label: 'Purchases', amount: procurementPurchasesVal, color: '#f59e0b' },
+      { label: 'Net Flow', amount: netFlowVal, color: netFlowVal >= 0 ? '#10b981' : '#ef4444' },
+      { label: 'Gross Profit', amount: netProfit, color: netProfit >= 0 ? '#14b8a6' : '#f43f5e' },
     ];
-  }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal, hasExplicitGrossProfit]);
+  }, [totalSalesVal, costedSalesVal, uncostedSalesVal, cogsVal, procurementPurchasesVal, netFlowVal, netProfit]);
 
-  // Profit & Loss Pie / Donut Chart Data (Gross Profit vs Cost vs Wastage)
+  // Profit & Loss Pie / Donut Chart Data (Revenue & Cost Split)
   const profitLossPieData = useMemo(() => {
-    if (totalSalesVal === 0 && totalCostVal === 0 && netProfit === 0 && liveWastageVal === 0) {
+    if (totalSalesVal === 0 && procurementPurchasesVal === 0 && costedSalesVal === 0 && uncostedSalesVal === 0) {
       return [];
     }
     const items = [
-      { name: hasExplicitGrossProfit ? 'Gross Profit' : 'Positive Flow', value: Math.max(0, Math.round(netProfit)), color: '#10b981' },
-      { name: 'Procurement / Cost', value: Math.max(0, Math.round(totalCostVal)), color: '#f59e0b' },
+      { name: 'Costed Sales', value: Math.max(0, Math.round(costedSalesVal * 100) / 100), color: '#3b82f6' },
+      { name: 'Uncosted Sales', value: Math.max(0, Math.round(uncostedSalesVal * 100) / 100), color: '#06b6d4' },
+      { name: 'COGS', value: Math.max(0, Math.round(Number(cogsVal ?? 0) * 100) / 100), color: '#f97316' },
+      { name: 'Procurement Purchases', value: Math.max(0, Math.round(procurementPurchasesVal * 100) / 100), color: '#f59e0b' },
+      { name: 'Gross Profit', value: Math.max(0, Math.round(netProfit * 100) / 100), color: '#10b981' },
     ];
-    if (liveWastageVal > 0) {
-      items.push({ name: 'Wastage Loss', value: Math.round(liveWastageVal), color: '#ef4444' });
-    }
     return items.filter((it) => it.value > 0);
-  }, [totalSalesVal, totalCostVal, netProfit, liveWastageVal, hasExplicitGrossProfit]);
+  }, [totalSalesVal, costedSalesVal, uncostedSalesVal, cogsVal, procurementPurchasesVal, netProfit]);
 
   const reportTabs = [
     { key: 'sales', label: t('pharmacyReports.tabs.sales', 'Sales Report'), icon: TrendingUp },
@@ -1405,22 +1463,16 @@ export function PharmacyReportsPage() {
                 <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Metric</th>
                 <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Value</th>
               </tr>
-              <tr>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Total Revenue</td>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${totalSalesVal.toLocaleString()}</td>
-              </tr>
-              <tr>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Wastage Loss</td>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${liveWastageVal.toLocaleString()}</td>
-              </tr>
-              <tr>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Net Estimated Profit</td>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${netProfit.toLocaleString()}</td>
-              </tr>
-              <tr>
-                <td style="border:1px solid #cbd5e1; padding:8px;">Net Margin</td>
-                <td style="border:1px solid #cbd5e1; padding:8px;">${netMarginStr}</td>
-              </tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Total Sales Revenue</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(totalSalesVal)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Procurement Purchases / Total Cost</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(procurementPurchasesVal)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Net Cash Flow</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(netFlowVal)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Costed Sales Revenue</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(costedSalesVal)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Uncosted Sales Revenue</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(uncostedSalesVal)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Cost of Goods Sold (COGS)</td><td style="border:1px solid #cbd5e1; padding:8px;">${cogsVal !== null ? formatInr(cogsVal) : 'N/A'}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Gross Profit</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(netProfit)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Gross Margin %</td><td style="border:1px solid #cbd5e1; padding:8px;">${netMarginStr}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Wastage Loss</td><td style="border:1px solid #cbd5e1; padding:8px;">${formatInr(liveWastageVal)}</td></tr>
+              <tr><td style="border:1px solid #cbd5e1; padding:8px;">Invoices / Medicines</td><td style="border:1px solid #cbd5e1; padding:8px;">${plInvoiceCount} Invoices / ${plMedicineCount} Medicines</td></tr>
             </table>
           `;
         }
@@ -1573,14 +1625,22 @@ export function PharmacyReportsPage() {
             <table border="1">
               <tr style="background-color:#f1f5f9; font-weight:bold;">
                 <th>Total Sales Revenue</th>
-                <th>Wastage Loss</th>
-                <th>Net Estimated Profit</th>
-                <th>Net Margin</th>
+                <th>Procurement Purchases</th>
+                <th>Net Cash Flow</th>
+                <th>Costed Sales</th>
+                <th>Uncosted Sales</th>
+                <th>COGS</th>
+                <th>Gross Profit</th>
+                <th>Gross Margin</th>
               </tr>
               <tr>
-                <td>Rs. ${totalSalesVal.toLocaleString()}</td>
-                <td>Rs. ${liveWastageVal.toLocaleString()}</td>
-                <td>Rs. ${netProfit.toLocaleString()}</td>
+                <td>${formatInr(totalSalesVal)}</td>
+                <td>${formatInr(procurementPurchasesVal)}</td>
+                <td>${formatInr(netFlowVal)}</td>
+                <td>${formatInr(costedSalesVal)}</td>
+                <td>${formatInr(uncostedSalesVal)}</td>
+                <td>${cogsVal !== null ? formatInr(cogsVal) : 'N/A'}</td>
+                <td>${formatInr(netProfit)}</td>
                 <td>${netMarginStr}</td>
               </tr>
             </table>
@@ -1672,9 +1732,16 @@ export function PharmacyReportsPage() {
         if (selectedReportType === 'profit_loss') {
           csvLines.push('=== PHARMACY PROFIT & LOSS REPORT ===');
           csvLines.push(`Total Sales Revenue (Rs),${totalSalesVal}`);
-          csvLines.push(`Wastage Loss (Rs),${liveWastageVal}`);
-          csvLines.push(`Net Estimated Profit (Rs),${netProfit}`);
-          csvLines.push(`Net Margin (%),${netMarginStr}`);
+          csvLines.push(`Total Cost (Rs),${totalCostVal}`);
+          csvLines.push(`Procurement Purchases (Rs),${procurementPurchasesVal}`);
+          csvLines.push(`Net Cash Flow (Rs),${netFlowVal}`);
+          csvLines.push(`Costed Sales (Rs),${costedSalesVal}`);
+          csvLines.push(`Uncosted Sales (Rs),${uncostedSalesVal}`);
+          csvLines.push(`COGS (Rs),${cogsVal !== null ? cogsVal : ''}`);
+          csvLines.push(`Gross Profit (Rs),${netProfit}`);
+          csvLines.push(`Gross Margin (%),${netMarginStr}`);
+          csvLines.push(`Invoice Count,${plInvoiceCount}`);
+          csvLines.push(`Active Medicines Count,${plMedicineCount}`);
           csvLines.push('');
         }
 
@@ -2672,33 +2739,65 @@ export function PharmacyReportsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              title={hasExplicitGrossProfit ? 'Gross Profit' : 'Net Cash Flow'}
-              value={`Rs. ${netProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              hint={profitLossApiData?.invoice_count !== undefined ? `${profitLossApiData.invoice_count} Invoices` : 'Revenue minus cost'}
-              icon={DollarSign}
-              color={netProfit >= 0 ? 'emerald' : 'rose'}
+              title="Net Cash Flow"
+              value={formatInr(netFlowVal)}
+              hint="Sales minus procurement purchases"
+              icon={netFlowVal >= 0 ? TrendingUp : TrendingDown}
+              color={netFlowVal >= 0 ? 'emerald' : 'rose'}
               className="h-full"
             />
             <StatCard
               title="Total Sales Revenue"
-              value={`Rs. ${totalSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              hint="Total gross pharmacy sales"
-              icon={TrendingUp}
+              value={formatInr(totalSalesVal)}
+              hint={`${plInvoiceCount} Invoices`}
+              icon={DollarSign}
               color="indigo"
               className="h-full"
             />
             <StatCard
-              title="Procurement / Goods Cost"
-              value={`Rs. ${totalCostVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              hint={profitLossApiData?.medicine_count !== undefined ? `${profitLossApiData.medicine_count} Active Medicines` : 'Procurement purchase cost'}
+              title="Procurement Purchases"
+              value={formatInr(procurementPurchasesVal)}
+              hint={`${plMedicineCount} Active Medicines`}
               icon={Boxes}
               color="amber"
               className="h-full"
             />
             <StatCard
+              title="Gross Profit"
+              value={formatInr(netProfit)}
+              hint="Costed Sales minus COGS"
+              icon={DollarSign}
+              color={netProfit >= 0 ? 'teal' : 'rose'}
+              className="h-full"
+            />
+            <StatCard
+              title="Costed Sales"
+              value={formatInr(costedSalesVal)}
+              hint="Sales with tracked COGS"
+              icon={Receipt}
+              color="blue"
+              className="h-full"
+            />
+            <StatCard
+              title="Uncosted Sales"
+              value={formatInr(uncostedSalesVal)}
+              hint="Sales without tracked COGS"
+              icon={Receipt}
+              color="cyan"
+              className="h-full"
+            />
+            <StatCard
+              title="Cost of Goods Sold (COGS)"
+              value={cogsVal !== null ? formatInr(cogsVal) : 'N/A'}
+              hint="Cost of costed items sold"
+              icon={Package}
+              color="orange"
+              className="h-full"
+            />
+            <StatCard
               title="Gross Margin %"
               value={netMarginStr}
-              hint={cogsVal !== null ? `COGS: Rs. ${cogsVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Profit margin percentage'}
+              hint={cogsVal !== null ? `COGS: ${formatInr(cogsVal)}` : 'Profit margin percentage'}
               icon={TrendingUp}
               color="purple"
               className="h-full"
@@ -2707,7 +2806,7 @@ export function PharmacyReportsPage() {
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pt-2">
             <ReportChart
-              title="Revenue, Cost & Profit Comparison"
+              title="Revenue, Cost & Cash Flow Comparison"
               type="bar"
               data={profitLossBarData}
               xKey="label"
@@ -2716,7 +2815,7 @@ export function PharmacyReportsPage() {
               valueLabel="Amount (Rs.)"
             />
             <ReportChart
-              title="Financial Allocation & Margin Split"
+              title="Revenue & Cost Breakdown"
               type="pie"
               data={profitLossPieData}
               pieNameKey="name"
@@ -2737,20 +2836,37 @@ export function PharmacyReportsPage() {
             </div>
             <DataTable
               rows={[
-                { metric: 'Total Sales Revenue', value: `Rs. ${totalSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                { metric: 'Total Cost (Procurement Purchases)', value: `Rs. ${procurementPurchasesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                { metric: 'Net Cash Flow (Sales - Purchases)', value: `Rs. ${netFlowVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                { metric: 'Costed Sales Revenue', value: `Rs. ${costedSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                { metric: 'Uncosted Sales Revenue', value: `Rs. ${uncostedSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                { metric: 'Cost of Goods Sold (COGS)', value: cogsVal !== null ? `Rs. ${cogsVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'N/A' },
-                { metric: hasExplicitGrossProfit ? 'Gross Profit (Costed Sales - COGS)' : 'Estimated Net Profit / Flow', value: `Rs. ${netProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                { metric: 'Gross Margin %', value: netMarginStr },
-                { metric: 'Total Invoices Processed', value: String(profitLossApiData?.invoice_count ?? activeReport.invoice_count) },
-                { metric: 'Active Medicines Count', value: String(profitLossApiData?.medicine_count ?? inventoryCounts.activeMedicines ?? 0) },
+                { metric: 'Total Sales Revenue', value: formatInr(totalSalesVal), tone: 'neutral' },
+                { metric: 'Total Cost (All Purchases)', value: formatInr(totalCostVal), tone: 'neutral' },
+                { metric: 'Procurement Purchases', value: formatInr(procurementPurchasesVal), tone: 'neutral' },
+                { metric: 'Net Cash Flow (Sales - Purchases)', value: formatInr(netFlowVal), tone: netFlowVal >= 0 ? 'positive' : 'negative' },
+                { metric: 'Costed Sales Revenue', value: formatInr(costedSalesVal), tone: 'neutral' },
+                { metric: 'Uncosted Sales Revenue', value: formatInr(uncostedSalesVal), tone: 'neutral' },
+                { metric: 'Cost of Goods Sold (COGS)', value: cogsVal !== null ? formatInr(cogsVal) : 'N/A', tone: 'neutral' },
+                { metric: hasExplicitGrossProfit ? 'Gross Profit (Costed Sales - COGS)' : 'Estimated Net Profit / Flow', value: formatInr(netProfit), tone: netProfit >= 0 ? 'positive' : 'negative' },
+                { metric: 'Gross Margin %', value: netMarginStr, tone: 'neutral' },
+                { metric: 'Total Invoices Processed', value: String(plInvoiceCount), tone: 'neutral' },
+                { metric: 'Active Medicines Count', value: String(plMedicineCount), tone: 'neutral' },
               ]}
               columns={[
                 { key: 'metric', header: 'Financial Metric', render: (r: any) => <span className="font-semibold text-neutral-900">{r.metric}</span> },
-                { key: 'value', header: 'Amount / Valuation', render: (r: any) => <span className="font-mono text-indigo-700 font-extrabold">{r.value}</span> },
+                {
+                  key: 'value',
+                  header: 'Amount / Valuation',
+                  render: (r: any) => (
+                    <span
+                      className={`font-mono font-extrabold ${
+                        r.tone === 'negative'
+                          ? 'text-rose-600'
+                          : r.tone === 'positive'
+                          ? 'text-emerald-700'
+                          : 'text-indigo-700'
+                      }`}
+                    >
+                      {r.value}
+                    </span>
+                  ),
+                },
               ]}
               emptyText="No financial metrics available."
             />

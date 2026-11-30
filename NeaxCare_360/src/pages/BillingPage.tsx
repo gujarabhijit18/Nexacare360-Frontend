@@ -1720,15 +1720,12 @@ export const BillingPage: React.FC = () => {
       triggerToast('Patient selection is mandatory.', 'error');
       return;
     }
-    if (!newBillAppointmentId) {
-      triggerToast('Appointment selection is mandatory. Please select a completed appointment.', 'error');
-      return;
-    }
-
-    const selectedApptObj = appointmentsList.find((app) => String(app.id) === String(newBillAppointmentId));
-    if (!selectedApptObj || !isAppointmentCompleted(selectedApptObj)) {
-      triggerToast('Bills can only be generated for completed appointments.', 'error');
-      return;
+    if (newBillAppointmentId) {
+      const selectedApptObj = appointmentsList.find((app) => String(app.id) === String(newBillAppointmentId));
+      if (!selectedApptObj || !isAppointmentCompleted(selectedApptObj)) {
+        triggerToast('Bills can only be generated for completed appointments.', 'error');
+        return;
+      }
     }
     const effectiveDueDate = newBillDueDate || todayDateString;
     if (newBillItems.some((item) => !item.description.trim() || Number(item.quantity) <= 0)) {
@@ -4326,7 +4323,7 @@ export const BillingPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.appointment', 'Appointment *')}</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.appointment', 'Appointment')}</label>
                     <select
                       disabled={!newBillPatientId || loadingAppointments}
                       value={newBillAppointmentId}
@@ -4341,7 +4338,7 @@ export const BillingPage: React.FC = () => {
                         <option value="">{t('common.noData', 'No completed appointments found for this patient')}</option>
                       ) : (
                         <>
-                          <option value="">-- {t('billingPage.modals.appointment', 'Select Completed Appointment *')} --</option>
+                          <option value="">-- {t('billingPage.modals.appointmentOptional', 'Select Appointment (optional)')} --</option>
                           {appointmentsList.map((app) => {
                             const billed = isAppointmentBilled(app, bills);
                             return (
@@ -4372,11 +4369,6 @@ export const BillingPage: React.FC = () => {
                       }}
                       className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                     />
-                    {newBillDueDate && newBillDueDate < todayDateString && (
-                      <p className="text-[10px] font-semibold text-rose-600">
-                        ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                      </p>
-                    )}
                   </div>
 
                   <div className="space-y-1">

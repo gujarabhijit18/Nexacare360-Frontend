@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Patient } from '@/api/api';
 import type { Appointment } from '@/data/appointments';
+import type { ActiveDischarge } from '@/types/discharge';
 import type { VerifiedOfflineSessionRecord } from './offlineAuthTypes';
 import {
   getOfflineDataScope,
@@ -28,7 +29,9 @@ export type OfflineStoreName =
   | 'expense_categories'
   | 'expense_vendors'
   | 'transactions'
-  | 'bills';
+  | 'bills'
+  | 'discharges'
+  | 'doctor_schedules';
 export type OfflineSyncEntity =
   | 'patients'
   | 'appointments'
@@ -39,7 +42,8 @@ export type OfflineSyncEntity =
   | 'expense_categories'
   | 'expense_vendors'
   | 'transactions'
-  | 'bills';
+  | 'bills'
+  | 'discharges';
 export type OfflineSyncAction = 'create' | 'update' | 'delete';
 export type OfflineSyncStatus = 'pending' | 'syncing' | 'failed';
 
@@ -168,6 +172,16 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineEntityRecord<Record<string, unknown>>;
     indexes: { 'by-scope': string };
   };
+  discharges: {
+    key: string;
+    value: OfflineEntityRecord<ActiveDischarge>;
+    indexes: { 'by-scope': string };
+  };
+  doctor_schedules: {
+    key: string;
+    value: OfflineEntityRecord<unknown[]>;
+    indexes: { 'by-scope': string };
+  };
   metadata: {
     key: string;
     value: OfflineMetadataRecord;
@@ -258,6 +272,14 @@ function ensureOfflineStores(
     const bills = db.createObjectStore('bills', { keyPath: 'cacheKey' });
     bills.createIndex('by-scope', 'scopeKey');
   }
+  if (!db.objectStoreNames.contains('discharges')) {
+    const discharges = db.createObjectStore('discharges', { keyPath: 'cacheKey' });
+    discharges.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('doctor_schedules')) {
+    const schedules = db.createObjectStore('doctor_schedules', { keyPath: 'cacheKey' });
+    schedules.createIndex('by-scope', 'scopeKey');
+  }
   if (!db.objectStoreNames.contains('metadata')) {
     db.createObjectStore('metadata', { keyPath: 'key' });
   }
@@ -293,6 +315,8 @@ const REQUIRED_ENTITY_STORES: OfflineStoreName[] = [
   'expense_vendors',
   'transactions',
   'bills',
+  'discharges',
+  'doctor_schedules',
 ];
 
 export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | null> {
@@ -854,6 +878,117 @@ export async function deleteOfflineTransaction(recordId: string | number): Promi
   }
 }
 
+export async function replaceOfflineDischarges(records: ActiveDischarge[]): Promise<number> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return 0;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return 0;
+    await deleteScopeRecords(db, 'discharges', scope.key);
+    if (!records.length) {
+      await writeMetadata(db, 'discharges', scope, 0);
+      return 0;
+    }
+    return saveOfflineDischarges(records);
+  } catch (err) {
+    console.warn('Failed to replace cached discharges:', err);
+    return 0;
+  }
+}
+
+export async function saveOfflineDischarges(records: ActiveDischarge[]): Promise<number> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope) || !Array.isArray(records) || records.length === 0) {
+    return 0;
+  }
+  try {
+    const db = await getOfflineDb();
+    if (!db) return 0;
+    const tx = db.transaction('discharges', 'readwrite');
+    let saved = 0;
+    const now = Date.now();
+    for (const record of records) {
+      if (!record || record.id == null) continue;
+      const recordId = String(record.id);
+      await tx.store.put({
+        cacheKey: makeOfflineRecordKey(scope.key, recordId),
+        scopeKey: scope.key,
+        recordId,
+        record,
+        savedAt: now,
+      });
+      saved += 1;
+    }
+    await tx.done;
+    const allForScope = await db.getAllFromIndex('discharges', 'by-scope', scope.key);
+    await writeMetadata(db, 'discharges', scope, allForScope.length);
+    return saved;
+  } catch (err) {
+    console.warn('Failed to save discharges to IndexedDB:', err);
+    return 0;
+  }
+}
+
+export async function readOfflineDischarges(): Promise<ActiveDischarge[]> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return [];
+  try {
+    const db = await getOfflineDb();
+    if (!db) return [];
+    const rows = await db.getAllFromIndex('discharges', 'by-scope', scope.key);
+    return rows.map((row) => row.record).filter(Boolean);
+  } catch (err) {
+    console.warn('Failed to read discharges from IndexedDB:', err);
+    return [];
+  }
+}
+
+export async function deleteOfflineDischarge(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('discharges', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached discharge:', err);
+  }
+}
+
+export async function saveOfflineDoctorSchedule(doctorId: string | number, rows: unknown[]): Promise<boolean> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope) || doctorId == null || !Array.isArray(rows)) return false;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return false;
+    const recordId = String(doctorId);
+    await db.put('doctor_schedules', {
+      cacheKey: makeOfflineRecordKey(scope.key, recordId),
+      scopeKey: scope.key,
+      recordId,
+      record: rows,
+      savedAt: Date.now(),
+    });
+    return true;
+  } catch (err) {
+    console.warn('Failed to save doctor schedule to IndexedDB:', err);
+    return false;
+  }
+}
+
+export async function readOfflineDoctorSchedule(doctorId: string | number): Promise<unknown[] | null> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope) || doctorId == null) return null;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return null;
+    const row = await db.get('doctor_schedules', makeOfflineRecordKey(scope.key, String(doctorId)));
+    return row?.record ?? null;
+  } catch (err) {
+    console.warn('Failed to read doctor schedule from IndexedDB:', err);
+    return null;
+  }
+}
+
 function idMapKey(entity: OfflineSyncEntity, localId: string, scopeKey: string): string {
   return `${scopeKey}::${entity}::${localId}`;
 }
@@ -959,6 +1094,13 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('lab_orders'),
       db.clear('lab_tests'),
       db.clear('departments'),
+      db.clear('expenses'),
+      db.clear('expense_categories'),
+      db.clear('expense_vendors'),
+      db.clear('transactions'),
+      db.clear('bills'),
+      db.clear('discharges'),
+      db.clear('doctor_schedules'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
       db.clear('sync_queue'),

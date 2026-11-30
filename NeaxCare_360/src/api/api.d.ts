@@ -127,6 +127,8 @@ export interface Patient {
   medical_history?: string | null;
   chronic_disease?: string | null;
   diagnosis?: string | null;
+  weight?: number | null;
+  blood_pressure?: string | null;
   preferred_language?: string | null;
   insurance_provider?: string | null;
   insurance_number?: string | null;
@@ -219,6 +221,8 @@ export interface CreatePatientPayload {
   medical_history?: string;
   chronic_disease?: string;
   diagnosis?: string;
+  weight?: number | null;
+  blood_pressure?: string | null;
   preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
@@ -1833,10 +1837,43 @@ export declare const downloadMedicineBulkTemplateApi: () => Promise<any>;
 export declare const uploadMedicinesBulkApi: (formDataOrPayload: any) => Promise<ApiResponse<any>>;
 export declare const exportMedicinesApi: (params?: Record<string, any>) => Promise<any>;
 
+export interface StockTransactionCreatePayload {
+  item_id: number;
+  warehouse_id?: number | null;
+  batch_id?: number | null;
+  transaction_type?: string | null;
+  type?: string | null;
+  quantity: number;
+  unit_cost?: number;
+  reference_type?: string | null;
+  reference_id?: number | null;
+  notes?: string | null;
+  target_warehouse_id?: number | null;
+  item_name?: string;
+  warehouse_name?: string;
+}
+
+export interface StockTransactionUpdatePayload {
+  item_id?: number | null;
+  warehouse_id?: number | null;
+  transaction_type?: string | null;
+  type?: string | null;
+  quantity?: number | null;
+  unit_cost?: number | null;
+  reference_type?: string | null;
+  reference_id?: number | null;
+  notes?: string | null;
+}
+
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
-export declare const createStockTransactionApi: (payload: any) => Promise<ApiResponse<any>>;
-export declare const updateStockTransactionApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const createStockTransactionApi: (
+  payload: StockTransactionCreatePayload | Record<string, any>
+) => Promise<ApiResponse<any>>;
+export declare const updateStockTransactionApi: (
+  id: number | string,
+  payload: StockTransactionUpdatePayload | Record<string, any>
+) => Promise<ApiResponse<any>>;
 export declare const deleteStockTransactionApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
@@ -1902,6 +1939,7 @@ export interface LabTest {
   category: string;
   department?: string;
   department_id?: number | null;
+  doctor_id?: number | null;
   description: string;
   price: number;
   sample_type: string;
@@ -1941,7 +1979,12 @@ export declare const deleteLabTestApi: (
 ) => Promise<ApiResponse<unknown>>;
 
 export declare const createLabTestApi: (
-  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & { is_active?: boolean }
+  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & {
+    is_active?: boolean;
+    department_id: number;
+    doctor_id: number;
+    test_code?: string;
+  }
 ) => Promise<ApiResponse<LabTest>>;
 
 export interface LabOrder {
@@ -1970,6 +2013,7 @@ export declare const listLabOrdersApi: (params?: {
   size?: number;
   sort_by?: string;
   sort_order?: string;
+  search?: string;
   q?: string;
   status?: string;
   patient_id?: number;
@@ -2158,6 +2202,7 @@ export declare const createLabReportApi: (payload: {
 export declare const listLabReportsApi: (params?: {
   page?: number;
   size?: number;
+  search?: string;
   status?: string;
   doctor_id?: number | string;
 }) => Promise<ApiResponse<{
@@ -2423,6 +2468,11 @@ export interface PaginatedNurseTasks {
 }
 
 export declare const listNurseTasksApi: (
+  nurseId?: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<PaginatedNurseTasks & NurseTaskListWithCountsResponse>>;
+
+export declare const listAllNurseTasksApi: (
   nurseId?: number | string,
   params?: Record<string, any>
 ) => Promise<ApiResponse<PaginatedNurseTasks & NurseTaskListWithCountsResponse>>;

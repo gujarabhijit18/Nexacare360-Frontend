@@ -67,6 +67,7 @@ export interface InventoryMovement {
 export interface Prescription {
   id: string;
   dbId?: number;
+  patientId?: number;
   patientName: string;
   doctorName: string;
   date: string;
@@ -84,6 +85,7 @@ export interface InvoiceItem {
   quantity: number;
   totalPrice?: number;
   lineTotal?: number;
+  batchNumber?: string | null;
 }
 
 export interface Invoice {
@@ -106,6 +108,7 @@ export interface Invoice {
   gstAmount?: number;
   items?: InvoiceItem[];
   prescriptionId?: string;
+  prescriptionDbId?: number | null;
   notes?: string;
 }
 
@@ -268,7 +271,7 @@ export interface PharmacyExpirySummary {
 }
 
 export interface TopMedicineSale {
-  medicine_id?: number;
+  medicine_id?: number | string;
   medicine_name?: string;
   name?: string;
   quantity_sold?: number;

@@ -103,6 +103,51 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
+import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
+import {
+  OFFLINE_PAGE_IDS,
+  createTempDischargeId,
+  enqueueOfflineMutation,
+  isTempDischargeId,
+  readOfflineDischarges,
+  readOfflinePageSnapshot,
+  replaceOfflineDischarges,
+  saveOfflineDischarges,
+  saveOfflinePageSnapshot,
+} from '@/offline';
+import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
+
+type DischargeUiSnapshot = {
+  activeDischarges: ActiveDischarge[];
+  finalBills: FinalBillListItem[];
+  initiatePatients: any[];
+  bedFloors: any[];
+  doctorMap: Record<string, string>;
+  displayEnrichment: {
+    patients: Record<string, string>;
+    bedsByDischargeId: Record<string, string>;
+  };
+  finalBillPatientCatalog: Record<string, string>;
+  finalBillsDetail?: Record<string, FinalBill>;
+};
+
+function persistDischargeUi(partial: Partial<DischargeUiSnapshot>): void {
+  const existing = readOfflinePageSnapshot<DischargeUiSnapshot>(OFFLINE_PAGE_IDS.dischargeClearances);
+  const next: DischargeUiSnapshot = {
+    activeDischarges: partial.activeDischarges ?? existing?.data.activeDischarges ?? [],
+    finalBills: partial.finalBills ?? existing?.data.finalBills ?? [],
+    initiatePatients: partial.initiatePatients ?? existing?.data.initiatePatients ?? [],
+    bedFloors: partial.bedFloors ?? existing?.data.bedFloors ?? [],
+    doctorMap: partial.doctorMap ?? existing?.data.doctorMap ?? {},
+    displayEnrichment: partial.displayEnrichment ?? existing?.data.displayEnrichment ?? { patients: {}, bedsByDischargeId: {} },
+    finalBillPatientCatalog: partial.finalBillPatientCatalog ?? existing?.data.finalBillPatientCatalog ?? {},
+    finalBillsDetail: partial.finalBillsDetail ?? existing?.data.finalBillsDetail ?? {},
+  };
+  saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.dischargeClearances, next);
+  if (next.activeDischarges.length || partial.activeDischarges) {
+    void replaceOfflineDischarges(next.activeDischarges);
+  }
+}
 
 
 const getCurrentLocale = (): string => {
@@ -1052,6 +1097,29 @@ const mapDischargeToClearanceStatus = (discharge: ActiveDischarge): ClearanceSta
   discharge_status: discharge.discharge_status,
 });
 
+const hasFinalBillToFetch = (
+  clearance: ClearanceStatus | null | undefined,
+  discharge: ActiveDischarge | null | undefined,
+): boolean =>
+  Boolean(
+    isValidNumericId(clearance?.final_bill_id) ||
+    isValidNumericId(clearance?.billing_id) ||
+    clearance?.billing_cleared ||
+    isValidNumericId(discharge?.final_bill_id) ||
+    isValidNumericId(discharge?.billing_id) ||
+    discharge?.billing_cleared,
+  );
+
+const hasGatePassToFetch = (
+  clearance: ClearanceStatus | null | undefined,
+  discharge: ActiveDischarge | null | undefined,
+): boolean =>
+  Boolean(
+    clearance?.doctor_approved ||
+    discharge?.doctor_approved ||
+    Boolean(discharge && cleanDisplayValue(discharge.gate_pass_number)),
+  );
+
 type DischargeNextAction =
   | 'clear_pharmacy'
   | 'generate_final_bill'
@@ -1796,32 +1864,80 @@ const DischargeClearancesPage: React.FC = () => {
     patients: Record<string, string>;
     bedsByDischargeId: Record<string, string>;
   }>({ patients: {}, bedsByDischargeId: {} });
+  const [offlineCacheNotice, setOfflineCacheNotice] = useState<{ lastSyncedAt: number | null } | null>(null);
+
+  const restoreDischargeUi = useCallback(async (): Promise<boolean> => {
+    const snapshot = readOfflinePageSnapshot<DischargeUiSnapshot>(OFFLINE_PAGE_IDS.dischargeClearances);
+    const cached = await readOfflineDischarges();
+    const list = cached.length ? cached : snapshot?.data.activeDischarges ?? [];
+    if (snapshot?.data) {
+      setFinalBills(snapshot.data.finalBills || []);
+      setInitiatePatients(snapshot.data.initiatePatients || []);
+      setBedFloors(snapshot.data.bedFloors || []);
+      setDoctorMap(snapshot.data.doctorMap || {});
+      setDisplayEnrichment(snapshot.data.displayEnrichment || { patients: {}, bedsByDischargeId: {} });
+      setFinalBillPatientCatalog(snapshot.data.finalBillPatientCatalog || {});
+    }
+    setActiveDischarges(list);
+    if (list.length || snapshot?.data) {
+      setOfflineCacheNotice({ lastSyncedAt: snapshot?.savedAt ?? null });
+      return true;
+    }
+    setOfflineCacheNotice(null);
+    return false;
+  }, []);
 
   // Fetch active discharges
   const fetchActiveDischarges = useCallback(async () => {
+    if (isBrowserOffline()) {
+      const ok = await restoreDischargeUi();
+      if (!ok) showApiError(new Error('No cached discharge records are available offline.'), 'Failed to load active discharges');
+      return;
+    }
     try {
       const response = await getActiveDischargesApi();
       // API may return `{ data: Discharge[] }` or `{ data: { counts }, discharges: Discharge[] }`.
-      setActiveDischarges(parseActiveDischargesList(response));
+      const list = parseActiveDischargesList(response);
+      setActiveDischarges(list);
+      persistDischargeUi({ activeDischarges: list });
+      setOfflineCacheNotice(null);
     } catch (error) {
+      if (isNetworkFailureError(error) || isBrowserOffline()) {
+        const ok = await restoreDischargeUi();
+        if (!ok) showApiError(error, 'Failed to load active discharges');
+        return;
+      }
       showApiError(error, 'Failed to load active discharges');
     }
-  }, []);
+  }, [restoreDischargeUi]);
 
   // Fetch final bills
   const fetchFinalBills = useCallback(async () => {
+    if (isBrowserOffline()) {
+      await restoreDischargeUi();
+      return;
+    }
     try {
       const response = await getFinalBillsApi(buildFinalBillsParams(finalBillQuery));
       const items = parseFinalBillsList(response.data);
       setFinalBills(items);
-      setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
+      setFinalBillPatientCatalog((prev) => {
+        const next = mergeFinalBillPatientCatalog(items, prev);
+        persistDischargeUi({ finalBills: items, finalBillPatientCatalog: next });
+        return next;
+      });
+      setOfflineCacheNotice(null);
     } catch (error) {
+      if (isNetworkFailureError(error) || isBrowserOffline()) {
+        await restoreDischargeUi();
+        return;
+      }
       showApiError(error, 'Failed to load final bills');
     }
-  }, [finalBillQuery]);
+  }, [finalBillQuery, restoreDischargeUi]);
 
   const handleViewFinalBillFromList = async (bill: FinalBillListItem) => {
-    if (!isValidNumericId(bill.discharge_id)) {
+    if (!isValidNumericId(bill.discharge_id) && !isTempDischargeId(bill.discharge_id)) {
       toast.toast.error(t('dischargeClearancesPage.toasts.billNotLinked', 'This bill is not linked to a valid discharge'));
       return;
     }
@@ -1834,8 +1950,33 @@ const DischargeClearancesPage: React.FC = () => {
     setViewBillLoading(true);
     setViewBillLoadingDischargeId(bill.discharge_id);
     try {
-      const response = await getFinalBillApi(bill.discharge_id);
-      setViewedFinalBill(response.data);
+      if (isBrowserOffline()) {
+        const snapshot = readOfflinePageSnapshot<DischargeUiSnapshot>(OFFLINE_PAGE_IDS.dischargeClearances);
+        const cached = snapshot?.data.finalBillsDetail?.[String(bill.discharge_id)];
+        if (cached) {
+          setViewedFinalBill(cached);
+        } else {
+          setViewedFinalBill({
+            id: bill.id,
+            discharge_id: bill.discharge_id,
+            bill_number: bill.bill_number,
+            patient_id: bill.patient_id,
+            gross_total: bill.gross_total,
+            discount: bill.discount_amount ?? bill.discount ?? 0,
+            tax: 0,
+            net_total: bill.net_total,
+            advance_adjusted: bill.advance_adjusted,
+            balance_amount: bill.balance_amount ?? bill.balance ?? 0,
+            refund_amount: bill.refund_amount ?? 0,
+            payment_status: bill.payment_status || bill.status,
+            status: bill.status,
+            created_at: bill.created_at,
+          });
+        }
+      } else {
+        const response = await getFinalBillApi(bill.discharge_id);
+        setViewedFinalBill(response.data);
+      }
     } catch (error) {
       showApiError(error, 'Failed to load final bill');
       setViewBillDlgOpen(false);
@@ -1847,6 +1988,18 @@ const DischargeClearancesPage: React.FC = () => {
 
   const refreshWorkflowFromApis = useCallback(
     async (dischargeId: number, mutationResponse?: unknown) => {
+      if (isBrowserOffline() || isTempDischargeId(dischargeId)) {
+        const local =
+          unwrapActiveDischargeFromApi(mutationResponse) ||
+          activeDischarges.find((row) => Number(row.id) === Number(dischargeId)) ||
+          (await readOfflineDischarges()).find((row) => Number(row.id) === Number(dischargeId)) ||
+          null;
+        if (local) {
+          setDischarge(local);
+          setClearance(mapDischargeToClearanceStatus(local));
+        }
+        return;
+      }
       let dischargeRecord = mutationResponse ? unwrapActiveDischargeFromApi(mutationResponse) : null;
       if (!dischargeRecord) {
         try {
@@ -1870,18 +2023,16 @@ const DischargeClearancesPage: React.FC = () => {
       }
       if (clearanceData) setClearance(clearanceData);
 
-      try {
-        const billRes = await getFinalBillApi(dischargeId);
-        setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
-      } catch {
-        setFinalBill(null);
+      if (hasFinalBillToFetch(clearanceData, dischargeRecord)) {
+        try {
+          const billRes = await getFinalBillApi(dischargeId);
+          setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
+        } catch {
+          setFinalBill(null);
+        }
       }
 
-      const gateReady =
-        Boolean(clearanceData?.doctor_approved) ||
-        Boolean(clearanceData?.ready_for_discharge) ||
-        Boolean(dischargeRecord?.gate_pass_number);
-      if (gateReady) {
+      if (hasGatePassToFetch(clearanceData, dischargeRecord)) {
         try {
           const gateRes = await getGatePassApi(dischargeId);
           setGatePass(gateRes.data);
@@ -1894,41 +2045,53 @@ const DischargeClearancesPage: React.FC = () => {
 
       await fetchActiveDischarges();
     },
-    [fetchActiveDischarges],
+    [fetchActiveDischarges, activeDischarges],
   );
 
   // Fetch patients + beds + doctors for initiate/detail enrichment
   const fetchInitiateMeta = useCallback(async () => {
+    if (isBrowserOffline()) {
+      await restoreDischargeUi();
+      return;
+    }
     try {
       const [pRes, fRes, dRes]: any[] = await Promise.all([
         listPatientsApi({ page: 1, size: 500 }).catch(() => null),
         listFloorsApi().catch(() => null),
         listDoctorsApi({ page: 1, size: 100 }).catch(() => null),
       ]);
+      let patientsItems: any[] = [];
+      let floorsList: any[] = [];
+      let nextDoctorMap: Record<string, string> = {};
       if (pRes) {
         const data = pRes?.data ?? pRes;
         const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : [];
-        setInitiatePatients(items.filter((p: any) => !p.is_deleted));
+        patientsItems = items.filter((p: any) => !p.is_deleted);
+        setInitiatePatients(patientsItems);
       }
       if (fRes) {
         const floorsData: any = fRes?.data ?? fRes;
-        const floorsList: any[] = Array.isArray(floorsData) ? floorsData : Array.isArray(floorsData?.items) ? floorsData.items : Array.isArray(floorsData?.data) ? floorsData.data : [];
+        floorsList = Array.isArray(floorsData) ? floorsData : Array.isArray(floorsData?.items) ? floorsData.items : Array.isArray(floorsData?.data) ? floorsData.data : [];
         setBedFloors(normalizeFloorsForDischarge(floorsList));
       }
       if (dRes) {
         const dData = dRes?.data ?? dRes;
         const dItems: any[] = Array.isArray(dData) ? dData : Array.isArray(dData?.items) ? dData.items : Array.isArray(dData?.data) ? dData.data : [];
-        const map: Record<string, string> = {};
         for (const doc of dItems) {
           const did = String(doc.id ?? doc.doctor_id ?? '');
           if (!did) continue;
           const name = formatPersonName(doc as any) || cleanDisplayValue((doc as any).name) || cleanDisplayValue((doc as any).doctor_name) || (did ? `Dr ${did}` : '');
-          if (name) map[did] = name.startsWith('Dr') ? name : `Dr. ${name}`;
+          if (name) nextDoctorMap[did] = name.startsWith('Dr') ? name : `Dr. ${name}`;
         }
-        if (Object.keys(map).length) setDoctorMap((prev) => ({ ...prev, ...map }));
+        if (Object.keys(nextDoctorMap).length) setDoctorMap((prev) => ({ ...prev, ...nextDoctorMap }));
       }
+      persistDischargeUi({
+        ...(patientsItems.length ? { initiatePatients: patientsItems } : {}),
+        ...(floorsList.length ? { bedFloors: normalizeFloorsForDischarge(floorsList) } : {}),
+        ...(Object.keys(nextDoctorMap).length ? { doctorMap: nextDoctorMap } : {}),
+      });
     } catch {}
-  }, []);
+  }, [restoreDischargeUi]);
 
   useEffect(() => {
     if (initiateDischargeDlgOpen && initiatePatients.length === 0) fetchInitiateMeta();
@@ -2449,7 +2612,7 @@ const DischargeClearancesPage: React.FC = () => {
 
   const loadDischargeDetail = useCallback(
     async (dischargeId: number, hints?: { patientName?: string }) => {
-      if (!isValidNumericId(dischargeId)) {
+      if (!isValidNumericId(dischargeId) && !isTempDischargeId(dischargeId)) {
         toast.toast.error(t('dischargeClearancesPage.toasts.invalidDischarge', 'Invalid discharge record'));
         return;
       }
@@ -2460,10 +2623,28 @@ const DischargeClearancesPage: React.FC = () => {
           await fetchInitiateMeta();
         }
 
-        const [dischargeRes, clearanceRes, billRes] = await Promise.all([
+        if (isBrowserOffline() || isTempDischargeId(dischargeId)) {
+          const local =
+            activeDischarges.find((row) => Number(row.id) === Number(dischargeId)) ||
+            (await readOfflineDischarges()).find((row) => Number(row.id) === Number(dischargeId)) ||
+            null;
+          if (!local) {
+            throw new Error('No cached discharge details are available offline.');
+          }
+          const clearanceData = mapDischargeToClearanceStatus(local);
+          setDischarge(local);
+          setClearance(clearanceData);
+          const snapshot = readOfflinePageSnapshot<DischargeUiSnapshot>(OFFLINE_PAGE_IDS.dischargeClearances);
+          setFinalBill(snapshot?.data.finalBillsDetail?.[String(dischargeId)] ?? null);
+          setGatePass(null);
+          await enrichDischargeRecordForDrawer(local, hints);
+          setDrawerOpen(true);
+          return;
+        }
+
+        const [dischargeRes, clearanceRes] = await Promise.all([
           getDischargeByIdApi(dischargeId),
           getClearanceStatusApi(dischargeId),
-          getFinalBillApi(dischargeId).catch(() => null),
         ]);
 
         setDischarge(dischargeRes.data);
@@ -2476,17 +2657,18 @@ const DischargeClearancesPage: React.FC = () => {
         }
         setClearance(clearanceData);
 
-        if (billRes && billRes.data) {
-          setFinalBill(normalizeFinalBillFromApi(billRes.data) ?? normalizeFinalBillFromApi(billRes));
+        if (hasFinalBillToFetch(clearanceData, dischargeRes.data)) {
+          try {
+            const billRes = await getFinalBillApi(dischargeId);
+            setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
+          } catch {
+            setFinalBill(null);
+          }
         } else {
           setFinalBill(null);
         }
 
-        const gateReady =
-          clearanceData.doctor_approved ||
-          clearanceData.ready_for_discharge ||
-          Boolean(cleanDisplayValue(dischargeRes.data.gate_pass_number));
-        if (gateReady) {
+        if (hasGatePassToFetch(clearanceData, dischargeRes.data)) {
           try {
             const gateRes = await getGatePassApi(dischargeId);
             setGatePass(gateRes.data);
@@ -2506,12 +2688,12 @@ const DischargeClearancesPage: React.FC = () => {
         setDrawerLoading(false);
       }
     },
-    [toast, doctorMap, fetchInitiateMeta, enrichDischargeRecordForDrawer],
+    [toast, doctorMap, fetchInitiateMeta, enrichDischargeRecordForDrawer, activeDischarges],
   );
 
   const handleViewDischargeFromBill = useCallback(
     async (bill: FinalBillListItem) => {
-      if (!isValidNumericId(bill.discharge_id)) {
+      if (!isValidNumericId(bill.discharge_id) && !isTempDischargeId(bill.discharge_id)) {
         toast.toast.error(t('dischargeClearancesPage.toasts.billNotLinked', 'This bill is not linked to a valid discharge'));
         return;
       }
@@ -2878,6 +3060,25 @@ const DischargeClearancesPage: React.FC = () => {
     return 0;
   };
 
+  const applyLocalDischargePatch = (id: number, patch: Partial<ActiveDischarge>): ActiveDischarge | null => {
+    const source =
+      activeDischarges.find((row) => Number(row.id) === Number(id)) ||
+      (discharge && Number(discharge.id) === Number(id) ? discharge : null);
+    if (!source) return null;
+    const merged: ActiveDischarge = { ...source, ...patch, updated_at: new Date().toISOString() };
+    setActiveDischarges((prev) => {
+      const next = prev.some((row) => Number(row.id) === Number(id))
+        ? prev.map((row) => (Number(row.id) === Number(id) ? merged : row))
+        : [merged, ...prev];
+      persistDischargeUi({ activeDischarges: next });
+      return next;
+    });
+    setDischarge((prev) => (!prev || Number(prev.id) === Number(id) ? merged : prev));
+    setClearance(mapDischargeToClearanceStatus(merged));
+    void saveOfflineDischarges([merged]);
+    return merged;
+  };
+
   // Initiate discharge
   const handleInitiateDischarge = async () => {
     const errors: Record<string, string> = {};
@@ -2907,6 +3108,104 @@ const DischargeClearancesPage: React.FC = () => {
         selectedBedDetail?.detail ||
         resolveBedLineFromBedId(bedFloors, resolvedBedId, bedDetailById) ||
         (isValidNumericId(resolvedBedId) ? `Bed ID ${resolvedBedId}` : '');
+      if (isBrowserOffline()) {
+        const now = new Date().toISOString();
+        const localId = createTempDischargeId();
+        const patient = initiatePatients.find((p: any) => Number(p.id) === Number(payload.patient_id));
+        const local: ActiveDischarge = {
+          id: localId,
+          discharge_number: `OFF-${Math.abs(localId)}`,
+          appointment_id: payload.appointment_id,
+          patient_id: payload.patient_id,
+          doctor_id: Number(patient?.doctor_id ?? patient?.assigned_doctor_id ?? 0) || 0,
+          bed_id: payload.bed_id,
+          admission_date: now,
+          discharge_date: now,
+          diagnosis_at_admission: '',
+          diagnosis_at_discharge: payload.diagnosis_at_discharge,
+          treatment_summary: payload.treatment_summary,
+          condition_on_discharge: payload.condition_on_discharge,
+          post_medications: payload.post_medications,
+          home_care_instructions: payload.home_care_instructions,
+          follow_up_date: payload.follow_up_date,
+          pharmacy_cleared: false,
+          pharmacy_cleared_at: null,
+          pharmacy_notes: null,
+          billing_cleared: false,
+          billing_cleared_at: null,
+          billing_id: null,
+          final_bill_id: null,
+          billing_notes: null,
+          payment_cleared: false,
+          payment_cleared_at: null,
+          payment_notes: null,
+          doctor_approved: false,
+          doctor_approved_at: null,
+          discharge_status: 'initiated',
+          gate_pass_number: null,
+          discharge_notes: payload.discharge_notes,
+          created_at: now,
+          updated_at: now,
+        };
+        const patientName = patient ? formatPersonName(patient) : '';
+        setActiveDischarges((prev) => {
+          const next = [local, ...prev];
+          persistDischargeUi({
+            activeDischarges: next,
+            displayEnrichment: {
+              patients: {
+                ...displayEnrichment.patients,
+                ...(patientName ? { [String(payload.patient_id)]: patientName } : {}),
+              },
+              bedsByDischargeId: {
+                ...displayEnrichment.bedsByDischargeId,
+                ...(initiatedBedLine ? { [String(localId)]: initiatedBedLine } : {}),
+              },
+            },
+          });
+          return next;
+        });
+        if (patientName || initiatedBedLine) {
+          setDisplayEnrichment((prev) => ({
+            patients: {
+              ...prev.patients,
+              ...(patientName ? { [String(payload.patient_id)]: patientName } : {}),
+            },
+            bedsByDischargeId: {
+              ...prev.bedsByDischargeId,
+              ...(initiatedBedLine ? { [String(localId)]: initiatedBedLine } : {}),
+            },
+          }));
+        }
+        await saveOfflineDischarges([local]);
+        await enqueueOfflineMutation({
+          entity: 'discharges',
+          action: 'create',
+          apiKind: 'initiate',
+          localId,
+          payload: payload as unknown as Record<string, unknown>,
+        });
+        toast.toast.success('Saved on this device. It will sync when you are back online.');
+        setInitiateDischargeDlgOpen(false);
+        setInitiateForm({
+          patient_id: 0,
+          appointment_id: 0,
+          bed_id: 0,
+          diagnosis_at_discharge: '',
+          treatment_summary: '',
+          condition_on_discharge: 'Stable',
+          post_medications: '',
+          home_care_instructions: '',
+          follow_up_date: '',
+          discharge_notes: '',
+        });
+        setSelectedAppointmentDisplay('');
+        setSelectedBedDetail(null);
+        if (initiateForm.patient_id) clearPatientFromBedFloorsLocal(initiateForm.patient_id);
+        setSelectedDischargeId(localId);
+        await loadDischargeDetail(localId);
+        return;
+      }
       const response = await initiateDischargeApi(payload);
       toast.toast.success(t('dischargeClearancesPage.toasts.dischargeInitiated', 'Discharge initiated successfully'));
       if (response.data?.id && initiatedBedLine) {
@@ -2968,6 +3267,26 @@ const DischargeClearancesPage: React.FC = () => {
     if (!selectedDischargeId) return;
     setPendingAction('pharmacy');
     try {
+      if (isBrowserOffline() || isTempDischargeId(selectedDischargeId)) {
+        const now = new Date().toISOString();
+        applyLocalDischargePatch(selectedDischargeId, {
+          pharmacy_cleared: true,
+          pharmacy_cleared_at: now,
+          pharmacy_notes: pharmacyNotes,
+          discharge_status: 'pharmacy_cleared',
+        });
+        await enqueueOfflineMutation({
+          entity: 'discharges',
+          action: 'update',
+          apiKind: 'clearPharmacy',
+          localId: selectedDischargeId,
+          payload: { notes: pharmacyNotes },
+        });
+        toast.toast.success('Saved on this device. It will sync when you are back online.');
+        setClearPharmacyDlgOpen(false);
+        setPharmacyNotes('');
+        return;
+      }
       const response = await clearPharmacyApi(selectedDischargeId, { notes: pharmacyNotes });
       toast.toast.success(t('dischargeClearancesPage.toasts.pharmacyCleared', 'Pharmacy clearance completed'));
       setClearPharmacyDlgOpen(false);
@@ -2995,6 +3314,78 @@ const DischargeClearancesPage: React.FC = () => {
     setPendingAction('bill');
     try {
       const payload = buildGenerateFinalBillPayload(billForm);
+      if (isBrowserOffline() || isTempDischargeId(selectedDischargeId)) {
+        const now = new Date().toISOString();
+        const generatedBill: FinalBill = {
+          id: Date.now(),
+          discharge_id: selectedDischargeId,
+          bill_number: `OFF-BILL-${Math.abs(selectedDischargeId)}`,
+          patient_id: discharge?.patient_id,
+          appointment_id: discharge?.appointment_id,
+          doctor_id: discharge?.doctor_id,
+          bed_id: payload.bed_id,
+          gross_total: payload.procedure_charges.reduce((sum, row) => sum + Number(row.amount || 0), 0),
+          discount: payload.discount_amount,
+          tax: 0,
+          net_total: Math.max(0, payload.procedure_charges.reduce((sum, row) => sum + Number(row.amount || 0), 0) - payload.discount_amount),
+          advance_adjusted: 0,
+          balance_amount: 0,
+          refund_amount: 0,
+          payment_status: 'pending',
+          status: 'generated',
+          notes: payload.notes,
+          created_at: now,
+          items: payload.procedure_charges.map((row) => ({ description: row.description, amount: row.amount })),
+        };
+        applyLocalDischargePatch(selectedDischargeId, {
+          billing_id: generatedBill.id,
+          final_bill_id: generatedBill.id,
+          discharge_status: 'bill_generated',
+        });
+        const listItem: FinalBillListItem = {
+          id: generatedBill.id,
+          bill_number: generatedBill.bill_number,
+          discharge_id: selectedDischargeId,
+          patient_id: discharge?.patient_id || 0,
+          patient_name: discharge
+            ? resolveDischargePatientName(discharge as ActiveDischarge & Record<string, unknown>)
+            : undefined,
+          gross_total: generatedBill.gross_total,
+          discount_amount: generatedBill.discount,
+          net_total: generatedBill.net_total,
+          advance_adjusted: 0,
+          balance_amount: generatedBill.balance_amount,
+          refund_amount: 0,
+          status: generatedBill.status,
+          payment_status: generatedBill.payment_status,
+          created_at: now,
+        };
+        setFinalBills((prev) => {
+          const next = [listItem, ...prev.filter((row) => Number(row.discharge_id) !== Number(selectedDischargeId))];
+          persistDischargeUi({
+            finalBills: next,
+            finalBillsDetail: {
+              ...(readOfflinePageSnapshot<DischargeUiSnapshot>(OFFLINE_PAGE_IDS.dischargeClearances)?.data.finalBillsDetail || {}),
+              [String(selectedDischargeId)]: generatedBill,
+            },
+          });
+          return next;
+        });
+        await enqueueOfflineMutation({
+          entity: 'discharges',
+          action: 'update',
+          apiKind: 'generateBill',
+          localId: selectedDischargeId,
+          payload: payload as unknown as Record<string, unknown>,
+        });
+        setFinalBill(generatedBill);
+        setViewedFinalBill(generatedBill);
+        setViewBillDlgOpen(true);
+        toast.toast.success('Saved on this device. It will sync when you are back online.');
+        setGenerateBillDlgOpen(false);
+        setSelectedTab('bills');
+        return;
+      }
       const response = await generateFinalBillApi(selectedDischargeId, payload);
       const generatedBill =
         normalizeFinalBillFromApi(response.data) ?? normalizeFinalBillFromApi(response);
@@ -3042,6 +3433,26 @@ const DischargeClearancesPage: React.FC = () => {
     if (!selectedDischargeId) return;
     setPendingAction('billing');
     try {
+      if (isBrowserOffline() || isTempDischargeId(selectedDischargeId)) {
+        const now = new Date().toISOString();
+        applyLocalDischargePatch(selectedDischargeId, {
+          billing_cleared: true,
+          billing_cleared_at: now,
+          billing_notes: billingNotes,
+          discharge_status: 'billing_cleared',
+        });
+        await enqueueOfflineMutation({
+          entity: 'discharges',
+          action: 'update',
+          apiKind: 'clearBilling',
+          localId: selectedDischargeId,
+          payload: { notes: billingNotes },
+        });
+        toast.toast.success('Saved on this device. It will sync when you are back online.');
+        setClearBillingDlgOpen(false);
+        setBillingNotes('');
+        return;
+      }
       const response = await clearBillingApi(selectedDischargeId, { notes: billingNotes });
       toast.toast.success(t('dischargeClearancesPage.toasts.billingCleared', 'Billing clearance completed'));
       setClearBillingDlgOpen(false);
@@ -3063,6 +3474,32 @@ const DischargeClearancesPage: React.FC = () => {
     }
     setPendingAction('payment');
     try {
+      if (isBrowserOffline() || isTempDischargeId(selectedDischargeId)) {
+        const now = new Date().toISOString();
+        applyLocalDischargePatch(selectedDischargeId, {
+          payment_cleared: true,
+          payment_cleared_at: now,
+          payment_notes: paymentNotes,
+          discharge_status: 'payment_cleared',
+        });
+        await enqueueOfflineMutation({
+          entity: 'discharges',
+          action: 'update',
+          apiKind: 'clearPayment',
+          localId: selectedDischargeId,
+          payload: {
+            payment_method: paymentMethod,
+            transaction_ref: transactionRef,
+            notes: paymentNotes,
+          },
+        });
+        toast.toast.success('Saved on this device. It will sync when you are back online.');
+        setClearPaymentDlgOpen(false);
+        setPaymentMethod('cash');
+        setTransactionRef('');
+        setPaymentNotes('');
+        return;
+      }
       const response = await clearPaymentApi(selectedDischargeId, {
         payment_method: paymentMethod,
         transaction_ref: transactionRef,
@@ -3090,6 +3527,23 @@ const DischargeClearancesPage: React.FC = () => {
     }
     setPendingAction('approve');
     try {
+      if (isBrowserOffline() || isTempDischargeId(selectedDischargeId)) {
+        const now = new Date().toISOString();
+        applyLocalDischargePatch(selectedDischargeId, {
+          doctor_approved: true,
+          doctor_approved_at: now,
+          discharge_status: 'approved',
+        });
+        await enqueueOfflineMutation({
+          entity: 'discharges',
+          action: 'update',
+          apiKind: 'approve',
+          localId: selectedDischargeId,
+        });
+        toast.toast.success('Saved on this device. It will sync when you are back online.');
+        setApproveDlgOpen(false);
+        return;
+      }
       const response = await approveDischargeiApi(selectedDischargeId);
       toast.toast.success(t('dischargeClearancesPage.toasts.dischargeApproved', 'Discharge approved successfully'));
       setApproveDlgOpen(false);
@@ -3360,6 +3814,9 @@ const DischargeClearancesPage: React.FC = () => {
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 dark:text-neutral-200 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      {offlineCacheNotice && (
+        <OfflineCachedDataNotice lastSyncedAt={offlineCacheNotice.lastSyncedAt} entityLabel="discharge records" />
+      )}
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader

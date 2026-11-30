@@ -43,26 +43,28 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
               Patient: <span className="font-bold text-white">{cleanPatientName}</span>
             </p>
             <div className="rounded-xl border border-white/10 overflow-hidden">
-              <table className="w-full min-w-[720px] table-auto text-left">
-                <thead className="bg-black/20 text-[10px] uppercase text-neutral-500">
-                  <tr>
-                    <th className="py-2 px-3">Medicine</th>
-                    <th className="py-2 px-3 text-right">Unit Price</th>
-                    <th className="py-2 px-3 text-center">Qty</th>
-                    <th className="py-2 px-3 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.medicineId} className="border-t border-white/10">
-                      <td className="py-2 px-3">{item.medicineName}</td>
-                      <td className="py-2 px-3 text-right">Rs. {Number(item.unitPrice).toFixed(2)}</td>
-                      <td className="py-2 px-3 text-center">{item.quantity}</td>
-                      <td className="py-2 px-3 text-right">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</td>
+              <div className="w-full overflow-x-auto min-w-0">
+                <table className="w-full min-w-[420px] table-auto text-left">
+                  <thead className="bg-black/20 text-[10px] uppercase text-neutral-500">
+                    <tr>
+                      <th className="py-2 px-3">Medicine</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Unit Price</th>
+                      <th className="py-2 px-3 text-center whitespace-nowrap">Qty</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Amount</th>
                     </tr>
-                  ))}
-                </tbody>
+                  </thead>
+                  <tbody>
+                    {items.map((item, idx) => (
+                      <tr key={`${item.medicineId || item.medicineName}-${idx}`} className="border-t border-white/10">
+                        <td className="py-2 px-3">{item.medicineName}</td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">Rs. {Number(item.unitPrice || 0).toFixed(2)}</td>
+                        <td className="py-2 px-3 text-center whitespace-nowrap">{item.quantity}</td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">Rs. {(Number(item.unitPrice || 0) * Number(item.quantity || 0)).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
                 </table>
+              </div>
             </div>
             <div className="space-y-1">
               <p>Subtotal: Rs. {subtotal.toFixed(2)}</p>

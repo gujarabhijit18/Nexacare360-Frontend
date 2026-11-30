@@ -21,7 +21,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi,
   getTodayAppointmentsApi, downloadLabOrdersBulkTemplateApi, uploadLabOrdersBulkApi, exportLabOrdersApi,
-  listLabOrdersApi, deleteLabOrderApi, updateLabOrderApi, getLabDashboardApi
+  listLabOrdersApi, deleteLabOrderApi, updateLabOrderApi
 } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -65,6 +65,25 @@ function mapApiStatus(status?: string): string {
   if (s.includes('completed')) return 'Completed';
   if (s.includes('progress') || s.includes('processing') || s.includes('collected')) return 'In Progress';
   return 'Pending';
+}
+
+function extractOrdersListTotal(res: any): number {
+  const n = Number(res?.data?.total ?? res?.total);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function countOrdersByUiStatus(orders: Array<{ status?: string }>) {
+  return orders.reduce(
+    (acc, order) => {
+      const status = mapApiStatus(order.status);
+      if (status === 'Approved') acc.approved += 1;
+      else if (status === 'Completed') acc.completed += 1;
+      else if (status === 'In Progress') acc.inProgress += 1;
+      else acc.pending += 1;
+      return acc;
+    },
+    { pending: 0, inProgress: 0, completed: 0, approved: 0 }
+  );
 }
 
 function priorityClass(priority: string) {
@@ -161,6 +180,7 @@ export function LabTestOrderManagementPage() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
 
   useEffect(() => {
@@ -187,40 +207,51 @@ export function LabTestOrderManagementPage() {
     approved: 0,
   });
 
+  const applyLiveOrderStats = useCallback((orders: Array<{ status?: string }>, total?: number) => {
+    const counts = countOrdersByUiStatus(orders);
+    setStats({
+      total: total ?? orders.length,
+      pending: counts.pending,
+      inProgress: counts.inProgress,
+      completed: counts.completed,
+      approved: counts.approved,
+    });
+  }, []);
+
   const fetchStats = useCallback(async () => {
     if (!hasApiAccessToken()) {
       if (testOrders && testOrders.length > 0) {
-        setStats({
-          total: testOrders.length,
-          pending: testOrders.filter(o => o.status === 'Pending').length,
-          inProgress: testOrders.filter(o => o.status === 'In Progress').length,
-          completed: testOrders.filter(o => o.status === 'Completed').length,
-          approved: testOrders.filter(o => o.status === 'Approved').length,
-        });
+        applyLiveOrderStats(testOrders, testOrders.length);
       }
       return;
     }
 
+    // Live /lab/orders records are the source of truth for KPI cards.
+    if (apiOrders.length > 0) {
+      applyLiveOrderStats(apiOrders, totalItems || apiOrders.length);
+      return;
+    }
+
     try {
-      const [dashRes, allRes, orderedRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
-        getLabDashboardApi().catch(() => null),
+      const [allRes, pendingRes, inProgRes, compRes, appRes] = await Promise.all([
         listLabOrdersApi({ page: 1, size: 1 }).catch(() => null),
-        listLabOrdersApi({ page: 1, size: 1, status: 'ordered' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'pending' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'in_progress' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'completed' }).catch(() => null),
         listLabOrdersApi({ page: 1, size: 1, status: 'approved' }).catch(() => null),
       ]);
 
-      const dash = (dashRes as any)?.data || dashRes || {};
-      const totalCount = (allRes as any)?.data?.total ?? dash?.total_tests ?? dash?.total_orders ?? (testOrders?.length || 0);
-      const pendingCount = Math.max(
-        ((orderedRes as any)?.data?.total || 0) + ((pendingRes as any)?.data?.total || 0),
-        dash?.pending_tests ?? 0
-      );
-      const inProgCount = (inProgRes as any)?.data?.total ?? dash?.tests_in_progress ?? 0;
-      const compCount = (compRes as any)?.data?.total ?? dash?.completed_tests ?? 0;
-      const appCount = (appRes as any)?.data?.total ?? dash?.approved_reports ?? 0;
+      const totalCount = extractOrdersListTotal(allRes);
+      const pendingApi = extractOrdersListTotal(pendingRes);
+      const inProgCount = extractOrdersListTotal(inProgRes);
+      const compCount = extractOrdersListTotal(compRes);
+      const appCount = extractOrdersListTotal(appRes);
+
+      // Pending card = live pending orders. Fall back to remaining orders if the
+      // pending filter is empty because the API stores new orders as "ordered".
+      const pendingCount = pendingApi > 0
+        ? pendingApi
+        : Math.max(0, totalCount - inProgCount - compCount - appCount);
 
       setStats({
         total: totalCount,
@@ -232,7 +263,7 @@ export function LabTestOrderManagementPage() {
     } catch (err) {
       console.error('Failed to fetch order stats:', err);
     }
-  }, [testOrders]);
+  }, [apiOrders, applyLiveOrderStats, testOrders, totalItems]);
 
   useEffect(() => {
     fetchStats();
@@ -268,11 +299,15 @@ export function LabTestOrderManagementPage() {
           });
         }
 
-        setApiOrders(allItems.filter(Boolean));
-        setTotalItems(res.data?.total ?? allItems.length);
+        const liveOrders = allItems.filter(Boolean);
+        setApiOrders(liveOrders);
+        const liveTotal = res.data?.total ?? liveOrders.length;
+        setTotalItems(liveTotal);
         setTotalPages(totalPagesCount);
+        applyLiveOrderStats(liveOrders, liveTotal);
       } else {
         setApiOrders([]);
+        applyLiveOrderStats([], 0);
       }
     } catch (err) {
       console.error('Failed to fetch orders:', err);
@@ -281,7 +316,7 @@ export function LabTestOrderManagementPage() {
     } finally {
       setIsApiLoading(false);
     }
-  }, []);
+  }, [applyLiveOrderStats]);
 
   useEffect(() => {
     fetchOrders();
@@ -543,7 +578,7 @@ export function LabTestOrderManagementPage() {
     if (!hasApiAccessToken()) return;
     setIsRefreshing(true);
     try {
-      await Promise.all([refreshOrders(), fetchStats(), fetchOrders()]);
+      await Promise.all([refreshOrders(), fetchOrders()]);
       toast.success('Orders refreshed successfully.');
     } catch (err) {
       showApiError(err, 'Failed to refresh orders.');
@@ -614,22 +649,29 @@ export function LabTestOrderManagementPage() {
       toast.error(t('labTestOrderManagementPage.createModal.selectTestType', 'Select Test Type'));
       return;
     }
+    if (!selectedAppointmentId) {
+      toast.error(t('labTestOrderManagementPage.createModal.selectAppointment', 'Select Appointment'));
+      return;
+    }
+    if (!selectedDoctorId) {
+      toast.error(t('labTestOrderManagementPage.createModal.selectDoctor', 'Select Doctor'));
+      return;
+    }
 
     try {
-      const finalNotes = selectedAppointmentId
-        ? `[Appointment: #${selectedAppointmentId}] ${prescriptionNotes}`.trim()
-        : prescriptionNotes;
-
       await createOrderFromPrescription({
         patientName: prescriptionPatientName,
         doctorName: prescriptionDoctorName,
         testType: prescriptionTestType,
         priority: prescriptionPriority,
-        notes: finalNotes,
+        notes: prescriptionNotes,
+        doctorId: Number(selectedDoctorId),
+        appointmentId: Number(selectedAppointmentId),
       });
 
       toast.success(t('labTestOrderManagementPage.toasts.orderCreated', 'Test order created successfully!'));
       setShowCreateModal(false);
+      fetchOrders();
 
       // Reset form
       setPrescriptionPatientName('');
@@ -638,6 +680,7 @@ export function LabTestOrderManagementPage() {
       setPrescriptionPriority('Normal');
       setPrescriptionNotes('');
       setSelectedAppointmentId('');
+      setSelectedDoctorId('');
     } catch (err) {
       showApiError(err, t('labTestOrderManagementPage.toasts.orderCreateFailed', 'Failed to create test order.'));
     }
@@ -652,7 +695,7 @@ export function LabTestOrderManagementPage() {
         if (res?.success) {
           toast.success(t('labTestOrderManagementPage.toasts.orderCancelled', 'Test order cancelled.'));
           refreshOrders();
-          fetchStats();
+          fetchOrders();
         } else {
           toast.error(res?.message || t('labTestOrderManagementPage.toasts.orderCancelFailed', 'Failed to cancel test order.'));
         }
@@ -660,6 +703,7 @@ export function LabTestOrderManagementPage() {
         cancelOrder(selectedOrder.id);
         toast.success(t('labTestOrderManagementPage.toasts.orderCancelled', 'Test order cancelled.'));
         fetchStats();
+        fetchOrders();
       }
       setShowCancelModal(false);
       setSelectedOrder(null);
@@ -695,6 +739,7 @@ export function LabTestOrderManagementPage() {
         toast.success(t('labTestOrderManagementPage.toasts.orderUpdated', 'Order updated successfully.'));
         setShowEditModal(false);
         refreshOrders();
+        fetchOrders();
       } else {
         toast.error(res?.message || t('labTestOrderManagementPage.toasts.orderUpdateFailed', 'Failed to update test order.'));
       }
@@ -880,6 +925,7 @@ export function LabTestOrderManagementPage() {
       setBulkFile(null);
       setShowBulkActions(false);
       await refreshOrders();
+      await fetchOrders();
     } catch (err) {
       showApiError(err, t('labTestOrderManagementPage.toasts.uploadFailed', 'Failed to upload lab orders.'));
     } finally {
@@ -1118,7 +1164,8 @@ export function LabTestOrderManagementPage() {
                   {paginatedOrders.map((order, index) => (
                     <tr
                       key={order.dbId ?? order.id}
-                      className="hover:bg-neutral-50 dark:hover:bg-slate-800/50 transition-colors"
+                      className="hover:bg-neutral-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                      onClick={() => handleViewDetail(order)}
                     >
                       <td className="py-3 px-3 sm:px-4 text-center text-neutral-500 dark:text-neutral-400 font-medium text-xs sm:text-sm">
                         {(currentPage - 1) * pageSize + index + 1}
@@ -1148,7 +1195,7 @@ export function LabTestOrderManagementPage() {
                       <td className="py-3 px-3 sm:px-4 text-neutral-500 dark:text-neutral-400 whitespace-nowrap text-xs sm:text-sm">
                         {order.orderDate}
                       </td>
-                      <td className="py-3 px-3 sm:px-4 text-right whitespace-nowrap pr-4 sm:pr-6">
+                      <td className="py-3 px-3 sm:px-4 text-right whitespace-nowrap pr-4 sm:pr-6" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1 shrink-0">
                           <button
                             onClick={() => handleViewDetail(order)}
@@ -1350,6 +1397,7 @@ export function LabTestOrderManagementPage() {
                     const newPatient = e.target.value;
                     setPrescriptionPatientName(newPatient);
                     setSelectedAppointmentId('');
+                    setSelectedDoctorId('');
                     setPrescriptionDoctorName('');
                   }}
                   required
@@ -1370,67 +1418,88 @@ export function LabTestOrderManagementPage() {
                 )}
               </div>
 
-              {/* 2. Appointment Selection - Only shown when patient is selected */}
-              {prescriptionPatientName && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                    {t('labTestOrderManagementPage.createModal.appointmentLabel', 'Select Appointment')}
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
-                    value={selectedAppointmentId}
-                    onChange={(e) => {
-                      const apptId = e.target.value;
-                      setSelectedAppointmentId(apptId);
-                      if (apptId) {
-                        const appt = patientAppointments.find(a => String(a.id) === String(apptId));
-                        let docName = appt?.doctorName || '';
-                        if (!docName || docName === 'Unknown Doctor') {
-                          const docId = appt?.doctorId || (appt as any)?.doctor_id;
-                          if (docId && doctorsList.length > 0) {
-                            const foundDoc = doctorsList.find(d => String(d.id) === String(docId));
-                            if (foundDoc) {
-                              docName = `Dr. ${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
-                            }
-                          }
+              {/* 2. Appointment Selection — appointment_id is required by POST /lab/orders */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  {t('labTestOrderManagementPage.createModal.appointmentLabel', 'Select Appointment *')}
+                </label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={selectedAppointmentId}
+                  onChange={(e) => {
+                    const apptId = e.target.value;
+                    setSelectedAppointmentId(apptId);
+                    if (apptId) {
+                      const appt = patientAppointments.find(a => String(a.id) === String(apptId));
+                      const docId = String(appt?.doctorId || (appt as any)?.doctor_id || '').trim();
+                      let docName = appt?.doctorName || '';
+                      if (docId && doctorsList.length > 0) {
+                        const foundDoc = doctorsList.find(d => String(d.id) === String(docId));
+                        if (foundDoc) {
+                          docName = `Dr. ${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
                         }
-                        setPrescriptionDoctorName(docName);
-                      } else {
-                        setPrescriptionDoctorName('');
                       }
-                    }}
-                  >
-                    <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
-                      {(patientAppointments || []).length === 0
+                      setSelectedDoctorId(docId);
+                      setPrescriptionDoctorName(docName);
+                    } else {
+                      setSelectedDoctorId('');
+                      setPrescriptionDoctorName('');
+                    }
+                  }}
+                  required
+                  disabled={!prescriptionPatientName}
+                >
+                  <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
+                    {!prescriptionPatientName
+                      ? t('labTestOrderManagementPage.createModal.selectPatientFirst', '-- Select Patient First --')
+                      : (patientAppointments || []).length === 0
                         ? t('labTestOrderManagementPage.createModal.noAppointments', '-- No Appointments Found --')
                         : t('labTestOrderManagementPage.createModal.selectAppointmentPlaceholder', '-- Select Appointment --')}
+                  </option>
+                  {(patientAppointments || []).filter(Boolean).map(appt => (
+                    <option key={appt?.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={appt?.id}>
+                      {appt?.date || 'N/A'}{appt?.time ? ` ${appt.time}` : ''} - {appt?.type || 'Consultation'}{appt?.doctorName ? ` (${appt.doctorName})` : ''}
                     </option>
-                    {(patientAppointments || []).filter(Boolean).map(appt => (
-                      <option key={appt?.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={appt?.id}>
-                        {appt?.date || 'N/A'}{appt?.time ? ` ${appt.time}` : ''} - {appt?.type || 'Consultation'}{appt?.doctorName ? ` (${appt.doctorName})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                  ))}
+                </select>
+              </div>
 
-              {/* 3. Doctor Name - Auto-fetched from selected appointment */}
-              {prescriptionPatientName && selectedAppointmentId && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                    {t('labTestOrderManagementPage.createModal.doctorLabel', 'Doctor Name')}
-                  </label>
-                  <Input
-                    className="w-full h-9 rounded-lg bg-neutral-50 dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-700 dark:text-neutral-300 font-medium disabled:opacity-90 disabled:cursor-not-allowed shadow-sm"
-                    value={prescriptionDoctorName || t('labTestOrderManagementPage.createModal.noDoctorAssigned', 'No doctor assigned to this appointment')}
-                    disabled
-                    readOnly
-                  />
-                  <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                    {t('labTestOrderManagementPage.createModal.doctorAutoFetched', 'Automatically fetched from selected appointment')}
-                  </span>
-                </div>
-              )}
+              {/* 3. Doctor Selection — doctor_id is required by POST /lab/orders */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  {t('labTestOrderManagementPage.createModal.doctorLabel', 'Select Doctor *')}
+                </label>
+                <select
+                  className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                  value={selectedDoctorId}
+                  onChange={(e) => {
+                    const docId = e.target.value;
+                    setSelectedDoctorId(docId);
+                    const foundDoc = doctorsList.find(d => String(d.id) === String(docId));
+                    if (foundDoc) {
+                      setPrescriptionDoctorName(`Dr. ${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim());
+                    } else {
+                      setPrescriptionDoctorName('');
+                    }
+                  }}
+                  required
+                >
+                  <option className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value="">
+                    {t('labTestOrderManagementPage.createModal.selectDoctorPlaceholder', '-- Select Doctor --')}
+                  </option>
+                  {(doctorsList || []).filter(Boolean).map(doc => {
+                    const label = `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() || doc.name || `Doctor #${doc.id}`;
+                    return (
+                      <option key={doc.id} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white" value={String(doc.id)}>
+                        {label}
+                      </option>
+                    );
+                  })}
+                </select>
+                <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                  {t('labTestOrderManagementPage.createModal.doctorAutoFetched', 'Automatically fetched from selected appointment')}
+                </span>
+              </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">

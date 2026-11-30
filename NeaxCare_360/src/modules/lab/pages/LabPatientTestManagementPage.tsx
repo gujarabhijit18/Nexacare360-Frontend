@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   listLabTestsApi, hasApiAccessToken, createLabTestApi,
-  listDepartmentsApi, updateLabTestApi, deleteLabTestApi, getLabTestByIdApi
+  listDepartmentsApi, listDoctorsApi, updateLabTestApi, deleteLabTestApi, getLabTestByIdApi
 } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetCloseButton } from '@/components/ui/sheet';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
@@ -55,6 +55,31 @@ const extractDepartmentItems = (res: any): any[] => {
   if (Array.isArray(nested?.items)) return nested.items;
   if (Array.isArray(res.items)) return res.items;
   return [];
+};
+
+const getDepartmentRecordId = (d: any): number | null => {
+  const n = Number(d?.id ?? d?.department_id);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+const getDepartmentRecordName = (d: any): string => {
+  const id = getDepartmentRecordId(d);
+  return String(d?.department_name || d?.name || (id ? `Department #${id}` : '')).trim();
+};
+
+const extractDoctorItems = (res: any): any[] => extractDepartmentItems(res);
+
+const getDoctorRecordId = (d: any): number | null => {
+  const n = Number(d?.id ?? d?.doctor_id);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+const getDoctorRecordName = (d: any): string => {
+  const id = getDoctorRecordId(d);
+  const first = d?.first_name || d?.firstName || '';
+  const last = d?.last_name || d?.lastName || '';
+  const full = `${first} ${last}`.trim() || d?.name || d?.full_name || d?.doctor_name || '';
+  return String(full || (id ? `Doctor #${id}` : '')).trim();
 };
 
 export const SAMPLE_SPECIMEN_OPTIONS = [
@@ -126,6 +151,7 @@ export function LabPatientTestManagementPage() {
 
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [departmentsList, setDepartmentsList] = useState<any[]>([]);
+  const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [isLoadingTests, setIsLoadingTests] = useState(false);
 
   // Search & Pagination
@@ -152,6 +178,8 @@ export function LabPatientTestManagementPage() {
   const [newNormalRange, setNewNormalRange] = useState('');
   const [newTestDescription, setNewTestDescription] = useState('');
   const [newTestStatus, setNewTestStatus] = useState<'Active' | 'Inactive'>('Active');
+  const [newDepartmentId, setNewDepartmentId] = useState('');
+  const [newDoctorId, setNewDoctorId] = useState('');
 
   // View Lab Test Drawer State
   const [isViewTestModalOpen, setIsViewTestModalOpen] = useState(false);
@@ -219,6 +247,14 @@ export function LabPatientTestManagementPage() {
       } catch {
         // Departments are only needed for labels; tests should still render.
       }
+
+      try {
+        const docsRes = await listDoctorsApi({ page: 1, size: 1000 });
+        const docs = extractDoctorItems(docsRes);
+        if (docs.length > 0) setDoctorsList(docs);
+      } catch {
+        // Doctors are only needed for the create/edit form.
+      }
     } catch (err) {
       console.error('Failed to load lab tests:', err);
       showApiError(err, t('labPatientTestManagementPage.toasts.fetchFailed', 'Failed to load lab tests from the server.'));
@@ -243,6 +279,8 @@ export function LabPatientTestManagementPage() {
     setNewNormalRange('');
     setNewTestDescription('');
     setNewTestStatus('Active');
+    setNewDepartmentId('');
+    setNewDoctorId('');
   }, []);
 
   // Open Create Drawer
@@ -263,6 +301,8 @@ export function LabPatientTestManagementPage() {
     setNewNormalRange(test.normal_range || '');
     setNewTestDescription(test.description || '');
     setNewTestStatus(test.is_active !== false ? 'Active' : 'Inactive');
+    setNewDepartmentId(test.department_id ? String(test.department_id) : '');
+    setNewDoctorId((test as any).doctor_id ? String((test as any).doctor_id) : '');
     setIsCreateTestModalOpen(true);
   };
 
@@ -332,6 +372,16 @@ export function LabPatientTestManagementPage() {
       toast.error(t('labPatientTestManagementPage.toasts.selectSampleSpecimen', 'Please select a Sample Specimen.'));
       return;
     }
+    const departmentIdNum = Number(newDepartmentId);
+    if (!Number.isFinite(departmentIdNum) || departmentIdNum <= 0) {
+      toast.error(t('labPatientTestManagementPage.toasts.selectDepartment', 'Please select a Department.'));
+      return;
+    }
+    const doctorIdNum = Number(newDoctorId);
+    if (!Number.isFinite(doctorIdNum) || doctorIdNum <= 0) {
+      toast.error(t('labPatientTestManagementPage.toasts.selectDoctor', 'Please select a Doctor.'));
+      return;
+    }
     const priceNum = parseFloat(newTestPrice);
     if (isNaN(priceNum) || priceNum < 0) {
       toast.error(t('labPatientTestManagementPage.toasts.enterValidPrice', 'Please provide a valid price (0 or greater).'));
@@ -348,6 +398,8 @@ export function LabPatientTestManagementPage() {
         sample_type: newSampleType.trim().toLowerCase(),
         turnaround_hours: Number(newTurnaroundHours) || 24,
         normal_range: newNormalRange.trim() || 'Normal',
+        department_id: departmentIdNum,
+        doctor_id: doctorIdNum,
         is_active: newTestStatus === 'Active',
       };
 
@@ -493,7 +545,11 @@ export function LabPatientTestManagementPage() {
                 </tr>
               ) : (
                 paginatedMasterTests.map((test, index) => (
-                  <tr key={test.id} className="hover:bg-neutral-50/70 transition-colors group">
+                  <tr
+                    key={test.id}
+                    className="hover:bg-neutral-50/70 transition-colors group cursor-pointer"
+                    onClick={() => handleViewTest(test.id)}
+                  >
                     <td className="px-4 py-3 font-medium text-neutral-500 text-xs">
                       {(masterPage - 1) * masterPageSize + index + 1}
                     </td>
@@ -529,7 +585,7 @@ export function LabPatientTestManagementPage() {
                           : t('labPatientTestManagementPage.inactive', 'Inactive')}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1.5">
                         <ViewActionButton
                           onClick={() => handleViewTest(test.id)}
@@ -624,8 +680,8 @@ export function LabPatientTestManagementPage() {
                 </div>
               </div>
 
-              {/* Category & Status */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Category, Department ID & Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
                     {t('labPatientTestManagementPage.drawer.category', 'Category')} <span className="text-rose-500">*</span>
@@ -651,6 +707,68 @@ export function LabPatientTestManagementPage() {
                   </select>
                 </div>
 
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.departmentId', 'Department ID')} <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                    value={newDepartmentId}
+                    onChange={(e) => setNewDepartmentId(e.target.value)}
+                    required
+                  >
+                    <option value="" disabled>
+                      {t('labPatientTestManagementPage.drawer.selectDepartmentPlaceholder', 'Select Department')}
+                    </option>
+                    {departmentsList.map((dept) => {
+                      const id = getDepartmentRecordId(dept);
+                      if (!id) return null;
+                      return (
+                        <option key={id} value={String(id)}>
+                          {getDepartmentRecordName(dept)} ({id})
+                        </option>
+                      );
+                    })}
+                    {Boolean(newDepartmentId && !departmentsList.some((d) => String(getDepartmentRecordId(d)) === String(newDepartmentId))) && (
+                      <option value={newDepartmentId}>
+                        {t('labPatientTestManagementPage.drawer.departmentFallback', 'Department')} #{newDepartmentId}
+                      </option>
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
+                    {t('labPatientTestManagementPage.drawer.doctorId', 'Doctor ID')} <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    className="w-full h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm"
+                    value={newDoctorId}
+                    onChange={(e) => setNewDoctorId(e.target.value)}
+                    required
+                  >
+                    <option value="" disabled>
+                      {t('labPatientTestManagementPage.drawer.selectDoctorPlaceholder', 'Select Doctor')}
+                    </option>
+                    {doctorsList.map((doc) => {
+                      const id = getDoctorRecordId(doc);
+                      if (!id) return null;
+                      return (
+                        <option key={id} value={String(id)}>
+                          {getDoctorRecordName(doc)} ({id})
+                        </option>
+                      );
+                    })}
+                    {Boolean(newDoctorId && !doctorsList.some((d) => String(getDoctorRecordId(d)) === String(newDoctorId))) && (
+                      <option value={newDoctorId}>
+                        {t('labPatientTestManagementPage.drawer.doctorFallback', 'Doctor')} #{newDoctorId}
+                      </option>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 block">
                     {t('labPatientTestManagementPage.drawer.catalogStatus', 'Catalog Status')}
@@ -837,6 +955,26 @@ export function LabPatientTestManagementPage() {
                   <DetailViewField
                     label={t('labPatientTestManagementPage.viewDrawer.category', 'Category')}
                     value={getCategoryLabel(viewedTest.category)}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.departmentId', 'Department ID')}
+                    value={(() => {
+                      const deptId = viewedTest.department_id;
+                      if (!deptId) return t('labPatientTestManagementPage.viewDrawer.na', 'N/A');
+                      const matched = departmentsList.find((d) => getDepartmentRecordId(d) === Number(deptId));
+                      const name = matched ? getDepartmentRecordName(matched) : (viewedTest.department || '');
+                      return name ? `${name} (${deptId})` : String(deptId);
+                    })()}
+                  />
+                  <DetailViewField
+                    label={t('labPatientTestManagementPage.viewDrawer.doctorId', 'Doctor ID')}
+                    value={(() => {
+                      const docId = (viewedTest as any).doctor_id;
+                      if (!docId) return t('labPatientTestManagementPage.viewDrawer.na', 'N/A');
+                      const matched = doctorsList.find((d) => getDoctorRecordId(d) === Number(docId));
+                      const name = matched ? getDoctorRecordName(matched) : ((viewedTest as any).doctor_name || (viewedTest as any).doctor || '');
+                      return name ? `${name} (${docId})` : String(docId);
+                    })()}
                   />
                   <DetailViewField
                     label={t('labPatientTestManagementPage.viewDrawer.sampleType', 'Sample Type')}

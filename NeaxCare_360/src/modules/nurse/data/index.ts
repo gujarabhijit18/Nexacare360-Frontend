@@ -8,7 +8,14 @@ import {
 } from '@/shared/performance';
 export type PatientStatus = 'Critical' | 'Stable' | 'Discharged';
 export type TaskStatus = 'Pending' | 'Completed' | 'Delayed';
-export type TaskType = 'Dressing' | 'Injection' | 'Lab Sample Collection' | 'Vitals Check' | 'Medication';
+export type TaskType =
+  | 'Dressing'
+  | 'Injection'
+  | 'Lab Sample Collection'
+  | 'Vitals Check'
+  | 'Medication'
+  | 'Monitor Patient'
+  | 'Monitor IV';
 export type TaskPriority = 'High' | 'Medium' | 'Low';
 
 export interface NurseTask {

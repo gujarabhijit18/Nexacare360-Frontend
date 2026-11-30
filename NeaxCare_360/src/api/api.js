@@ -2860,7 +2860,7 @@ export const listMedicinesApi = async (params = {}) => {
                 ? raw.data
                 : (Array.isArray(raw?.data?.items) ? raw.data.items : [])));
 
-          if (items.length > 0 || resp?.status === 200) {
+          if (items.length > 0 || resp?.status === 200 || resp?.success === true) {
             return resp;
           }
         } catch (err) {
@@ -3515,6 +3515,27 @@ export const dispensePrescriptionApi = async (prescriptionId, payload = {}) => {
   });
 };
 
+const PHARMACY_PLACEHOLDER_BATCHES = new Set([
+  "",
+  "-",
+  "—",
+  "--",
+  "n/a",
+  "na",
+  "none",
+  "null",
+  "undefined",
+]);
+
+const sanitizePharmacyBatchNumber = (raw) => {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || PHARMACY_PLACEHOLDER_BATCHES.has(trimmed.toLowerCase())) {
+    return null;
+  }
+  return trimmed;
+};
+
 const normalizePharmacyInvoiceStatus = (val, fallback = "paid") => {
   if (val === undefined || val === null || String(val).trim() === "") return fallback;
   const raw = String(val).trim().toLowerCase();
@@ -3530,7 +3551,12 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
   if (payload.patient_id !== undefined) {
     const patNum = Number(payload.patient_id);
     sanitized.patient_id =
-      payload.patient_id !== null && Number.isInteger(patNum) && patNum > 0 ? patNum : null;
+      payload.patient_id !== null &&
+      Number.isInteger(patNum) &&
+      patNum > 0 &&
+      patNum < 100000000
+        ? patNum
+        : null;
   } else if (!isUpdate) {
     sanitized.patient_id = null;
   }
@@ -3593,22 +3619,25 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
       .map((item) => {
         if (!item || typeof item !== "object") return null;
         const medId = Number(item.medicine_id ?? item.medicineId);
-        if (!Number.isInteger(medId) || medId <= 0) return null;
+        if (!Number.isInteger(medId) || medId <= 0 || medId >= 100000000) return null;
         const qty = Math.max(1, Math.floor(Number(item.quantity ?? 1) || 1));
-        const cleanItem = {
-          medicine_id: medId,
-          quantity: qty,
-        };
         const rawUnitPrice = item.unit_price ?? item.unitPrice;
         const unitPriceNum = Number(rawUnitPrice);
-        if (rawUnitPrice !== undefined && rawUnitPrice !== null && Number.isFinite(unitPriceNum) && unitPriceNum > 0) {
-          cleanItem.unit_price = Number(unitPriceNum.toFixed(2));
-        }
-        const rawBatch = item.batch_number ?? item.batchNumber;
-        if (rawBatch !== undefined && rawBatch !== null && String(rawBatch).trim() !== "") {
-          cleanItem.batch_number = String(rawBatch).trim();
-        }
-        return cleanItem;
+        const cleanUnitPrice =
+          rawUnitPrice !== undefined &&
+          rawUnitPrice !== null &&
+          rawUnitPrice !== "" &&
+          Number.isFinite(unitPriceNum) &&
+          unitPriceNum > 0
+            ? Number(unitPriceNum.toFixed(2))
+            : null;
+        const cleanBatch = sanitizePharmacyBatchNumber(item.batch_number ?? item.batchNumber);
+        return {
+          medicine_id: medId,
+          quantity: qty,
+          unit_price: cleanUnitPrice,
+          batch_number: cleanBatch,
+        };
       })
       .filter(Boolean);
   } else if (!isUpdate) {
@@ -3626,6 +3655,12 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
 export const createInvoiceApi = async (payload) =>
   handlePharmacyRequest(async () => {
     const cleanPayload = sanitizePharmacyInvoicePayload(payload, false);
+    if ((!Array.isArray(cleanPayload?.items) || cleanPayload.items.length === 0) && cleanPayload?.prescription_id == null) {
+      throw {
+        message: "Please add at least one valid medicine item before creating an invoice.",
+        status: 422,
+      };
+    }
     const invalidateInvoiceRelatedCaches = () => {
       clearApiCache("/pharmacy/invoices");
       clearApiCache("/pharmacy/medicines");
@@ -3823,7 +3858,46 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 };
 
 // PHARMACY & INVENTORY - ALERTS & REPORTS
-export const getLowStockAlertsApi = async (params = {}) => getReorderAlertsApi(params);
+// GET /api/v1/pharmacy/low-stock (Swagger: Low Stock Alerts)
+export const getLowStockAlertsApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    try {
+      const res = await api.get("/pharmacy/low-stock", {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const raw = res?.data ?? res;
+      const items = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : Array.isArray(raw?.items)
+            ? raw.items
+            : Array.isArray(raw?.alerts)
+              ? raw.alerts
+              : [];
+      const parsedTotal = Number(
+        raw?.total_count ?? raw?.total ?? raw?.count ?? res?.total_count ?? res?.total ?? items.length
+      );
+      const totalCount = !isNaN(parsedTotal) && parsedTotal >= 0 ? parsedTotal : items.length;
+      return {
+        success: true,
+        data: items,
+        items,
+        total: totalCount,
+        total_count: totalCount,
+        count: totalCount,
+      };
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status !== 404 && status !== 405) {
+        console.warn("[API] /pharmacy/low-stock error:", err?.message || err);
+      }
+      if (status === 404 || status === 405) {
+        return await getReorderAlertsApi(params);
+      }
+      throw err;
+    }
+  });
 
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -3927,7 +4001,34 @@ export const getExpiryAlertsApi = async (params = {}) =>
 
 export const getPharmacyExpiryAlertsApi = getExpiryAlertsApi;
 
-export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
+export const getSalesReportsApi = async (params = {}) => {
+  const cleanParams = sanitizePharmacySalesReportParams(params);
+  const requestedPeriod = String(params?.period || '').toLowerCase().trim() || 'all';
+  // Swagger GET /api/v1/pharmacy/sales-reports takes { period } directly
+  const salesReportsParams = { period: requestedPeriod };
+
+  const endpoints = [
+    { url: "/pharmacy/sales-reports", query: salesReportsParams },
+    { url: "/pharmacy/sales-report", query: salesReportsParams },
+    { url: "/reports/pharmacy/sales-reports", query: cleanParams },
+    { url: "/reports/pharmacy/sales", query: cleanParams },
+  ];
+
+  for (const { url, query } of endpoints) {
+    try {
+      const response = await api.get(url, { params: query });
+      if (response && response.data) {
+        return response.data;
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn(`[API] ${url} error:`, err.response?.status || err.message);
+      }
+    }
+  }
+
+  return { success: false, data: null };
+};
 
 export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -4172,6 +4273,81 @@ export const getStockTransactionByIdApi = async (id) =>
     throw new Error(`Stock transaction ${id} was not found.`);
   });
 
+const STOCK_TX_MAX_DB_ID = 99999999;
+
+const parseOptionalStockTxInt = (val) => {
+  if (val === undefined || val === null || val === "" || typeof val === "boolean") return null;
+  const num = Number(val);
+  return Number.isInteger(num) && num > 0 && num <= STOCK_TX_MAX_DB_ID ? num : null;
+};
+
+const normalizeStockTxTypeApi = (rawVal, fallback = "INWARD") => {
+  if (rawVal === undefined || rawVal === null || String(rawVal).trim() === "") return fallback;
+  const raw = String(rawVal).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (raw === "stock_in" || raw === "in" || raw === "inward") return "INWARD";
+  if (raw === "stock_out" || raw === "out" || raw === "outward") return "OUTWARD";
+  if (raw === "adjustment" || raw === "adj") return "ADJUSTMENT";
+  if (raw === "transfer" || raw === "stock_transfer") return "TRANSFER";
+  if (raw === "return" || raw === "returns") return "RETURN";
+  return String(rawVal).trim().toUpperCase();
+};
+
+export const sanitizeStockTransactionCreatePayload = (payload = {}) => {
+  const itemId = parseOptionalStockTxInt(payload.item_id ?? payload.itemId);
+  const warehouseId = parseOptionalStockTxInt(payload.warehouse_id ?? payload.warehouseId);
+  const batchId = parseOptionalStockTxInt(payload.batch_id ?? payload.batchId);
+  const txType = normalizeStockTxTypeApi(
+    payload.transaction_type ?? payload.transactionType ?? payload.type,
+    "INWARD"
+  );
+  const qtyNum = Number(payload.quantity ?? 1);
+  const qty = Number.isFinite(qtyNum) && qtyNum >= 1 ? Math.floor(qtyNum) : 1;
+  const rawUnitCost = Number(payload.unit_cost ?? payload.unitCost ?? 0);
+  const unitCost = Number.isFinite(rawUnitCost) && rawUnitCost >= 0 ? Number(rawUnitCost.toFixed(2)) : 0;
+  const rawRefType = payload.reference_type ?? payload.referenceType;
+  const referenceType =
+    rawRefType !== undefined && rawRefType !== null && String(rawRefType).trim() !== ""
+      ? String(rawRefType).trim().toUpperCase()
+      : null;
+  const referenceId = parseOptionalStockTxInt(payload.reference_id ?? payload.referenceId);
+  const notes =
+    payload.notes !== undefined && payload.notes !== null && String(payload.notes).trim() !== ""
+      ? String(payload.notes).trim()
+      : null;
+  const targetWarehouseId = parseOptionalStockTxInt(
+    payload.target_warehouse_id ?? payload.targetWarehouseId
+  );
+
+  return {
+    item_id: itemId || 0,
+    warehouse_id: warehouseId,
+    batch_id: batchId,
+    transaction_type: txType,
+    type: txType,
+    quantity: qty,
+    unit_cost: unitCost,
+    reference_type: referenceType,
+    reference_id: referenceId,
+    notes,
+    target_warehouse_id: targetWarehouseId,
+  };
+};
+
+export const sanitizeStockTransactionUpdatePayload = (payload = {}) => {
+  const base = sanitizeStockTransactionCreatePayload(payload);
+  return {
+    item_id: base.item_id > 0 ? base.item_id : null,
+    warehouse_id: base.warehouse_id,
+    transaction_type: base.transaction_type,
+    type: base.type,
+    quantity: base.quantity,
+    unit_cost: base.unit_cost,
+    reference_type: base.reference_type,
+    reference_id: base.reference_id,
+    notes: base.notes,
+  };
+};
+
 export const createStockTransactionApi = async (payload) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
@@ -4180,34 +4356,24 @@ export const createStockTransactionApi = async (payload) =>
     clearApiCache("/inventory/reorder-alerts");
     clearApiCache("/pharmacy/low-stock");
 
-    let rawType = String(payload.transaction_type || payload.type || 'inward').toLowerCase().trim();
-    if (rawType === 'stock in' || rawType === 'stock_in' || rawType === 'in') rawType = 'inward';
-    if (rawType === 'stock out' || rawType === 'stock_out' || rawType === 'out') rawType = 'outward';
+    const primaryPayload = sanitizeStockTransactionCreatePayload(payload);
+    if (!primaryPayload.item_id || primaryPayload.item_id <= 0) {
+      throw { message: "Please select a valid inventory item.", status: 422 };
+    }
+    if (
+      primaryPayload.transaction_type === "TRANSFER" &&
+      !primaryPayload.target_warehouse_id
+    ) {
+      throw {
+        message: "Please select a valid Target Warehouse for TRANSFER transactions.",
+        status: 422,
+      };
+    }
 
-    const itemId = Math.max(1, Math.floor(Number(payload.item_id || 1)));
-    const qty = Math.max(1, Math.floor(Number(payload.quantity || 1)));
-    const unitCost = Math.max(0, Number(payload.unit_cost || 0));
-    const validWhId = payload.warehouse_id != null && !isNaN(Number(payload.warehouse_id)) && Number(payload.warehouse_id) > 0
-      ? Number(payload.warehouse_id)
-      : null;
-    const validRefId = payload.reference_id != null && !isNaN(Number(payload.reference_id)) && Number(payload.reference_id) > 0
-      ? Number(payload.reference_id)
-      : null;
-    const itemName = payload.item_name || `Item #${itemId}`;
-    const warehouseName = payload.warehouse_name || (validWhId ? `Warehouse #${validWhId}` : "Main Warehouse");
-
-    // Direct clean payload for POST /api/v1/inventory/transactions adhering to StockTransactionCreate
-    const primaryPayload = {
-      item_id: itemId,
-      quantity: qty,
-      transaction_type: rawType.toUpperCase(),
-      type: rawType.toUpperCase(),
-      unit_cost: unitCost,
-      ...(validWhId ? { warehouse_id: validWhId } : {}),
-      ...(validRefId ? { reference_id: validRefId } : {}),
-      ...(payload.reference_type ? { reference_type: String(payload.reference_type).toUpperCase().trim() } : {}),
-      notes: payload.notes ? String(payload.notes).trim() : 'Inward restock from vendor',
-    };
+    const itemName = payload?.item_name || `Item #${primaryPayload.item_id}`;
+    const warehouseName =
+      payload?.warehouse_name ||
+      (primaryPayload.warehouse_id ? `Warehouse #${primaryPayload.warehouse_id}` : "Main Warehouse");
 
     console.log('[API] Triggering POST /api/v1/inventory/transactions:', primaryPayload);
 
@@ -4275,17 +4441,20 @@ export const createStockTransactionApi = async (payload) =>
     const newTx = {
       id: created.id || Date.now(),
       transaction_number: created.transaction_number || mockTxNumber,
-      item_id: itemId,
-      item_name: itemName,
-      warehouse_id: validWhId,
-      warehouse_name: warehouseName,
-      transaction_type: rawType.toUpperCase(),
-      quantity: qty,
-      unit_cost: unitCost,
-      reference_type: payload.reference_type ? String(payload.reference_type).toUpperCase().trim() : 'PURCHASE_ORDER',
-      reference_id: validRefId,
-      notes: primaryPayload.notes,
-      ...(payload.target_warehouse_id ? { target_warehouse_id: Number(payload.target_warehouse_id) } : {}),
+      item_id: created.item_id ?? primaryPayload.item_id,
+      item_name: created.item_name ?? itemName,
+      warehouse_id: created.warehouse_id ?? primaryPayload.warehouse_id,
+      warehouse_name: created.warehouse_name ?? warehouseName,
+      batch_id: primaryPayload.batch_id,
+      transaction_type: created.transaction_type ?? primaryPayload.transaction_type,
+      type: created.type ?? primaryPayload.type,
+      quantity: created.quantity ?? primaryPayload.quantity,
+      unit_cost: created.unit_cost ?? primaryPayload.unit_cost,
+      total_value: created.total_value ?? Number((primaryPayload.quantity * primaryPayload.unit_cost).toFixed(2)),
+      reference_type: created.reference_type ?? primaryPayload.reference_type,
+      reference_id: created.reference_id ?? primaryPayload.reference_id,
+      notes: created.notes ?? primaryPayload.notes,
+      target_warehouse_id: primaryPayload.target_warehouse_id,
       transaction_date: created.transaction_date || new Date().toISOString(),
       created_at: created.created_at || new Date().toISOString()
     };
@@ -4303,28 +4472,39 @@ export const createStockTransactionApi = async (payload) =>
 export const updateStockTransactionApi = async (id, payload) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
+    clearApiCache("/inventory/items");
+    clearApiCache("/inventory/stock-summary");
+    clearApiCache("/inventory/reorder-alerts");
 
     const numericId = String(id).replace(/\D/g, "") || id;
-    const endpoints = [
-      { method: 'put', url: `/inventory/stock-transactions/${numericId}` },
-    ];
+    const updatePayload = sanitizeStockTransactionUpdatePayload(payload);
 
-    for (const ep of endpoints) {
-      try {
-        await api[ep.method](ep.url, payload);
-        break;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
+    let backendRes = null;
+    try {
+      const res = await api.put(`/inventory/stock-transactions/${numericId}`, updatePayload);
+      backendRes = res?.data;
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status !== 404 && status !== 405 && status !== 403) {
+        throw {
+          message: getApiErrorMessage(err),
+          status,
+        };
       }
     }
 
+    const updatedData = backendRes?.data ?? backendRes ?? { id, ...updatePayload };
     const txs = getLocalTransactions();
-    const updated = txs.map(t => String(t.id) === String(id) ? { ...t, ...payload, updated_at: new Date().toISOString() } : t);
+    const updated = txs.map((t) =>
+      String(t.id) === String(id)
+        ? { ...t, ...updatePayload, ...updatedData, updated_at: new Date().toISOString() }
+        : t
+    );
     saveLocalTransactions(updated);
     return {
       success: true,
-      message: "Stock transaction updated successfully",
-      data: { id, ...payload }
+      message: (typeof backendRes?.message === "string" && backendRes.message) || "Stock transaction updated successfully",
+      data: updatedData
     };
   });
 
@@ -4997,18 +5177,36 @@ export const updateLabTestApi = async (id, payload) =>
 export const deleteLabTestApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/tests/${id}`));
 
-export const createLabTestApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/tests", payload));
+export const createLabTestApi = async (payload) => {
+  const formatted = {
+    test_name: String(payload.test_name || "").trim(),
+    category: String(payload.category || "").trim(),
+    description: String(payload.description || "").trim(),
+    price: Number(payload.price) || 0,
+    sample_type: String(payload.sample_type || payload.sampleType || "blood"),
+    turnaround_hours: Number(payload.turnaround_hours) || 24,
+    normal_range: String(payload.normal_range || ""),
+    department_id: Number(payload.department_id),
+    doctor_id: Number(payload.doctor_id),
+  };
+  if (payload.test_code) formatted.test_code = String(payload.test_code).trim();
+  if (payload.is_active !== undefined) formatted.is_active = Boolean(payload.is_active);
+  return handleApiRequest(() => api.post("/lab/tests", formatted));
+};
 
 // LAB ORDERS
 export const listLabOrdersApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/orders", { params }));
+  handleApiRequest(() =>
+    api.get("/lab/orders", { params, headers: { "Cache-Control": "no-cache" } })
+  );
 
 export const createLabOrderApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/orders", payload));
 
 export const getLabOrderByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/lab/orders/${id}`));
+  handleApiRequest(() =>
+    api.get(`/lab/orders/${id}`, { headers: { "Cache-Control": "no-cache" } })
+  );
 
 export const updateLabOrderApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/orders/${id}`, payload));
@@ -5100,11 +5298,15 @@ export const collectSampleApi = async (payload) => {
 };
 
 export const listLabSamplesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/samples", { params }));
+  handleApiRequest(() =>
+    api.get("/lab/samples", { params, headers: { "Cache-Control": "no-cache" } })
+  );
 
 export const getLabSampleByIdApi = async (id) => {
   const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
-  return handleApiRequest(() => api.get(`/lab/samples/${cleanId}`));
+  return handleApiRequest(() =>
+    api.get(`/lab/samples/${cleanId}`, { headers: { "Cache-Control": "no-cache" } })
+  );
 };
 
 export const updateLabSampleApi = async (id, payload) => {
@@ -5669,6 +5871,32 @@ export const searchNursesApi = async (params = {}) => {
 export const createNurseApi = async (payload) =>
   handleApiRequest(() => api.post("/nurses", payload));
 
+const getUserScopedNurseDbId = (sanitize) => {
+  let currentAuthUserId = null;
+  try {
+    const sessionStr = localStorage.getItem("nexacare_session");
+    if (sessionStr) {
+      const s = JSON.parse(sessionStr);
+      currentAuthUserId = sanitize(s?.user?.id) || sanitize(s?.user?.dbId) || sanitize(s?.userId);
+    }
+  } catch (_) {}
+
+  try {
+    if (currentAuthUserId !== null) {
+      const scoped = sanitize(localStorage.getItem(`nexacare_nurse_id_u_${currentAuthUserId}`));
+      if (scoped !== null) return scoped;
+      // Never reuse another user's unscoped key if an authenticated session is active without a scoped match
+      return null;
+    }
+    return (
+      sanitize(localStorage.getItem("nexacare_current_nurse_db_id")) ||
+      sanitize(localStorage.getItem("nexacare_current_nurse_numeric_id"))
+    );
+  } catch (_) {
+    return null;
+  }
+};
+
 export const parseNurseId = (nurseId) => {
   const sanitizeId = (val) => {
     if (val === undefined || val === null) return null;
@@ -5689,6 +5917,12 @@ export const parseNurseId = (nurseId) => {
     return null;
   };
 
+  // Always honor an explicit valid nurseId argument first
+  const direct = sanitizeId(nurseId);
+  if (direct) {
+    return direct;
+  }
+
   let currentAuthUserId = null;
   try {
     const sessionStr = localStorage.getItem("nexacare_session");
@@ -5698,42 +5932,29 @@ export const parseNurseId = (nurseId) => {
     }
   } catch (_) {}
 
-  const rawVerifiedDb =
-    sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
-    sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
-
-  const verifiedDb =
-    rawVerifiedDb && rawVerifiedDb !== 24 && rawVerifiedDb !== currentAuthUserId
-      ? rawVerifiedDb
-      : null;
-
-  const rawDirect = sanitizeId(nurseId);
-  const direct =
-    rawDirect && rawDirect !== 24 && rawDirect !== currentAuthUserId
-      ? rawDirect
-      : null;
-
-  if (verifiedDb) {
-    return verifiedDb;
+  if (currentAuthUserId !== null) {
+    try {
+      const userScopedId = sanitizeId(localStorage.getItem(`nexacare_nurse_id_u_${currentAuthUserId}`));
+      if (userScopedId) return userScopedId;
+    } catch (_) {}
   }
 
-  if (direct) {
-    return direct;
-  }
+  try {
+    const rawVerifiedDb =
+      sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
+      sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
+    if (rawVerifiedDb) return rawVerifiedDb;
+  } catch (_) {}
 
   try {
     const sessionStr = localStorage.getItem("nexacare_session");
     if (sessionStr) {
       const s = JSON.parse(sessionStr);
       const u = s?.user;
-      const uCandidate =
-        sanitizeId(u?.nurseId) ||
-        sanitizeId(u?.nurse_id) ||
-        sanitizeId(u?.staffId) ||
-        sanitizeId(u?.staff_id);
-      if (uCandidate && uCandidate !== 24 && uCandidate !== currentAuthUserId) return uCandidate;
+      const uCandidate = sanitizeId(u?.nurseId) || sanitizeId(u?.nurse_id);
+      if (uCandidate) return uCandidate;
     }
-  } catch (_) { }
+  } catch (_) {}
 
   return 1;
 };
@@ -5751,26 +5972,71 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
     }
     if (params.status && params.status !== "All") queryParams.status = params.status;
     if (params.priority && params.priority !== "All") queryParams.priority = params.priority;
+    if (params.search && String(params.search).trim()) queryParams.search = String(params.search).trim();
     if (params.sort_by) queryParams.sort_by = params.sort_by;
     if (params.sort_order) queryParams.sort_order = params.sort_order;
+    const requestConfig = { params: queryParams, headers: { 'Cache-Control': 'no-cache' } };
 
     try {
-      return await api.get(`/nurses/${id}/tasks`, { params: queryParams });
+      return await api.get(`/nurses/${id}/tasks`, requestConfig);
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          const listRes = await api.get('/nurses', { params: { size: 10 } });
-          const items = listRes?.data?.items || listRes?.data || [];
-          if (Array.isArray(items) && items.length > 0) {
-            const fallbackNurse = items.find(n => n.id && Number(n.id) < 1000000) || items[0];
-            if (fallbackNurse?.id && Number(fallbackNurse.id) !== id) {
-              const fbId = Number(fallbackNurse.id);
-              localStorage.setItem('nexacare_current_nurse_db_id', String(fbId));
-              return await api.get(`/nurses/${fbId}/tasks`, { params: queryParams });
-            }
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
+            return await api.get(`/nurses/${verifiedDb}/tasks`, requestConfig);
           }
         } catch (_) {}
         return { data: { items: [], total: 0 } };
+      }
+      throw err;
+    }
+  });
+
+// GET /api/v1/nurses/all-tasks (Swagger: List All Assigned Tasks)
+// OperationId: get_all_nurse_tasks_api_v1_nurses_all_tasks_get
+export const listAllNurseTasksApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const hasExplicitNurse = nurseId !== undefined && nurseId !== null && String(nurseId).trim() !== "";
+    const resolvedId = hasExplicitNurse ? parseNurseId(nurseId) : null;
+    const queryParams = {};
+    if (resolvedId) queryParams.nurse_id = resolvedId;
+    if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
+    if (params.patient_id !== undefined && params.patient_id !== null && params.patient_id !== "") {
+      queryParams.patient_id = Number(params.patient_id);
+    }
+    if (params.status && params.status !== "All") queryParams.status = params.status;
+    if (params.priority && params.priority !== "All") queryParams.priority = params.priority;
+    if (params.search && String(params.search).trim()) queryParams.search = String(params.search).trim();
+    queryParams.sort_by = params.sort_by || "due_date";
+    queryParams.sort_order = params.sort_order || "desc";
+
+    const requestConfig = { params: queryParams, headers: { 'Cache-Control': 'no-cache' } };
+
+    try {
+      return await api.get(`/nurses/all-tasks`, requestConfig);
+    } catch (err) {
+      const status = err?.response?.status;
+      if ((status === 404 || status === 405 || status === 422) && resolvedId) {
+        const { nurse_id: _omitted, ...pathQueryParams } = queryParams;
+        try {
+          return await api.get(`/nurses/${resolvedId}/all-tasks`, {
+            params: pathQueryParams,
+            headers: { 'Cache-Control': 'no-cache' },
+          });
+        } catch (fallbackErr) {
+          if (fallbackErr?.response?.status === 404) {
+            return { data: { items: [], total: 0, total_tasks: 0, pending_tasks: 0, completed_tasks: 0, delayed_tasks: 0 } };
+          }
+          throw fallbackErr;
+        }
+      }
+      if (status === 404) {
+        return { data: { items: [], total: 0, total_tasks: 0, pending_tasks: 0, completed_tasks: 0, delayed_tasks: 0 } };
       }
       throw err;
     }
@@ -5835,8 +6101,11 @@ export const getNurseShiftDetailsApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/shift-details`, requestConfig);
           }
         } catch (_) {}
@@ -5867,8 +6136,11 @@ export const listNurseShiftsApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/shifts`, requestConfig);
           }
         } catch (_) {}
@@ -5948,8 +6220,11 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/attendance`, requestConfig);
           }
         } catch (_) {}
@@ -5976,8 +6251,11 @@ export const recordNurseAttendanceApi = async (nurseId, payload = {}) =>
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             const res = await api.post(`/nurses/${verifiedDb}/attendance`, formattedPayload);
             clearApiCache(`/nurses/${verifiedDb}/attendance`);
             return res;

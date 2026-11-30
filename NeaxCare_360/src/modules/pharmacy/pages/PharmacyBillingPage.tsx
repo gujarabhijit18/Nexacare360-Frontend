@@ -9,6 +9,12 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
+import {
+  PHARMACY_PAYMENT_MODES,
+  normalizeInvoicePaymentMode,
+  resolvePositiveDbId,
+  sanitizeBatchNumber,
+} from '../services/pharmacyInvoicePayload';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
@@ -291,7 +297,7 @@ export function PharmacyBillingPage() {
   const [editDiscount, setEditDiscount] = useState<number | ''>('');
   const [editTaxPercent, setEditTaxPercent] = useState<number | ''>(0);
   const [editPaymentStatus, setEditPaymentStatus] = useState<'Paid' | 'Pending' | 'Cancelled'>('Paid');
-  const [editPaymentMethod, setEditPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<string>('Cash');
   const [editItems, setEditItems] = useState<InvoiceItem[]>([]);
 
   // View Particular Invoice Details state
@@ -307,12 +313,15 @@ export function PharmacyBillingPage() {
     setEditPatientName(invoice.patientName);
     setEditTotalAmount(invoice.totalAmount);
     setEditDiscount(invoice.discount ?? 0);
+    setEditTaxPercent(invoice.taxPercent ?? 0);
     const rawStatus = String(invoice.paymentStatus || (invoice as any).payment_status || (invoice as any).status || 'Paid').toLowerCase();
-    const normalizedStatus: 'Paid' | 'Pending' | 'Cancelled' = rawStatus === 'paid' ? 'Paid' : rawStatus === 'cancelled' ? 'Cancelled' : 'Pending';
+    const normalizedStatus: 'Paid' | 'Pending' | 'Cancelled' = rawStatus === 'paid' ? 'Paid' : rawStatus === 'cancelled' || rawStatus === 'canceled' ? 'Cancelled' : 'Pending';
     setEditPaymentStatus(normalizedStatus);
 
-    const rawMethod = String(invoice.paymentMethod || (invoice as any).payment_method || (invoice as any).payment_mode || 'Cash').toLowerCase();
-    const normalizedMethod: 'Cash' | 'Card' | 'UPI' = rawMethod.includes('card') ? 'Card' : rawMethod.includes('upi') ? 'UPI' : 'Cash';
+    const normalizedMethod = normalizeInvoicePaymentMode(
+      invoice.paymentMethod || (invoice as any).payment_method || (invoice as any).payment_mode || 'Cash',
+      'Cash'
+    );
     setEditPaymentMethod(normalizedMethod);
 
     const initialEditItems = invoice.items && invoice.items.length > 0 ? invoice.items : (() => {
@@ -434,10 +443,17 @@ export function PharmacyBillingPage() {
           };
         });
 
-        const rawMode = String(item.payment_mode || item.payment_method || 'Cash').toLowerCase();
-        let paymentMethod: 'Cash' | 'Card' | 'UPI' = 'Cash';
-        if (rawMode.includes('card')) paymentMethod = 'Card';
-        else if (rawMode.includes('upi')) paymentMethod = 'UPI';
+        const paymentMethod = normalizeInvoicePaymentMode(
+          item.payment_mode || item.payment_method || 'Cash',
+          'Cash'
+        );
+        const rawViewStatus = String(item.payment_status ?? item.status ?? 'paid').trim().toLowerCase();
+        const mappedViewStatus: InvoiceStatus =
+          rawViewStatus === 'paid' || rawViewStatus === 'completed'
+            ? 'Paid'
+            : rawViewStatus === 'cancelled' || rawViewStatus === 'canceled'
+              ? 'Cancelled'
+              : 'Pending';
 
         const computedSubtotal = itemsList.reduce((sum: number, it: any) => sum + (it.unitPrice * it.quantity), 0);
         const rawSubtotal = Number(item.subtotal ?? item.subTotal ?? 0);
@@ -470,7 +486,7 @@ export function PharmacyBillingPage() {
           discountPercent: discountPercent || prev.discountPercent || 0,
           taxPercent: taxPercent || prev.taxPercent || 0,
           taxAmount: taxAmount || prev.taxAmount || 0,
-          paymentStatus: (item.payment_status === 'Paid' || String(item.status).toLowerCase() === 'paid') ? 'Paid' : 'Pending',
+          paymentStatus: mappedViewStatus,
           paymentMethod,
           items: itemsList.length > 0 ? itemsList : prev.items,
         }));
@@ -536,8 +552,11 @@ export function PharmacyBillingPage() {
             patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
             date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
             totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
-            paymentStatus: item.payment_status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending',
-            paymentMethod: (item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
+            paymentStatus: (() => {
+              const s = String(item.payment_status ?? item.status ?? 'paid').trim().toLowerCase();
+              return s === 'paid' || s === 'completed' ? 'Paid' : (s === 'cancelled' || s === 'canceled' ? 'Cancelled' : 'Pending');
+            })(),
+            paymentMethod: normalizeInvoicePaymentMode(item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash', 'Cash'),
           };
         }
       } catch {
@@ -741,8 +760,17 @@ export function PharmacyBillingPage() {
 
   const prefilled = location.state?.prefilledInvoice;
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState(prefilled?.prescriptionId ?? '');
+  const [selectedPrescriptionDbId, setSelectedPrescriptionDbId] = useState<number | null>(() =>
+    resolvePositiveDbId(prefilled?.prescriptionDbId)
+  );
   const [patientName, setPatientName] = useState(prefilled?.patientName ?? '');
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
+  const [selectedPatientId, setSelectedPatientId] = useState<number | null>(() => {
+    const direct = resolvePositiveDbId(prefilled?.patientId);
+    if (direct !== null) return direct;
+    const tagMatch = String(prefilled?.patientName || '').match(/\(#(\d+)\)/);
+    return tagMatch ? resolvePositiveDbId(tagMatch[1]) : null;
+  });
+  const [paymentMethod, setPaymentMethod] = useState<string>('Cash');
   const [paymentStatus, setPaymentStatus] = useState<InvoiceStatus>(INVOICE_PAYMENT_STATUS_OPTIONS[0]);
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (prefilled?.items && prefilled.items.length > 0) {
@@ -752,6 +780,13 @@ export function PharmacyBillingPage() {
   });
   const [taxPercent, setTaxPercent] = useState<number | ''>(0);
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [previewData, setPreviewData] = useState<{
+    patientName: string;
+    items: InvoiceItem[];
+    taxPercent: number;
+    discountPercent: number;
+  } | null>(null);
   const taxWarning =
     taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
       ? Number(taxPercent) < 0
@@ -847,6 +882,8 @@ export function PharmacyBillingPage() {
                 setDiscountPercent(0);
                 setValidationError(null);
                 if (!presId) {
+                  setSelectedPrescriptionDbId(null);
+                  setSelectedPatientId(null);
                   setPatientName('');
                   setItems([]);
                   return;
@@ -855,12 +892,21 @@ export function PharmacyBillingPage() {
                 const pres = prescriptions.find((p) => String(p.id) === String(presId));
                 if (!pres) return;
 
-                // Prefill patient name
-                const patientObj = patients.find(
-                  (p: any) => (p.name || `${p.first_name || ''} ${p.last_name || ''}`).toLowerCase() === pres.patientName.toLowerCase()
-                );
+                setSelectedPrescriptionDbId(resolvePositiveDbId(pres.dbId));
+
+                // Prefill patient name & ID cleanly
+                const patientObj =
+                  (pres.patientId
+                    ? patients.find((p: any) => resolvePositiveDbId(p.id ?? p.patient_id) === pres.patientId)
+                    : undefined) ||
+                  patients.find((p: any) => {
+                    const candidate = String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase();
+                    return candidate && candidate === pres.patientName.trim().toLowerCase();
+                  });
+                const resolvedPatId = resolvePositiveDbId(patientObj?.id ?? patientObj?.patient_id ?? pres.patientId);
+                setSelectedPatientId(resolvedPatId);
                 const prefilledPatientName = patientObj
-                  ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+                  ? `${patientObj.name || patientObj.full_name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim()} (#${patientObj.id ?? patientObj.patient_id})`
                   : pres.patientName;
                 setPatientName(prefilledPatientName);
 
@@ -961,16 +1007,22 @@ export function PharmacyBillingPage() {
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">{t('pharmacyBilling.patientName', 'Patient Name')}</label>
             <select
               value={patientName}
-              onChange={(e) => setPatientName(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setPatientName(val);
+                const idMatch = val.match(/\(#(\d+)\)/);
+                setSelectedPatientId(idMatch ? resolvePositiveDbId(idMatch[1]) : null);
+              }}
               disabled={!!selectedPrescriptionId}
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:cursor-not-allowed transition-all shadow-xs"
             >
               <option value="">{t('pharmacyBilling.selectPatient', 'Select Patient')}</option>
               {patients.map((p: any) => {
-                const fullName = p.name || `${p.first_name} ${p.last_name}`;
-                const value = `${fullName} (#${p.id})`;
+                const pid = p.id ?? p.patient_id;
+                const fullName = String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim();
+                const value = `${fullName} (#${pid})`;
                 return (
-                  <option key={p.id} value={value}>
+                  <option key={pid} value={value}>
                     {fullName}
                   </option>
                 );
@@ -982,12 +1034,20 @@ export function PharmacyBillingPage() {
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">{t('pharmacyBilling.paymentMethod', 'Payment Method')}</label>
             <select
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Card' | 'UPI')}
+              onChange={(e) => setPaymentMethod(e.target.value)}
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
             >
-              <option value="Cash">{t('pharmacyBilling.cash', 'Cash')}</option>
-              <option value="Card">{t('pharmacyBilling.card', 'Card')}</option>
-              <option value="UPI">{t('pharmacyBilling.upi', 'UPI')}</option>
+              {PHARMACY_PAYMENT_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {mode === 'Cash'
+                    ? t('pharmacyBilling.cash', 'Cash')
+                    : mode === 'Card'
+                      ? t('pharmacyBilling.card', 'Card')
+                      : mode === 'UPI'
+                        ? t('pharmacyBilling.upi', 'UPI')
+                        : mode}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -1292,7 +1352,9 @@ export function PharmacyBillingPage() {
           <div className="md:col-span-3 flex gap-2">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => {
+                if (isSubmitting) return;
                 if (!patientName.trim()) {
                   setValidationError('Please select or enter a Patient Name.');
                   return;
@@ -1332,16 +1394,26 @@ export function PharmacyBillingPage() {
                 setValidationError(null);
 
                 (async () => {
+                  setIsSubmitting(true);
                   try {
                     const discountPctVal = Number(discountPercent || 0);
                     const taxPctVal = Number(taxPercent || 0);
                     const discountVal = Number(((subtotal * discountPctVal) / 100).toFixed(2));
                     const taxVal = Number(((subtotal * taxPctVal) / 100).toFixed(2));
+                    const tagPatientMatch = patientName.match(/\(#(\d+)\)/);
+                    const resolvedPatientId =
+                      selectedPatientId ??
+                      (tagPatientMatch ? resolvePositiveDbId(tagPatientMatch[1]) : null);
+
+                    const snapshotItems = items.map((i) => ({ ...i }));
+                    const snapshotPatientName = patientName;
 
                     await addInvoice(
                       {
+                        patientId: resolvedPatientId ?? undefined,
                         patientName,
                         medicines: items.map((i) => `${i.medicineName} (${i.quantity})`).join(', '),
+                        subtotal,
                         totalAmount: total,
                         paymentMethod,
                         paymentStatus,
@@ -1354,17 +1426,27 @@ export function PharmacyBillingPage() {
                         const med = medicines.find((m) => String(m.id) === String(i.medicineId));
                         return {
                           medicineId: i.medicineId,
+                          medicineName: i.medicineName || med?.name,
                           quantity: i.quantity,
                           unitPrice: i.unitPrice,
-                          batchNumber: med?.batchNumber || (med as any)?.batch_number,
+                          batchNumber: sanitizeBatchNumber(med?.batchNumber || (med as any)?.batch_number),
                         };
                       }),
-                      selectedPrescriptionId || undefined
+                      selectedPrescriptionId || undefined,
+                      selectedPrescriptionDbId
                     );
 
+                    setPreviewData({
+                      patientName: snapshotPatientName,
+                      items: snapshotItems,
+                      taxPercent: taxPctVal,
+                      discountPercent: discountPctVal,
+                    });
                     toast.success('Invoice created successfully!');
                     setShowPreview(true);
                     setSelectedPrescriptionId('');
+                    setSelectedPrescriptionDbId(null);
+                    setSelectedPatientId(null);
                     setPatientName('');
                     setItems([]);
                     setTaxPercent(0);
@@ -1374,13 +1456,15 @@ export function PharmacyBillingPage() {
                     const errMsg = getApiErrorMessage(err) || 'Failed to create invoice. Please check details.';
                     setValidationError(errMsg);
                     toast.error(errMsg);
+                  } finally {
+                    setIsSubmitting(false);
                   }
                 })();
               }}
-              className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white text-xs font-extrabold shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 w-full"
+              className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white text-xs font-extrabold shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 w-full disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Receipt size={15} />
-              {t('pharmacyBilling.generateInvoice', 'Generate Invoice')}
+              {isSubmitting ? <Loader2 size={15} className="animate-spin" /> : <Receipt size={15} />}
+              {isSubmitting ? t('pharmacyBilling.generatingInvoice', 'Generating Invoice...') : t('pharmacyBilling.generateInvoice', 'Generate Invoice')}
             </button>
           </div>
         </div>
@@ -1556,12 +1640,14 @@ export function PharmacyBillingPage() {
                     <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">{t('pharmacyBilling.paymentMethod', 'Payment Method')}</label>
                     <select
                       value={editPaymentMethod}
-                      onChange={(e) => setEditPaymentMethod(e.target.value as any)}
+                      onChange={(e) => setEditPaymentMethod(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-semibold"
                     >
-                      <option value="Cash">Cash</option>
-                      <option value="Card">Card</option>
-                      <option value="UPI">UPI</option>
+                      {PHARMACY_PAYMENT_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {mode}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1737,17 +1823,24 @@ export function PharmacyBillingPage() {
                 try {
                   const medicinesStr = editItems.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
                   const calculatedSubtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
-                  const taxVal = (calculatedSubtotal * Number(editTaxPercent || 0)) / 100;
+                  const taxPctVal = Number(editTaxPercent || 0);
+                  const taxVal = Number(((calculatedSubtotal * taxPctVal) / 100).toFixed(2));
                   const discountVal = Number(editDiscount || 0);
+                  const discountPctVal = calculatedSubtotal > 0
+                    ? Math.min(100, Math.max(0, Number(((discountVal / calculatedSubtotal) * 100).toFixed(2))))
+                    : 0;
                   const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
 
                   await updateInvoice(
                     editingInvoice.id,
                     {
+                      patientId: editingInvoice.patientId,
                       patientName: editPatientName,
                       totalAmount: finalTotal,
                       discount: discountVal,
-                      taxPercent: Number(editTaxPercent || 0),
+                      discountPercent: discountPctVal,
+                      taxPercent: taxPctVal,
+                      taxAmount: taxVal,
                       paymentStatus: editPaymentStatus as any,
                       paymentMethod: editPaymentMethod as any,
                       medicines: medicinesStr,
@@ -1771,26 +1864,34 @@ export function PharmacyBillingPage() {
 
       <InvoiceModal
         open={showPreview}
-        patientName={patientName}
-        items={items}
-        taxPercent={Number(taxPercent)}
-        discountPercent={Number(discountPercent)}
-        onClose={() => setShowPreview(false)}
+        patientName={previewData?.patientName ?? patientName}
+        items={previewData?.items ?? items}
+        taxPercent={previewData?.taxPercent ?? Number(taxPercent)}
+        discountPercent={previewData?.discountPercent ?? Number(discountPercent)}
+        onClose={() => {
+          setShowPreview(false);
+          setPreviewData(null);
+        }}
         onDownload={() => {
           if (invoices.length > 0) {
             handleDownloadInvoice(invoices[0]);
           } else {
+            const pItems = previewData?.items ?? items;
+            const pPatient = previewData?.patientName ?? patientName;
+            const pTax = previewData?.taxPercent ?? Number(taxPercent);
+            const pDisc = previewData?.discountPercent ?? Number(discountPercent);
+            const pSub = pItems.reduce((s, it) => s + Number(it.unitPrice || 0) * Number(it.quantity || 1), 0);
             handleDownloadInvoice({
               id: `INV-TEMP-${Date.now()}`,
-              patientName,
-              medicines: items.map((it) => `${it.medicineName} (${it.quantity})`).join(', '),
-              totalAmount: total,
+              patientName: pPatient,
+              medicines: pItems.map((it) => `${it.medicineName} (${it.quantity})`).join(', '),
+              totalAmount: Math.max(0, pSub + (pSub * pTax) / 100 - (pSub * pDisc) / 100),
               paymentMethod,
               paymentStatus,
               date: new Date().toISOString().split('T')[0],
-              discount: (subtotal * Number(discountPercent)) / 100,
-              taxPercent: Number(taxPercent),
-              items,
+              discount: (pSub * pDisc) / 100,
+              taxPercent: pTax,
+              items: pItems,
             });
           }
         }}

@@ -102,11 +102,26 @@ import {
 import { isAppointmentBeforeScheduledTime } from '@/modules/reception/services/checkInService';
 import { OfflineCachedDataNotice } from '@/components/common/OfflineCachedDataNotice';
 import {
+  createTempAppointmentId,
+  deleteOfflineAppointment,
+  enqueueOfflineMutation,
   getOfflineMetadata,
   readOfflineAppointments,
+  readOfflineDoctors,
+  readOfflinePatients,
   saveOfflineAppointments,
+  saveOfflineDoctors,
+  saveOfflineDoctorSchedule,
+  saveOfflinePatients,
+  readOfflineDoctorSchedule,
 } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
+import {
+  DEFAULT_OFFLINE_SLOTS,
+  expandDoctorScheduleToSlots,
+  filterFreeAppointmentSlots,
+  isAppointmentSlotTaken,
+} from '@/components/appointments/appointmentSlotUtils';
 
 
 const APPOINTMENT_STATUS_I18N_KEY: Record<string, string> = {
@@ -559,6 +574,7 @@ export const AppointmentsPage: React.FC = () => {
     'idle' | 'available' | 'not_available' | 'fully_booked'
   >('idle');
   const [rescheduleLoadingSlots, setRescheduleLoadingSlots] = useState(false);
+  const [rescheduleUsingProvisionalSlots, setRescheduleUsingProvisionalSlots] = useState(false);
   const rescheduleAppointmentsRef = useRef<Appointment[]>([]);
 
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -910,6 +926,21 @@ export const AppointmentsPage: React.FC = () => {
 
 
   const loadDropdownData = useCallback(async () => {
+    if (isBrowserOffline()) {
+      const [cachedPatients, cachedDoctors] = await Promise.all([
+        readOfflinePatients(),
+        readOfflineDoctors(),
+      ]);
+      if (cachedPatients.length) {
+        setDbPatients(cachedPatients);
+        setSelectedPatientId(String(cachedPatients[0].id));
+      }
+      if (cachedDoctors.length) {
+        setDbDoctors(cachedDoctors);
+        setSelectedDoctorId(String(cachedDoctors[0].id));
+      }
+      return;
+    }
     try {
       const [patientsRes, allDoctors, departmentsRes] = await Promise.all([
         listPatientsApi({ page: 1, size: 1000 }),
@@ -921,12 +952,14 @@ export const AppointmentsPage: React.FC = () => {
         setDbPatients(patientsRes.data.items);
         if (patientsRes.data.items.length > 0) {
           setSelectedPatientId(String(patientsRes.data.items[0].id));
+          void saveOfflinePatients(patientsRes.data.items);
         }
       }
 
       if (allDoctors.length > 0) {
         setDbDoctors(allDoctors);
         setSelectedDoctorId(String(allDoctors[0].id));
+        void saveOfflineDoctors(allDoctors as Record<string, unknown>[]);
       }
 
       if (departmentsRes?.success && (departmentsRes?.data?.items || (departmentsRes as any)?.items)) {
@@ -1081,6 +1114,12 @@ export const AppointmentsPage: React.FC = () => {
       setAppointmentsList(cached);
       setTotalItems(cached.length);
       setTotalPages(Math.max(1, Math.ceil(cached.length / pageSize)));
+      const [cachedPatients, cachedDoctors] = await Promise.all([
+        readOfflinePatients(),
+        readOfflineDoctors(),
+      ]);
+      if (cachedPatients.length) setDbPatients(cachedPatients);
+      if (cachedDoctors.length) setDbDoctors(cachedDoctors);
       return true;
     };
 
@@ -1941,6 +1980,57 @@ export const AppointmentsPage: React.FC = () => {
         appointment_time: formattedTime,
       };
 
+      const bookOffline = async () => {
+        const doctor = dbDoctors.find((d) => String(d.id) === String(selectedDoctorId));
+        const doctorName = doctor
+          ? `Dr. ${doctor.first_name || ''} ${doctor.last_name || ''}`.trim()
+          : '';
+        if (
+          isAppointmentSlotTaken(appointmentsList, {
+            doctorId: selectedDoctorId,
+            date: payload.appointment_date,
+            slot: formattedTime,
+            doctorName,
+          })
+        ) {
+          showStatus(t('bookAppointment.errors.slotBooked'), 'error');
+          return;
+        }
+        const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+        const localId = createTempAppointmentId();
+        const local = mapApiAppointmentToFrontend(
+          {
+            id: localId,
+            patient_id: payload.patient_id,
+            doctor_id: payload.doctor_id,
+            appointment_date: payload.appointment_date,
+            appointment_time: payload.appointment_time,
+            status: 'scheduled',
+            notes,
+          },
+          lookups,
+          { preserveScheduledStatus: true }
+        );
+        await saveOfflineAppointments([local]);
+        await enqueueOfflineMutation({
+          entity: 'appointments',
+          action: 'create',
+          apiKind: 'create',
+          localId,
+          payload,
+        });
+        showStatus('Saved on this device. It will sync when you are back online.', 'success');
+        setShowAddModal(false);
+        setTime('11:00 AM');
+        setNotes('');
+        await fetchAppointmentsData();
+      };
+
+      if (isBrowserOffline()) {
+        await bookOffline();
+        return;
+      }
+
       const res = await createAppointmentApi(payload);
       if (res?.success) {
         showStatus(res.message || t('appointmentManagement.toasts.booked'), 'success');
@@ -1954,7 +2044,46 @@ export const AppointmentsPage: React.FC = () => {
         showStatus(res?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
+      if (isNetworkFailureError(err) || isBrowserOffline()) {
+        try {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          const localId = createTempAppointmentId();
+          const formattedTimeFallback = time.trim();
+          const payload = {
+            patient_id: parseInt(selectedPatientId, 10),
+            doctor_id: parseInt(selectedDoctorId, 10),
+            appointment_date: formatDateString(selectedDate),
+            appointment_time: formattedTimeFallback,
+          };
+          await saveOfflineAppointments([
+            mapApiAppointmentToFrontend(
+              {
+                id: localId,
+                ...payload,
+                status: 'scheduled',
+                notes,
+              },
+              lookups,
+              { preserveScheduledStatus: true }
+            ),
+          ]);
+          await enqueueOfflineMutation({
+            entity: 'appointments',
+            action: 'create',
+            apiKind: 'create',
+            localId,
+            payload,
+          });
+          showStatus('Saved on this device. It will sync when you are back online.', 'success');
+          setShowAddModal(false);
+          await fetchAppointmentsData();
+          return;
+        } catch {
+          showStatus(err?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
+        }
+      } else {
+        showStatus(err?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
+      }
     } finally {
       setLoading(false);
     }
@@ -2322,6 +2451,35 @@ export const AppointmentsPage: React.FC = () => {
         reschedulePayload.doctor_id = parseInt(rescheduleDoctorId, 10);
       }
 
+      if (isBrowserOffline()) {
+        await saveOfflineAppointments([
+          {
+            ...selectedApptDetails,
+            date: rescheduleDate,
+            time: rescheduleTime,
+            doctorId: doctorIdStr || selectedApptDetails.doctorId,
+            doctorName: doctorName || selectedApptDetails.doctorName,
+            notes: rescheduleNotes || selectedApptDetails.notes,
+          },
+        ]);
+        await enqueueOfflineMutation({
+          entity: 'appointments',
+          action: 'update',
+          apiKind: 'reschedule',
+          localId: apptId,
+          payload: reschedulePayload,
+        });
+        showStatus('Saved on this device. It will sync when you are back online.', 'success');
+        setSelectedApptDetails(null);
+        setShowRescheduleModal(false);
+        setRescheduleDate('');
+        setRescheduleTime('');
+        setRescheduleNotes('');
+        setRescheduleDoctorId('');
+        await fetchAppointmentsData();
+        return;
+      }
+
       const res = await rescheduleAppointmentApi(reschedulePayload);
       if (res?.success) {
         // If doctor was updated, ensure doctor_id is synced via update API if needed
@@ -2393,6 +2551,25 @@ export const AppointmentsPage: React.FC = () => {
 
     try {
       setLoading(true);
+      if (isBrowserOffline()) {
+        const current = appointmentsList.find((a) => String(a.id) === String(apptId));
+        if (current) {
+          await saveOfflineAppointments([{ ...current, notes: trimmedNotes }]);
+        }
+        await enqueueOfflineMutation({
+          entity: 'appointments',
+          action: 'update',
+          apiKind: 'update',
+          localId: apptId,
+          payload: { notes: trimmedNotes },
+        });
+        showStatus('Saved on this device. It will sync when you are back online.', 'success');
+        setSelectedApptDetails(null);
+        setShowUpdateModal(false);
+        setUpdateNotes('');
+        await fetchAppointmentsData();
+        return;
+      }
       const res = await updateAppointmentApi(parseInt(apptId, 10), { notes: trimmedNotes });
       if (res?.success) {
         showStatus(t('appointmentManagement.toasts.updated'), 'success');
@@ -2415,6 +2592,19 @@ export const AppointmentsPage: React.FC = () => {
   const handleDelete = async (apptId: string) => {
     try {
       setLoading(true);
+      if (isBrowserOffline()) {
+        await deleteOfflineAppointment(apptId);
+        await enqueueOfflineMutation({
+          entity: 'appointments',
+          action: 'delete',
+          apiKind: 'delete',
+          localId: apptId,
+        });
+        showStatus('Removed on this device. It will sync when you are back online.', 'success');
+        setSelectedApptDetails(null);
+        await fetchAppointmentsData();
+        return;
+      }
       const res = await deleteAppointmentApi(parseInt(apptId, 10));
       if (res?.success) {
         showStatus(t('appointmentManagement.toasts.deleted'), 'success');
@@ -2552,6 +2742,7 @@ export const AppointmentsPage: React.FC = () => {
     if (!rescheduleDoctorId || !rescheduleDate) {
       setRescheduleSlotStatus('idle');
       setRescheduleAvailableSlots([]);
+      setRescheduleUsingProvisionalSlots(false);
       return;
     }
 
@@ -2559,103 +2750,30 @@ export const AppointmentsPage: React.FC = () => {
     if (doctorFromDb?.availability_status === 'on_leave') {
       setRescheduleSlotStatus('not_available');
       setRescheduleAvailableSlots([]);
+      setRescheduleUsingProvisionalSlots(false);
       return;
     }
 
     setRescheduleLoadingSlots(true);
     setRescheduleSlotStatus('idle');
     setRescheduleAvailableSlots([]);
+    setRescheduleUsingProvisionalSlots(false);
 
-    try {
-      const scheduleRes = await getDoctorScheduleApi(rescheduleDoctorId);
+    const doctorName = doctorFromDb
+      ? `Dr. ${doctorFromDb.first_name || ''} ${doctorFromDb.last_name || ''}`.trim()
+      : '';
+    const todayStr = formatDateString(new Date());
+    const currentApptId = selectedApptDetails?.id;
 
-      let rawSlots: string[] = [];
-      const seen = new Set<string>();
-
-      // Doctor schedule API slots (working hours & slot duration)
-      if (scheduleRes?.data) {
-        const slotsData = Array.isArray(scheduleRes.data) ? scheduleRes.data : [];
-        const dateObj = new Date(rescheduleDate);
-        // Support both standard 0-indexed (0=Mon...6=Sun) and 1-indexed (1=Mon...7=Sun)
-        const jsDay = dateObj.getDay();
-        const apiDay0 = (jsDay + 6) % 7;
-        const apiDay1 = jsDay === 0 ? 7 : jsDay;
-        const daySlots = slotsData.filter((s: any) => s.day_of_week === apiDay0 || s.day_of_week === apiDay1);
-
-        for (const slot of daySlots) {
-          if (!slot.start_time || !slot.end_time) continue;
-          const startParts = slot.start_time.split(':');
-          const endParts = slot.end_time.split(':');
-          const duration = slot.slot_duration_minutes || 30;
-
-          let currentMin = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
-          const endMin = parseInt(endParts[0], 10) * 60 + parseInt(endParts[1], 10);
-
-          while (currentMin < endMin) {
-            const h = Math.floor(currentMin / 60);
-            const m = currentMin % 60;
-            const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
-            const display = convertRescheduleSlotTo12h(timeStr);
-            if (display) {
-              const key = normalizeRescheduleSlot(display);
-              if (key && !seen.has(key)) {
-                seen.add(key);
-                rawSlots.push(display);
-              }
-            }
-            currentMin += duration;
-          }
-        }
-      }
-
-      // Fallback: If no custom schedule entries set, generate default working slots (09:00 AM - 05:00 PM)
-      if (rawSlots.length === 0) {
-        const defaultTimes = [
-          "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
-          "12:00 PM", "12:30 PM", "02:00 PM", "02:30 PM", "03:00 PM", "03:30 PM",
-          "04:00 PM", "04:30 PM", "05:00 PM"
-        ];
-        for (const display of defaultTimes) {
-          const key = normalizeRescheduleSlot(display);
-          if (key && !seen.has(key)) {
-            seen.add(key);
-            rawSlots.push(display);
-          }
-        }
-      }
-
-      rawSlots.sort((a, b) => normalizeRescheduleSlot(a).localeCompare(normalizeRescheduleSlot(b)));
-
-      const doctorName = doctorFromDb
-        ? `Dr. ${doctorFromDb.first_name || ''} ${doctorFromDb.last_name || ''}`.trim()
-        : '';
-
-      const currentApptId = selectedApptDetails?.id;
-      const freeSlots = rawSlots.filter((slot) => {
-        const isBooked = rescheduleAppointmentsRef.current.some((appt) => {
-          if (currentApptId && String(appt.id) === String(currentApptId)) return false;
-          const sameDoctor =
-            String(appt.doctorId) === String(rescheduleDoctorId) ||
-            (doctorName &&
-              appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
-          return (
-            sameDoctor &&
-            appt.date === rescheduleDate &&
-            normalizeRescheduleSlot(appt.time) === normalizeRescheduleSlot(slot) &&
-            appt.status !== 'Cancelled'
-          );
-        });
-        return !isBooked;
+    const applyRescheduleSlots = (rawSlots: string[], provisional: boolean) => {
+      const filteredSlots = filterFreeAppointmentSlots(rawSlots, rescheduleAppointmentsRef.current, {
+        doctorId: String(rescheduleDoctorId),
+        date: rescheduleDate,
+        doctorName,
+        ignoreAppointmentId: currentApptId,
+        todayStr,
       });
-
-      const todayStr = formatDateString(new Date());
-      const isToday = rescheduleDate === todayStr;
-      const now = new Date();
-      const currentTime24h = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const filteredSlots = isToday
-        ? freeSlots.filter((slot) => normalizeRescheduleSlot(slot) > currentTime24h)
-        : freeSlots;
-
+      setRescheduleUsingProvisionalSlots(provisional && filteredSlots.length > 0);
       if (filteredSlots.length === 0) {
         setRescheduleSlotStatus('fully_booked');
         setRescheduleAvailableSlots([]);
@@ -2663,8 +2781,42 @@ export const AppointmentsPage: React.FC = () => {
         setRescheduleSlotStatus('available');
         setRescheduleAvailableSlots(filteredSlots);
       }
+    };
+
+    try {
+      if (!isBrowserOffline()) {
+        const scheduleRes = await getDoctorScheduleApi(rescheduleDoctorId);
+        const slotsData = Array.isArray(scheduleRes?.data) ? scheduleRes.data : [];
+        if (slotsData.length > 0) {
+          void saveOfflineDoctorSchedule(rescheduleDoctorId, slotsData);
+        }
+        let rawSlots = expandDoctorScheduleToSlots(slotsData, rescheduleDate);
+        if (rawSlots.length === 0) {
+          rawSlots = [...DEFAULT_OFFLINE_SLOTS];
+        }
+        applyRescheduleSlots(rawSlots, false);
+        return;
+      }
+
+      const cached = await readOfflineDoctorSchedule(rescheduleDoctorId);
+      if (cached && cached.length > 0) {
+        const rawSlots = expandDoctorScheduleToSlots(cached, rescheduleDate);
+        if (rawSlots.length > 0) {
+          applyRescheduleSlots(rawSlots, false);
+          return;
+        }
+      }
+      applyRescheduleSlots([...DEFAULT_OFFLINE_SLOTS], true);
     } catch (e) {
       console.warn('Error fetching slots:', e);
+      if (isNetworkFailureError(e) || isBrowserOffline()) {
+        const cached = await readOfflineDoctorSchedule(rescheduleDoctorId);
+        const rawSlots = cached?.length
+          ? expandDoctorScheduleToSlots(cached, rescheduleDate)
+          : [...DEFAULT_OFFLINE_SLOTS];
+        applyRescheduleSlots(rawSlots, !cached?.length);
+        return;
+      }
       setRescheduleSlotStatus('not_available');
       setRescheduleAvailableSlots([]);
     } finally {
@@ -4572,6 +4724,15 @@ export const AppointmentsPage: React.FC = () => {
                       <span className="text-xs text-neutral-500 dark:text-neutral-400">{t('appointmentManagement.modals.loadingSlots')}</span>
                     </div>
                   ) : rescheduleSlotStatus === 'available' ? (
+                    <div className="space-y-2">
+                      {rescheduleUsingProvisionalSlots && (
+                        <p className="text-[10px] text-amber-700 dark:text-amber-300 font-medium bg-amber-50 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-500/20 rounded-xl px-3 py-2">
+                          {t(
+                            'bookAppointment.slotStatus.provisional',
+                            'Showing standard 9:00 AM–5:00 PM hours. This doctor’s saved schedule was not available offline.'
+                          )}
+                        </p>
+                      )}
                     <select
                       required
                       value={rescheduleTime}
@@ -4585,6 +4746,7 @@ export const AppointmentsPage: React.FC = () => {
                         </option>
                       ))}
                     </select>
+                    </div>
                   ) : rescheduleSlotStatus === 'not_available' ? (
                     <p className="text-xs text-amber-600 font-medium bg-amber-50 dark:bg-amber-500/10 border border-amber-100 rounded-xl px-3 py-2">
                       {t('appointmentManagement.modals.doctorNotAvailable')}

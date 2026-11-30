@@ -11,6 +11,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken, downloadMedicineBulkTemplateApi, uploadMedicinesBulkApi, exportMedicinesApi, clearApiCache } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import { resolveBackendLowStockCount } from '../services/pharmacyInventoryMixRules';
 import type { Medicine, MedicineStatus } from '../types';
 import { translatePharmacyCategory } from '../i18n';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
@@ -205,6 +206,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     medicines,
     lowStockAlerts,
     lowStockCount: contextLowStockCount,
+    lowStockApiSynced,
+    inventoryOverview,
     expiryAlerts,
     expiryCount: contextExpiryCount,
     totalMedicinesCount,
@@ -1087,22 +1090,18 @@ const totalMedsCount = useMemo(() => {
   return medicines.length;
 }, [totalMedicinesCount, medicines]);
 
-const lowStockCount = useMemo(() => {
-  if (typeof contextLowStockCount === 'number' && contextLowStockCount > 0) {
-    return contextLowStockCount;
-  }
-  if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-    return lowStockAlerts.length;
-  }
-  const liveCount = medicines.filter((m) => {
-    const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m, expiryAlerts);
-    return isLowStock || isOutOfStock;
-  }).length;
-  if (liveCount > 0) {
-    return liveCount;
-  }
-  return typeof contextLowStockCount === 'number' ? contextLowStockCount : 0;
-}, [contextLowStockCount, lowStockAlerts, medicines]);
+const lowStockCount = useMemo(
+  () =>
+    resolveBackendLowStockCount({
+      contextLowStockCount,
+      contextLowStockSynced: lowStockApiSynced,
+      inventoryOverview,
+      lowStockAlerts,
+      medicines,
+      isApiMode: hasApiAccessToken(),
+    }),
+  [contextLowStockCount, lowStockApiSynced, inventoryOverview, lowStockAlerts, medicines]
+);
 
 const expiryAlertCount = useMemo(() => {
   if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {

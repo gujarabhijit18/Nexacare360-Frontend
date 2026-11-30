@@ -10,14 +10,6 @@ import { initOfflineSync } from './offline'
 initNetworkConnectivity()
 initOfflineSync()
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/push-sw.js', { scope: '/' }).catch((err) => {
-      console.warn('Service worker registration failed:', err)
-    })
-  })
-}
-
 const savedTheme = localStorage.getItem('nexacare_theme')
 if (savedTheme === 'dark') {
   document.documentElement.classList.add('dark')
