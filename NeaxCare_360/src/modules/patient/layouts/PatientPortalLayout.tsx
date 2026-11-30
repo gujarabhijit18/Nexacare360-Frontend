@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Menu, Heart } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -14,15 +14,27 @@ export function PatientPortalLayout() {
   const mainScrollRef = useRef<HTMLElement>(null);
   useRegisterScrollLockRoot(mainScrollRef);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    root.classList.remove('dark');
+    return () => {
+      const savedTheme = localStorage.getItem('nexacare_theme');
+      if (wasDark || savedTheme === 'dark') {
+        root.classList.add('dark');
+      }
+    };
+  }, []);
+
   return (
-    <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-slate-50/90 text-slate-900 min-w-0">
+    <div className="patient-portal-scope flex h-[100dvh] min-h-0 overflow-hidden bg-slate-50 text-slate-900 min-w-0">
       {/* Desktop Sidebar */}
       {!isMobile && <PatientSidebar />}
 
       {/* Mobile Drawer */}
       {isMobile && (
         <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-          <SheetContent side="left" className="p-0 w-72 max-w-[85vw] bg-white border-r border-slate-200">
+          <SheetContent side="left" className="patient-portal-scope p-0 w-72 max-w-[85vw] bg-white border-r border-slate-200 text-slate-900">
             <SheetTitle className="sr-only">Patient Portal Navigation</SheetTitle>
             <PatientSidebar mobile onNavigate={() => setMobileNav(false)} />
           </SheetContent>
@@ -30,10 +42,10 @@ export function PatientPortalLayout() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden overflow-x-clip bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-50/30 via-slate-50 to-slate-100/50">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden overflow-x-clip bg-slate-50">
         {/* Mobile top bar */}
         {isMobile && (
-          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200 lg:hidden bg-white/95 backdrop-blur-md shrink-0 min-w-0 shadow-sm">
+          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200 lg:hidden bg-white shrink-0 min-w-0 shadow-sm">
             <div className="flex items-center gap-2.5">
               <Button
                 variant="ghost"

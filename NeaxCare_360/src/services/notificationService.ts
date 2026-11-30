@@ -13,7 +13,7 @@ import {
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
-  'https://api-testing.nexacare360.com//api/v1';
+  'https://127.0.0.1:8000//api/v1';
 
 const createNotificationApi = () => {
   const instance = axios.create({

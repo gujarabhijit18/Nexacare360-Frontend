@@ -22,7 +22,7 @@ export function NotificationCard({ notification }: { notification: NotificationI
       className={`p-4 sm:p-5 rounded-2xl border transition-all duration-200 min-w-0 ${
         notification.read
           ? 'border-slate-200/80 bg-white hover:border-slate-300'
-          : 'border-indigo-200/80 bg-gradient-to-r from-indigo-50/50 via-white to-white shadow-sm'
+          : 'border-indigo-200 bg-indigo-50/30 shadow-sm'
       }`}
     >
       <div className="flex gap-3.5">

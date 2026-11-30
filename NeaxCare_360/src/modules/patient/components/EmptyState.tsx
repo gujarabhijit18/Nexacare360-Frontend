@@ -17,9 +17,9 @@ export function EmptyState({
   icon: Icon = Inbox,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 sm:py-16 px-6 text-center rounded-3xl border border-dashed border-slate-200/90 bg-gradient-to-b from-white to-slate-50/50 min-w-0 w-full shadow-xs">
+    <div className="flex flex-col items-center justify-center py-12 sm:py-16 px-6 text-center rounded-3xl border border-dashed border-slate-200/90 bg-white min-w-0 w-full shadow-xs">
       <div className="relative mb-4">
-        <div className="h-16 w-16 rounded-2xl bg-gradient-to-tr from-indigo-50 to-indigo-100/60 border border-indigo-100 flex items-center justify-center shadow-inner">
+        <div className="h-16 w-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-inner">
           <Icon size={26} className="text-indigo-600/80" />
         </div>
         <div className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-white shadow-xs border border-indigo-100 flex items-center justify-center text-indigo-500">

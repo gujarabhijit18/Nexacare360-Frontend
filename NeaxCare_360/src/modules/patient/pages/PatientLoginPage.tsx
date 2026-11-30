@@ -558,7 +558,7 @@ export function PatientLoginPage() {
       <div className="flex min-h-[100dvh] w-full flex-col bg-[#F3F4F6] lg:w-1/2">
         {/* Mobile Header (Hidden on Desktop) */}
         <div className="flex items-center gap-2 bg-[#5B9DC5] p-5 text-white lg:hidden">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white/20 backdrop-blur shadow-sm">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white/25 shadow-sm">
             <span className="text-lg font-bold leading-none tracking-tight">N</span>
           </div>
           <span className="text-xl font-bold tracking-tight">NexaCare</span>

@@ -78,7 +78,7 @@ export function QuickActionButton({
           {label}
         </span>
         {description && (
-          <span className="text-[11px] text-slate-400 block truncate font-medium mt-0.5">
+          <span className="text-[11px] text-slate-500 block truncate font-medium mt-0.5">
             {description}
           </span>
         )}

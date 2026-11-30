@@ -72,7 +72,7 @@ export type PatientLoginFormCardProps = {
 };
 
 const INPUT_CLASS =
-  'w-full h-[52px] rounded-xl border border-neutral-200/80 bg-white/60 backdrop-blur-md pl-11 pr-4 text-[15px] text-neutral-800 placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 hover:bg-white hover:border-neutral-300';
+  'w-full h-[52px] rounded-xl border border-neutral-200 bg-white pl-11 pr-4 text-[15px] text-neutral-800 placeholder:text-neutral-400 outline-none transition-all duration-300 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 hover:border-neutral-300';
 
 const BTN_PRIMARY =
   'group relative flex h-[52px] w-full overflow-hidden items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 bg-[length:200%_100%] text-[15px] font-bold text-white shadow-[0_4px_14px_0_rgb(79,70,229,0.39)] transition-all duration-500 hover:bg-[100%_0] hover:shadow-[0_6px_20px_rgba(79,70,229,0.23)] hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-[length:200%_100%] disabled:hover:shadow-none';
@@ -119,7 +119,7 @@ function MessageAlerts({ successMessage, error }: { successMessage: string; erro
             <div
               role="status"
               aria-live="polite"
-              className="flex items-start gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/80 backdrop-blur-sm p-3.5 text-sm font-medium text-emerald-800 shadow-sm"
+              className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800 shadow-sm"
             >
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" aria-hidden />
               <span className="min-w-0 break-words pt-0.5">{successMessage}</span>
@@ -129,7 +129,7 @@ function MessageAlerts({ successMessage, error }: { successMessage: string; erro
             <div
               role="alert"
               aria-live="assertive"
-              className="flex items-start gap-3 rounded-xl border border-rose-300/80 bg-rose-50/90 backdrop-blur-sm p-3.5 text-sm font-semibold text-rose-800 shadow-sm"
+              className="flex items-start gap-3 rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-sm font-semibold text-rose-800 shadow-sm"
             >
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" aria-hidden />
               <span className="min-w-0 break-words pt-0.5">{error}</span>
@@ -143,7 +143,7 @@ function MessageAlerts({ successMessage, error }: { successMessage: string; erro
 
 function QuickTipsSection() {
   return (
-    <div className="mt-8 rounded-2xl bg-gradient-to-br from-violet-50/50 to-purple-50/50 p-5 text-[13.5px] text-indigo-900/80 border border-indigo-100/50 backdrop-blur-sm">
+    <div className="mt-8 rounded-2xl bg-violet-50/60 p-5 text-[13.5px] text-indigo-950 border border-indigo-100">
       <div className="flex items-center gap-2 mb-3">
         <div className="bg-white/80 p-1.5 rounded-lg shadow-sm border border-indigo-100">
           <ShieldCheck size={16} className="text-indigo-600" />
@@ -368,18 +368,14 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
 
   const displayedOtpError = formatOtpErrorMessage(error, isOtpMode && otpSent);
   const readonlyFieldClass =
-    'w-full h-[52px] rounded-xl border border-neutral-200/80 bg-neutral-100/80 backdrop-blur-md pl-11 pr-4 text-[15px] font-medium text-neutral-700 outline-none cursor-default';
+  'w-full h-[52px] rounded-xl border border-neutral-200 bg-neutral-100 pl-11 pr-4 text-[15px] font-medium text-neutral-700 outline-none cursor-default';
 
   return (
     <motion.article
       {...cardMotion}
-      className="relative w-full overflow-hidden rounded-[28px] border border-white/60 bg-white/70 p-6 sm:p-10 shadow-[0_8px_40px_rgba(0,0,0,0.06)] backdrop-blur-xl"
+      className="relative w-full overflow-hidden rounded-[28px] border border-neutral-200 bg-white p-6 sm:p-10 shadow-[0_8px_40px_rgba(0,0,0,0.06)]"
       aria-labelledby="patient-login-title"
     >
-      {/* Decorative ambient gradients */}
-      <div className="pointer-events-none absolute -left-24 -top-24 h-48 w-48 rounded-full bg-indigo-400/15 blur-3xl" />
-      <div className="pointer-events-none absolute -right-24 -bottom-24 h-48 w-48 rounded-full bg-purple-400/15 blur-3xl" />
-
       <AnimatePresence mode="wait">
         {authView === 'signin' ? (
           <motion.div
@@ -391,7 +387,7 @@ export function PatientLoginFormCard(props: PatientLoginFormCardProps) {
             className="relative z-10"
           >
             <div className="mb-8" role="tablist" aria-label="Sign in method">
-              <div className="relative flex w-full rounded-xl bg-neutral-100/50 p-1.5 backdrop-blur-md border border-white/60 shadow-inner">
+              <div className="relative flex w-full rounded-xl bg-neutral-100 p-1.5 border border-neutral-200 shadow-inner">
                 {TABS.map(({ id, label, icon: Icon }) => {
                   const active = loginMethod === id;
                   return (

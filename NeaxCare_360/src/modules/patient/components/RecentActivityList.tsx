@@ -19,15 +19,15 @@ export function RecentActivityList({ items }: { items: ActivityItem[] }) {
           <Clock size={16} className="text-indigo-600" />
           Recent Activity & Updates
         </h3>
-        <span className="text-[11px] font-semibold text-slate-400">
+        <span className="text-[11px] font-semibold text-slate-500">
           {items.length} {items.length === 1 ? 'event' : 'events'}
         </span>
       </div>
 
       {items.length === 0 ? (
-        <p className="text-xs text-slate-400 py-4 text-center">No recent activity recorded yet.</p>
+        <p className="text-xs text-slate-500 py-4 text-center font-medium">No recent activity recorded yet.</p>
       ) : (
-        <ul className="relative pl-3 space-y-4 before:absolute before:left-6 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-100">
+        <ul className="relative pl-3 space-y-4 before:absolute before:left-6 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
           {items.map((item) => {
             const config = iconConfig[item.type] || iconConfig.reminder;
             const Icon = config.icon;
@@ -41,14 +41,14 @@ export function RecentActivityList({ items }: { items: ActivityItem[] }) {
                 <div className="min-w-0 flex-1 pt-0.5">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <p className="text-xs font-bold text-slate-900">{item.title}</p>
-                    <span className="text-[10px] text-slate-400 font-medium">
+                    <span className="text-[10px] text-slate-500 font-medium">
                       {new Date(item.timestamp).toLocaleDateString('en-IN', {
                         day: '2-digit',
                         month: 'short',
                       })}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5 font-normal">
+                  <div className="text-xs text-slate-600 mt-0.5 font-normal">
                     <ExpandableText text={item.description} maxLength={55} />
                   </div>
                 </div>

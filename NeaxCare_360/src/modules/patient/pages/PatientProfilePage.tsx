@@ -248,11 +248,8 @@ export function PatientProfilePage() {
       />
 
       {/* Identity hero banner */}
-      <div className={`${patientCard} overflow-hidden border-slate-200/80 shadow-xs`}>
-        <div className="h-28 bg-gradient-to-r from-indigo-600 via-indigo-700 to-sky-600 relative overflow-hidden">
-          <div className="absolute -right-8 -top-8 w-40 h-40 bg-white/10 rounded-full blur-xl" />
-          <div className="absolute left-1/3 -bottom-10 w-60 h-60 bg-indigo-400/20 rounded-full blur-2xl" />
-        </div>
+      <div className={`${patientCard} overflow-hidden border-slate-200 shadow-xs`}>
+        <div className="h-28 bg-gradient-to-r from-indigo-600 via-indigo-700 to-sky-600 relative overflow-hidden" />
         <div className="relative px-5 pb-6 pt-0 sm:px-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end">

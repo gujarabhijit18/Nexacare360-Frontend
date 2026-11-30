@@ -78,8 +78,13 @@ const statusConfigs: Record<
 };
 
 export function StatusBadge({ status }: { status: AppointmentStatus | LabReportStatus | string }) {
+  const normalizedKey =
+    Object.keys(statusConfigs).find(
+      (k) => k.toLowerCase() === String(status || '').trim().toLowerCase()
+    ) || status;
+
   const config =
-    statusConfigs[status] ?? {
+    statusConfigs[normalizedKey] ?? {
       bg: 'bg-slate-100',
       text: 'text-slate-700',
       border: 'border-slate-200',

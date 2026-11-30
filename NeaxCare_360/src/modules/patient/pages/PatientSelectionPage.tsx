@@ -204,8 +204,20 @@ export function PatientSelectionPage() {
     return { label: 'Family', cls: 'bg-[#ffe1eb] text-[#d63a68]' };
   };
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    root.classList.remove('dark');
+    return () => {
+      const savedTheme = localStorage.getItem('nexacare_theme');
+      if (wasDark || savedTheme === 'dark') {
+        root.classList.add('dark');
+      }
+    };
+  }, []);
+
   return (
-    <div className="h-full min-h-0 max-h-full w-full min-w-0 flex flex-col overflow-hidden bg-[#eef5ff] text-[#0f2742]">
+    <div className="patient-portal-scope h-full min-h-0 max-h-full w-full min-w-0 flex flex-col overflow-hidden bg-[#eef5ff] text-[#0f2742]">
       <main className="patient-selection-scroll flex-1 min-h-0 w-full relative overflow-y-auto overflow-x-clip overscroll-y-contain scroll-smooth scroll-pb-16">
         {/* background washes — tall enough to cover full scroll height */}
         <div className="pointer-events-none absolute inset-x-0 top-0 min-h-full">
@@ -415,7 +427,7 @@ export function PatientSelectionPage() {
           )}
 
           {/* Trust strip */}
-          <div className="mt-10 sm:mt-12 rounded-2xl border border-white/90 bg-white/85 backdrop-blur-sm shadow-[0_8px_28px_rgba(47,124,246,0.06)] px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6">
+          <div className="mt-10 sm:mt-12 rounded-2xl border border-slate-200 bg-white shadow-[0_8px_28px_rgba(47,124,246,0.06)] px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6">
             <div className="flex items-center gap-3">
               <div className="h-12 w-12 rounded-full bg-[#e8f0fd] flex items-center justify-center shrink-0">
                 <ShieldCheck size={22} className="text-[#2f7cf6]" />

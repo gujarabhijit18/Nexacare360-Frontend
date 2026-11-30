@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   CalendarPlus,
@@ -255,7 +255,7 @@ export function PatientAppointmentsPage() {
   }, [apiDoctors, contextDoctors]);
 
   const filteredDepts = useMemo(
-    () => departments.filter((d) => !activeHospitalId || !d.hospitalId || d.hospitalId === activeHospitalId),
+    () => departments.filter((d) => !activeHospitalId || !d.hospitalId || String(d.hospitalId) === String(activeHospitalId)),
     [departments, activeHospitalId]
   );
 
@@ -266,7 +266,7 @@ export function PatientAppointmentsPage() {
     return doctors.filter((d) => {
       const avail = doctorAvailabilityMap[d.id];
       if (avail === 'on_leave') return false;
-      if (d.hospitalId && activeHospitalId && d.hospitalId !== activeHospitalId) return false;
+      if (d.hospitalId && activeHospitalId && String(d.hospitalId) !== String(activeHospitalId)) return false;
       if (d.departmentId === departmentId) return true;
       if (deptNameLower && d.specialization.trim().toLowerCase() === deptNameLower) return true;
       return false;
@@ -276,7 +276,7 @@ export function PatientAppointmentsPage() {
   const selectedDoctor = doctors.find((d) => d.id === doctorId);
   const selectedDept = departments.find((d) => d.id === departmentId);
   const selectedHospital =
-    hospitals.find((h) => h.id === activeHospitalId) ?? portalHospital ?? hospitals[0] ?? null;
+    hospitals.find((h) => String(h.id) === String(activeHospitalId)) ?? portalHospital ?? hospitals[0] ?? null;
 
   const errors = useMemo(() => {
     const e: Record<string, string> = {};
@@ -315,9 +315,12 @@ export function PatientAppointmentsPage() {
   const loadBookingDirectory = async (hospId: string) => {
     setLoadingBookingDirectory(true);
     try {
+      const numHospId = Number(hospId) || undefined;
       const [deptsRes, docsRes] = await Promise.all([
-        listDepartmentsApi({ page: 1, size: 100 }).catch(() => null),
-        listDoctorsApi({ page: 1, size: 100 }).catch(() => listPublicDoctorsApi().catch(() => null)),
+        listDepartmentsApi({ page: 1, size: 100, hospital_id: numHospId }).catch(() => null),
+        listDoctorsApi({ page: 1, size: 100, hospital_id: numHospId }).catch(() =>
+          listPublicDoctorsApi({ hospital_id: numHospId }).catch(() => null)
+        ),
       ]);
 
       const rawDepts = extractListItems(deptsRes);
@@ -362,7 +365,7 @@ export function PatientAppointmentsPage() {
           id,
           name,
           departmentId: deptId,
-          hospitalId: cleanText(raw.hospital_id) || hospId,
+          hospitalId: cleanText(raw.hospital_id ?? raw.hospitalId) || hospId,
           photo: sanitizeImageUrl(raw.profile_image),
           specialization: cleanText(raw.specialization ?? raw.specialty ?? deptName) || 'Specialist',
           fee: Number(raw.consultation_fee ?? raw.fee ?? 0) || 0,
@@ -520,12 +523,19 @@ export function PatientAppointmentsPage() {
 
   const handleOpenBooking = () => {
     setBookingError(null);
-    if (!hospitalId && defaultHospitalId) {
-      setHospitalId(defaultHospitalId);
+    const targetHospId = defaultHospitalId || portalHospital?.id || hospitals[0]?.id || '';
+    if (targetHospId) {
+      setHospitalId(targetHospId);
     }
     setDrawerOpen(true);
-    void loadBookingDirectory(defaultHospitalId);
+    void loadBookingDirectory(targetHospId);
   };
+
+  useEffect(() => {
+    if (defaultHospitalId) {
+      void loadBookingDirectory(defaultHospitalId);
+    }
+  }, [defaultHospitalId]);
 
   const resetForm = () => {
     slotFetchSeqRef.current += 1;
@@ -782,7 +792,7 @@ export function PatientAppointmentsPage() {
 
       {/* Next appointment highlight */}
       {nextAppointment && (
-        <div className={`${patientCard} p-5 sm:p-6 bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/30 border-indigo-200/80 shadow-xs`}>
+        <div className={`${patientCard} p-5 sm:p-6 bg-indigo-50/40 border-indigo-200/90 shadow-xs`}>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -1227,7 +1237,7 @@ export function PatientAppointmentsPage() {
           else setDrawerOpen(true);
         }}
       >
-        <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col">
+        <SheetContent side="right" className="patient-portal-scope w-full sm:max-w-xl p-0 flex flex-col bg-white text-slate-900 border-l border-slate-200">
           <SheetHeader>
             <SheetTitle>Book Appointment</SheetTitle>
             <SheetCloseButton />
@@ -1620,7 +1630,7 @@ export function PatientAppointmentsPage() {
                   type="button"
                   onClick={handleCloseDrawer}
                   disabled={isBookingSubmitting}
-                  className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-50 font-bold text-xs transition-all disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-bold text-xs transition-all disabled:opacity-50 cursor-pointer shadow-xs"
                 >
                   Cancel
                 </button>
