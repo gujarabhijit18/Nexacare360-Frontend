@@ -4,19 +4,26 @@ import {
   countPendingSyncItems,
   deleteOfflineAppointment,
   deleteOfflineExpense,
+  deleteOfflineExpenseCategory,
+  deleteOfflineExpenseVendor,
   deleteOfflineLabOrder,
   deleteOfflineMedicalRecord,
   deleteOfflineMedicalRecordFile,
   deleteOfflinePatient,
   deleteOfflinePrescription,
+  deleteOfflineTransaction,
   deleteSyncQueueItem,
   putSyncQueueItem,
+  readOfflineExpenses,
   readOfflineMedicalRecordFile,
   readScopeSyncQueue,
   rememberOfflineIdMap,
   resolveOfflineServerId,
   saveOfflineAppointments,
+  saveOfflineExpenseCategories,
+  saveOfflineExpenseVendors,
   saveOfflineExpenses,
+  saveOfflineTransactions,
   saveOfflineLabOrders,
   saveOfflineMedicalRecordFile,
   saveOfflineMedicalRecords,
@@ -27,10 +34,13 @@ import {
   type OfflineSyncQueueItem,
 } from './offlineDb';
 import {
+  isTempExpenseCategoryId,
   isTempExpenseId,
   isTempLabOrderId,
   isTempMedicalRecordId,
   isTempPrescriptionId,
+  isTempTransactionId,
+  isTempVendorId,
   payloadToFormData,
 } from './offlineIds';
 
@@ -171,6 +181,7 @@ function extractRecordId(res: any): string | null {
   const candidate =
     res?.data?.id ??
     res?.data?.data?.id ??
+    res?.data?.transaction?.id ??
     res?.data?.appointment?.id ??
     res?.data?.patient?.id ??
     res?.id;
@@ -186,6 +197,14 @@ async function remapPayloadIds(payload: Record<string, unknown>): Promise<Record
   if (next.appointment_id != null) {
     const mapped = await resolveOfflineServerId('appointments', String(next.appointment_id));
     next.appointment_id = Number(mapped) || mapped;
+  }
+  if (next.category_id != null) {
+    const mapped = await resolveOfflineServerId('expense_categories', String(next.category_id));
+    next.category_id = Number(mapped) || mapped;
+  }
+  if (next.vendor_id != null) {
+    const mapped = await resolveOfflineServerId('expense_vendors', String(next.vendor_id));
+    next.vendor_id = Number(mapped) || mapped;
   }
   return next;
 }
@@ -595,11 +614,352 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       return;
     }
   }
+
+  if (item.entity === 'expense_categories') {
+    const cleanPayload: Record<string, unknown> = { ...payload };
+    delete cleanPayload._localId;
+    delete cleanPayload._offlineSyncStatus;
+    delete cleanPayload._offlineSyncError;
+
+    const resolvedIsActive = cleanPayload.is_active !== false;
+    const apiPayload: Record<string, unknown> = {
+      name: String(cleanPayload.name || ''),
+      description: String(cleanPayload.description || ''),
+      is_active: resolvedIsActive,
+    };
+
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempExpenseCategoryId(targetId)) {
+        await deleteOfflineExpenseCategory(item.localId);
+        return;
+      }
+
+      const res: any = await api.createExpenseCategoryApi(apiPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to create expense category on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempExpenseCategoryId(serverId)) {
+        throw new Error('Server did not return a valid expense category ID; reconciliation required before retry');
+      }
+
+      const numericServerId = Number(serverId) || serverId;
+      item.serverId = serverId;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('expense_categories', item.localId, serverId);
+      await deleteOfflineExpenseCategory(item.localId);
+      const created = res?.data || { ...apiPayload, id: numericServerId };
+      await saveOfflineExpenseCategories([{ ...created, id: numericServerId }]);
+
+      const cachedExpenses = await readOfflineExpenses();
+      const updatedExpenses = cachedExpenses.filter((exp) => {
+        const topMatches = String(exp.category_id ?? '') === String(item.localId);
+        const nestedMatches = String(exp.category?.id ?? '') === String(item.localId);
+        return topMatches || nestedMatches;
+      }).map((exp) => ({
+        ...exp,
+        category_id: numericServerId,
+        ...(exp.category && typeof exp.category === 'object'
+          ? { category: { ...exp.category, id: numericServerId, name: created.name || exp.category.name } }
+          : {}),
+      }));
+      if (updatedExpenses.length > 0) {
+        await saveOfflineExpenses(updatedExpenses);
+      }
+
+      const scopeQueue = await readScopeSyncQueue();
+      const dependentExpenseQueue = scopeQueue.filter(
+        (q) =>
+          q.entity === 'expenses' &&
+          q.status !== 'syncing' &&
+          String(q.payload?.category_id ?? '') === String(item.localId)
+      );
+      for (const qItem of dependentExpenseQueue) {
+        await putSyncQueueItem({
+          ...qItem,
+          payload: {
+            ...qItem.payload,
+            category_id: numericServerId,
+            ...(created.name ? { category_name: created.name } : {}),
+          },
+        });
+      }
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempExpenseCategoryId(targetId)) {
+        throw new Error('Expense category is waiting for initial creation sync');
+      }
+      const res: any = await api.updateExpenseCategoryApi(targetId, apiPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to update expense category on server');
+      }
+      const updated = res?.data || { ...apiPayload, id: Number(targetId) || targetId };
+      await saveOfflineExpenseCategories([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempExpenseCategoryId(targetId)) {
+        try {
+          await api.deleteExpenseCategoryApi(targetId);
+        } catch (err: any) {
+          const status = err?.response?.status ?? err?.status;
+          if (status !== 404) {
+            throw err;
+          }
+        }
+      }
+      await deleteOfflineExpenseCategory(item.localId);
+      await deleteOfflineExpenseCategory(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'expense_vendors') {
+    const cleanPayload: Record<string, unknown> = { ...payload };
+    delete cleanPayload._localId;
+    delete cleanPayload._offlineSyncStatus;
+    delete cleanPayload._offlineSyncError;
+
+    const apiPayload: Record<string, unknown> = {
+      name: String(cleanPayload.name || ''),
+      vendor_type: String(cleanPayload.vendor_type || 'expenses'),
+      contact_person: cleanPayload.contact_person != null ? String(cleanPayload.contact_person) : '',
+      phone: cleanPayload.phone != null ? String(cleanPayload.phone) : '',
+      email: cleanPayload.email != null ? String(cleanPayload.email) : '',
+      address: cleanPayload.address != null ? String(cleanPayload.address) : '',
+      gst_number: cleanPayload.gst_number != null ? String(cleanPayload.gst_number) : '',
+      service_type: cleanPayload.service_type != null ? String(cleanPayload.service_type) : '',
+      is_active: cleanPayload.is_active !== false,
+    };
+
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempVendorId(targetId)) {
+        await deleteOfflineExpenseVendor(item.localId);
+        return;
+      }
+
+      const res: any = await api.createExpenseVendorApi(apiPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to create vendor on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempVendorId(serverId)) {
+        throw new Error('Server did not return a valid vendor ID; reconciliation required before retry');
+      }
+
+      const numericServerId = Number(serverId) || serverId;
+      item.serverId = serverId;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('expense_vendors', item.localId, serverId);
+      await deleteOfflineExpenseVendor(item.localId);
+      const created = res?.data || { ...apiPayload, id: numericServerId };
+      await saveOfflineExpenseVendors([{ ...created, id: numericServerId }]);
+
+      const cachedExpenses = await readOfflineExpenses();
+      const updatedExpenses = cachedExpenses.filter((exp) => {
+        const topMatches = String(exp.vendor_id ?? '') === String(item.localId);
+        const nestedMatches = String(exp.vendor?.id ?? '') === String(item.localId);
+        return topMatches || nestedMatches;
+      }).map((exp) => ({
+        ...exp,
+        vendor_id: numericServerId,
+        ...(exp.vendor && typeof exp.vendor === 'object'
+          ? { vendor: { ...exp.vendor, id: numericServerId, name: created.name || exp.vendor.name } }
+          : {}),
+      }));
+      if (updatedExpenses.length > 0) {
+        await saveOfflineExpenses(updatedExpenses);
+      }
+
+      const scopeQueue = await readScopeSyncQueue();
+      const dependentExpenseQueue = scopeQueue.filter(
+        (q) =>
+          q.entity === 'expenses' &&
+          q.status !== 'syncing' &&
+          String(q.payload?.vendor_id ?? '') === String(item.localId)
+      );
+      for (const qItem of dependentExpenseQueue) {
+        await putSyncQueueItem({
+          ...qItem,
+          payload: {
+            ...qItem.payload,
+            vendor_id: numericServerId,
+            ...(created.name ? { vendor_name: created.name } : {}),
+          },
+        });
+      }
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempVendorId(targetId)) {
+        throw new Error('Vendor is waiting for initial creation sync');
+      }
+      const res: any = await api.updateVendorApi(targetId, apiPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to update vendor on server');
+      }
+      const updated = res?.data || { ...apiPayload, id: Number(targetId) || targetId };
+      await saveOfflineExpenseVendors([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempVendorId(targetId)) {
+        try {
+          await api.deleteVendorApi(targetId);
+        } catch (err: any) {
+          const status = err?.response?.status ?? err?.status;
+          if (status !== 404) {
+            throw err;
+          }
+        }
+      }
+      await deleteOfflineExpenseVendor(item.localId);
+      await deleteOfflineExpenseVendor(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'transactions') {
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempTransactionId(targetId)) {
+        await deleteOfflineTransaction(item.localId);
+        return;
+      }
+
+      const apiPayload: Record<string, unknown> = {
+        billing_id: Number(payload.billing_id),
+        amount: Number(payload.amount),
+        payment_method: String(payload.payment_method || 'cash'),
+        ...(payload.transaction_ref ? { transaction_ref: String(payload.transaction_ref) } : {}),
+        ...(payload.payment_date ? { payment_date: String(payload.payment_date) } : {}),
+        ...(payload.status ? { status: String(payload.status) } : {}),
+        is_refund: Boolean(payload.is_refund),
+        ...(payload.refund_reason ? { refund_reason: String(payload.refund_reason) } : {}),
+      };
+
+      let res: any;
+      try {
+        res = await api.createTransactionApi(apiPayload as any);
+      } catch (err: any) {
+        const status = err?.response?.status ?? err?.status;
+        if (typeof status === 'number' && status >= 400 && status < 500) {
+          throw err;
+        }
+        const uncertainErr = new Error(
+          err?.message || 'Transaction create outcome is uncertain; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to create transaction on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempTransactionId(serverId)) {
+        const uncertainErr = new Error(
+          'Server did not return a valid transaction ID; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      item.serverId = serverId;
+      item.requiresReconciliation = false;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('transactions', item.localId, serverId);
+      await deleteOfflineTransaction(item.localId);
+      const created = res?.data || { ...apiPayload, id: Number(serverId) || serverId };
+      await saveOfflineTransactions([{ ...created, id: Number(serverId) || created.id }]);
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempTransactionId(targetId)) {
+        throw new Error('Transaction is waiting for initial creation sync');
+      }
+      const cleanPayload: Record<string, unknown> = {};
+      if (payload.transaction_ref !== undefined) {
+        cleanPayload.transaction_ref = String(payload.transaction_ref);
+      }
+      if (payload.payment_date !== undefined) {
+        cleanPayload.payment_date = String(payload.payment_date);
+      }
+      if (payload.payment_method !== undefined) {
+        cleanPayload.payment_method = String(payload.payment_method);
+      }
+      const res: any = await api.updateTransactionApi(targetId, cleanPayload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to update transaction on server');
+      }
+      if (res?.data && res.data.id != null) {
+        await saveOfflineTransactions([res.data as Record<string, unknown>]);
+      }
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (!isTempTransactionId(targetId)) {
+        throw new Error('Server-confirmed transaction deletion is not supported offline');
+      }
+      await deleteOfflineTransaction(item.localId);
+      await deleteOfflineTransaction(targetId);
+      return;
+    }
+  }
+}
+
+function readAnyApiAccessToken(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  return (
+    localStorage.getItem('access_token') ||
+    localStorage.getItem('token') ||
+    localStorage.getItem('auth_token') ||
+    localStorage.getItem('jwt')
+  );
+}
+
+/**
+ * Retries a failed sync queue item for an entity/localId when it is safe to retry
+ * (never retries items flagged with `requiresReconciliation`).
+ */
+export async function retryFailedOfflineEntity(
+  entity: OfflineSyncEntity,
+  localId: string | number
+): Promise<boolean> {
+  if (!isBrowserOnline()) return false;
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return false;
+
+  const targetLocalId = String(localId);
+  const items = await readScopeSyncQueue(scope);
+  const retryable = items.filter(
+    (q) =>
+      q.entity === entity &&
+      String(q.localId) === targetLocalId &&
+      q.status === 'failed' &&
+      !q.requiresReconciliation
+  );
+  if (retryable.length === 0) return false;
+
+  for (const item of retryable) {
+    item.status = 'pending';
+    item.error = undefined;
+    await putSyncQueueItem(item);
+  }
+  await notifyPendingCount();
+  await drainOfflineSyncQueue();
+  return true;
 }
 
 export async function drainOfflineSyncQueue(): Promise<void> {
   if (draining || !isBrowserOnline()) return;
-  const token = localStorage.getItem('access_token');
+  const token = readAnyApiAccessToken();
   if (!token || token.startsWith('demo')) return;
   const scope = getOfflineDataScope();
   if (!isOfflineScopeAuthenticated(scope)) return;
@@ -609,6 +969,7 @@ export async function drainOfflineSyncQueue(): Promise<void> {
     const items = await readScopeSyncQueue(scope);
     for (const item of items) {
       if (!isBrowserOnline()) break;
+      if (item.requiresReconciliation) continue;
       item.status = 'syncing';
       await putSyncQueueItem(item);
       try {
@@ -636,6 +997,9 @@ export async function drainOfflineSyncQueue(): Promise<void> {
               );
         item.status = 'failed';
         item.error = message;
+        if (errObj?.requiresReconciliation) {
+          item.requiresReconciliation = true;
+        }
         await putSyncQueueItem(item);
         notifySyncResult({
           entity: item.entity,
