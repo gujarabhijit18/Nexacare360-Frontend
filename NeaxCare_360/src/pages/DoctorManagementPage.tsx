@@ -2627,7 +2627,7 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.firstName', 'First Name')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.firstName', 'First Name')} <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder={t('doctorManagementPage.form.firstNamePlaceholder', 'Amit')}
                     value={firstName}
@@ -2645,7 +2645,7 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.lastName', 'Last Name')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.lastName', 'Last Name')} <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder={t('doctorManagementPage.form.lastNamePlaceholder', 'Patil')}
                     value={lastName}
@@ -2666,7 +2666,7 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.gender', 'Gender')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.gender', 'Gender')} <span className="text-rose-500">*</span></label>
                   <select
                     value={staffGender}
                     onChange={(e) => {
@@ -2708,7 +2708,7 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.department', 'Department')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.department', 'Department')} <span className="text-rose-500">*</span></label>
                   <select
                     value={department}
                     onChange={(e) => {
@@ -2732,7 +2732,7 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.specialization', 'Specialization')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.specialization', 'Specialization')} <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder={t('doctorManagementPage.form.specializationPlaceholder', 'Cardiologist')}
                     value={staffSpecialization}
@@ -2777,7 +2777,7 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.experience', 'Experience (Years)')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.experience', 'Experience (Years)')} <span className="text-rose-500">*</span></label>
                   <Input
                     type="number"
                     min={0}
@@ -2800,7 +2800,7 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.licenseNumber', 'License Number')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.licenseNumber', 'License Number')} <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder={t('doctorManagementPage.form.licenseNumberPlaceholder', 'DOC12345')}
                     value={licenseNumber}
@@ -2818,7 +2818,7 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.consultationFee', 'Consultation Fee (₹)')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.consultationFee', 'Consultation Fee (₹)')} <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder={t('doctorManagementPage.form.consultationFeePlaceholder', '700')}
                     value={consultationFee}
@@ -2841,7 +2841,7 @@ export function DoctorManagementPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.email', 'Email')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.email', 'Email')} <span className="text-rose-500">*</span></label>
                   <Input
                     type="email"
                     autoComplete="off"
@@ -2864,7 +2864,7 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.phone', 'Phone Number')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.phone', 'Phone Number')} <span className="text-rose-500">*</span></label>
                   <Input
                     type="tel"
                     inputMode="numeric"
@@ -2892,7 +2892,9 @@ export function DoctorManagementPage() {
               <div className="grid gap-4 grid-cols-2">
                 <div className="space-y-1">
                   <label className="font-semibold text-neutral-500 dark:text-neutral-400">
-                    {t('doctorManagementPage.form.password', 'Password')} {staffModalMode === 'edit' && <span className="font-normal text-xs">{t('doctorManagementPage.form.passwordOptional', '(Optional - send only if changed)')}</span>}
+                    {t('doctorManagementPage.form.password', 'Password')}
+                    {staffModalMode === 'add' && <span className="text-rose-500"> *</span>}
+                    {staffModalMode === 'edit' && <span className="font-normal text-xs">{t('doctorManagementPage.form.passwordOptional', '(Optional - send only if changed)')}</span>}
                   </label>
                   <Input
                     type="password"
@@ -2924,7 +2926,7 @@ export function DoctorManagementPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.availabilityStatus', 'Availability Status')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400">{t('doctorManagementPage.form.availabilityStatus', 'Availability Status')} <span className="text-rose-500">*</span></label>
                   <select
                     className={`w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border px-3 py-2 text-neutral-800 dark:text-neutral-200 ${staffFormErrors.availabilityStatus ? 'border-rose-400' : 'border-neutral-200 dark:border-neutral-800'}`}
                     value={availabilityStatus}
