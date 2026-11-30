@@ -13,7 +13,7 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
 
   if (!appointment) {
     return (
-      <div className="rounded-3xl border border-dashed border-slate-200/90 bg-white/70 p-6 sm:p-8 text-center backdrop-blur-sm">
+      <div className="rounded-3xl border border-dashed border-slate-200/90 bg-white p-6 sm:p-8 text-center">
         <div className="h-12 w-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mx-auto mb-3 text-indigo-600">
           <Calendar size={20} />
         </div>
@@ -28,10 +28,6 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
   return (
     <>
       <div className="relative overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 p-6 sm:p-7 text-white shadow-xl shadow-indigo-950/15">
-        {/* Subtle decorative background circles */}
-        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-indigo-500/20 blur-2xl" />
-        <div className="pointer-events-none absolute -left-12 -bottom-12 h-56 w-56 rounded-full bg-cyan-500/10 blur-2xl" />
-
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start gap-4 sm:gap-5 min-w-0">
             {appointment.doctorPhoto ? (
@@ -48,7 +44,7 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/30 text-[10px] font-bold text-indigo-200 uppercase tracking-wider backdrop-blur-sm">
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-300/30 text-[10px] font-bold text-indigo-200 uppercase tracking-wider">
                   Next Scheduled Visit
                 </span>
                 <StatusBadge status={appointment.status} />
@@ -68,11 +64,11 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
               </p>
 
               <div className="flex flex-wrap items-center gap-4 mt-3 text-xs text-indigo-100/90 font-medium">
-                <span className="flex items-center gap-1.5 bg-white/10 backdrop-blur-sm px-3 py-1 rounded-xl border border-white/10">
+                <span className="flex items-center gap-1.5 bg-white/15 px-3 py-1 rounded-xl border border-white/20">
                   <Calendar size={13} className="text-cyan-300" />
                   {appointment.date}
                 </span>
-                <span className="flex items-center gap-1.5 bg-white/10 backdrop-blur-sm px-3 py-1 rounded-xl border border-white/10">
+                <span className="flex items-center gap-1.5 bg-white/15 px-3 py-1 rounded-xl border border-white/20">
                   <Clock size={13} className="text-cyan-300" />
                   {appointment.time}
                 </span>

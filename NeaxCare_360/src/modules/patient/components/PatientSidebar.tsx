@@ -71,7 +71,7 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
     <aside
       className={`${
         mobile ? 'w-full h-full min-h-0' : 'w-64 xl:w-72 shrink-0 h-screen'
-      } sticky top-0 flex flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur-md min-w-0 select-none shadow-[2px_0_12px_rgba(15,23,42,0.02)]`}
+      } sticky top-0 flex flex-col border-r border-slate-200 bg-white min-w-0 select-none shadow-[2px_0_12px_rgba(15,23,42,0.02)]`}
     >
       {/* Brand logo header */}
       <div className="p-5 border-b border-slate-100 flex items-center justify-between">
@@ -95,7 +95,7 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
       <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-6 scrollbar-thin scrollbar-thumb-slate-200">
         {navGroups.map((group) => (
           <div key={group.title} className="space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
               {group.title}
             </p>
             {group.items.map(({ to, icon: Icon, key }) => (
@@ -107,7 +107,7 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
                   `group relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 ${
                     isActive
                       ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md shadow-indigo-600/20'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                   }`
                 }
               >
@@ -158,8 +158,8 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-slate-800 truncate">{displayName}</p>
-              <p className="text-[10px] text-slate-400 font-mono truncate">
+              <p className="text-xs font-bold text-slate-900 truncate">{displayName}</p>
+              <p className="text-[10px] text-slate-500 font-mono truncate">
                 {patient.uhid ? `UHID: ${patient.uhid}` : 'Active Patient'}
               </p>
             </div>

@@ -11,7 +11,7 @@ const buttonVariants = cva(
         default: 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40',
         secondary: 'bg-white/5 border border-white/10 text-neutral-200 hover:bg-white/10',
         ghost: 'hover:bg-white/5 text-neutral-300',
-        outline: 'border border-white/15 bg-transparent hover:bg-white/5',
+        outline: 'border border-slate-300 dark:border-white/15 bg-white dark:bg-transparent text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-white/5 shadow-xs',
         destructive: 'bg-rose-600 text-white hover:bg-rose-500',
       },
       size: {

@@ -47,13 +47,13 @@ export function PatientHeader() {
   const initials = getInitials(displayName);
 
   return (
-    <header className="sticky top-0 z-30 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0 px-4 sm:px-6 md:px-8 py-3 border-b border-slate-200/80 bg-white/85 backdrop-blur-md shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all">
+    <header className="sticky top-0 z-30 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0 px-4 sm:px-6 md:px-8 py-3 border-b border-slate-200 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all">
       {/* Patient Profile & Hospital Switcher Button */}
       <div className="relative min-w-0 flex-1 max-w-full" ref={dropdownRef}>
         <button
           type="button"
           onClick={() => setDropdownOpen(!dropdownOpen)}
-          className="flex items-center gap-3 px-3 py-2 rounded-2xl hover:bg-slate-100/80 border border-slate-200/70 bg-slate-50/70 hover:border-slate-300 transition-all text-left group w-full sm:w-auto max-w-full shadow-sm"
+          className="flex items-center gap-3 px-3.5 py-2 rounded-2xl hover:bg-slate-100/90 border border-slate-200 bg-white hover:border-slate-300 transition-all text-left group w-full sm:w-auto max-w-full shadow-xs"
         >
           {patient.photoUrl ? (
             <img
@@ -75,7 +75,7 @@ export function PatientHeader() {
             <span className="text-sm font-bold text-slate-900 truncate group-hover:text-indigo-600 transition-colors flex items-center gap-1.5">
               {displayName}
               {patient.relationship && (
-                <span className="text-xs font-normal text-slate-500 bg-slate-200/60 px-1.5 py-0.2 rounded-md">
+                <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
                   {patient.relationship}
                 </span>
               )}
@@ -174,7 +174,7 @@ export function PatientHeader() {
             onKeyDown={(e) => {
               if (e.key === 'Enter') showToast('Use module filters to explore records in detail');
             }}
-            className="w-full min-w-0 max-w-[16rem] lg:max-w-[18rem] pl-9 pr-3.5 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm"
+            className="w-full min-w-0 max-w-[16rem] lg:max-w-[18rem] pl-9 pr-3.5 py-2 rounded-xl text-xs bg-slate-50/90 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-xs"
           />
         </div>
 
@@ -182,7 +182,7 @@ export function PatientHeader() {
         <Button
           size="sm"
           onClick={() => navigate('/patient/appointments')}
-          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 font-bold text-xs h-9 px-3 transition-colors shadow-none"
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-9 px-3.5 transition-colors shadow-sm shadow-indigo-600/20"
         >
           <CalendarPlus size={14} />
           <span>Appointments</span>
@@ -192,7 +192,7 @@ export function PatientHeader() {
         <button
           type="button"
           onClick={() => navigate('/patient/notifications')}
-          className="relative p-2 rounded-xl hover:bg-slate-100 border border-slate-200/60 bg-white transition-colors shrink-0 shadow-sm"
+          className="relative p-2 rounded-xl hover:bg-slate-100 border border-slate-200 bg-white transition-colors shrink-0 shadow-xs text-slate-700"
           aria-label="Notifications"
         >
           <Bell size={18} className="text-slate-600" />

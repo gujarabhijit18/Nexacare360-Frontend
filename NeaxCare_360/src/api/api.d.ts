@@ -239,6 +239,8 @@ export declare const getApiErrorMessage: (error: unknown) => string;
 
 export interface PublicDoctor {
   id: number;
+  hospital_id?: number;
+  hospital_name?: string;
   name: string;
   specialty: string;
   department: string;
@@ -248,6 +250,7 @@ export interface PublicDoctor {
 }
 
 export declare const listPublicDoctorsApi: (params?: {
+  hospital_id?: number | string;
   department_id?: number;
   department?: string;
   specialty?: string;
@@ -275,6 +278,7 @@ export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;
   department_id?: number;
+  hospital_id?: number | string;
 }) => Promise<ApiResponse<PaginatedDoctors>>;
 
 export declare const searchDoctorsApi: (params?: {
@@ -374,6 +378,7 @@ export interface CreateDepartmentPayload {
 export declare const listDepartmentsApi: (params?: {
   page?: number;
   size?: number;
+  hospital_id?: number | string;
 }) => Promise<ApiResponse<PaginatedDepartments>>;
 
 export declare const getDepartmentByIdApi: (
@@ -1924,6 +1929,7 @@ export interface Department {
 export declare const listDepartmentsApi: (params?: {
   page?: number;
   size?: number;
+  hospital_id?: number | string;
 }) => Promise<ApiResponse<{
   items: Department[];
   total: number;

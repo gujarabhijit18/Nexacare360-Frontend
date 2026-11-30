@@ -26,7 +26,7 @@ export function SearchFilterBar({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={placeholder}
           aria-label="Search"
-          className="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 shadow-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+          className="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-slate-50/90 border border-slate-200 text-slate-900 placeholder:text-slate-400 shadow-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
         />
         {searchValue && (
           <button

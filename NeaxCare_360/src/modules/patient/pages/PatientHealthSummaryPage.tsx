@@ -165,7 +165,7 @@ export function PatientHealthSummaryPage() {
       />
 
       {/* Patient Clinical Profile Hero Card */}
-      <div className={`${patientCard} p-5 sm:p-6 bg-gradient-to-br from-white via-slate-50/40 to-indigo-50/20`}>
+      <div className={`${patientCard} p-5 sm:p-6 bg-white`}>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start gap-4 min-w-0">
             {patient.photoUrl ? (

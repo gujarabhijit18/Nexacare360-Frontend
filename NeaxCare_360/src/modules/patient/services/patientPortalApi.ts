@@ -987,13 +987,13 @@ function mapAppointments(
       return {
         id: cleanText(a.appointment_number) || (numericId ? `APT-${numericId}` : `APT-${idx + 1}`),
         numericId,
-        hospitalId: hospital.id,
+        hospitalId: cleanText(a.hospital_id ?? a.hospitalId) || hospital.id,
         patientId: String(patientId),
         doctorId: cleanText(a.doctor_id ?? a.doctorId),
         doctorName,
         doctorPhoto: photo || undefined,
         department,
-        hospital: hospital.name,
+        hospital: cleanText(a.hospital_name ?? a.hospitalName) || hospital.name,
         date: dateOnly,
         time: timeLabel,
         status: normalizeAppointmentStatus(a.appointment_status ?? a.status, 'Upcoming'),
@@ -1552,10 +1552,11 @@ export async function fetchVerifiedPatientPortalBundle(
     extractHospitalNameFromRecord(jwtPayload) ||
     cleanText(hospitalHint?.hospitalName);
 
-  const doctorsPromise = listDoctorsApi({ page: 1, size: 200 }).catch(() =>
-    listPublicDoctorsApi().catch(() => null)
+  const numInitialHospId = Number(initialHospitalId) || undefined;
+  const doctorsPromise = listDoctorsApi({ page: 1, size: 200, hospital_id: numInitialHospId }).catch(() =>
+    listPublicDoctorsApi({ hospital_id: numInitialHospId }).catch(() => null)
   );
-  const departmentsPromise = listDepartmentsApi({ page: 1, size: 100 }).catch(() => null);
+  const departmentsPromise = listDepartmentsApi({ page: 1, size: 100, hospital_id: numInitialHospId }).catch(() => null);
   const notificationsPromise = listNotificationsApi({ page: 1, limit: 30 }).catch(() => null);
   const unreadCountPromise = getUnreadNotificationCountApi().catch(() => null);
   const hospitalLookupPromise = initialHospitalId

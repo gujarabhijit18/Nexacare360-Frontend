@@ -21,7 +21,7 @@ export function PatientPageHeader({
         )}
         <h1 className={patientPageHeading}>{title}</h1>
         {subtitle && (
-          <p className="text-slate-500 text-xs sm:text-sm mt-1 font-medium break-words [overflow-wrap:anywhere]">
+          <p className="text-slate-600 text-xs sm:text-sm mt-1 font-medium break-words [overflow-wrap:anywhere]">
             {subtitle}
           </p>
         )}

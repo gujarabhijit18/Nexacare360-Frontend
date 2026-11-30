@@ -208,7 +208,8 @@ function loadTheme(): 'light' | 'dark' {
 
 function applyThemeClass(theme: 'light' | 'dark') {
   const root = window.document.documentElement;
-  if (theme === 'dark') root.classList.add('dark');
+  const isPatientRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/patient');
+  if (theme === 'dark' && !isPatientRoute) root.classList.add('dark');
   else root.classList.remove('dark');
 }
 

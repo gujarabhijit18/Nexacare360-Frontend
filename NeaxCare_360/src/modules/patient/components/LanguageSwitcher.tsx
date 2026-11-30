@@ -19,7 +19,7 @@ export function LanguageSwitcher() {
       value={language}
       onChange={(e) => setLanguage(e.target.value as PortalLanguage)}
       aria-label="Language"
-      className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+      className="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
     >
       {(Object.keys(labels) as PortalLanguage[]).map((lang) => (
         <option key={lang} value={lang}>{labels[lang]}</option>

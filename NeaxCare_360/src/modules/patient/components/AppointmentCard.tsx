@@ -56,7 +56,7 @@ export function AppointmentCard({ appointment }: AppointmentCardProps) {
               className="h-14 w-14 rounded-2xl object-cover border border-slate-200 shrink-0 shadow-xs"
             />
           ) : (
-            <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-indigo-50 to-indigo-100/70 border border-indigo-200/60 text-indigo-700 font-bold text-sm flex items-center justify-center shrink-0 shadow-xs">
+            <div className="h-14 w-14 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-sm flex items-center justify-center shrink-0 shadow-xs">
               {getInitials(appointment.doctorName)}
             </div>
           )}
