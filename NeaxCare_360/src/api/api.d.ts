@@ -1073,6 +1073,18 @@ export declare const getTodayAppointmentsApi: (params?: {
   data?: any;
 }>;
 
+export declare const downloadTodayAppointmentsApi: (params?: {
+  format?: 'excel' | 'pdf' | string;
+  patient_id?: number | string;
+  doctor_id?: number | string;
+  department_id?: number | string;
+  status?: string | null;
+  admission_status?: string | null;
+}) => Promise<{
+  blob: Blob;
+  filename: string;
+}>;
+
 export declare const getUpcomingAppointmentsApi: (params?: {
   limit?: number;
 }) => Promise<{
