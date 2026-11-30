@@ -33,7 +33,11 @@ import {
   Hourglass,
   CheckCircle2,
   Activity,
-  XCircle
+  XCircle,
+  Download,
+  ChevronDown,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react';
 import {
   Appointment,
@@ -67,6 +71,13 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { StatusMessagePopup } from '@/components/ui/StatusMessagePopup';
 import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
+import { showApiError } from '@/utils/showApiError';
+import {
   listAppointmentsApi,
   createAppointmentApi,
   updateAppointmentApi,
@@ -75,6 +86,7 @@ import {
   cancelAppointmentApi,
   rescheduleAppointmentApi,
   getTodayAppointmentsApi,
+  downloadTodayAppointmentsApi,
   getUpcomingAppointmentsApi,
   getCalendarAppointmentsApi,
   checkOutAppointmentApi,
@@ -602,6 +614,7 @@ export const AppointmentsPage: React.FC = () => {
     subtitle?: string;
     autoDismiss?: boolean;
   } | null>(null);
+  const [downloadingTodayFormat, setDownloadingTodayFormat] = useState<'excel' | 'pdf' | null>(null);
 
   const showStatus = (
     text: string,
@@ -3040,6 +3053,99 @@ export const AppointmentsPage: React.FC = () => {
     selectedRequiresAdmission
   );
 
+  const handleDownloadTodayAppointments = useCallback(async (format: 'excel' | 'pdf') => {
+    if (downloadingTodayFormat) return;
+    setDownloadingTodayFormat(format);
+    try {
+      const statusMap: Record<string, string> = {
+        Scheduled: 'scheduled',
+        Pending: 'pending',
+        Confirmed: 'confirmed',
+        Completed: 'completed',
+        Cancelled: 'cancelled',
+        Waiting: 'waiting',
+        'Checked-In': 'checked-in',
+        'Checked-Out': 'checked-out',
+        'In Progress': 'in_progress',
+        'In-Progress': 'in_progress',
+        Admitted: 'admitted',
+      };
+      const metricStatusMap: Partial<Record<MetricCardFilter, string>> = {
+        scheduled: 'scheduled',
+        pending: 'pending',
+        confirmed: 'confirmed',
+        completed: 'completed',
+        cancelled: 'cancelled',
+        waiting: 'waiting',
+        'checked-in': 'checked-in',
+        'checked-out': 'checked-out',
+        'in-progress': 'in_progress',
+        admitted: 'admitted',
+      };
+
+      const params: {
+        format: 'excel' | 'pdf';
+        doctor_id?: number;
+        department_id?: number;
+        patient_id?: number;
+        status?: string;
+        admission_status?: string;
+      } = { format };
+
+      const doctorId = (currentUser?.role === 'doctor' && loggedInDoctorId)
+        ? Number(loggedInDoctorId)
+        : (advDoctorId ? parseInt(advDoctorId, 10) : NaN);
+      if (Number.isFinite(doctorId) && doctorId > 0) params.doctor_id = doctorId;
+
+      const departmentId = advDepartmentId ? parseInt(advDepartmentId, 10) : NaN;
+      if (Number.isFinite(departmentId) && departmentId > 0) params.department_id = departmentId;
+
+      const patientId = advPatientId ? parseInt(advPatientId, 10) : NaN;
+      if (Number.isFinite(patientId) && patientId > 0) params.patient_id = patientId;
+
+      if (advStatus) {
+        params.status = statusMap[advStatus] || advStatus.toLowerCase();
+      } else if (statusFilter !== 'All') {
+        params.status = statusMap[statusFilter] || statusFilter.toLowerCase();
+      } else if (metricCardFilter && metricCardFilter !== 'all' && metricCardFilter !== 'today') {
+        params.status = metricStatusMap[metricCardFilter];
+      }
+
+      if (metricCardFilter === 'admitted' || advStatus === 'Admitted') {
+        params.admission_status = 'admitted';
+      }
+
+      const { blob, filename } = await downloadTodayAppointmentsApi(params);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const fallbackName = format === 'pdf' ? 'todays_appointments.pdf' : 'todays_appointments.xlsx';
+      const hasExpectedExt = format === 'pdf' ? filename?.endsWith('.pdf') : filename?.endsWith('.xlsx');
+      link.download = hasExpectedExt ? filename : fallbackName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(t('appointmentManagement.toasts.todayDownloadSuccess', "Today's appointments downloaded successfully."));
+    } catch (err) {
+      showApiError(err, t('appointmentManagement.toasts.todayDownloadFailed', "Failed to download today's appointments."));
+    } finally {
+      setDownloadingTodayFormat(null);
+    }
+  }, [
+    downloadingTodayFormat,
+    currentUser?.role,
+    loggedInDoctorId,
+    advDoctorId,
+    advDepartmentId,
+    advPatientId,
+    advStatus,
+    statusFilter,
+    metricCardFilter,
+    toast,
+    t,
+  ]);
+
   return (
     <ResponsiveLayout className="space-y-3 text-left relative font-sans" fullWidth padding="none" noOverflow>
 
@@ -3066,6 +3172,41 @@ export const AppointmentsPage: React.FC = () => {
               <span className="ml-1 h-2 w-2 rounded-full bg-indigo-600" />
             )}
           </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={Boolean(downloadingTodayFormat)}
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/80 hover:bg-neutral-50 dark:hover:bg-white/5 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-200 shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {downloadingTodayFormat ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <Download size={12} />
+                )}
+                {t('appointmentManagement.download')}
+                <ChevronDown size={12} className="text-neutral-400" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem
+                disabled={Boolean(downloadingTodayFormat)}
+                onSelect={() => { void handleDownloadTodayAppointments('excel'); }}
+                className="flex items-center gap-2.5 text-xs font-medium"
+              >
+                <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
+                {t('appointmentManagement.downloadExcel')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={Boolean(downloadingTodayFormat)}
+                onSelect={() => { void handleDownloadTodayAppointments('pdf'); }}
+                className="flex items-center gap-2.5 text-xs font-medium"
+              >
+                <FileText size={15} className="text-rose-600 dark:text-rose-400" />
+                {t('appointmentManagement.downloadPdf')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             onClick={() => navigate(`/${activeRole}/confirm-visit-list`)}
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/80 hover:bg-neutral-50 dark:bg-white/5 dark:hover:bg-white/5 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-200 shadow-sm cursor-pointer whitespace-nowrap"

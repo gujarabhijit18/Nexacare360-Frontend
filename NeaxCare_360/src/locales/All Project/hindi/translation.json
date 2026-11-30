@@ -72,6 +72,9 @@
     "advancedFilter": "उन्नत फ़िल्टर",
     "confirmVisitList": "विज़िट पुष्टि सूची",
     "bookAppointment": "अपॉइंटमेंट बुक करें",
+    "download": "डाउनलोड",
+    "downloadExcel": "Excel (.xlsx)",
+    "downloadPdf": "PDF (.pdf)",
     "clearSearch": "खोज साफ़ करें",
     "viewDetails": "विवरण देखें",
     "closePanel": "पैनल बंद करें",
@@ -302,7 +305,9 @@
       "deleteFailed": "Failed to delete appointment.",
       "noApptsOnDate": "इस तारीख के लिए कोई अपॉइंटमेंट निर्धारित नहीं है।",
       "noticeTitle": "सूचना",
-      "noApptsSubtitle": "कोई अपॉइंटमेंट नहीं"
+      "noApptsSubtitle": "कोई अपॉइंटमेंट नहीं",
+      "todayDownloadSuccess": "आज की अपॉइंटमेंट सूची सफलतापूर्वक डाउनलोड हुई।",
+      "todayDownloadFailed": "आज की अपॉइंटमेंट डाउनलोड नहीं हो सकी।"
     },
     "bookToast": {
       "appointmentScheduled": "अपॉइंटमेंट निर्धारित",
