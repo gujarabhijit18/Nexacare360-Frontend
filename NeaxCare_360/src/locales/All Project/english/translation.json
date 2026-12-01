@@ -194,6 +194,7 @@
       "notAvailable": "N/A",
       "opd": "OPD",
       "ipd": "IPD",
+      "emergency": "Emergency",
       "completedVisit": "Completed",
       "confirming": "Confirming...",
       "confirmAppointment": "Confirm Appointment",

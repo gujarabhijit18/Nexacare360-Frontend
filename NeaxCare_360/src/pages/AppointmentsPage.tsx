@@ -323,14 +323,28 @@ export const AppointmentsPage: React.FC = () => {
   const translateStatus = useCallback((status: string) => translateAppointmentStatus(status, t), [t]);
   const formatVisitCategoryLabel = useCallback(
     (appt: Appointment) => {
-      const typeToken = `${appt.appointmentType || ''} ${appt.type || ''} ${appt.admissionStatus || ''}`.toUpperCase();
+      const appointmentType = String(appt.appointmentType || appt.type || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[_-]+/g, ' ');
+
+      if (appointmentType.includes('EMERGENCY') || appointmentType === 'ER' || appointmentType === 'ED') {
+        return t('appointmentManagement.detail.emergency', 'Emergency');
+      }
+      if (appointmentType.includes('IPD') || appointmentType.includes('INPATIENT')) {
+        return t('appointmentManagement.detail.ipd');
+      }
+      if (appointmentType.includes('OPD') || appointmentType.includes('OUTPATIENT')) {
+        return t('appointmentManagement.detail.opd');
+      }
+
+      const typeToken = `${appt.admissionStatus || ''}`.toUpperCase();
       const isIpd =
         appt.admissionRecommended ||
         appt.status === 'Admitted' ||
         hasActiveBedAllocation(appt.bedAllocation) ||
         typeToken.includes('IPD') ||
         typeToken.includes('INPATIENT') ||
-        typeToken.includes('EMERGENCY') ||
         typeToken.includes('SURGERY') ||
         typeToken.includes('ADMIT');
       return isIpd
