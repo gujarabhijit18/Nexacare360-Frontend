@@ -468,6 +468,19 @@ export declare const getPatientAppointmentsApi: (
   id: number | string
 ) => Promise<ApiResponse<PatientAppointment[]>>;
 
+export declare const listPatientClinicalRecordsApi: (
+  id: number | string,
+  params?: { page?: number; size?: number }
+) => Promise<ApiResponse<PaginatedResult<unknown>>>;
+
+export declare const listClinicalRecordsApi: (params?: {
+  page?: number;
+  size?: number;
+  patient_id?: number | string;
+  doctor_id?: number | string;
+  appointment_id?: number | string;
+}) => Promise<ApiResponse<PaginatedResult<unknown>>>;
+
 export declare const listPatientDocumentsApi: (
   id: number | string,
   params?: { document_type?: string }
@@ -806,6 +819,19 @@ export declare const createAppointmentApi: (payload: {
   doctor_id: number;
   appointment_date: string;
   appointment_time: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any;
+}>;
+
+export declare const publicBookAppointmentApi: (payload: {
+  patient_name: string;
+  patient_phone: string;
+  doctor_id: number;
+  date: string;
+  time_slot: string;
+  symptoms?: string | null;
 }) => Promise<{
   success?: boolean;
   message?: string;
@@ -3814,6 +3840,14 @@ export interface AdminDashboardData {
 }
 
 export declare const getAdminDashboardApi: () => Promise<ApiResponse<AdminDashboardData>>;
+
+export interface PatientDashboardData {
+  upcoming_appointments?: PatientAppointment[];
+  appointment_history?: PatientAppointment[];
+  [key: string]: unknown;
+}
+
+export declare const getPatientDashboardApi: () => Promise<ApiResponse<PatientDashboardData>>;
 
 // Nurse Dashboard
 export interface UpcomingMedicationResponse {

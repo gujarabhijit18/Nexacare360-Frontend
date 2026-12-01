@@ -292,15 +292,6 @@ api.interceptors.request.use((config) => {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    if (isPatientSessionRequest(config.url) && !config.headers["X-Hospital-Id"]) {
-      const activeHospitalId =
-        api.defaults.headers.common["X-Hospital-Id"] ||
-        localStorage.getItem("hospital_id") ||
-        localStorage.getItem("hospitalId");
-      if (activeHospitalId && /^\d+$/.test(String(activeHospitalId).trim())) {
-        config.headers["X-Hospital-Id"] = String(activeHospitalId).trim();
-      }
-    }
   }
   return config;
 });
@@ -1400,6 +1391,12 @@ export const getPatientHistoryApi = async (id) =>
 export const getPatientAppointmentsApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}/appointments`));
 
+export const listPatientClinicalRecordsApi = async (id, params = {}) =>
+  handlePatientRequest(() => api.get(`/patients/${id}/clinical-records`, { params }));
+
+export const listClinicalRecordsApi = async (params = {}) =>
+  handlePatientRequest(() => api.get("/clinical-records", { params }));
+
 export const listPatientDocumentsApi = async (id, params = {}) =>
   handlePatientRequest(() =>
     api.get(`/patients/${id}/documents`, {
@@ -2053,6 +2050,11 @@ export const deletePharmacySupplierApi = async (id) =>
 export const createAppointmentApi = async (payload) => {
   clearApiCache("/appointments");
   return handleApiRequest(() => api.post("/appointments", payload));
+};
+
+export const publicBookAppointmentApi = async (payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post("/public/appointments/book", payload));
 };
 
 export const listAppointmentsApi = async (params = {}) => {
@@ -8114,6 +8116,10 @@ export const updateUserPreferencesApi = async (userId, payload = {}) =>
 // ADMIN DASHBOARD
 export const getAdminDashboardApi = async () =>
   handleApiRequest(() => api.get("/dashboard/admin"));
+
+// PATIENT DASHBOARD
+export const getPatientDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/patient"));
 
 // ─── NOTIFICATIONS APIS ─────────────────────────────────────────────
 export const listNotificationsApi = async (params = {}) => {

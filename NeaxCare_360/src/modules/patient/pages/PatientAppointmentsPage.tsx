@@ -317,10 +317,13 @@ export function PatientAppointmentsPage() {
     try {
       const numHospId = Number(hospId) || undefined;
       const [deptsRes, docsRes] = await Promise.all([
-        listDepartmentsApi({ page: 1, size: 100, hospital_id: numHospId }).catch(() => null),
-        listDoctorsApi({ page: 1, size: 100, hospital_id: numHospId }).catch(() =>
-          listPublicDoctorsApi({ hospital_id: numHospId }).catch(() => null)
-        ),
+        listDepartmentsApi({ page: 1, size: 20, hospital_id: numHospId }).catch(() => null),
+        listPublicDoctorsApi({ hospital_id: numHospId })
+          .then(async (pubRes) => {
+            if (extractListItems(pubRes).length > 0) return pubRes;
+            return listDoctorsApi({ page: 1, size: 20, hospital_id: numHospId }).catch(() => pubRes);
+          })
+          .catch(() => listDoctorsApi({ page: 1, size: 20, hospital_id: numHospId }).catch(() => null)),
       ]);
 
       const rawDepts = extractListItems(deptsRes);
@@ -332,13 +335,10 @@ export function PatientAppointmentsPage() {
         }))
         .filter((d) => Boolean(d.id && d.name));
 
-      if (parsedDepts.length > 0) {
-        setApiDepartments(parsedDepts);
-      }
-
       const rawDocs = extractListItems(docsRes);
       const availMap: Record<string, string> = {};
       const parsedDocs: Doctor[] = [];
+      const synthDepts = [...parsedDepts];
 
       for (const raw of rawDocs) {
         if (raw.is_deleted) continue;
@@ -354,8 +354,23 @@ export function PatientAppointmentsPage() {
         const deptName = cleanText(raw.department ?? raw.department_name ?? raw.specialty) || 'General Medicine';
         let deptId = cleanText(raw.department_id);
         if (!deptId) {
-          const matched = parsedDepts.find((dp) => dp.name.toLowerCase() === deptName.toLowerCase());
-          deptId = matched?.id ?? deptName;
+          const matched = synthDepts.find((dp) => dp.name.toLowerCase() === deptName.toLowerCase());
+          if (matched) {
+            deptId = matched.id;
+          } else {
+            deptId = deptName;
+            synthDepts.push({
+              id: deptId,
+              name: deptName,
+              hospitalId: cleanText(raw.hospital_id ?? raw.hospitalId) || hospId,
+            });
+          }
+        } else if (!synthDepts.some((dp) => dp.id === deptId)) {
+          synthDepts.push({
+            id: deptId,
+            name: deptName,
+            hospitalId: cleanText(raw.hospital_id ?? raw.hospitalId) || hospId,
+          });
         }
         const slots = Array.isArray(raw.availability_slots)
           ? raw.availability_slots.map((s) => cleanText(s)).filter(Boolean)
@@ -371,6 +386,10 @@ export function PatientAppointmentsPage() {
           fee: Number(raw.consultation_fee ?? raw.fee ?? 0) || 0,
           availableSlots: slots,
         });
+      }
+
+      if (synthDepts.length > 0) {
+        setApiDepartments(synthDepts);
       }
 
       if (parsedDocs.length > 0) {
@@ -532,9 +551,16 @@ export function PatientAppointmentsPage() {
   };
 
   useEffect(() => {
-    if (defaultHospitalId) {
-      void loadBookingDirectory(defaultHospitalId);
-    }
+    if (!defaultHospitalId) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadBookingDirectory(defaultHospitalId);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [defaultHospitalId]);
 
   const resetForm = () => {
@@ -769,11 +795,10 @@ export function PatientAppointmentsPage() {
               key={key}
               type="button"
               onClick={() => handleFilterChange(key)}
-              className={`${patientCard} p-4 sm:p-5 text-left transition-all duration-200 hover:shadow-md cursor-pointer group ${
-                active
-                  ? 'ring-2 ring-indigo-500/40 border-indigo-400 bg-indigo-50/30'
-                  : 'hover:border-slate-300'
-              }`}
+              className={`${patientCard} p-4 sm:p-5 text-left transition-all duration-200 hover:shadow-md cursor-pointer group ${active
+                ? 'ring-2 ring-indigo-500/40 border-indigo-400 bg-indigo-50/30'
+                : 'hover:border-slate-300'
+                }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -1295,11 +1320,10 @@ export function PatientAppointmentsPage() {
                     {(['Male', 'Female', 'Other'] as const).map((g) => (
                       <span
                         key={g}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                          patient.gender.toLowerCase() === g.toLowerCase()
-                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-neutral-200 bg-neutral-50 text-neutral-400'
-                        }`}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${patient.gender.toLowerCase() === g.toLowerCase()
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                          : 'border-neutral-200 bg-neutral-50 text-neutral-400'
+                          }`}
                       >
                         {g}
                       </span>
@@ -1499,11 +1523,10 @@ export function PatientAppointmentsPage() {
                               setTime(slot);
                               markTouched('slot');
                             }}
-                            className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${
-                              time === slot
-                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
-                                : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
-                            }`}
+                            className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${time === slot
+                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
+                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
+                              }`}
                           >
                             {slot}
                           </button>

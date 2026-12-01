@@ -1,5 +1,4 @@
 import api, {
-  clearApiCache,
   downloadLabReportApi,
   downloadLabReportFileApi,
   downloadMedicalRecordReportApi,
@@ -13,12 +12,14 @@ import api, {
   getMeApi,
   getPatientAppointmentsApi,
   getPatientByIdApi,
+  getPatientDashboardApi,
   getPatientHistoryApi,
   getSystemConfigApi,
   getUnreadNotificationCountApi,
   isJwtTokenExpired,
   listAppointmentsApi,
   listBillsApi,
+  listClinicalRecordsApi,
   listDepartmentsApi,
   listDoctorsApi,
   listFamilyMembersApi,
@@ -27,12 +28,14 @@ import api, {
   listLabReportsApi,
   listMedicalRecordsApi,
   listNotificationsApi,
+  listPatientClinicalRecordsApi,
   listPatientDocumentsApi,
   listPatientsApi,
   listPatientVitalsApi,
   listPrescriptionsApi,
   listPublicDoctorsApi,
   resolveUploadFileUrl,
+  searchPatientsApi,
   viewPatientDocumentApi,
 } from '@/api/api';
 import { downloadGatePassApi, getActiveDischargesApi, getFinalBillsApi } from '@/api/discharge.api';
@@ -467,13 +470,12 @@ export interface HospitalLoginHint {
 export function applyPatientHospitalHeader(hospitalId?: string | number | null): string {
   const numId = parseStrictNumericId(hospitalId);
   try {
+    delete api.defaults.headers.common['X-Hospital-Id'];
     if (numId) {
       const idStr = String(numId);
       localStorage.setItem('hospital_id', idStr);
-      api.defaults.headers.common['X-Hospital-Id'] = idStr;
       return idStr;
     }
-    delete api.defaults.headers.common['X-Hospital-Id'];
   } catch {
     // ignore storage/header errors
   }
@@ -919,12 +921,18 @@ export async function fetchHospitalDirectory(hospitalId: string): Promise<{
   const [departmentsRes, doctorsResult] = await Promise.all([
     fetchPaginatedList((p) => listDepartmentsApi(p)).catch(() => [] as ApiRecord[]),
     (async (): Promise<{ items: ApiRecord[]; fromPublicFallback: boolean }> => {
+      const pubRes = await listPublicDoctorsApi(
+        expectedHospitalId ? { hospital_id: Number(expectedHospitalId) || expectedHospitalId } : {}
+      ).catch(() => null);
+      const pubItems = extractListItems(pubRes);
+      if (pubItems.length > 0) {
+        return { items: pubItems, fromPublicFallback: true };
+      }
       try {
         const items = await fetchPaginatedList((p) => listDoctorsApi(p));
         return { items, fromPublicFallback: false };
       } catch {
-        const pubRes = await listPublicDoctorsApi().catch(() => null);
-        return { items: extractListItems(pubRes), fromPublicFallback: true };
+        return { items: pubItems, fromPublicFallback: true };
       }
     })(),
   ]);
@@ -1363,11 +1371,118 @@ function mapNotifications(res: unknown, patientId?: number | null): Notification
   });
 }
 
+function extractDashboardAppointments(res: unknown): ApiRecord[] {
+  const top = asRecord(res);
+  const data = asRecord(top?.data) ?? top;
+  if (!data) return [];
+  const upcoming = Array.isArray(data.upcoming_appointments) ? data.upcoming_appointments : [];
+  const history = Array.isArray(data.appointment_history) ? data.appointment_history : [];
+  const merged = [...upcoming, ...history]
+    .map(asRecord)
+    .filter((r): r is ApiRecord => Boolean(r));
+  if (merged.length > 0) return merged;
+  return extractListItems(res);
+}
+
+function mergeAppointmentRecords(...lists: ApiRecord[][]): ApiRecord[] {
+  const seen = new Set<string>();
+  const merged: ApiRecord[] = [];
+  for (const list of lists) {
+    for (const item of list) {
+      const numId = parseStrictNumericId(item.id ?? item.appointment_id);
+      const apptNum = cleanText(item.appointment_number);
+      const key = numId
+        ? `id:${numId}`
+        : apptNum
+          ? `num:${apptNum}`
+          : `dt:${cleanText(item.appointment_date ?? item.date)}:${cleanText(item.appointment_time ?? item.time)}:${cleanText(item.doctor_id)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function mergeClinicalRecordItems(...lists: unknown[]): ApiRecord[] {
+  const seen = new Set<string>();
+  const merged: ApiRecord[] = [];
+  for (const listRes of lists) {
+    for (const item of extractListItems(listRes)) {
+      const numId = parseStrictNumericId(item.id ?? item.record_id);
+      const key = numId
+        ? `id:${numId}`
+        : `${cleanText(item.report_title ?? item.diagnosis)}:${cleanText(item.created_at ?? item.visit_date)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function buildFallbackPatientRecordFromAuthAndDashboard(
+  patientId: number | null,
+  me: ApiRecord,
+  dashboardAppts: ApiRecord[],
+  authEmail: string,
+  authPhone: string,
+  hospitalId: string
+): ApiRecord | null {
+  const matchingAppt =
+    (patientId
+      ? dashboardAppts.find(
+          (a) => parseStrictNumericId(a.patient_id ?? a.patientId) === patientId
+        )
+      : undefined) ?? dashboardAppts[0];
+
+  const resolvedId =
+    patientId ?? parseStrictNumericId(matchingAppt?.patient_id ?? matchingAppt?.patientId);
+
+  const apptName = cleanText(matchingAppt?.patient_name);
+  const meName =
+    cleanText(me.full_name ?? me.name) ||
+    cleanText(`${cleanText(me.first_name)} ${cleanText(me.last_name)}`);
+  const fullName = apptName || meName;
+  if (!resolvedId && !fullName && !authEmail && !authPhone) {
+    return null;
+  }
+
+  const parts = (fullName || 'Patient').split(/\s+/).filter(Boolean);
+  const firstName = cleanText(me.first_name) || parts[0] || 'Patient';
+  const lastName = cleanText(me.last_name) || parts.slice(1).join(' ');
+  const apptAge = typeof matchingAppt?.age === 'number' && matchingAppt.age > 0 ? matchingAppt.age : undefined;
+  const resolvedHospitalId =
+    extractHospitalIdFromRecord(matchingAppt) || extractHospitalIdFromRecord(me) || hospitalId;
+
+  return {
+    ...(resolvedId ? { id: resolvedId, patient_id: resolvedId } : {}),
+    patient_code:
+      cleanText(me.patient_code ?? me.uhid) ||
+      (resolvedId ? `PAT-${resolvedId}` : cleanText(me.user_code) || 'PATIENT'),
+    first_name: firstName,
+    last_name: lastName,
+    full_name: fullName || 'Patient',
+    gender: cleanText(me.gender),
+    dob: cleanText(me.date_of_birth ?? me.dob),
+    ...(apptAge !== undefined ? { age: apptAge } : {}),
+    phone: normalizePhoneDigits(matchingAppt?.patient_mobile_number) || authPhone,
+    email: authEmail || cleanText(me.email),
+    address: cleanText(me.address),
+    profile_image: cleanText(me.profile_image),
+    status: me.is_active === false ? 'inactive' : 'active',
+    ...(resolvedHospitalId ? { hospital_id: resolvedHospitalId } : {}),
+    _syntheticFromAuth: true,
+  };
+}
+
 async function resolveVerifiedPatients(
   me: ApiRecord,
   jwtPayload: ApiRecord | null,
   selectedPatientId: string | null,
-  loggedInIdentifier: string
+  loggedInIdentifier: string,
+  dashboardAppointments: ApiRecord[],
+  fallbackHospitalId: string
 ): Promise<{
   ownedRecords: ApiRecord[];
   verifiedRaw: ApiRecord | null;
@@ -1391,14 +1506,41 @@ async function resolveVerifiedPatients(
     me.patient_id ?? me.patientId ?? meNestedPatient?.id ?? jwtPayload?.patient_id
   );
   const requestedPatientId = parseStrictNumericId(selectedPatientId);
+  const apptPatientIds = Array.from(
+    new Set(
+      dashboardAppointments
+        .map((a) => parseStrictNumericId(a.patient_id ?? a.patientId))
+        .filter((id): id is number => id !== null)
+    )
+  );
   const searchQuery = authPhone || authEmail || cleanText(loggedInIdentifier);
+
+  const searchPatientDirectory = async (query: string) => {
+    try {
+      return await searchPatientsApi({ q: query, page: 1, size: 20 });
+    } catch (err) {
+      const rec = asRecord(err);
+      const status = Number(rec?.status ?? asRecord(rec?.response)?.status);
+      // Do not fall back to GET /patients on 403 (patient role is not permitted on staff /patients).
+      if (status === 401 || status === 403) {
+        return null;
+      }
+      if (status === 404 || status === 422) {
+        return listPatientsApi({ page: 1, size: 20 }).catch(() => null);
+      }
+      return null;
+    }
+  };
+
+  const secondaryPatientId =
+    mePatientId && mePatientId !== requestedPatientId
+      ? mePatientId
+      : apptPatientIds.find((id) => id !== requestedPatientId) ?? null;
 
   const [reqRes, mePatRes, searchRes] = await Promise.allSettled([
     requestedPatientId ? getPatientByIdApi(requestedPatientId) : Promise.resolve(null),
-    mePatientId && mePatientId !== requestedPatientId
-      ? getPatientByIdApi(mePatientId)
-      : Promise.resolve(null),
-    searchQuery ? listPatientsApi({ search: searchQuery, page: 1, size: 50 }) : Promise.resolve(null),
+    secondaryPatientId ? getPatientByIdApi(secondaryPatientId) : Promise.resolve(null),
+    searchQuery ? searchPatientDirectory(searchQuery) : Promise.resolve(null),
   ]);
 
   if (reqRes.status === 'rejected' && isAuthStatusError(reqRes.reason)) {
@@ -1411,9 +1553,12 @@ async function resolveVerifiedPatients(
   const candidateRecords: ApiRecord[] = [];
   const collectCandidate = (raw: unknown) => {
     const rec = asRecord(extractPatientRecord(raw) ?? raw);
-    if (rec) candidateRecords.push(rec);
+    if (rec && (parseStrictNumericId(rec.id ?? rec.patient_id) || cleanText(rec.patient_code))) {
+      candidateRecords.push(rec);
+    }
   };
 
+  if (meNestedPatient) collectCandidate(meNestedPatient);
   if (reqRes.status === 'fulfilled' && reqRes.value) collectCandidate(reqRes.value);
   if (mePatRes.status === 'fulfilled' && mePatRes.value) collectCandidate(mePatRes.value);
   if (searchRes.status === 'fulfilled' && searchRes.value) {
@@ -1426,10 +1571,14 @@ async function resolveVerifiedPatients(
     if (pid && !uniqueById.has(pid)) uniqueById.set(pid, cand);
   }
 
-  const hasOwnershipSignals = Boolean(authEmail || authPhone || mePatientId || authUserId);
+  const dashboardPatientIdSet = new Set<number>(apptPatientIds);
+  const hasOwnershipSignals = Boolean(
+    authEmail || authPhone || mePatientId || authUserId || dashboardPatientIdSet.size > 0
+  );
   const isDirectlyOwned = (raw: ApiRecord): boolean => {
     const pid = parseStrictNumericId(raw.id ?? raw.patient_id);
     if (mePatientId && pid === mePatientId) return true;
+    if (pid && dashboardPatientIdSet.has(pid)) return true;
     const rawUserId = cleanText(raw.user_id ?? raw.userId);
     if (authUserId && rawUserId && rawUserId === authUserId) return true;
     if (authEmail && cleanText(raw.email).toLowerCase() === authEmail) return true;
@@ -1455,6 +1604,40 @@ async function resolveVerifiedPatients(
     if (isOwnedOrLinkedFamily(raw)) ownedRecords.push(raw);
   }
 
+  // When /patients and /patients/{id} return 403 for the patient role, build verified
+  // profiles from /auth/me + /dashboard/patient appointments so clinical data still loads.
+  if (ownedRecords.length === 0) {
+    const fallbackIds = Array.from(
+      new Set<number>([
+        ...(requestedPatientId ? [requestedPatientId] : []),
+        ...(mePatientId ? [mePatientId] : []),
+        ...apptPatientIds,
+      ])
+    );
+    for (const pid of fallbackIds) {
+      const synth = buildFallbackPatientRecordFromAuthAndDashboard(
+        pid,
+        me,
+        dashboardAppointments,
+        authEmail,
+        authPhone,
+        fallbackHospitalId
+      );
+      if (synth) ownedRecords.push(synth);
+    }
+    if (ownedRecords.length === 0) {
+      const meOnlySynth = buildFallbackPatientRecordFromAuthAndDashboard(
+        null,
+        me,
+        dashboardAppointments,
+        authEmail,
+        authPhone,
+        fallbackHospitalId
+      );
+      if (meOnlySynth) ownedRecords.push(meOnlySynth);
+    }
+  }
+
   let verifiedRaw: ApiRecord | null;
   if (requestedPatientId && uniqueById.has(requestedPatientId)) {
     const reqRecord = uniqueById.get(requestedPatientId) ?? null;
@@ -1465,6 +1648,11 @@ async function resolveVerifiedPatients(
       );
     }
     verifiedRaw = reqRecord;
+  } else if (requestedPatientId) {
+    verifiedRaw =
+      ownedRecords.find(
+        (r) => parseStrictNumericId(r.id ?? r.patient_id) === requestedPatientId
+      ) ?? ownedRecords[0] ?? null;
   } else if (mePatientId && uniqueById.has(mePatientId)) {
     verifiedRaw = uniqueById.get(mePatientId) ?? null;
   } else {
@@ -1507,6 +1695,16 @@ export async function fetchVerifiedPatientPortalBundle(
     );
   }
 
+  const preResolvedHospitalId =
+    cleanText(hospitalHint?.hospitalId) ||
+    extractHospitalIdFromRecord(jwtPayload) ||
+    (typeof localStorage !== 'undefined'
+      ? cleanText(localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId'))
+      : '');
+  if (preResolvedHospitalId) {
+    applyPatientHospitalHeader(preResolvedHospitalId);
+  }
+
   let meRes: unknown;
   try {
     meRes = await getMeApi(token);
@@ -1537,14 +1735,30 @@ export async function fetchVerifiedPatientPortalBundle(
     );
   }
 
+  const dashboardRes = await getPatientDashboardApi().catch(() => null);
+  const dashboardAppointments = extractDashboardAppointments(dashboardRes);
+
+  const initialHintHospitalId =
+    extractHospitalIdFromRecord(me) ||
+    preResolvedHospitalId ||
+    findHospitalIdInClinicalLists([dashboardAppointments]);
+
   const { ownedRecords, verifiedRaw, authEmail, authPhone, authUserId } =
-    await resolveVerifiedPatients(me, jwtPayload, selectedPatientId, loggedInIdentifier);
+    await resolveVerifiedPatients(
+      me,
+      jwtPayload,
+      selectedPatientId,
+      loggedInIdentifier,
+      dashboardAppointments,
+      initialHintHospitalId
+    );
 
   const initialHospitalId =
     extractHospitalIdFromRecord(verifiedRaw) ||
-    extractHospitalIdFromRecord(me) ||
-    extractHospitalIdFromRecord(jwtPayload) ||
-    cleanText(hospitalHint?.hospitalId);
+    initialHintHospitalId;
+  if (initialHospitalId) {
+    applyPatientHospitalHeader(initialHospitalId);
+  }
 
   const inlineHospitalName =
     extractHospitalNameFromRecord(verifiedRaw) ||
@@ -1553,19 +1767,20 @@ export async function fetchVerifiedPatientPortalBundle(
     cleanText(hospitalHint?.hospitalName);
 
   const numInitialHospId = Number(initialHospitalId) || undefined;
-  const doctorsPromise = listDoctorsApi({ page: 1, size: 200, hospital_id: numInitialHospId }).catch(() =>
-    listPublicDoctorsApi({ hospital_id: numInitialHospId }).catch(() => null)
-  );
-  const departmentsPromise = listDepartmentsApi({ page: 1, size: 100, hospital_id: numInitialHospId }).catch(() => null);
+  const doctorsPromise = listPublicDoctorsApi({ hospital_id: numInitialHospId })
+    .then(async (pubRes) => {
+      if (extractListItems(pubRes).length > 0) return pubRes;
+      return listDoctorsApi({ page: 1, size: 20, hospital_id: numInitialHospId }).catch(() => pubRes);
+    })
+    .catch(() => listDoctorsApi({ page: 1, size: 20, hospital_id: numInitialHospId }).catch(() => null));
+  const departmentsPromise = listDepartmentsApi({ page: 1, size: 20, hospital_id: numInitialHospId }).catch(() => null);
   const notificationsPromise = listNotificationsApi({ page: 1, limit: 30 }).catch(() => null);
   const unreadCountPromise = getUnreadNotificationCountApi().catch(() => null);
   const hospitalLookupPromise = initialHospitalId
     ? getHospitalByIdApi(initialHospitalId).catch(() => listHospitalsApi().catch(() => null))
     : listHospitalsApi().catch(() => null);
-  const hospitalSettingsPromise = initialHospitalId
-    ? getHospitalSettingsApi(initialHospitalId).catch(() => null)
-    : Promise.resolve(null);
-  const systemConfigPromise = getSystemConfigApi(initialHospitalId || null).catch(() => null);
+  const hospitalSettingsPromise = Promise.resolve(null);
+  const systemConfigPromise = Promise.resolve(null);
 
   const finishHospitalResolution = async (
     directHospRes: unknown,
@@ -1578,15 +1793,19 @@ export async function fetchVerifiedPatientPortalBundle(
     let hospitalSettings = unwrapHospitalEntity(directSettingsRes, resolvedId);
     let systemConfig = unwrapHospitalEntity(directSysRes, resolvedId);
 
-    if (resolvedId && !initialHospitalId) {
-      const [lateHospRes, lateSettingsRes, lateSysRes] = await Promise.all([
-        rawHospital ? Promise.resolve(null) : getHospitalByIdApi(resolvedId).catch(() => null),
-        hospitalSettings ? Promise.resolve(null) : getHospitalSettingsApi(resolvedId).catch(() => null),
-        getSystemConfigApi(resolvedId).catch(() => null),
-      ]);
-      rawHospital = rawHospital ?? unwrapHospitalEntity(lateHospRes, resolvedId);
-      hospitalSettings = hospitalSettings ?? unwrapHospitalEntity(lateSettingsRes, resolvedId);
-      systemConfig = unwrapHospitalEntity(lateSysRes, resolvedId) ?? systemConfig;
+    if (resolvedId && !rawHospital) {
+      const lateHospRes = !initialHospitalId
+        ? await getHospitalByIdApi(resolvedId).catch(() => null)
+        : null;
+      rawHospital = unwrapHospitalEntity(lateHospRes, resolvedId);
+      if (!rawHospital) {
+        const [lateSettingsRes, lateSysRes] = await Promise.all([
+          hospitalSettings ? Promise.resolve(null) : getHospitalSettingsApi(resolvedId).catch(() => null),
+          systemConfig ? Promise.resolve(null) : getSystemConfigApi(resolvedId).catch(() => null),
+        ]);
+        hospitalSettings = hospitalSettings ?? unwrapHospitalEntity(lateSettingsRes, resolvedId);
+        systemConfig = unwrapHospitalEntity(lateSysRes, resolvedId) ?? systemConfig;
+      }
     }
 
     if (!resolvedId && rawHospital) {
@@ -1627,9 +1846,12 @@ export async function fetchVerifiedPatientPortalBundle(
     const hospital = await finishHospitalResolution(hospRes, settingsRes, sysRes, [
       departmentsRes,
       notifRes,
+      dashboardAppointments,
       doctorsRes,
     ]);
-    const linkedPatients = ownedRecords.map((r) => mapRawPatientToLinkedPatient(r, hospital));
+    const linkedPatients = ownedRecords
+      .filter((r) => Boolean(parseStrictNumericId(r.id ?? r.patient_id)))
+      .map((r) => mapRawPatientToLinkedPatient(r, hospital));
     const selectedProfile = verifiedRaw ? mapRawPatientToProfile(verifiedRaw, hospital.id) : null;
     const authAccount: AuthAccountSummary = {
       userId: authUserId,
@@ -1643,7 +1865,7 @@ export async function fetchVerifiedPatientPortalBundle(
       role: resolvedRole || 'patient',
     };
 
-    const { doctors, departments } = buildDoctorsAndDepartments(doctorsRes, departmentsRes, hospital.id);
+    const { doctors, doctorsMap, departments } = buildDoctorsAndDepartments(doctorsRes, departmentsRes, hospital.id);
     const notifications = mapNotifications(notifRes, null);
     const unreadRec = asRecord(unreadRes);
     const unreadData = asRecord(unreadRec?.data);
@@ -1656,7 +1878,9 @@ export async function fetchVerifiedPatientPortalBundle(
       patient: selectedProfile,
       latestVital: null,
       vitals: [],
-      appointments: [],
+      appointments: dashboardAppointments.length
+        ? mapAppointments(dashboardAppointments, 0, '', true, doctorsMap, hospital)
+        : [],
       records: [],
       labReports: [],
       prescriptions: [],
@@ -1683,6 +1907,8 @@ export async function fetchVerifiedPatientPortalBundle(
     prescriptionsRes,
     labOrdersRes,
     labReportsRes,
+    patientClinicalRecordsRes,
+    clinicalRecordsRes,
     medicalRecordsRes,
     patientHistoryRes,
     documentsRes,
@@ -1700,13 +1926,15 @@ export async function fetchVerifiedPatientPortalBundle(
     departmentsPromise,
     listPatientVitalsApi(pid, { page: 1, size: 20 }),
     getPatientAppointmentsApi(pid),
-    listPrescriptionsApi({ patient_id: pid, page: 1, size: 100 }),
-    listLabOrdersApi({ patient_id: pid, page: 1, size: 100 }),
-    listLabReportsApi({ page: 1, size: 100 }),
-    listMedicalRecordsApi({ page: 1, size: 100 }),
+    listPrescriptionsApi({ patient_id: pid, page: 1, size: 20 }),
+    listLabOrdersApi({ patient_id: pid, page: 1, size: 20 }),
+    listLabReportsApi({ page: 1, size: 20 }),
+    listPatientClinicalRecordsApi(pid, { page: 1, size: 20 }),
+    listClinicalRecordsApi({ patient_id: pid, page: 1, size: 20 }),
+    listMedicalRecordsApi({ page: 1, size: 20 }),
     getPatientHistoryApi(pid),
     listPatientDocumentsApi(pid),
-    listBillsApi({ patient_id: pid, page: 1, size: 100 }),
+    listBillsApi({ patient_id: pid, page: 1, size: 20 }),
     listFamilyMembersApi(pid),
     getActiveDischargesApi(),
     getFinalBillsApi({ skip: 0, limit: 50, patient_id: pid }),
@@ -1717,14 +1945,15 @@ export async function fetchVerifiedPatientPortalBundle(
     systemConfigPromise,
   ]);
 
-  let rawAppointments =
+  const patientScopedAppts =
     patientApptsRes.status === 'fulfilled' ? extractListItems(patientApptsRes.value) : [];
-  let apptsFromFallback = false;
+  let rawAppointments = mergeAppointmentRecords(dashboardAppointments, patientScopedAppts);
+  let apptsFromListFallback = false;
   if (rawAppointments.length === 0) {
     try {
-      const fallbackAppts = await listAppointmentsApi({ patient_id: pid, page: 1, size: 50 });
+      const fallbackAppts = await listAppointmentsApi({ patient_id: pid, page: 1, size: 20 });
       rawAppointments = extractListItems(fallbackAppts);
-      apptsFromFallback = true;
+      apptsFromListFallback = true;
     } catch {
       rawAppointments = [];
     }
@@ -1744,7 +1973,9 @@ export async function fetchVerifiedPatientPortalBundle(
     ]
   );
 
-  const linkedPatients = ownedRecords.map((r) => mapRawPatientToLinkedPatient(r, hospital));
+  const linkedPatients = ownedRecords
+    .filter((r) => Boolean(parseStrictNumericId(r.id ?? r.patient_id)))
+    .map((r) => mapRawPatientToLinkedPatient(r, hospital));
   const selectedProfile = verifiedRaw ? mapRawPatientToProfile(verifiedRaw, hospital.id) : null;
   const authAccount: AuthAccountSummary = {
     userId: authUserId,
@@ -1783,6 +2014,12 @@ export async function fetchVerifiedPatientPortalBundle(
     .slice(0, 4)
     .join(', ');
 
+  const mergedMedicalRecords = mergeClinicalRecordItems(
+    patientClinicalRecordsRes.status === 'fulfilled' ? patientClinicalRecordsRes.value : null,
+    clinicalRecordsRes.status === 'fulfilled' ? clinicalRecordsRes.value : null,
+    medicalRecordsRes.status === 'fulfilled' ? medicalRecordsRes.value : null
+  );
+
   return {
     authAccount,
     hospitals: [hospital],
@@ -1795,9 +2032,16 @@ export async function fetchVerifiedPatientPortalBundle(
       : null,
     latestVital: vitals[0] ?? null,
     vitals,
-    appointments: mapAppointments(rawAppointments, pid, pCode, !apptsFromFallback, doctorsMap, hospital),
+    appointments: mapAppointments(
+      rawAppointments,
+      pid,
+      pCode,
+      !apptsFromListFallback,
+      doctorsMap,
+      hospital
+    ),
     records: mapMedicalRecords(
-      medicalRecordsRes.status === 'fulfilled' ? medicalRecordsRes.value : null,
+      mergedMedicalRecords,
       patientHistoryRes.status === 'fulfilled' ? patientHistoryRes.value : null,
       pid,
       pCode,

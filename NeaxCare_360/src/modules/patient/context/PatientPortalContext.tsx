@@ -9,16 +9,18 @@ import {
   getApiErrorMessage,
   hasApiAccessToken,
   isJwtTokenExpired,
-  listPatientsApi,
   markAllNotificationsReadApi,
   markNotificationReadApi,
+  publicBookAppointmentApi,
   rescheduleAppointmentApi,
+  searchPatientsApi,
   updatePatientApi,
   updateUserPreferencesApi,
 } from '@/api/api';
 import { toast } from '@/hooks/useToast';
 import { translations } from '../data/translations';
 import {
+  applyPatientHospitalHeader,
   asRecord,
   cleanText,
   clearPatientHospitalStorage,
@@ -27,11 +29,12 @@ import {
   extractListItems,
   fetchVerifiedPatientPortalBundle,
   mapRawPatientToLinkedPatient,
+  normalizePhoneDigits,
   normalizeRoleToken,
   parseStrictNumericId,
   PatientPortalSecurityError,
 } from '../services/patientPortalApi';
-import type { HospitalLoginHint } from '../services/patientPortalApi';
+import type { HospitalLoginHint, SecurityErrorKind } from '../services/patientPortalApi';
 import type {
   Appointment,
   AppointmentCategory,
@@ -69,6 +72,51 @@ const APPOINTMENT_CATEGORY_MAP: Record<string, AppointmentCategory> = {
 const SESSION_KEY = 'nexacare_patient_portal_session';
 const AUTH_STORAGE_KEY = 'nexacare_patient_auth';
 const SETTINGS_STORAGE_KEY = 'nexacare_patient_settings';
+const BOOKED_APPTS_STORAGE_KEY = 'nexacare_patient_booked_appts';
+
+function readCachedBookedAppointments(userScopeKey: string): Appointment[] {
+  if (!userScopeKey) return [];
+  try {
+    const raw = sessionStorage.getItem(BOOKED_APPTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    const list = parsed?.[userScopeKey];
+    return Array.isArray(list) ? (list as Appointment[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedBookedAppointment(userScopeKey: string, appt: Appointment): void {
+  if (!userScopeKey) return;
+  try {
+    const raw = sessionStorage.getItem(BOOKED_APPTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const existing: Appointment[] = Array.isArray(parsed[userScopeKey]) ? parsed[userScopeKey] : [];
+    const filtered = existing.filter(
+      (a) => a.id !== appt.id && !(appt.numericId && a.numericId === appt.numericId)
+    );
+    parsed[userScopeKey] = [appt, ...filtered].slice(0, 25);
+    sessionStorage.setItem(BOOKED_APPTS_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function mergePortalAppointments(remote: Appointment[], cached: Appointment[]): Appointment[] {
+  if (cached.length === 0) return remote;
+  const seenIds = new Set<string>();
+  const seenNumIds = new Set<number>();
+  for (const a of remote) {
+    if (a.id) seenIds.add(a.id);
+    if (a.numericId) seenNumIds.add(a.numericId);
+  }
+  const extras = cached.filter(
+    (a) => !seenIds.has(a.id) && !(a.numericId && seenNumIds.has(a.numericId))
+  );
+  if (extras.length === 0) return remote;
+  return [...extras, ...remote].sort((a, b) => (b.sortTimestamp ?? 0) - (a.sortTimestamp ?? 0));
+}
 
 interface PatientPortalContextValue {
   isLoggedIn: boolean;
@@ -101,6 +149,7 @@ interface PatientPortalContextValue {
   otpHint: string | null;
   authError: string | null;
   portalError: string | null;
+  portalErrorKind: SecurityErrorKind | null;
   syncedAt: string | null;
 
   selectedHospitalId: string | null;
@@ -290,6 +339,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   const [language, setLanguage] = useState<PortalLanguage>('en');
   const [authError, setAuthError] = useState<string | null>(null);
   const [portalError, setPortalError] = useState<string | null>(null);
+  const [portalErrorKind, setPortalErrorKind] = useState<SecurityErrorKind | null>(null);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
 
   const activeFetchSeqRef = useRef(0);
@@ -307,6 +357,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     setAuthAccount(null);
     setAuthError(null);
     setPortalError(null);
+    setPortalErrorKind(null);
     setSelectedHospitalId(null);
     setSelectedPatientId(null);
     setActiveSession(null);
@@ -336,6 +387,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     clearPatientHospitalStorage();
     sessionStorage.removeItem(SESSION_KEY);
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    sessionStorage.removeItem(BOOKED_APPTS_STORAGE_KEY);
     clearAllPortalState();
     navigate('/patient/login', { replace: true });
   }, [clearAllPortalState, navigate]);
@@ -369,6 +421,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         setIsLoading(true);
       }
       setPortalError(null);
+      setPortalErrorKind(null);
 
       try {
         const storedHosp = readVerifiedSessionHospital();
@@ -377,6 +430,9 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
             ? { hospitalId: storedHosp.id, hospitalName: storedHosp.name }
             : undefined
         );
+        if (hint?.hospitalId) {
+          applyPatientHospitalHeader(hint.hospitalId);
+        }
         const bundle = await fetchVerifiedPatientPortalBundle(targetPatientId, targetIdentifier, hint);
         if (seq !== activeFetchSeqRef.current) return;
 
@@ -386,7 +442,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         setVerifiedPatient(bundle.patient);
         setVitals(bundle.vitals);
         setLatestVital(bundle.latestVital);
-        setAppointments(bundle.appointments);
+        const scopeKey = bundle.authAccount.userId || bundle.authAccount.email || bundle.authAccount.phone || targetIdentifier;
+        setAppointments(mergePortalAppointments(bundle.appointments, readCachedBookedAppointments(scopeKey)));
         setRecords(bundle.records);
         setLabReports(bundle.labReports);
         setPrescriptions(bundle.prescriptions);
@@ -431,6 +488,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         if (seq !== activeFetchSeqRef.current) return;
         if (err instanceof PatientPortalSecurityError) {
           setPortalError(err.message);
+          setPortalErrorKind(err.kind);
           const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
           if (isPatientPortalRoute(currentPath)) {
             if (err.kind === 'UNAUTHENTICATED') {
@@ -577,6 +635,9 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       }
 
       let resolvedHospital: Hospital | null;
+      let autoResolvedPatientId: string | null = null;
+      let autoResolvedPatientName = 'Patient';
+      let autoResolvedPatientPhoto: string | undefined;
 
       try {
         const bundle = await fetchVerifiedPatientPortalBundle(null, identifier, hospitalHint);
@@ -585,7 +646,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         setHospitals(bundle.hospitals);
         setApiPatients(bundle.linkedPatients);
         setVerifiedPatient(bundle.patient);
-        setAppointments(bundle.appointments);
+        const scopeKey = bundle.authAccount.userId || bundle.authAccount.email || bundle.authAccount.phone || identifier;
+        setAppointments(mergePortalAppointments(bundle.appointments, readCachedBookedAppointments(scopeKey)));
         setRecords(bundle.records);
         setLabReports(bundle.labReports);
         setPrescriptions(bundle.prescriptions);
@@ -600,6 +662,12 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         setDoctors(bundle.doctors);
         setDepartments(bundle.departments);
         setSyncedAt(bundle.syncedAt);
+
+        if (bundle.linkedPatients.length <= 1 && bundle.patient?.patientId) {
+          autoResolvedPatientId = bundle.patient.patientId;
+          autoResolvedPatientName = bundle.patient.fullName;
+          autoResolvedPatientPhoto = bundle.patient.photoUrl || undefined;
+        }
       } catch (err) {
         console.error('Failed to initialize verified patient session:', err);
         const fallbackHospital: Hospital = {
@@ -617,7 +685,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         resolvedHospital = fallbackHospital;
         setHospitals([fallbackHospital]);
         try {
-          const patientsRes = await listPatientsApi({ search: identifier, page: 1, size: 50 });
+          const patientsRes = await searchPatientsApi({ q: identifier, page: 1, size: 20 });
           const fallbackPatients = extractListItems(patientsRes).map((r) =>
             mapRawPatientToLinkedPatient(r, fallbackHospital)
           );
@@ -629,13 +697,12 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
 
       setAuthError(null);
       setPortalError(null);
+      setPortalErrorKind(null);
       setLoggedInIdentifier(identifier);
       setIsLoggedIn(true);
       setSelectedHospitalId(resolvedHospital?.id ?? null);
-      setSelectedPatientId(null);
-      setActiveSession(null);
+      setSelectedPatientId(autoResolvedPatientId);
 
-      sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.setItem(
         AUTH_STORAGE_KEY,
         JSON.stringify({
@@ -645,8 +712,24 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         })
       );
 
-      setAuthStep('select-patient');
-      navigate('/patient/select-patient', { replace: true });
+      if (autoResolvedPatientId) {
+        const sessionObj: PatientSession = {
+          hospital_id: resolvedHospital?.id || '',
+          hospital_name: resolvedHospital?.name || 'Registered Hospital',
+          patient_id: autoResolvedPatientId,
+          patient_name: autoResolvedPatientName,
+          patient_avatar: autoResolvedPatientPhoto,
+        };
+        setActiveSession(sessionObj);
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+        setAuthStep('select-patient');
+        navigate('/patient/dashboard', { replace: true });
+      } else {
+        setActiveSession(null);
+        sessionStorage.removeItem(SESSION_KEY);
+        setAuthStep('select-patient');
+        navigate('/patient/select-patient', { replace: true });
+      }
     },
     [navigate]
   );
@@ -721,8 +804,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     async (payload: BookAppointmentPayload): Promise<Appointment> => {
       const numericPatientId = parseStrictNumericId(patient.numericId ?? patient.patientId ?? selectedPatientId);
       const numericDoctorId = parseStrictNumericId(payload.doctorId);
-      if (!numericPatientId || !numericDoctorId) {
-        const msg = 'Valid patient and doctor identifiers are required to book an appointment.';
+      if (!numericDoctorId) {
+        const msg = 'Valid doctor identifier is required to book an appointment.';
         toast.error(msg);
         throw new Error(msg);
       }
@@ -741,59 +824,120 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
         .filter(Boolean)
         .join(' | ');
 
-      const apiPayload: {
-        patient_id: number;
-        doctor_id: number;
-        appointment_date: string;
-        appointment_time: string;
-        consultation_type: string;
-        appointment_type: AppointmentCategory;
-        symptoms: string;
-        notes?: string;
-        department_id?: number;
-      } = {
-        patient_id: numericPatientId,
-        doctor_id: numericDoctorId,
-        appointment_date: payload.date,
-        appointment_time: payload.time,
-        consultation_type: resolvedConsultationType,
-        appointment_type: resolvedAppointmentType,
-        symptoms: payload.symptoms,
-        ...(notesText ? { notes: notesText } : {}),
-        ...(deptNum ? { department_id: deptNum } : {}),
-      };
+      const patientName = cleanText(patient.fullName || authAccount?.fullName) || 'Patient';
+      const patientPhone = normalizePhoneDigits(
+        patient.phone || authAccount?.phone || (!loggedInIdentifier.includes('@') ? loggedInIdentifier : '')
+      );
 
-      const res = await createAppointmentApi(apiPayload);
+      let res: unknown;
+      let shouldFallbackToPublic = !numericPatientId;
+
+      if (numericPatientId) {
+        const apiPayload: {
+          patient_id: number;
+          doctor_id: number;
+          appointment_date: string;
+          appointment_time: string;
+          consultation_type: string;
+          appointment_type: AppointmentCategory;
+          symptoms: string;
+          notes?: string;
+          department_id?: number;
+        } = {
+          patient_id: numericPatientId,
+          doctor_id: numericDoctorId,
+          appointment_date: payload.date,
+          appointment_time: payload.time,
+          consultation_type: resolvedConsultationType,
+          appointment_type: resolvedAppointmentType,
+          symptoms: payload.symptoms,
+          ...(notesText ? { notes: notesText } : {}),
+          ...(deptNum ? { department_id: deptNum } : {}),
+        };
+
+        try {
+          res = await createAppointmentApi(apiPayload);
+        } catch (err) {
+          const rec = asRecord(err);
+          const status = Number(rec?.status ?? asRecord(rec?.response)?.status);
+          const errMsg = cleanText(rec?.detail ?? rec?.message ?? getApiErrorMessage(err)).toLowerCase();
+          if (status === 403 || errMsg.includes('hospital tenant') || errMsg.includes('not assigned')) {
+            shouldFallbackToPublic = true;
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      if (shouldFallbackToPublic) {
+        if (!patientPhone) {
+          const msg = 'A valid mobile number on your patient profile is required to complete booking.';
+          throw new Error(msg);
+        }
+        res = await publicBookAppointmentApi({
+          patient_name: patientName,
+          patient_phone: patientPhone,
+          doctor_id: numericDoctorId,
+          date: payload.date,
+          time_slot: payload.time,
+          symptoms: [payload.symptoms, notesText].filter(Boolean).join(' | '),
+        });
+      }
+
       const resRec = asRecord(res);
       if (resRec && 'success' in resRec && resRec.success === false) {
         throw new Error(cleanText(resRec.message) || 'Failed to book appointment');
       }
       const createdRec = asRecord(resRec?.data) ?? resRec;
       const newNumericId = parseStrictNumericId(createdRec?.id);
+      const createdPatientId = parseStrictNumericId(createdRec?.patient_id) ?? numericPatientId;
+      const sortTimestamp = new Date(`${payload.date}T${payload.time || '00:00'}`).getTime() || 0;
       const newAppt: Appointment = {
         id: cleanText(createdRec?.appointment_number) || (newNumericId ? `APT-${newNumericId}` : `APT-${Date.now()}`),
         numericId: newNumericId,
-        hospitalId: hospitalObj?.id || '',
-        patientId: String(numericPatientId),
+        hospitalId: cleanText(createdRec?.hospital_id) || hospitalObj?.id || '',
+        patientId: createdPatientId ? String(createdPatientId) : '',
         doctorId: payload.doctorId,
         doctorName: doctor?.name ?? 'Doctor',
         doctorPhoto: doctor?.photo,
         department: dept?.name ?? doctor?.specialization ?? 'General',
         hospital: hospitalObj?.name ?? 'Registered Hospital',
         date: payload.date,
-        time: payload.time,
+        time: payload.time.slice(0, 5),
         status: 'Upcoming',
         consultationType: resolvedConsultationType,
+        tokenNumber: cleanText(createdRec?.token_number) || undefined,
         symptoms: payload.symptoms,
         notes: payload.reason,
         fee: doctor?.fee,
+        sortTimestamp,
       };
 
+      const scopeKey = authAccount?.userId || authAccount?.email || authAccount?.phone || loggedInIdentifier;
+      saveCachedBookedAppointment(scopeKey, newAppt);
+      setAppointments((prev) => mergePortalAppointments(prev, [newAppt]));
       showToast('Appointment booked successfully!');
       await refreshPortalData();
       return newAppt;
     },
-    [departments, doctors, hospitals, patient.numericId, patient.patientId, refreshPortalData, selectedHospital, selectedPatientId, showToast]
+    [
+      authAccount?.email,
+      authAccount?.fullName,
+      authAccount?.phone,
+      authAccount?.userId,
+      departments,
+      doctors,
+      hospitals,
+      loggedInIdentifier,
+      patient.fullName,
+      patient.numericId,
+      patient.patientId,
+      patient.phone,
+      refreshPortalData,
+      selectedHospital,
+      selectedPatientId,
+      showToast,
+    ]
   );
 
   const cancelAppointment = useCallback(
@@ -982,6 +1126,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     otpHint: null,
     authError,
     portalError,
+    portalErrorKind,
     syncedAt,
     selectedHospitalId,
     selectedPatientId,

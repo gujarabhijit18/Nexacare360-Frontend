@@ -36,31 +36,8 @@ import {
 import {
   clearApiCache,
   clearApiTokens,
-  extractPatientRecord,
   getApiAccessToken,
-  getApiErrorMessage,
-  getMeApi,
-  getPatientAppointmentsApi,
-  getPatientByIdApi,
-  getPatientHistoryApi,
-  getUnreadNotificationCountApi,
   hasApiAccessToken,
-  isJwtTokenExpired,
-  listAppointmentsApi,
-  listBillsApi,
-  listDoctorsApi,
-  listFamilyMembersApi,
-  listLabOrdersApi,
-  listLabReportsApi,
-  listMedicalRecordsApi,
-  listNotificationsApi,
-  listPatientDocumentsApi,
-  listPatientsApi,
-  listPatientVitalsApi,
-  listPrescriptionsApi,
-  listPublicDoctorsApi,
-  markNotificationReadApi,
-  resolveUploadFileUrl,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Button } from '@/components/ui/button';
@@ -69,1072 +46,20 @@ import {
   EmptyDataState,
   InlineRefreshing,
   QueryErrorState,
-  useApiQuery,
 } from '@/shared/performance';
 import { PatientPageHeader, SkeletonCard, StatusBadge } from '../components';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { normalizePatientStatusBadge } from '../services/patientPortalApi';
+import {
+  decodeJwtPayload,
+  formatCurrencyINR,
+  formatDisplayDate,
+  formatDisplayDateTime,
+  getInitials,
+  normalizePatientStatusBadge,
+  normalizeRoleToken,
+} from '../services/patientPortalApi';
 import { patientCard, patientCardHover, patientSectionHeader } from '../styles';
-
-type ApiRecord = Record<string, unknown>;
-
-type DoctorLookup = {
-  id: string;
-  name: string;
-  department: string;
-  specialization: string;
-};
-
-type VerifiedPatientProfile = {
-  id: number | null;
-  patientCode: string;
-  fullName: string;
-  initials: string;
-  gender: string;
-  dob: string;
-  age: number | null;
-  bloodGroup: string;
-  phone: string;
-  email: string;
-  address: string;
-  city: string;
-  state: string;
-  emergencyContactName: string;
-  emergencyContactPhone: string;
-  emergencyContactRelationship: string;
-  allergies: string;
-  chronicDiseases: string;
-  diagnosis: string;
-  medicalHistory: string;
-  bloodPressure: string;
-  weight: string;
-  insuranceProvider: string;
-  insuranceNumber: string;
-  status: string;
-  conditionStatus: string;
-  bedLabel: string;
-  photoUrl: string;
-};
-
-type DashboardVital = {
-  id: string;
-  bloodPressure: string;
-  pulseRate: string;
-  temperature: string;
-  oxygenSaturation: string;
-  recordedAt: string;
-  notes: string;
-};
-
-type DashboardAppointment = {
-  id: string;
-  appointmentNumber: string;
-  doctorName: string;
-  department: string;
-  date: string;
-  time: string;
-  status: string;
-  consultationType: string;
-  tokenNumber: string;
-  symptoms: string;
-  notes: string;
-  sortTimestamp: number;
-};
-
-type DashboardPrescription = {
-  id: string;
-  code: string;
-  doctorName: string;
-  department: string;
-  date: string;
-  status: string;
-  instructions: string;
-  medicines: Array<{
-    name: string;
-    dosage: string;
-    frequency: string;
-    duration: string;
-  }>;
-};
-
-type DashboardLabItem = {
-  id: string;
-  code: string;
-  testName: string;
-  doctorName: string;
-  date: string;
-  status: string;
-  priority: string;
-  summary: string;
-  isCompleted: boolean;
-};
-
-type DashboardMedicalRecord = {
-  id: string;
-  code: string;
-  title: string;
-  diagnosis: string;
-  doctorName: string;
-  visitDate: string;
-  notes: string;
-  symptoms: string;
-  reportType: string;
-};
-
-type DashboardNotification = {
-  id: string;
-  numericId: number | null;
-  category: string;
-  priority: string;
-  title: string;
-  description: string;
-  date: string;
-  read: boolean;
-};
-
-type DashboardBillingSummary = {
-  totalBilled: number;
-  totalPaid: number;
-  outstandingDue: number;
-  totalBills: number;
-  pendingCount: number;
-};
-
-type DashboardDocumentSummary = {
-  totalDocuments: number;
-  latestName: string;
-  latestType: string;
-  latestDate: string;
-};
-
-type AuthAccountSummary = {
-  userId: string;
-  fullName: string;
-  email: string;
-  phone: string;
-  role: string;
-};
-
-type PatientDashboardPayload = {
-  patient: VerifiedPatientProfile | null;
-  authAccount: AuthAccountSummary;
-  latestVital: DashboardVital | null;
-  appointments: DashboardAppointment[];
-  prescriptions: DashboardPrescription[];
-  labItems: DashboardLabItem[];
-  records: DashboardMedicalRecord[];
-  notifications: DashboardNotification[];
-  unreadCount: number;
-  familyCount: number;
-  billing: DashboardBillingSummary;
-  documents: DashboardDocumentSummary;
-  syncedAt: string;
-};
-
-type SecurityErrorKind = 'UNAUTHENTICATED' | 'FORBIDDEN_ROLE' | 'OWNERSHIP_MISMATCH';
-
-class DashboardSecurityError extends Error {
-  kind: SecurityErrorKind;
-
-  constructor(kind: SecurityErrorKind, message: string) {
-    super(message);
-    this.name = 'DashboardSecurityError';
-    this.kind = kind;
-  }
-}
-
-const PLACEHOLDER_TOKENS = new Set(['', '-', '--', 'null', 'undefined', 'string', 'n/a', 'na', 'none']);
-
-function asRecord(val: unknown): ApiRecord | null {
-  return val && typeof val === 'object' && !Array.isArray(val) ? (val as ApiRecord) : null;
-}
-
-function cleanText(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  const str = String(value).trim();
-  return PLACEHOLDER_TOKENS.has(str.toLowerCase()) ? '' : str;
-}
-
-function normalizeRoleToken(role: unknown): string {
-  return cleanText(role).toLowerCase().replace(/[\s_-]+/g, '');
-}
-
-function normalizePhoneDigits(value: unknown): string {
-  const digits = cleanText(value).replace(/\D/g, '');
-  if (!digits) return '';
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-function parseStrictNumericId(value: unknown): number | null {
-  if (typeof value === 'number') {
-    return Number.isInteger(value) && value > 0 ? value : null;
-  }
-  const str = cleanText(value);
-  if (!/^\d+$/.test(str)) return null;
-  const num = Number(str);
-  return Number.isSafeInteger(num) && num > 0 ? num : null;
-}
-
-function decodeJwtPayload(token: string): ApiRecord | null {
-  if (!token) return null;
-  try {
-    const parts = token.split('.');
-    if (parts.length < 2) return null;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const decoded = decodeURIComponent(
-      window
-        .atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return asRecord(JSON.parse(decoded));
-  } catch {
-    return null;
-  }
-}
-
-function sanitizeImageUrl(raw: unknown): string {
-  const str = cleanText(raw);
-  if (!str) return '';
-  const resolved = resolveUploadFileUrl(str);
-  if (!resolved) return '';
-  return /^(https?:\/\/|blob:|\/|data:image\/(?:png|jpeg|jpg|webp|gif);base64,)/i.test(resolved)
-    ? resolved
-    : '';
-}
-
-function extractListItems(res: unknown): ApiRecord[] {
-  if (!res) return [];
-  if (Array.isArray(res)) return res.map(asRecord).filter((r): r is ApiRecord => Boolean(r));
-  const obj = asRecord(res);
-  if (!obj) return [];
-
-  const nestedData = asRecord(obj.data);
-  const candidates: unknown[] = [
-    obj.items,
-    obj.data,
-    nestedData?.items,
-    nestedData?.data,
-    nestedData?.records,
-    nestedData?.prescriptions,
-    nestedData?.appointments,
-    obj.records,
-    obj.prescriptions,
-    obj.appointments,
-  ];
-
-  for (const cand of candidates) {
-    if (Array.isArray(cand)) {
-      return cand.map(asRecord).filter((r): r is ApiRecord => Boolean(r));
-    }
-  }
-  return [];
-}
-
-function calcAgeFromDob(dob?: string | null): number | null {
-  const cleanDob = cleanText(dob);
-  if (!cleanDob) return null;
-  const birth = new Date(cleanDob);
-  if (Number.isNaN(birth.getTime())) return null;
-  const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  const monthDiff = now.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) {
-    age -= 1;
-  }
-  return age >= 0 ? age : null;
-}
-
-function formatDisplayDate(value?: string | null): string {
-  const clean = cleanText(value);
-  if (!clean) return '—';
-  const parsed = new Date(clean);
-  if (Number.isNaN(parsed.getTime())) return clean;
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-function formatDisplayDateTime(value?: string | null): string {
-  const clean = cleanText(value);
-  if (!clean) return '—';
-  const parsed = new Date(clean);
-  if (Number.isNaN(parsed.getTime())) return clean;
-  return parsed.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
-function formatCurrencyINR(amount: number): string {
-  const safe = Number.isFinite(amount) ? amount : 0;
-  return `₹${safe.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-}
-
-function getInitials(name: string): string {
-  const parts = cleanText(name).split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'PT';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
-
-function formatDoctorDisplay(rawName: unknown): string {
-  const name = cleanText(rawName);
-  if (!name || /^doctor\s*#/i.test(name)) return '';
-  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
-}
-
-function resolveDoctorInfo(
-  item: ApiRecord,
-  doctorsMap: Map<string, DoctorLookup>
-): { name: string; department: string } {
-  const nestedDoc = asRecord(item.doctor);
-  const nestedName = nestedDoc
-    ? cleanText(`${cleanText(nestedDoc.first_name)} ${cleanText(nestedDoc.last_name)}`) ||
-      cleanText(nestedDoc.full_name) ||
-      cleanText(nestedDoc.name)
-    : cleanText(item.doctor);
-
-  const directName = cleanText(item.doctor_name) || cleanText(item.doctorName) || nestedName;
-  const docId = cleanText(item.doctor_id ?? item.doctorId ?? nestedDoc?.id);
-  const mappedDoc = docId ? doctorsMap.get(docId) : undefined;
-
-  const resolvedName =
-    formatDoctorDisplay(directName) ||
-    (mappedDoc ? formatDoctorDisplay(mappedDoc.name) : '') ||
-    (docId ? `Doctor #${docId}` : 'Attending Physician');
-
-  const resolvedDept =
-    cleanText(item.department_name) ||
-    cleanText(item.department) ||
-    cleanText(nestedDoc?.department) ||
-    cleanText(nestedDoc?.specialization) ||
-    mappedDoc?.department ||
-    mappedDoc?.specialization ||
-    'General Medicine';
-
-  return { name: resolvedName, department: resolvedDept };
-}
-
-function normalizeStatusLabel(rawStatus: unknown, fallback = 'Pending'): string {
-  const norm = cleanText(rawStatus).toLowerCase().replace(/[\s-]+/g, '_');
-  if (!norm) return fallback;
-  if (['completed', 'complete', 'approved', 'delivered', 'verified', 'dispensed', 'paid', 'active'].includes(norm)) {
-    return 'Completed';
-  }
-  if (['cancelled', 'canceled', 'rejected', 'inactive'].includes(norm)) return 'Cancelled';
-  if (['today', 'checked_in', 'in_consultation'].includes(norm)) return 'Today';
-  if (['upcoming', 'scheduled', 'confirmed', 'booked'].includes(norm)) return 'Upcoming';
-  if (['pending', 'ordered', 'in_progress', 'inprogress', 'processing', 'sample_collected', 'pending_approval'].includes(norm)) {
-    return 'Pending';
-  }
-  return cleanText(rawStatus) || fallback;
-}
-
-function belongsToVerifiedPatient(
-  item: ApiRecord,
-  verifiedPatientId: number,
-  patientCode: string,
-  allowUnscopedEndpoint = false
-): boolean {
-  const nestedPatient = asRecord(item.patient);
-  const rawPatientId =
-    item.patient_id ?? item.patientId ?? nestedPatient?.id ?? nestedPatient?.patient_id;
-  if (rawPatientId !== undefined && rawPatientId !== null && cleanText(rawPatientId) !== '') {
-    const numId = parseStrictNumericId(rawPatientId);
-    if (numId !== null) return numId === verifiedPatientId;
-    return cleanText(rawPatientId) === String(verifiedPatientId);
-  }
-  const rawCode = cleanText(item.patient_code ?? item.uhid ?? nestedPatient?.patient_code);
-  if (rawCode && patientCode) {
-    return rawCode.toLowerCase() === patientCode.toLowerCase();
-  }
-  return allowUnscopedEndpoint;
-}
-
-function normalizePatientProfile(raw: ApiRecord | null): VerifiedPatientProfile | null {
-  if (!raw) return null;
-  const numericId = parseStrictNumericId(raw.id ?? raw.patient_id);
-  const firstName = cleanText(raw.first_name ?? raw.firstName);
-  const lastName = cleanText(raw.last_name ?? raw.lastName);
-  const fullName =
-    cleanText(`${firstName} ${lastName}`) ||
-    cleanText(raw.full_name) ||
-    cleanText(raw.name) ||
-    'Patient';
-
-  const dob = cleanText(raw.dob ?? raw.date_of_birth);
-  const computedAge = calcAgeFromDob(dob);
-  const rawAge = typeof raw.age === 'number' && raw.age > 0 ? raw.age : null;
-
-  let bedLabel = '';
-  const bedObj = asRecord(raw.bed_allocation);
-  if (typeof raw.bed_allocation === 'string') {
-    bedLabel = cleanText(raw.bed_allocation);
-  } else if (bedObj) {
-    bedLabel = [
-      cleanText(bedObj.floor_name),
-      cleanText(bedObj.room_name) || (bedObj.room_number ? `Room ${bedObj.room_number}` : ''),
-      cleanText(bedObj.bed_name),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  }
-
-  const weightNum = Number(raw.weight);
-  const weightText = Number.isFinite(weightNum) && weightNum > 0 ? `${weightNum} kg` : '';
-
-  return {
-    id: numericId,
-    patientCode: cleanText(raw.patient_code ?? raw.uhid) || (numericId ? `PAT-${numericId}` : '—'),
-    fullName,
-    initials: getInitials(fullName),
-    gender: cleanText(raw.gender) || '—',
-    dob,
-    age: computedAge ?? rawAge,
-    bloodGroup: cleanText(raw.blood_group ?? raw.bloodGroup) || '—',
-    phone: cleanText(raw.phone),
-    email: cleanText(raw.email),
-    address: cleanText(raw.address),
-    city: cleanText(raw.city),
-    state: cleanText(raw.state),
-    emergencyContactName: cleanText(raw.emergency_contact_name),
-    emergencyContactPhone: cleanText(raw.emergency_contact_number ?? raw.emergency_contact_phone),
-    emergencyContactRelationship: cleanText(raw.emergency_contact_relationship) || 'Emergency Contact',
-    allergies: cleanText(raw.allergies),
-    chronicDiseases: cleanText(raw.chronic_disease ?? raw.chronic_diseases),
-    diagnosis: cleanText(raw.diagnosis),
-    medicalHistory: cleanText(raw.medical_history),
-    bloodPressure: cleanText(raw.blood_pressure),
-    weight: weightText,
-    insuranceProvider: cleanText(raw.insurance_provider),
-    insuranceNumber: cleanText(raw.insurance_number),
-    status: cleanText(raw.status) || 'active',
-    conditionStatus: cleanText(raw.condition_status),
-    bedLabel,
-    photoUrl: sanitizeImageUrl(raw.photo_url ?? raw.profile_image),
-  };
-}
-
-function isAuthStatusError(err: unknown): boolean {
-  const rec = asRecord(err);
-  if (!rec) return false;
-  const resp = asRecord(rec.response);
-  return Number(rec.status ?? resp?.status) === 401;
-}
-
-function normalizeNotification(raw: ApiRecord, idx: number): DashboardNotification {
-  return {
-    id: cleanText(raw.id) || `notif-${idx}`,
-    numericId: parseStrictNumericId(raw.id),
-    category: cleanText(raw.category ?? raw.notification_type) || 'General',
-    priority: cleanText(raw.priority) || 'normal',
-    title: cleanText(raw.title) || 'Health Alert',
-    description: cleanText(raw.message ?? raw.description),
-    date: cleanText(raw.created_at ?? raw.date),
-    read: Boolean(raw.is_read ?? raw.read),
-  };
-}
-
-function buildDoctorsMap(res: unknown): Map<string, DoctorLookup> {
-  const map = new Map<string, DoctorLookup>();
-  for (const d of extractListItems(res)) {
-    const id = cleanText(d.id);
-    if (!id) continue;
-    const name =
-      cleanText(`${cleanText(d.first_name)} ${cleanText(d.last_name)}`) ||
-      cleanText(d.name ?? d.full_name);
-    map.set(id, {
-      id,
-      name,
-      department: cleanText(d.department ?? d.specialty),
-      specialization: cleanText(d.specialization ?? d.specialty),
-    });
-  }
-  return map;
-}
-
-function mapPatientVitals(res: unknown, patientId: number, patientCode: string): DashboardVital[] {
-  return extractListItems(res)
-    .filter((v) => belongsToVerifiedPatient(v, patientId, patientCode, true))
-    .map((v, idx) => {
-      const rawTemp = Number(v.temperature);
-      let tempText = '—';
-      if (Number.isFinite(rawTemp) && rawTemp > 0) {
-        const tempF = rawTemp > 50 ? rawTemp : Number(((rawTemp * 9) / 5 + 32).toFixed(1));
-        tempText = `${tempF}°F`;
-      }
-      const pulse = Number(v.pulse_rate ?? v.heart_rate);
-      const spo2 = Number(v.oxygen_saturation);
-      return {
-        id: cleanText(v.id) || `vital-${idx}`,
-        bloodPressure: cleanText(v.blood_pressure) || '—',
-        pulseRate: Number.isFinite(pulse) && pulse > 0 ? `${pulse} bpm` : '—',
-        temperature: tempText,
-        oxygenSaturation: Number.isFinite(spo2) && spo2 > 0 ? `${spo2}%` : '—',
-        recordedAt: cleanText(v.recorded_at ?? v.created_at),
-        notes: cleanText(v.notes),
-      };
-    })
-    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
-}
-
-function mapPatientAppointments(
-  rawList: ApiRecord[],
-  patientId: number,
-  patientCode: string,
-  allowUnscoped: boolean,
-  doctorsMap: Map<string, DoctorLookup>
-): DashboardAppointment[] {
-  return rawList
-    .filter((a) => belongsToVerifiedPatient(a, patientId, patientCode, allowUnscoped))
-    .map((a, idx) => {
-      const { name: doctorName, department } = resolveDoctorInfo(a, doctorsMap);
-      const rawDate = cleanText(a.appointment_date ?? a.date ?? a.created_at);
-      const dateOnly = rawDate.includes('T') ? rawDate.split('T')[0] : rawDate;
-      const rawTime = cleanText(a.appointment_time ?? a.start_time ?? a.time);
-      const timeLabel = rawTime ? rawTime.slice(0, 5) : '—';
-      const sortTimestamp = new Date(`${dateOnly}T${rawTime || '00:00'}`).getTime() || 0;
-      return {
-        id: cleanText(a.id) || `apt-${idx}`,
-        appointmentNumber: cleanText(a.appointment_number) || `APT-${cleanText(a.id) || idx + 1}`,
-        doctorName,
-        department,
-        date: dateOnly,
-        time: timeLabel,
-        status: normalizeStatusLabel(a.appointment_status ?? a.status, 'Upcoming'),
-        consultationType: cleanText(a.consultation_type ?? a.appointment_type) || 'In-Person',
-        tokenNumber: cleanText(a.token_number),
-        symptoms: cleanText(a.symptoms),
-        notes: cleanText(a.notes),
-        sortTimestamp,
-      };
-    })
-    .sort((a, b) => b.sortTimestamp - a.sortTimestamp);
-}
-
-function mapPatientPrescriptions(
-  res: unknown,
-  patientId: number,
-  patientCode: string,
-  doctorsMap: Map<string, DoctorLookup>
-): DashboardPrescription[] {
-  return extractListItems(res)
-    .filter((p) => belongsToVerifiedPatient(p, patientId, patientCode, false))
-    .map((p, idx) => {
-      const { name: doctorName, department } = resolveDoctorInfo(p, doctorsMap);
-      const rawItems = Array.isArray(p.items) ? p.items : [];
-      const medicines = rawItems
-        .map(asRecord)
-        .filter((item): item is ApiRecord => Boolean(item))
-        .map((item) => ({
-          name:
-            cleanText(item.medicine_name ?? item.name) ||
-            (item.medicine_id ? `Medicine #${item.medicine_id}` : 'Medication'),
-          dosage: cleanText(item.dosage) || 'As directed',
-          frequency: cleanText(item.frequency),
-          duration: item.duration_days ? `${item.duration_days} days` : cleanText(item.duration),
-        }));
-      return {
-        id: cleanText(p.id) || `rx-${idx}`,
-        code: cleanText(p.prescription_number) || `RX-${cleanText(p.id) || idx + 1}`,
-        doctorName,
-        department,
-        date: cleanText(p.created_at ?? p.date),
-        status: normalizeStatusLabel(p.status ?? p.prescription_status, 'Completed'),
-        instructions: cleanText(p.instructions),
-        medicines,
-      };
-    })
-    .sort((a, b) => b.date.localeCompare(a.date));
-}
-
-function mapPatientLabs(
-  ordersRes: unknown,
-  reportsRes: unknown,
-  patientId: number,
-  patientCode: string,
-  doctorsMap: Map<string, DoctorLookup>
-): DashboardLabItem[] {
-  const rawOrders = extractListItems(ordersRes).filter((o) =>
-    belongsToVerifiedPatient(o, patientId, patientCode, false)
-  );
-  const ordersById = new Map<number, ApiRecord>();
-  for (const order of rawOrders) {
-    const oid = parseStrictNumericId(order.id);
-    if (oid) ordersById.set(oid, order);
-  }
-
-  const rawReports = extractListItems(reportsRes).filter((rep) => {
-    if (belongsToVerifiedPatient(rep, patientId, patientCode, false)) return true;
-    const nestedOrder = asRecord(rep.test_order);
-    const orderId = parseStrictNumericId(rep.test_order_id ?? nestedOrder?.id);
-    return Boolean(orderId && ordersById.has(orderId));
-  });
-
-  const reportedOrderIds = new Set<number>();
-  const labItems: DashboardLabItem[] = [];
-
-  for (const [idx, rep] of rawReports.entries()) {
-    const nestedOrder = asRecord(rep.test_order);
-    const orderId = parseStrictNumericId(rep.test_order_id ?? nestedOrder?.id);
-    if (orderId) reportedOrderIds.add(orderId);
-    const linkedOrder = (orderId ? ordersById.get(orderId) : undefined) ?? nestedOrder;
-    const linkedLabTest = asRecord(linkedOrder?.lab_test);
-    const { name: doctorName } = resolveDoctorInfo({ ...linkedOrder, ...rep }, doctorsMap);
-    const status = normalizeStatusLabel(rep.status, 'Completed');
-    const isCompleted = status === 'Completed';
-    labItems.push({
-      id: `rpt-${cleanText(rep.id) || idx}`,
-      code: cleanText(rep.report_number) || `RPT-${cleanText(rep.id) || idx + 1}`,
-      testName:
-        cleanText(rep.test_name ?? rep.lab_test_name) ||
-        cleanText(linkedLabTest?.test_name ?? linkedOrder?.test_name) ||
-        cleanText(rep.summary) ||
-        `Lab Report #${cleanText(rep.id) || idx + 1}`,
-      doctorName,
-      date: cleanText(rep.generated_at ?? rep.created_at ?? linkedOrder?.ordered_at),
-      status,
-      priority: cleanText(linkedOrder?.priority ?? rep.priority) || 'Normal',
-      summary: cleanText(rep.summary ?? rep.remarks) || (isCompleted ? 'Report ready' : 'Processing'),
-      isCompleted,
-    });
-  }
-
-  for (const [idx, order] of rawOrders.entries()) {
-    const oid = parseStrictNumericId(order.id);
-    if (oid && reportedOrderIds.has(oid)) continue;
-    const nestedTest = asRecord(order.lab_test);
-    const { name: doctorName } = resolveDoctorInfo(order, doctorsMap);
-    const status = normalizeStatusLabel(order.status, 'Pending');
-    const isCompleted = status === 'Completed';
-    labItems.push({
-      id: `ord-${cleanText(order.id) || idx}`,
-      code: cleanText(order.order_number) || `ORD-${cleanText(order.id) || idx + 1}`,
-      testName:
-        cleanText(nestedTest?.test_name ?? order.test_name ?? order.lab_test_name) ||
-        `Lab Order #${cleanText(order.id) || idx + 1}`,
-      doctorName,
-      date: cleanText(order.completed_at ?? order.ordered_at ?? order.created_at),
-      status,
-      priority: cleanText(order.priority) || 'Normal',
-      summary: cleanText(order.notes) || (isCompleted ? 'Completed' : 'Awaiting result'),
-      isCompleted,
-    });
-  }
-
-  return labItems.sort((a, b) => b.date.localeCompare(a.date));
-}
-
-function mapPatientRecords(
-  recordsRes: unknown,
-  historyRes: unknown,
-  patientId: number,
-  patientCode: string,
-  doctorsMap: Map<string, DoctorLookup>
-): DashboardMedicalRecord[] {
-  const rawRecords = extractListItems(recordsRes).filter((r) =>
-    belongsToVerifiedPatient(r, patientId, patientCode, false)
-  );
-  const rawHistory = extractListItems(historyRes).filter((h) =>
-    belongsToVerifiedPatient(h, patientId, patientCode, true)
-  );
-
-  return [
-    ...rawRecords.map((r, idx) => {
-      const { name: doctorName } = resolveDoctorInfo(r, doctorsMap);
-      return {
-        id: `rec-${cleanText(r.id) || idx}`,
-        code: `REC-${cleanText(r.id) || idx + 1}`,
-        title: cleanText(r.report_title) || cleanText(r.diagnosis) || 'Clinical Record',
-        diagnosis: cleanText(r.diagnosis) || cleanText(r.report_title) || 'Consultation Record',
-        doctorName,
-        visitDate: cleanText(r.created_at ?? r.visit_date),
-        notes: cleanText(r.notes),
-        symptoms: cleanText(r.symptoms),
-        reportType: cleanText(r.report_type) || 'Medical Record',
-      };
-    }),
-    ...rawHistory.map((h, idx) => {
-      const { name: doctorName } = resolveDoctorInfo(h, doctorsMap);
-      return {
-        id: `hist-${cleanText(h.id) || idx}`,
-        code: `VIS-${cleanText(h.id) || idx + 1}`,
-        title: cleanText(h.diagnosis) || 'Visit Summary',
-        diagnosis: cleanText(h.diagnosis) || 'Clinical Visit',
-        doctorName,
-        visitDate: cleanText(h.visit_date ?? h.date ?? h.created_at),
-        notes: cleanText(h.notes ?? h.prescription),
-        symptoms: '',
-        reportType: 'Visit History',
-      };
-    }),
-  ].sort((a, b) => b.visitDate.localeCompare(a.visitDate));
-}
-
-function mapBillingSummary(
-  billsRes: unknown,
-  patientId: number,
-  patientCode: string
-): DashboardBillingSummary {
-  const rawBills = extractListItems(billsRes).filter((b) =>
-    belongsToVerifiedPatient(b, patientId, patientCode, false)
-  );
-  let totalBilled = 0;
-  let totalPaid = 0;
-  let pendingCount = 0;
-
-  for (const bill of rawBills) {
-    const amt = Number(bill.total_amount ?? bill.totalAmount ?? bill.amount ?? 0);
-    const paid = Number(bill.paid_amount ?? bill.paidAmount ?? 0);
-    if (Number.isFinite(amt)) totalBilled += amt;
-    if (Number.isFinite(paid)) totalPaid += paid;
-    const statusNorm = cleanText(bill.payment_status ?? bill.status).toLowerCase();
-    if (statusNorm !== 'paid' && amt > paid) {
-      pendingCount += 1;
-    }
-  }
-
-  return {
-    totalBilled,
-    totalPaid,
-    outstandingDue: Math.max(0, totalBilled - totalPaid),
-    totalBills: rawBills.length,
-    pendingCount,
-  };
-}
-
-async function resolveVerifiedPatientForUser(
-  me: ApiRecord,
-  jwtPayload: ApiRecord | null,
-  selectedPatientId: string | null,
-  loggedInIdentifier: string
-): Promise<{
-  patient: VerifiedPatientProfile | null;
-  authEmail: string;
-  authPhone: string;
-  authUserId: string;
-}> {
-  const meNestedPatient = asRecord(me.patient);
-  const authUserId = cleanText(me.id ?? me.user_id ?? jwtPayload?.sub ?? jwtPayload?.user_id);
-  const authEmail = cleanText(
-    me.email ?? jwtPayload?.email ?? (loggedInIdentifier.includes('@') ? loggedInIdentifier : '')
-  ).toLowerCase();
-  const authPhone = normalizePhoneDigits(
-    me.phone ??
-      me.phone_number ??
-      me.mobile ??
-      jwtPayload?.phone ??
-      (!loggedInIdentifier.includes('@') ? loggedInIdentifier : '')
-  );
-  const mePatientId = parseStrictNumericId(
-    me.patient_id ?? me.patientId ?? meNestedPatient?.id ?? jwtPayload?.patient_id
-  );
-  const requestedPatientId = parseStrictNumericId(selectedPatientId);
-  const searchQuery = authPhone || authEmail || cleanText(loggedInIdentifier);
-
-  const [reqRes, mePatRes, searchRes] = await Promise.allSettled([
-    requestedPatientId ? getPatientByIdApi(requestedPatientId) : Promise.resolve(null),
-    mePatientId && mePatientId !== requestedPatientId
-      ? getPatientByIdApi(mePatientId)
-      : Promise.resolve(null),
-    searchQuery ? listPatientsApi({ search: searchQuery, page: 1, size: 50 }) : Promise.resolve(null),
-  ]);
-
-  if (reqRes.status === 'rejected' && isAuthStatusError(reqRes.reason)) {
-    throw new DashboardSecurityError(
-      'UNAUTHENTICATED',
-      'Your authorization token is no longer valid. Please sign in again.'
-    );
-  }
-
-  const candidateRecords: ApiRecord[] = [];
-  const collectCandidate = (raw: unknown) => {
-    const rec = asRecord(extractPatientRecord(raw) ?? raw);
-    if (rec) candidateRecords.push(rec);
-  };
-
-  if (reqRes.status === 'fulfilled' && reqRes.value) collectCandidate(reqRes.value);
-  if (mePatRes.status === 'fulfilled' && mePatRes.value) collectCandidate(mePatRes.value);
-  if (searchRes.status === 'fulfilled' && searchRes.value) {
-    extractListItems(searchRes.value).forEach(collectCandidate);
-  }
-
-  const uniqueById = new Map<number, ApiRecord>();
-  for (const cand of candidateRecords) {
-    const pid = parseStrictNumericId(cand.id ?? cand.patient_id);
-    if (pid && !uniqueById.has(pid)) uniqueById.set(pid, cand);
-  }
-
-  const hasOwnershipSignals = Boolean(authEmail || authPhone || mePatientId || authUserId);
-  const isDirectlyOwned = (raw: ApiRecord): boolean => {
-    const pid = parseStrictNumericId(raw.id ?? raw.patient_id);
-    if (mePatientId && pid === mePatientId) return true;
-    const rawUserId = cleanText(raw.user_id ?? raw.userId);
-    if (authUserId && rawUserId && rawUserId === authUserId) return true;
-    if (authEmail && cleanText(raw.email).toLowerCase() === authEmail) return true;
-    if (authPhone && normalizePhoneDigits(raw.phone) === authPhone) return true;
-    if (authPhone && normalizePhoneDigits(raw.emergency_contact_number) === authPhone) return true;
-    return false;
-  };
-
-  const ownedPrimaryIds = new Set<number>();
-  for (const [pid, raw] of uniqueById.entries()) {
-    if (isDirectlyOwned(raw)) ownedPrimaryIds.add(pid);
-  }
-
-  const isOwnedOrLinkedFamily = (raw: ApiRecord): boolean => {
-    if (!hasOwnershipSignals) return true;
-    if (isDirectlyOwned(raw)) return true;
-    const guardianId = parseStrictNumericId(raw.guardian_patient_id);
-    return Boolean(guardianId && ownedPrimaryIds.has(guardianId));
-  };
-
-  let verifiedRaw: ApiRecord | null = null;
-  if (requestedPatientId && uniqueById.has(requestedPatientId)) {
-    const reqRecord = uniqueById.get(requestedPatientId) ?? null;
-    if (reqRecord && !isOwnedOrLinkedFamily(reqRecord)) {
-      throw new DashboardSecurityError(
-        'OWNERSHIP_MISMATCH',
-        'Security alert: The selected patient profile does not match your authenticated account.'
-      );
-    }
-    verifiedRaw = reqRecord;
-  } else if (mePatientId && uniqueById.has(mePatientId)) {
-    verifiedRaw = uniqueById.get(mePatientId) ?? null;
-  } else {
-    for (const raw of uniqueById.values()) {
-      if (isOwnedOrLinkedFamily(raw)) {
-        verifiedRaw = raw;
-        break;
-      }
-    }
-  }
-
-  return {
-    patient: normalizePatientProfile(verifiedRaw),
-    authEmail,
-    authPhone,
-    authUserId,
-  };
-}
-
-/**
- * Verifies the active JWT + `/auth/me` patient identity and loads all dashboard sections from APIs.
- */
-async function fetchAuthenticatedPatientDashboard(
-  selectedPatientId: string | null,
-  loggedInIdentifier: string
-): Promise<PatientDashboardPayload> {
-  const token = getApiAccessToken();
-  if (!token || isJwtTokenExpired(token)) {
-    throw new DashboardSecurityError(
-      'UNAUTHENTICATED',
-      'Your secure session is missing or has expired. Please sign in again.'
-    );
-  }
-
-  const jwtPayload = decodeJwtPayload(token);
-  const jwtRole = normalizeRoleToken(
-    jwtPayload?.role_name ?? jwtPayload?.role ?? jwtPayload?.user_type
-  );
-  if (jwtRole && jwtRole !== 'patient') {
-    throw new DashboardSecurityError(
-      'FORBIDDEN_ROLE',
-      'Access denied. Only authenticated patient accounts may view the Patient Dashboard.'
-    );
-  }
-
-  let meRes: unknown;
-  try {
-    meRes = await getMeApi(token);
-  } catch (err) {
-    if (isAuthStatusError(err)) {
-      throw new DashboardSecurityError(
-        'UNAUTHENTICATED',
-        'Session verification failed. Please sign in again.'
-      );
-    }
-    throw err;
-  }
-
-  const meResRec = asRecord(meRes);
-  const me = asRecord(meResRec?.data) ?? meResRec;
-  if (!me) {
-    throw new DashboardSecurityError(
-      'UNAUTHENTICATED',
-      'Unable to verify your account identity from the server.'
-    );
-  }
-
-  const resolvedRole = normalizeRoleToken(me.role_name ?? me.role ?? me.user_type ?? jwtRole);
-  if (resolvedRole && resolvedRole !== 'patient') {
-    throw new DashboardSecurityError(
-      'FORBIDDEN_ROLE',
-      'Access denied. Staff or organization accounts cannot access the Patient Portal.'
-    );
-  }
-
-  const { patient: verifiedPatient, authEmail, authPhone, authUserId } =
-    await resolveVerifiedPatientForUser(me, jwtPayload, selectedPatientId, loggedInIdentifier);
-
-  const notificationsPromise = listNotificationsApi({ page: 1, limit: 20 }).catch(() => null);
-  const unreadCountPromise = getUnreadNotificationCountApi().catch(() => null);
-
-  if (!verifiedPatient?.id) {
-    const [notifRes, unreadRes] = await Promise.all([notificationsPromise, unreadCountPromise]);
-    const notifItems = extractListItems(notifRes).map(normalizeNotification);
-    const unreadRec = asRecord(unreadRes);
-    const unreadData = asRecord(unreadRec?.data);
-    const apiUnread = Number(unreadData?.unread_count ?? unreadRec?.unread_count);
-    return {
-      patient: verifiedPatient,
-      authAccount: {
-        userId: authUserId,
-        fullName:
-          cleanText(me.full_name ?? me.name) ||
-          cleanText(`${cleanText(me.first_name)} ${cleanText(me.last_name)}`) ||
-          'Patient',
-        email: authEmail,
-        phone: authPhone,
-        role: resolvedRole || 'patient',
-      },
-      latestVital: null,
-      appointments: [],
-      prescriptions: [],
-      labItems: [],
-      records: [],
-      notifications: notifItems,
-      unreadCount: Number.isFinite(apiUnread)
-        ? apiUnread
-        : notifItems.filter((n) => !n.read).length,
-      familyCount: 0,
-      billing: { totalBilled: 0, totalPaid: 0, outstandingDue: 0, totalBills: 0, pendingCount: 0 },
-      documents: { totalDocuments: 0, latestName: '', latestType: '', latestDate: '' },
-      syncedAt: new Date().toISOString(),
-    };
-  }
-
-  const pid = verifiedPatient.id;
-  const pCode = verifiedPatient.patientCode;
-  const doctorsPromise = listDoctorsApi({ page: 1, size: 200 }).catch(() =>
-    listPublicDoctorsApi().catch(() => null)
-  );
-
-  const [
-    doctorsRes,
-    vitalsRes,
-    patientApptsRes,
-    prescriptionsRes,
-    labOrdersRes,
-    labReportsRes,
-    medicalRecordsRes,
-    patientHistoryRes,
-    documentsRes,
-    billsRes,
-    familyRes,
-    notifRes,
-    unreadRes,
-  ] = await Promise.allSettled([
-    doctorsPromise,
-    listPatientVitalsApi(pid, { page: 1, size: 10 }),
-    getPatientAppointmentsApi(pid),
-    listPrescriptionsApi({ patient_id: pid, page: 1, size: 50 }),
-    listLabOrdersApi({ patient_id: pid, page: 1, size: 100 }),
-    listLabReportsApi({ page: 1, size: 100 }),
-    listMedicalRecordsApi({ page: 1, size: 100 }),
-    getPatientHistoryApi(pid),
-    listPatientDocumentsApi(pid),
-    listBillsApi({ patient_id: pid, page: 1, size: 50 }),
-    listFamilyMembersApi(pid),
-    notificationsPromise,
-    unreadCountPromise,
-  ]);
-
-  const doctorsMap =
-    doctorsRes.status === 'fulfilled' ? buildDoctorsMap(doctorsRes.value) : new Map<string, DoctorLookup>();
-
-  let rawAppointments =
-    patientApptsRes.status === 'fulfilled' ? extractListItems(patientApptsRes.value) : [];
-  let apptsFromFallback = false;
-  if (rawAppointments.length === 0) {
-    try {
-      const fallbackAppts = await listAppointmentsApi({ patient_id: pid, page: 1, size: 50 });
-      rawAppointments = extractListItems(fallbackAppts);
-      apptsFromFallback = true;
-    } catch {
-      rawAppointments = [];
-    }
-  }
-
-  const rawDocs = documentsRes.status === 'fulfilled' ? extractListItems(documentsRes.value) : [];
-  const latestDoc = rawDocs[0];
-  const notifications =
-    notifRes.status === 'fulfilled'
-      ? extractListItems(notifRes.value).map(normalizeNotification)
-      : [];
-  const unreadRec = unreadRes.status === 'fulfilled' ? asRecord(unreadRes.value) : null;
-  const unreadData = asRecord(unreadRec?.data);
-  const apiUnread = Number(unreadData?.unread_count ?? unreadRec?.unread_count);
-
-  return {
-    patient: verifiedPatient,
-    authAccount: {
-      userId: authUserId,
-      fullName: cleanText(me.full_name ?? me.name) || verifiedPatient.fullName,
-      email: authEmail || verifiedPatient.email,
-      phone: authPhone || verifiedPatient.phone,
-      role: resolvedRole || 'patient',
-    },
-    latestVital:
-      (vitalsRes.status === 'fulfilled' ? mapPatientVitals(vitalsRes.value, pid, pCode)[0] : undefined) ??
-      null,
-    appointments: mapPatientAppointments(
-      rawAppointments,
-      pid,
-      pCode,
-      !apptsFromFallback,
-      doctorsMap
-    ),
-    prescriptions:
-      prescriptionsRes.status === 'fulfilled'
-        ? mapPatientPrescriptions(prescriptionsRes.value, pid, pCode, doctorsMap)
-        : [],
-    labItems: mapPatientLabs(
-      labOrdersRes.status === 'fulfilled' ? labOrdersRes.value : null,
-      labReportsRes.status === 'fulfilled' ? labReportsRes.value : null,
-      pid,
-      pCode,
-      doctorsMap
-    ),
-    records: mapPatientRecords(
-      medicalRecordsRes.status === 'fulfilled' ? medicalRecordsRes.value : null,
-      patientHistoryRes.status === 'fulfilled' ? patientHistoryRes.value : null,
-      pid,
-      pCode,
-      doctorsMap
-    ),
-    notifications,
-    unreadCount: Number.isFinite(apiUnread)
-      ? apiUnread
-      : notifications.filter((n) => !n.read).length,
-    familyCount: familyRes.status === 'fulfilled' ? extractListItems(familyRes.value).length : 0,
-    billing:
-      billsRes.status === 'fulfilled'
-        ? mapBillingSummary(billsRes.value, pid, pCode)
-        : { totalBilled: 0, totalPaid: 0, outstandingDue: 0, totalBills: 0, pendingCount: 0 },
-    documents: {
-      totalDocuments: rawDocs.length,
-      latestName: cleanText(latestDoc?.file_name ?? latestDoc?.name),
-      latestType: cleanText(latestDoc?.document_type),
-      latestDate: cleanText(latestDoc?.uploaded_at ?? latestDoc?.created_at),
-    },
-    syncedAt: new Date().toISOString(),
-  };
-}
+import type { PatientProfile, PatientVitalItem } from '../types';
 
 function DashboardLoadingSkeleton() {
   return (
@@ -1201,11 +126,12 @@ function PatientIdentityCard({
   familyCount,
   onOpenProfile,
 }: {
-  patient: VerifiedPatientProfile;
+  patient: PatientProfile;
   familyCount: number;
   onOpenProfile: () => void;
 }) {
   const locationText = [patient.address, patient.city, patient.state].filter(Boolean).join(', ');
+  const patientCode = patient.uhid || (patient.numericId ? `PAT-${patient.numericId}` : '—');
 
   return (
     <section className={`${patientCard} p-5 sm:p-6 lg:col-span-4 flex flex-col justify-between bg-white shadow-xs border-slate-200/90`}>
@@ -1219,7 +145,7 @@ function PatientIdentityCard({
             />
           ) : (
             <div className="h-16 w-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-cyan-500 text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-md shadow-indigo-600/20">
-              {patient.initials}
+              {getInitials(patient.fullName)}
             </div>
           )}
           <div className="min-w-0 flex-1">
@@ -1231,10 +157,10 @@ function PatientIdentityCard({
                 </span>
               )}
             </div>
-            <h2 className="mt-1 text-lg font-black text-slate-900 tracking-tight truncate">{patient.fullName}</h2>
+            <h2 className="mt-1 text-lg font-black text-slate-900 tracking-tight truncate">{patient.fullName || 'Patient'}</h2>
             <p className="text-xs font-mono font-medium text-slate-600">
-              UHID: <span className="text-slate-900 font-extrabold">{patient.patientCode}</span>
-              {patient.id ? ` · #${patient.id}` : ''}
+              UHID: <span className="text-slate-900 font-extrabold">{patientCode}</span>
+              {patient.numericId ? ` · #${patient.numericId}` : ''}
             </p>
           </div>
         </div>
@@ -1243,7 +169,7 @@ function PatientIdentityCard({
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 shadow-xs">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Age / Gender</p>
             <p className="font-bold text-slate-900 mt-1">
-              {patient.age !== null ? `${patient.age} yrs` : '—'} · {patient.gender}
+              {patient.age > 0 ? `${patient.age} yrs` : '—'} · {patient.gender || '—'}
             </p>
           </div>
           <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 shadow-xs">
@@ -1306,8 +232,8 @@ function VitalsAndSnapshotCard({
   patient,
   latestVital,
 }: {
-  patient: VerifiedPatientProfile;
-  latestVital: DashboardVital | null;
+  patient: PatientProfile;
+  latestVital: PatientVitalItem | null;
 }) {
   const bpDisplay =
     latestVital?.bloodPressure && latestVital.bloodPressure !== '—'
@@ -1404,21 +330,37 @@ function VitalsAndSnapshotCard({
 
 /**
  * PatientDashboardPage renders the authenticated patient's live clinical overview
- * exclusively from verified backend APIs with strict session and ownership enforcement.
+ * from the unified verified PatientPortalContext bundle.
  */
 export function PatientDashboardPage() {
   const navigate = useNavigate();
   const {
     isLoggedIn,
     isGuest,
-    isLoading: contextLoading,
-    selectedPatientId,
+    isLoading,
+    isRefreshing,
+    authAccount,
+    patient,
+    appointments,
+    prescriptions,
+    labReports,
+    records,
+    notifications,
+    unreadCount,
+    latestVital,
+    bills,
+    documents,
+    familyCount,
     selectedHospital,
-    loggedInIdentifier,
+    syncedAt,
+    portalError,
+    portalErrorKind,
+    refreshPortalData,
+    markNotificationRead,
     logout,
   } = usePatientPortal();
 
-  const [markingNotifId, setMarkingNotifId] = useState<number | null>(null);
+  const [markingNotifId, setMarkingNotifId] = useState<string | null>(null);
 
   const hasValidToken = hasApiAccessToken();
   const accessToken = hasValidToken ? getApiAccessToken() : '';
@@ -1430,45 +372,31 @@ export function PatientDashboardPage() {
     jwtPayload?.role_name ?? jwtPayload?.role ?? jwtPayload?.user_type
   );
   const isTokenRoleBlocked = Boolean(jwtRole && jwtRole !== 'patient');
-  const isAuthValid = Boolean(
-    !contextLoading && isLoggedIn && !isGuest && hasValidToken && !isTokenRoleBlocked
-  );
 
   useEffect(() => {
-    if (contextLoading) return;
+    if (isLoading) return;
     if (!isLoggedIn || isGuest || !hasValidToken) {
       clearApiTokens();
       navigate('/patient/login', { replace: true });
     }
-  }, [contextLoading, isLoggedIn, isGuest, hasValidToken, navigate]);
-
-  const { data, isLoading, isFetching, error, refetch } = useApiQuery<PatientDashboardPayload>({
-    queryKey: ['patient-dashboard', selectedPatientId ?? 'auto', loggedInIdentifier || 'auth'],
-    queryFn: () => fetchAuthenticatedPatientDashboard(selectedPatientId, loggedInIdentifier),
-    enabled: isAuthValid,
-    cachePolicy: 'dynamic',
-    retry: 1,
-  });
+  }, [isLoading, isLoggedIn, isGuest, hasValidToken, navigate]);
 
   const handleManualRefresh = useCallback(async () => {
-    clearApiCache();
-    await refetch();
-  }, [refetch]);
+    await refreshPortalData();
+  }, [refreshPortalData]);
 
   const handleMarkNotificationRead = useCallback(
-    async (numericId: number) => {
+    async (notifId: string) => {
       try {
-        setMarkingNotifId(numericId);
-        await markNotificationReadApi(numericId);
-        clearApiCache('/notifications');
-        await refetch();
+        setMarkingNotifId(notifId);
+        await markNotificationRead(notifId);
       } catch (err) {
         console.error('Failed to mark notification read:', err);
       } finally {
         setMarkingNotifId(null);
       }
     },
-    [refetch]
+    [markNotificationRead]
   );
 
   const handleSecureSignOut = useCallback(() => {
@@ -1477,7 +405,39 @@ export function PatientDashboardPage() {
     logout();
   }, [logout]);
 
-  if (contextLoading) return <DashboardLoadingSkeleton />;
+  const billingSummary = useMemo(() => {
+    let totalBilled = 0;
+    let totalPaid = 0;
+    let pendingCount = 0;
+    for (const bill of bills) {
+      totalBilled += Number(bill.amount) || 0;
+      totalPaid += Number(bill.paid) || 0;
+      if (bill.status !== 'Paid' && bill.amount > bill.paid) {
+        pendingCount += 1;
+      }
+    }
+    return {
+      totalBilled,
+      totalPaid,
+      outstandingDue: Math.max(0, totalBilled - totalPaid),
+      totalBills: bills.length,
+      pendingCount,
+    };
+  }, [bills]);
+
+  const upcomingAppointments = useMemo(
+    () =>
+      appointments
+        .filter((a) => a.status === 'Upcoming' || a.status === 'Today')
+        .sort(
+          (a, b) =>
+            (a.sortTimestamp || Number.MAX_SAFE_INTEGER) -
+            (b.sortTimestamp || Number.MAX_SAFE_INTEGER)
+        ),
+    [appointments]
+  );
+
+  if (isLoading) return <DashboardLoadingSkeleton />;
 
   if (!isLoggedIn || isGuest || !hasValidToken) {
     return (
@@ -1512,14 +472,12 @@ export function PatientDashboardPage() {
     );
   }
 
-  if (isLoading) return <DashboardLoadingSkeleton />;
-
-  if (error) {
-    if (error instanceof DashboardSecurityError) {
+  if (portalError) {
+    if (portalErrorKind) {
       const errorTitle =
-        error.kind === 'OWNERSHIP_MISMATCH'
+        portalErrorKind === 'OWNERSHIP_MISMATCH'
           ? 'Patient Verification Failed'
-          : error.kind === 'FORBIDDEN_ROLE'
+          : portalErrorKind === 'FORBIDDEN_ROLE'
             ? 'Access Denied'
             : 'Session Expired';
       return (
@@ -1527,9 +485,9 @@ export function PatientDashboardPage() {
           icon={ShieldAlert}
           iconClass="bg-rose-50 text-rose-600"
           title={errorTitle}
-          message={error.message}
+          message={portalError}
         >
-          {error.kind === 'OWNERSHIP_MISMATCH' && (
+          {portalErrorKind === 'OWNERSHIP_MISMATCH' && (
             <Button variant="outline" onClick={() => navigate('/patient/select-patient', { replace: true })}>
               Select Your Profile
             </Button>
@@ -1546,10 +504,10 @@ export function PatientDashboardPage() {
         <PatientPageHeader
           title="Health Dashboard"
           subtitle="Live authenticated patient overview"
-          action={<RefreshButton onRefresh={handleManualRefresh} isRefreshing={isFetching} />}
+          action={<RefreshButton onRefresh={handleManualRefresh} isRefreshing={isRefreshing} />}
         />
         <QueryErrorState
-          error={new Error(getApiErrorMessage(error))}
+          error={new Error(portalError)}
           message="Unable to load your health dashboard"
           onRetry={handleManualRefresh}
         />
@@ -1557,30 +515,8 @@ export function PatientDashboardPage() {
     );
   }
 
-  const patient = data?.patient ?? null;
-  const authAccount = data?.authAccount;
-  const latestVital = data?.latestVital ?? null;
-  const appointments = data?.appointments ?? [];
-  const prescriptions = data?.prescriptions ?? [];
-  const labItems = data?.labItems ?? [];
-  const records = data?.records ?? [];
-  const notifications = data?.notifications ?? [];
-  const unreadCount = data?.unreadCount ?? 0;
-  const billing = data?.billing ?? {
-    totalBilled: 0,
-    totalPaid: 0,
-    outstandingDue: 0,
-    totalBills: 0,
-    pendingCount: 0,
-  };
-  const documents = data?.documents ?? {
-    totalDocuments: 0,
-    latestName: '',
-    latestType: '',
-    latestDate: '',
-  };
-
-  if (!patient) {
+  const hasResolvedProfile = Boolean(patient.numericId || patient.fullName || authAccount?.fullName);
+  if (!hasResolvedProfile) {
     return (
       <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
         <PatientPageHeader
@@ -1588,7 +524,7 @@ export function PatientDashboardPage() {
           subtitle={`Signed in as ${authAccount?.fullName || 'Patient'}`}
           action={
             <>
-              <RefreshButton onRefresh={handleManualRefresh} isRefreshing={isFetching} />
+              <RefreshButton onRefresh={handleManualRefresh} isRefreshing={isRefreshing} />
               <Button variant="outline" className="border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold" onClick={handleSecureSignOut}>
                 <LogOut size={14} /> Sign Out
               </Button>
@@ -1605,16 +541,15 @@ export function PatientDashboardPage() {
     );
   }
 
-  const upcomingAppointments = appointments
-    .filter((a) => a.status === 'Upcoming' || a.status === 'Today')
-    .sort((a, b) => (a.sortTimestamp || Number.MAX_SAFE_INTEGER) - (b.sortTimestamp || Number.MAX_SAFE_INTEGER));
   const nextAppointment = upcomingAppointments[0] ?? appointments[0] ?? null;
   const latestPrescriptions = prescriptions.slice(0, 3);
-  const pendingLabs = labItems.filter((l) => !l.isCompleted && l.status !== 'Cancelled').slice(0, 3);
-  const completedLabs = labItems.filter((l) => l.isCompleted).slice(0, 3);
+  const pendingLabs = labReports.filter((l) => l.status !== 'Completed').slice(0, 3);
+  const completedLabs = labReports.filter((l) => l.status === 'Completed').slice(0, 3);
   const recentRecords = records.slice(0, 3);
   const unreadNotifications = notifications.filter((n) => !n.read).slice(0, 4);
   const displayNotifications = unreadNotifications.length > 0 ? unreadNotifications : notifications.slice(0, 3);
+  const latestDoc = documents[0];
+  const displayUhid = patient.uhid || (patient.numericId ? `PAT-${patient.numericId}` : '—');
 
   const healthStats = [
     {
@@ -1635,8 +570,8 @@ export function PatientDashboardPage() {
     },
     {
       title: 'Lab Orders & Reports',
-      value: labItems.length,
-      hint: `${pendingLabs.length} pending · ${labItems.filter((l) => l.isCompleted).length} ready`,
+      value: labReports.length,
+      hint: `${pendingLabs.length} pending · ${labReports.filter((l) => l.status === 'Completed').length} ready`,
       icon: FlaskConical,
       accent: 'bg-amber-50 text-amber-600 border-amber-100',
       to: '/patient/lab-reports',
@@ -1644,7 +579,7 @@ export function PatientDashboardPage() {
     {
       title: 'Medical Records',
       value: records.length,
-      hint: `${documents.totalDocuments} uploaded document${documents.totalDocuments === 1 ? '' : 's'}`,
+      hint: `${documents.length} uploaded document${documents.length === 1 ? '' : 's'}`,
       icon: FileText,
       accent: 'bg-violet-50 text-violet-600 border-violet-100',
       to: '/patient/records',
@@ -1653,14 +588,14 @@ export function PatientDashboardPage() {
 
   return (
     <ResponsiveLayout className="relative space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
-      <InlineRefreshing isRefreshing={isFetching && !isLoading} />
+      <InlineRefreshing isRefreshing={isRefreshing && !isLoading} />
 
       <PatientPageHeader
         title="Health Dashboard"
-        subtitle={`Live verified records for ${patient.fullName} · UHID ${patient.patientCode}`}
+        subtitle={`Live verified records for ${patient.fullName} · UHID ${displayUhid}`}
         action={
           <>
-            <RefreshButton onRefresh={handleManualRefresh} isRefreshing={isFetching} />
+            <RefreshButton onRefresh={handleManualRefresh} isRefreshing={isRefreshing} />
             <Button
               variant="outline"
               className="border-slate-300 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-semibold text-xs rounded-xl shadow-xs"
@@ -1699,7 +634,7 @@ export function PatientDashboardPage() {
         </div>
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
           <Clock size={12} className="text-slate-500" />
-          <span>Synced {data?.syncedAt ? formatDisplayDateTime(data.syncedAt) : 'just now'}</span>
+          <span>Synced {syncedAt ? formatDisplayDateTime(syncedAt) : 'just now'}</span>
         </div>
       </div>
 
@@ -1707,7 +642,7 @@ export function PatientDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <PatientIdentityCard
           patient={patient}
-          familyCount={data?.familyCount ?? 0}
+          familyCount={familyCount}
           onOpenProfile={() => navigate('/patient/profile')}
         />
         <VitalsAndSnapshotCard patient={patient} latestVital={latestVital} />
@@ -1776,7 +711,7 @@ export function PatientDashboardPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={nextAppointment.status} />
                     <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                      #{nextAppointment.appointmentNumber}
+                      #{nextAppointment.id}
                     </span>
                     {nextAppointment.tokenNumber && (
                       <span className="rounded-md bg-white border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700 shadow-xs">
@@ -1822,21 +757,20 @@ export function PatientDashboardPage() {
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 shadow-xs">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Billed</p>
-                <p className="mt-1 text-base font-black text-slate-900">{formatCurrencyINR(billing.totalBilled)}</p>
+                <p className="mt-1 text-base font-black text-slate-900">{formatCurrencyINR(billingSummary.totalBilled)}</p>
                 <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                  {billing.totalBills} invoice{billing.totalBills === 1 ? '' : 's'}
+                  {billingSummary.totalBills} invoice{billingSummary.totalBills === 1 ? '' : 's'}
                 </p>
               </div>
               <div
-                className={`rounded-2xl border p-3.5 shadow-xs ${
-                  billing.outstandingDue > 0 ? 'border-amber-200/90 bg-amber-50/70' : 'border-emerald-200/90 bg-emerald-50/70'
-                }`}
+                className={`rounded-2xl border p-3.5 shadow-xs ${billingSummary.outstandingDue > 0 ? 'border-amber-200/90 bg-amber-50/70' : 'border-emerald-200/90 bg-emerald-50/70'
+                  }`}
               >
-                <p className={`text-[10px] font-bold uppercase tracking-wider ${billing.outstandingDue > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+                <p className={`text-[10px] font-bold uppercase tracking-wider ${billingSummary.outstandingDue > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
                   Balance Due
                 </p>
-                <p className="mt-1 text-base font-black text-slate-900">{formatCurrencyINR(billing.outstandingDue)}</p>
-                <p className="text-[11px] text-slate-600 font-medium mt-0.5">Paid: {formatCurrencyINR(billing.totalPaid)}</p>
+                <p className="mt-1 text-base font-black text-slate-900">{formatCurrencyINR(billingSummary.outstandingDue)}</p>
+                <p className="text-[11px] text-slate-600 font-medium mt-0.5">Paid: {formatCurrencyINR(billingSummary.totalPaid)}</p>
               </div>
             </div>
           </div>
@@ -1852,10 +786,10 @@ export function PatientDashboardPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-900 truncate">
-                  Uploaded Documents ({documents.totalDocuments})
+                  Uploaded Documents ({documents.length})
                 </p>
                 <p className="text-[11px] text-slate-500 truncate">
-                  {documents.latestName ? `Latest: ${documents.latestName}` : 'View & download medical records'}
+                  {latestDoc?.name ? `Latest: ${latestDoc.name}` : 'View & download medical records'}
                 </p>
               </div>
             </div>
@@ -1889,8 +823,8 @@ export function PatientDashboardPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-bold text-slate-900 truncate">{rx.doctorName}</p>
-                        <StatusBadge status={rx.status} />
+                        <p className="text-sm font-bold text-slate-900 truncate">{rx.doctor}</p>
+                        <StatusBadge status={rx.status || 'Active'} />
                       </div>
                       <p className="text-xs text-indigo-600 font-medium mt-0.5">{rx.department}</p>
                       <p className="text-[11px] text-slate-400 mt-1">
@@ -1899,14 +833,14 @@ export function PatientDashboardPage() {
                       {rx.medicines.length > 0 ? (
                         <p className="text-xs text-slate-700 font-medium mt-1.5 truncate">
                           {rx.medicines
-                            .map((m) => `${m.name}${m.dosage && m.dosage !== 'As directed' ? ` (${m.dosage})` : ''}`)
+                            .map((m) => `${m.medicine}${m.dosage && m.dosage !== 'As directed' ? ` (${m.dosage})` : ''}`)
                             .join(', ')}
                         </p>
                       ) : rx.instructions ? (
                         <p className="text-xs text-slate-600 mt-1.5 truncate">{rx.instructions}</p>
                       ) : null}
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400 shrink-0 bg-white px-2 py-0.5 rounded-md border border-slate-100">{rx.code}</span>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0 bg-white px-2 py-0.5 rounded-md border border-slate-100">{rx.id}</span>
                   </div>
                 </li>
               ))}
@@ -1941,7 +875,7 @@ export function PatientDashboardPage() {
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-slate-900 truncate">{lab.testName}</p>
                           <p className="text-[11px] text-slate-500 truncate">
-                            {formatDisplayDate(lab.date)} · {lab.doctorName}
+                            {formatDisplayDate(lab.reportDate || lab.collectionDate)} · {lab.doctor}
                           </p>
                         </div>
                         <StatusBadge status={lab.status} />
@@ -1962,7 +896,7 @@ export function PatientDashboardPage() {
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-slate-900 truncate">{lab.testName}</p>
                           <p className="text-[11px] text-slate-500 truncate">
-                            {formatDisplayDate(lab.date)} · {lab.summary}
+                            {formatDisplayDate(lab.reportDate || lab.collectionDate)} · {lab.resultSummary}
                           </p>
                         </div>
                         <StatusBadge status={lab.status} />
@@ -1998,15 +932,15 @@ export function PatientDashboardPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900 truncate">{rec.diagnosis}</p>
-                      <p className="text-xs text-indigo-600 font-medium mt-0.5">{rec.doctorName}</p>
+                      <p className="text-xs text-indigo-600 font-medium mt-0.5">{rec.doctor}</p>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        {formatDisplayDate(rec.visitDate)} · {rec.reportType}
+                        {formatDisplayDate(rec.visitDate)} · {rec.reportType || 'Medical Record'}
                       </p>
                       {(rec.notes || rec.symptoms) && (
                         <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">{rec.notes || rec.symptoms}</p>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400 shrink-0 bg-white px-2 py-0.5 rounded-md border border-slate-100">{rec.code}</span>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0 bg-white px-2 py-0.5 rounded-md border border-slate-100">{rec.id}</span>
                   </div>
                 </li>
               ))}
@@ -2040,9 +974,8 @@ export function PatientDashboardPage() {
               {displayNotifications.map((n) => (
                 <li
                   key={n.id}
-                  className={`rounded-2xl border p-3.5 transition-colors ${
-                    n.read ? 'border-slate-200/70 bg-slate-50/70' : 'border-rose-200/80 bg-rose-50/50'
-                  }`}
+                  className={`rounded-2xl border p-3.5 transition-colors ${n.read ? 'border-slate-200/70 bg-slate-50/70' : 'border-rose-200/80 bg-rose-50/50'
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -2055,11 +988,11 @@ export function PatientDashboardPage() {
                       <p className="text-sm font-bold text-slate-900 mt-0.5">{n.title}</p>
                       {n.description && <p className="text-xs text-slate-600 mt-1 line-clamp-2">{n.description}</p>}
                     </div>
-                    {!n.read && n.numericId !== null && (
+                    {!n.read && (
                       <button
                         type="button"
-                        disabled={markingNotifId === n.numericId}
-                        onClick={() => handleMarkNotificationRead(n.numericId!)}
+                        disabled={markingNotifId === n.id}
+                        onClick={() => handleMarkNotificationRead(n.id)}
                         title="Mark as read"
                         aria-label={`Mark notification ${n.title} as read`}
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
