@@ -2840,6 +2840,15 @@ export function NurseMedicationsPage() {
           >
             {nt.medications.tabLogHistory} ({loading ? '...' : allMedicationLogs.length})
           </button>
+          <button
+            onClick={() => { setActiveTab('logs'); setSearch(''); setLogHistoryPage(1); }}
+            className={`pb-3 px-1 font-bold text-xs sm:text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeTab === 'logs'
+              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
+              : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
+              }`}
+          >
+            {t('nurse.medications.tabLogHistory', 'Medication Log History')} ({medicationLogs.length})
+          </button>
         </div>
 
         {/* Search and Filters */}
@@ -2933,6 +2942,21 @@ export function NurseMedicationsPage() {
               </select>
             )}
 
+            {activeTab === 'logs' && (
+              <select
+                id="medication-log-status-filter"
+                value={logStatusFilter}
+                onChange={e => setLogStatusFilter(e.target.value as 'All' | 'Administered' | 'Missed' | 'Deleted')}
+                aria-label="Filter Log History by Status"
+                className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">All Status</option>
+                <option value="Administered">Given (Administered)</option>
+                <option value="Missed">Missed</option>
+                <option value="Deleted">Deleted</option>
+              </select>
+            )}
+
             {(doctorFilter !== 'All' ||
               search.trim() !== '' ||
               (activeTab === 'schedule'
@@ -2978,6 +3002,7 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenBy}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenTime}</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLog', 'Log')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
@@ -3131,6 +3156,22 @@ export function NurseMedicationsPage() {
                                 </button>
                               </div>
                             )}
+                          </td>
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            <div className="flex justify-center">
+                              <button
+                                onClick={() => openLogForSchedule(row)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
+                                title={
+                                  row.status === 'Administered' || row.status === 'Missed'
+                                    ? 'Update medication log & clinical notes'
+                                    : 'Log dose with clinical notes'
+                                }
+                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                              >
+                                <ClipboardCheck size={11} /> Log
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
