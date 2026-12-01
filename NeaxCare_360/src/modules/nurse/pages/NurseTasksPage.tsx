@@ -109,6 +109,7 @@ export function NurseTasksPage() {
   const historyFetchIdRef = useRef(0);
   const lastDailyQueryKeyRef = useRef<string>('');
   const lastHistoryQueryKeyRef = useRef<string>('');
+  const pastDueFromDailyRef = useRef<NurseTask[]>([]);
 
   // Match logged-in nurse record strictly from backend identity rules
   const loggedInNurseRecord = useMemo(() => {
@@ -489,16 +490,18 @@ export function NurseTasksPage() {
     []
   );
 
-  // Shared status-cased fetch helper to avoid duplicating status fallback logic
+  // Shared status-cased + paginated fetch helper so all pages up to 10 are loaded
   const fetchTaskEndpointWithStatusFallback = useCallback(
     async (
       fetcher: (params: Record<string, any>) => Promise<any>,
       baseParams: Record<string, any>,
       statusFilter: string
     ) => {
+      let resolvedStatusParam: string | undefined =
+        statusFilter !== 'All' ? statusFilter : undefined;
       const initialRes = await fetcher({
         ...baseParams,
-        status: statusFilter !== 'All' ? statusFilter : undefined,
+        status: resolvedStatusParam,
       });
       const initialParsed = extractTaskResponse(initialRes);
       let activeDataObj = initialParsed.dataObj;
@@ -514,6 +517,7 @@ export function NurseTasksPage() {
           if (lowerParsed.fetchedItems.length > 0) {
             activeDataObj = lowerParsed.dataObj;
             activeItems = lowerParsed.fetchedItems;
+            resolvedStatusParam = statusFilter.toLowerCase();
           } else {
             const targetCountKey =
               statusFilter === 'Completed'
@@ -528,10 +532,45 @@ export function NurseTasksPage() {
               if (allParsed.fetchedItems.length > 0) {
                 activeDataObj = allParsed.dataObj;
                 activeItems = allParsed.fetchedItems;
+                resolvedStatusParam = undefined;
               }
             }
           }
         } catch (_) {}
+      }
+
+      const totalCount = Number(activeDataObj?.total ?? activeDataObj?.total_tasks ?? 0);
+      const perPage = Math.max(1, Number(activeDataObj?.size ?? (activeItems.length || 20)) || 20);
+      const computedPages = Math.max(
+        1,
+        Number(activeDataObj?.pages || (totalCount > 0 ? Math.ceil(totalCount / perPage) : 1)) || 1
+      );
+      const maxPages = Math.min(computedPages, 10);
+
+      if (maxPages > 1 && activeItems.length > 0) {
+        const extraResults = await Promise.allSettled(
+          Array.from({ length: maxPages - 1 }, (_, i) =>
+            fetcher({
+              ...baseParams,
+              page: i + 2,
+              status: resolvedStatusParam,
+            })
+          )
+        );
+        const combined = [...activeItems];
+        extraResults.forEach((entry) => {
+          if (entry.status === 'fulfilled' && entry.value) {
+            combined.push(...extractTaskResponse(entry.value).fetchedItems);
+          }
+        });
+        const seenIds = new Set<string>();
+        activeItems = combined.filter((item: any) => {
+          const idKey = item?.id !== undefined && item?.id !== null ? String(item.id) : '';
+          if (!idKey) return true;
+          if (seenIds.has(idKey)) return false;
+          seenIds.add(idKey);
+          return true;
+        });
       }
 
       return { activeDataObj, activeItems };
@@ -594,6 +633,7 @@ export function NurseTasksPage() {
 
         // Carry any past-due tasks filtered out from daily response into Tasks History cache as well
         const pastDueTasks = mapped.filter((t) => isTaskDueDateOver(t.dueDate, todayIso));
+        pastDueFromDailyRef.current = pastDueTasks;
         if (pastDueTasks.length > 0) {
           setHistoryTasks((prev) => mergeTasksForHistory(prev, pastDueTasks));
         }
@@ -707,7 +747,13 @@ export function NurseTasksPage() {
           mapApiTaskToNurseTask(item, idx, currentPatients)
         );
 
-        setHistoryTasks(mappedHistory);
+        const shouldMergePastDue =
+          filter === 'All' && priorityFilter === 'All' && pastDueFromDailyRef.current.length > 0;
+        setHistoryTasks(
+          shouldMergePastDue
+            ? mergeTasksForHistory(mappedHistory, pastDueFromDailyRef.current)
+            : mappedHistory
+        );
         setIsLiveApi(true);
         if (isManual && activeTab === 'history') {
           toast.success(
@@ -1024,14 +1070,19 @@ export function NurseTasksPage() {
     };
 
     const normalizedDateFilter = extractIsoDateOnly(dateFilter);
+    const q = search.trim().toLowerCase();
 
     const filtered = activeRawTasks.filter(t => {
       const matchSearch =
-        (t.patientName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.type || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.room || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.priority || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.notes && t.notes.toLowerCase().includes(search.toLowerCase()));
+        !q ||
+        (t.patientName || '').toLowerCase().includes(q) ||
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.type || '').toLowerCase().includes(q) ||
+        (t.room || '').toLowerCase().includes(q) ||
+        (t.priority || '').toLowerCase().includes(q) ||
+        (t.status || '').toLowerCase().includes(q) ||
+        (t.dueDate || '').toLowerCase().includes(q) ||
+        Boolean(t.notes && t.notes.toLowerCase().includes(q));
 
       const matchStatus =
         filter === 'All' ||

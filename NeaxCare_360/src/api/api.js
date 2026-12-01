@@ -7220,8 +7220,21 @@ export const listNurseMedicationLogsApi = async (params = {}) =>
     }
     const statusVal = params.status !== undefined && params.status !== null ? String(params.status).trim() : "";
     if (statusVal && statusVal.toLowerCase() !== "all") cleanParams.status = statusVal;
+    const searchVal = params.search !== undefined && params.search !== null ? String(params.search).trim() : "";
+    if (searchVal) cleanParams.search = searchVal;
     return api.get("/nurses/medication-logs", {
       params: cleanParams,
+      headers: { "Cache-Control": "no-cache" },
+    });
+  });
+
+export const getNurseMedicationLogByIdApi = async (logId) =>
+  handleApiRequest(() => {
+    const cleanId = Number(logId);
+    if (!Number.isFinite(cleanId) || cleanId <= 0) {
+      throw new Error("A valid medication log ID is required.");
+    }
+    return api.get(`/nurses/medication-logs/${cleanId}`, {
       headers: { "Cache-Control": "no-cache" },
     });
   });

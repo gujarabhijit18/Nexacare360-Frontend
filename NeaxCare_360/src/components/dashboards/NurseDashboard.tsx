@@ -718,10 +718,15 @@ export function NurseDashboard() {
       );
     };
 
+    const isCompletedAppointment = (a: any) => {
+      const status = String(a?.appointment_status ?? a?.status ?? '').trim().toLowerCase();
+      return status === 'completed';
+    };
+
     const mergeAndSortAppointments = (primary: any[], secondary: any[]) => {
       const map = new Map<string, any>();
       [...secondary, ...primary].forEach((a: any, idx: number) => {
-        if (!a) return;
+        if (!a || !isCompletedAppointment(a)) return;
         const key = getAppointmentOptionKey(a) || `idx-${idx}`;
         map.set(key, a);
       });
@@ -2050,7 +2055,7 @@ export function NurseDashboard() {
                   ) : loadingCodeBlueAppointments && codeBluePatientAppointments.length === 0 ? (
                     <option value="">Loading appointments...</option>
                   ) : codeBluePatientAppointments.length === 0 ? (
-                    <option value="">-- No appointments found for this patient --</option>
+                    <option value="">-- No completed appointments found for this patient --</option>
                   ) : (
                     codeBluePatientAppointments.map((appt, idx) => {
                       const key = getAppointmentOptionKey(appt);
