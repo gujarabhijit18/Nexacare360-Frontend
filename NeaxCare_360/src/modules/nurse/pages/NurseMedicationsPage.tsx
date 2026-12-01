@@ -2944,7 +2944,7 @@ export function NurseMedicationsPage() {
               : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
               }`}
           >
-            {t('nurse.medications.tabLogHistory', 'Medication Log History')} ({medicationLogs.length})
+            {nt.medications.tabLogHistory} ({medicationLogs.length})
           </button>
         </div>
 
@@ -2986,7 +2986,7 @@ export function NurseMedicationsPage() {
               className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
               aria-label="Filter by Doctor"
             >
-              <option value="All">All Doctors</option>
+              <option value="All">{nt.medications.allDoctors}</option>
               {doctorFilterOptions.map(doc => (
                 <option key={doc.id} value={String(doc.id)}>
                   {doc.name}
@@ -3002,11 +3002,11 @@ export function NurseMedicationsPage() {
                 aria-label="Filter by Status"
                 className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
               >
-                <option value="All">All Status</option>
-                <option value="Upcoming">Upcoming</option>
-                <option value="Due">Due</option>
-                <option value="Given">Given</option>
-                <option value="Missed">Missed</option>
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Upcoming">{nt.medications.statusUpcoming}</option>
+                <option value="Due">{nt.medications.statusDue}</option>
+                <option value="Given">{nt.medications.filterGiven}</option>
+                <option value="Missed">{nt.medications.filterMissed}</option>
               </select>
             )}
 
@@ -3018,9 +3018,9 @@ export function NurseMedicationsPage() {
                 aria-label="Filter by Prescription Status"
                 className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
               >
-                <option value="All">All Status</option>
-                <option value="Active">Active</option>
-                <option value="Completed">Completed</option>
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Active">{nt.common.active}</option>
+                <option value="Completed">{nt.common.completed}</option>
               </select>
             )}
 
@@ -3032,10 +3032,10 @@ export function NurseMedicationsPage() {
                 aria-label="Filter Log History by Status"
                 className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
               >
-                <option value="All">All Status</option>
-                <option value="Administered">Given (Administered)</option>
-                <option value="Missed">Missed</option>
-                <option value="Deleted">Deleted</option>
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Administered">{nt.medications.statusGiven}</option>
+                <option value="Missed">{nt.medications.filterMissed}</option>
+                <option value="Deleted">{nt.common.deleted}</option>
               </select>
             )}
 
@@ -3057,7 +3057,7 @@ export function NurseMedicationsPage() {
                 }}
                 className="h-9 px-3 bg-neutral-100 dark:bg-slate-800 hover:bg-neutral-200 dark:hover:bg-slate-700 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-700 dark:text-slate-200 transition cursor-pointer shrink-0 whitespace-nowrap"
               >
-                Reset
+                {nt.common.reset}
               </button>
             )}
           </div>
@@ -3226,7 +3226,7 @@ export function NurseMedicationsPage() {
                                     <Loader2 size={11} className="animate-spin" />
                                   ) : (
                                     <UserCheck size={11} />
-                                  )} Give
+                                  )} {nt.medications.btnGive}
                                 </button>
                                 <button
                                   onClick={() => handleMarkMissed(row.id)}
@@ -3234,7 +3234,7 @@ export function NurseMedicationsPage() {
                                   title="Mark dose as Missed"
                                   className="border border-neutral-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                                 >
-                                  Miss
+                                  {nt.medications.btnMiss}
                                 </button>
                               </div>
                             )}
@@ -3251,7 +3251,7 @@ export function NurseMedicationsPage() {
                                 }
                                 className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                               >
-                                <ClipboardCheck size={11} /> Log
+                                <ClipboardCheck size={11} /> {nt.medications.btnLog}
                               </button>
                             </div>
                           </td>
@@ -3504,7 +3504,7 @@ export function NurseMedicationsPage() {
                                   className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
                                 >
                                   <ClipboardCheck size={13} />
-                                  Log
+                                  {nt.medications.btnLog}
                                 </button>
                                 <button
                                   type="button"
@@ -3759,8 +3759,8 @@ export function NurseMedicationsPage() {
                         value={logModalData.status}
                         onChange={e => setLogModalData({ ...logModalData, status: e.target.value as any })}
                       >
-                        <option value="Administered">Administered (Given)</option>
-                        <option value="Missed">Missed / Delayed</option>
+                        <option value="Administered">{nt.medications.statusGiven}</option>
+                        <option value="Missed">{nt.medications.statusMissedDelayed}</option>
                       </select>
                     </div>
                   </div>
@@ -3781,7 +3781,7 @@ export function NurseMedicationsPage() {
                         }
                         className="text-[10px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
                       >
-                        Set to Now
+                        {nt.common.now}
                       </button>
                     </div>
                     <input
@@ -3825,7 +3825,7 @@ export function NurseMedicationsPage() {
                       onClick={() => setLogModalData(null)}
                       className="text-xs font-semibold cursor-pointer"
                     >
-                      Cancel
+                      {nt.common.cancel}
                     </Button>
                     <Button
                       type="submit"
@@ -3833,7 +3833,7 @@ export function NurseMedicationsPage() {
                       className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs cursor-pointer shadow-sm"
                     >
                       {isSubmittingLog && <Loader2 size={13} className="mr-1.5 animate-spin" />}
-                      Save Administration Log
+                      {nt.medications.btnSaveLog}
                     </Button>
                   </div>
                 </form>
@@ -3871,7 +3871,7 @@ export function NurseMedicationsPage() {
                         ) : (
                           <Download size={13} className="mr-1.5" />
                         )}
-                        Download PDF
+                        {nt.medications.btnDownloadPrescription}
                       </Button>
                     </div>
                   )}

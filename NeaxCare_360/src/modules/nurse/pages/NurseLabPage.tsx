@@ -2897,7 +2897,7 @@ export function NurseLabPage() {
                         htmlFor="nurse-lab-orders-priority-filter"
                         className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0"
                       >
-                        PRIORITY
+                        {nt.lab.priorityLabel}
                       </label>
                       <select
                         id="nurse-lab-orders-priority-filter"
@@ -2908,10 +2908,10 @@ export function NurseLabPage() {
                         }}
                         className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                       >
-                        <option value="All">All Priorities</option>
-                        <option value="normal">Normal</option>
-                        <option value="urgent">Urgent</option>
-                        <option value="stat">STAT / Critical</option>
+                        <option value="All">{nt.common.allPriorities}</option>
+                        <option value="normal">{nt.common.normal}</option>
+                        <option value="urgent">{nt.common.urgent}</option>
+                        <option value="stat">{nt.lab.priorityStat}</option>
                       </select>
                     </div>
 
@@ -2920,7 +2920,7 @@ export function NurseLabPage() {
                         htmlFor="nurse-lab-orders-status-filter"
                         className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0"
                       >
-                        STATUS
+                        {nt.lab.statusLabel}
                       </label>
                       <select
                         id="nurse-lab-orders-status-filter"
@@ -2931,13 +2931,13 @@ export function NurseLabPage() {
                         }}
                         className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                       >
-                        <option value="All">All Statuses</option>
-                        <option value="pending">Pending / Ordered</option>
-                        <option value="collected">Collected</option>
-                        <option value="in_transit">In Transit</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                        <option value="approved">Approved</option>
+                        <option value="All">{nt.lab.allStatuses}</option>
+                        <option value="pending">{nt.lab.statusPendingOrdered}</option>
+                        <option value="collected">{nt.lab.statusCollected}</option>
+                        <option value="in_transit">{nt.lab.statusInTransit}</option>
+                        <option value="in_progress">{nt.lab.statusInProgress}</option>
+                        <option value="completed">{nt.common.completed}</option>
+                        <option value="approved">{nt.common.approved}</option>
                       </select>
                     </div>
                   </div>
@@ -2955,7 +2955,7 @@ export function NurseLabPage() {
                       }}
                       className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold cursor-pointer underline"
                     >
-                      Reset Filters
+                      {nt.common.resetFilters}
                     </button>
                   </div>
                 )}
@@ -3095,7 +3095,7 @@ export function NurseLabPage() {
                               title="View & Track Order Details"
                             >
                               <Eye size={12} />
-                              <span>Track</span>
+                              <span>{nt.lab.btnTrack}</span>
                             </Button>
                           </>
                         ) : (
@@ -3108,7 +3108,7 @@ export function NurseLabPage() {
                               title="View & Track Sample Details"
                             >
                               <Eye size={12} />
-                              <span>Track Sample</span>
+                              <span>{nt.lab.btnTrackSample}</span>
                             </Button>
                             {(() => {
                               const linkedReport = reportByOrderLookup.get(r.testOrderId || Number(String(r.id).replace(/\D/g, '')));
@@ -3122,7 +3122,7 @@ export function NurseLabPage() {
                                     title="View Diagnostic Report"
                                   >
                                     <FileText size={12} />
-                                    <span>Report</span>
+                                    <span>{nt.lab.btnReport}</span>
                                   </Button>
                                 );
                               }
@@ -3238,7 +3238,7 @@ export function NurseLabPage() {
             {/* Quick Status Chips */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400 mr-1 hidden sm:inline">
-                Status:
+                {nt.lab.statusLabel}:
               </span>
               <button
                 type="button"
@@ -3250,7 +3250,7 @@ export function NurseLabPage() {
                     : "bg-white dark:bg-slate-800 text-neutral-700 dark:text-slate-300 border border-neutral-200 dark:border-slate-700 hover:bg-neutral-100 dark:hover:bg-slate-700"
                 )}
               >
-                <span>All</span>
+                <span>{nt.common.all}</span>
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-neutral-200/60 dark:bg-slate-700">
                   {totalReportsCount}
                 </span>
@@ -3267,7 +3267,7 @@ export function NurseLabPage() {
                 )}
               >
                 <Check size={12} className="shrink-0" />
-                <span>Approved</span>
+                <span>{nt.common.approved}</span>
                 <span className={cn(
                   "px-1.5 py-0.2 rounded-full text-[10px] font-mono",
                   filter === 'Approved' ? "bg-emerald-700 text-white" : "bg-emerald-200/70 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
@@ -3287,7 +3287,7 @@ export function NurseLabPage() {
                 )}
               >
                 <X size={12} className="shrink-0" />
-                <span>Rejected</span>
+                <span>{nt.common.rejected}</span>
                 <span className={cn(
                   "px-1.5 py-0.2 rounded-full text-[10px] font-mono",
                   filter === 'Rejected' ? "bg-rose-700 text-white" : "bg-rose-200/70 dark:bg-rose-900 text-rose-800 dark:text-rose-200"
@@ -3307,7 +3307,7 @@ export function NurseLabPage() {
                 )}
               >
                 <Clock size={12} className="shrink-0" />
-                <span>Pending</span>
+                <span>{nt.common.pending}</span>
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-200/60 dark:bg-amber-900">
                   {pendingReportsCount}
                 </span>
@@ -3324,7 +3324,7 @@ export function NurseLabPage() {
                 )}
               >
                 <ShieldAlert size={12} className="shrink-0 text-rose-500" />
-                <span>Critical</span>
+                <span>{nt.common.critical}</span>
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-rose-100 dark:bg-rose-950">
                   {criticalReportsCount}
                 </span>
@@ -3382,7 +3382,7 @@ export function NurseLabPage() {
 
                 <div className="flex items-center gap-2">
                   <label htmlFor="nurse-lab-status-filter" className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider shrink-0">
-                    STATUS
+                    {nt.lab.statusLabel}
                   </label>
                   <select
                     id="nurse-lab-status-filter"
@@ -3393,11 +3393,11 @@ export function NurseLabPage() {
                     }}
                     className="h-9 px-3 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-neutral-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                   >
-                    <option value="All">All ({totalReportsCount})</option>
-                    <option value="Approved">Approved ({approvedReportsCount})</option>
-                    <option value="Rejected">Rejected ({rejectedReportsCount})</option>
-                    <option value="Pending">Pending ({pendingReportsCount})</option>
-                    <option value="Critical">Critical ({criticalReportsCount})</option>
+                    <option value="All">{nt.common.all} ({totalReportsCount})</option>
+                    <option value="Approved">{nt.common.approved} ({approvedReportsCount})</option>
+                    <option value="Rejected">{nt.common.rejected} ({rejectedReportsCount})</option>
+                    <option value="Pending">{nt.common.pending} ({pendingReportsCount})</option>
+                    <option value="Critical">{nt.common.critical} ({criticalReportsCount})</option>
                   </select>
                 </div>
               </div>
@@ -3773,7 +3773,7 @@ export function NurseLabPage() {
                   onClick={() => setCollectingOrder(null)}
                   className="text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-slate-800"
                 >
-                  Cancel
+                  {nt.common.cancel}
                 </Button>
                 <Button
                   type="submit"
@@ -3786,7 +3786,7 @@ export function NurseLabPage() {
                   ) : (
                     <CheckCircle2 size={14} />
                   )}
-                  Confirm & Register Sample
+                  {nt.lab.btnConfirmRegisterSample}
                 </Button>
               </div>
             </form>
@@ -3993,7 +3993,7 @@ export function NurseLabPage() {
                     title="Advance chain of custody to In Transit"
                   >
                     <Send size={13} />
-                    {isUpdatingStatus ? 'Dispatching...' : 'Dispatch to Lab'}
+                    {isUpdatingStatus ? nt.common.syncing : nt.lab.btnDispatchToLab}
                   </Button>
                 )}
                 <Button
@@ -4003,7 +4003,7 @@ export function NurseLabPage() {
                   className="h-8 text-xs border border-neutral-300 dark:border-slate-600 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 flex items-center gap-1.5 font-medium"
                 >
                   <Printer size={13} />
-                  Print Specimen Details
+                  {nt.lab.btnPrintSpecimen}
                 </Button>
                 <Button
                   size="sm"
@@ -4014,7 +4014,7 @@ export function NurseLabPage() {
                   }}
                   className="h-8 text-xs bg-neutral-900 hover:bg-neutral-800 text-white font-medium"
                 >
-                  Close
+                  {nt.common.close}
                 </Button>
               </div>
             </div>
@@ -4330,7 +4330,7 @@ export function NurseLabPage() {
                   }}
                   className="h-8 text-xs bg-neutral-900 hover:bg-neutral-800 text-white font-medium"
                 >
-                  Close
+                  {nt.common.close}
                 </Button>
               </div>
             </div>

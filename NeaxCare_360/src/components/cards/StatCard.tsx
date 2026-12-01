@@ -62,8 +62,8 @@ function StatCardComponent({
             {value}
           </span>
         </div>
-        <div className="flex flex-col">
-          <span className="text-xs sm:text-[13px] font-semibold text-neutral-600 dark:text-neutral-300">{title}</span>
+        <div className="flex flex-col min-w-0">
+          <span className="text-xs sm:text-[13px] font-semibold text-neutral-600 dark:text-neutral-300 break-words leading-snug">{title}</span>
           {hint && hint.trim().toLowerCase() !== title.trim().toLowerCase() && (
             <span className="mt-0.5 truncate text-[11px] text-neutral-500 dark:text-neutral-400">{hint}</span>
           )}

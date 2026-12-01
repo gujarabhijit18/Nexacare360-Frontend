@@ -12,6 +12,8 @@ import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type In
 import {
   PHARMACY_PAYMENT_MODES,
   normalizeInvoicePaymentMode,
+  resolveMedicineDbId,
+  resolvePatientDbId,
   resolvePositiveDbId,
   sanitizeBatchNumber,
 } from '../services/pharmacyInvoicePayload';
@@ -786,6 +788,7 @@ export function PharmacyBillingPage() {
     items: InvoiceItem[];
     taxPercent: number;
     discountPercent: number;
+    invoice?: Invoice | null;
   } | null>(null);
   const taxWarning =
     taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
@@ -826,7 +829,7 @@ export function PharmacyBillingPage() {
         subtitle={t('pharmacyBilling.subtitle', 'Generate medicine invoices with tax and discount calculations')}
         action={
           <div className="flex items-center gap-2">
-            <RefreshButton onRefresh={() => loadAllData()} />
+            <RefreshButton onRefresh={() => loadAllData({ force: true })} />
             <button
               type="button"
               onClick={() => setShowDownloadModal(true)}
@@ -897,16 +900,16 @@ export function PharmacyBillingPage() {
                 // Prefill patient name & ID cleanly
                 const patientObj =
                   (pres.patientId
-                    ? patients.find((p: any) => resolvePositiveDbId(p.id ?? p.patient_id) === pres.patientId)
+                    ? patients.find((p: any) => (resolvePositiveDbId(p.dbId) ?? resolvePositiveDbId(p.id ?? p.patient_id)) === pres.patientId)
                     : undefined) ||
                   patients.find((p: any) => {
                     const candidate = String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase();
                     return candidate && candidate === pres.patientName.trim().toLowerCase();
                   });
-                const resolvedPatId = resolvePositiveDbId(patientObj?.id ?? patientObj?.patient_id ?? pres.patientId);
+                const resolvedPatId = resolvePositiveDbId(patientObj?.dbId ?? patientObj?.id ?? patientObj?.patient_id ?? pres.patientId);
                 setSelectedPatientId(resolvedPatId);
                 const prefilledPatientName = patientObj
-                  ? `${patientObj.name || patientObj.full_name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim()} (#${patientObj.id ?? patientObj.patient_id})`
+                  ? `${patientObj.name || patientObj.full_name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim()} (#${resolvedPatId ?? (patientObj.id ?? patientObj.patient_id)})`
                   : pres.patientName;
                 setPatientName(prefilledPatientName);
 
@@ -976,6 +979,7 @@ export function PharmacyBillingPage() {
                       medicineName: matchedMed.name,
                       unitPrice: matchedMed.price || 0,
                       quantity: Math.min(pItem.quantity || 1, matchedMed.quantity),
+                      batchNumber: sanitizeBatchNumber(matchedMed.batchNumber || (matchedMed as any).batch_number) ?? undefined,
                     });
                   }
                 });
@@ -1018,11 +1022,15 @@ export function PharmacyBillingPage() {
             >
               <option value="">{t('pharmacyBilling.selectPatient', 'Select Patient')}</option>
               {patients.map((p: any) => {
-                const pid = p.id ?? p.patient_id;
+                const pid =
+                  resolvePositiveDbId(p.dbId) ??
+                  resolvePositiveDbId(p.id) ??
+                  resolvePositiveDbId(p.patient_id) ??
+                  (p.id ?? p.patient_id);
                 const fullName = String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim();
                 const value = `${fullName} (#${pid})`;
                 return (
-                  <option key={pid} value={value}>
+                  <option key={String(pid)} value={value}>
                     {fullName}
                   </option>
                 );
@@ -1088,6 +1096,7 @@ export function PharmacyBillingPage() {
                       medicineName: medicines[0].name,
                       unitPrice: medicines[0].price,
                       quantity: 1,
+                      batchNumber: sanitizeBatchNumber(medicines[0].batchNumber || (medicines[0] as any).batch_number) ?? undefined,
                     },
                   ]);
                 }
@@ -1148,6 +1157,7 @@ export function PharmacyBillingPage() {
                                     medicineId: med.id,
                                     medicineName: med.name,
                                     unitPrice: med.price,
+                                    batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
                                     isNotAvailable: false,
                                     availabilityError: undefined,
                                   }
@@ -1391,6 +1401,13 @@ export function PharmacyBillingPage() {
                   );
                   return;
                 }
+                const unmappedMedItem = items.find((i) => resolveMedicineDbId(i, medicines) === null);
+                if (unmappedMedItem) {
+                  setValidationError(
+                    `Medicine '${unmappedMedItem.medicineName || 'Selected item'}' is missing a valid catalog ID and cannot be billed.`
+                  );
+                  return;
+                }
                 setValidationError(null);
 
                 (async () => {
@@ -1400,15 +1417,16 @@ export function PharmacyBillingPage() {
                     const taxPctVal = Number(taxPercent || 0);
                     const discountVal = Number(((subtotal * discountPctVal) / 100).toFixed(2));
                     const taxVal = Number(((subtotal * taxPctVal) / 100).toFixed(2));
-                    const tagPatientMatch = patientName.match(/\(#(\d+)\)/);
-                    const resolvedPatientId =
-                      selectedPatientId ??
-                      (tagPatientMatch ? resolvePositiveDbId(tagPatientMatch[1]) : null);
+                    const resolvedPatientId = resolvePatientDbId({
+                      patientId: selectedPatientId,
+                      patientName,
+                      patients,
+                    });
 
                     const snapshotItems = items.map((i) => ({ ...i }));
                     const snapshotPatientName = patientName;
 
-                    await addInvoice(
+                    const createdInvoice = await addInvoice(
                       {
                         patientId: resolvedPatientId ?? undefined,
                         patientName,
@@ -1429,7 +1447,7 @@ export function PharmacyBillingPage() {
                           medicineName: i.medicineName || med?.name,
                           quantity: i.quantity,
                           unitPrice: i.unitPrice,
-                          batchNumber: sanitizeBatchNumber(med?.batchNumber || (med as any)?.batch_number),
+                          batchNumber: sanitizeBatchNumber(i.batchNumber ?? med?.batchNumber ?? (med as any)?.batch_number),
                         };
                       }),
                       selectedPrescriptionId || undefined,
@@ -1441,6 +1459,7 @@ export function PharmacyBillingPage() {
                       items: snapshotItems,
                       taxPercent: taxPctVal,
                       discountPercent: discountPctVal,
+                      invoice: createdInvoice || null,
                     });
                     toast.success('Invoice created successfully!');
                     setShowPreview(true);
@@ -1830,11 +1849,26 @@ export function PharmacyBillingPage() {
                     ? Math.min(100, Math.max(0, Number(((discountVal / calculatedSubtotal) * 100).toFixed(2))))
                     : 0;
                   const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
+                  const enrichedEditItems = editItems.map((it) => {
+                    const med = medicines.find(
+                      (m) => String(m.id) === String(it.medicineId) || (it.medicineName && m.name.toLowerCase() === it.medicineName.toLowerCase())
+                    );
+                    return {
+                      ...it,
+                      batchNumber: sanitizeBatchNumber(it.batchNumber ?? med?.batchNumber ?? (med as any)?.batch_number) ?? undefined,
+                    };
+                  });
+                  const resolvedEditPatientId =
+                    resolvePatientDbId({
+                      patientId: editingInvoice.patientId,
+                      patientName: editPatientName,
+                      patients,
+                    }) ?? editingInvoice.patientId;
 
                   await updateInvoice(
                     editingInvoice.id,
                     {
-                      patientId: editingInvoice.patientId,
+                      patientId: resolvedEditPatientId,
                       patientName: editPatientName,
                       totalAmount: finalTotal,
                       discount: discountVal,
@@ -1844,9 +1878,9 @@ export function PharmacyBillingPage() {
                       paymentStatus: editPaymentStatus as any,
                       paymentMethod: editPaymentMethod as any,
                       medicines: medicinesStr,
-                      items: editItems,
+                      items: enrichedEditItems,
                     },
-                    editItems
+                    enrichedEditItems
                   );
                   toast.success(`Invoice ${editingInvoice.id} updated successfully`);
                   setEditingInvoice(null);
@@ -1873,8 +1907,9 @@ export function PharmacyBillingPage() {
           setPreviewData(null);
         }}
         onDownload={() => {
-          if (invoices.length > 0) {
-            handleDownloadInvoice(invoices[0]);
+          const targetInv = previewData?.invoice ?? (invoices.length > 0 ? invoices[0] : null);
+          if (targetInv) {
+            handleDownloadInvoice(targetInv);
           } else {
             const pItems = previewData?.items ?? items;
             const pPatient = previewData?.patientName ?? patientName;

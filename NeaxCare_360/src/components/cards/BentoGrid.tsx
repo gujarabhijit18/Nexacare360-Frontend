@@ -21,5 +21,5 @@ export function BentoCell({
     span === 4 ? 'md:col-span-2 lg:col-span-4' :
     span === 3 ? 'md:col-span-2 lg:col-span-3' :
     span === 2 ? 'md:col-span-2 lg:col-span-2' : 'lg:col-span-1';
-  return <div className={cn(spanClass, className)}>{children}</div>;
+  return <div className={cn('min-w-0', spanClass, className)}>{children}</div>;
 }

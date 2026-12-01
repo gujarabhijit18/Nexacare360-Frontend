@@ -1823,7 +1823,7 @@ export function NurseCommunicationPage() {
             }`}
           >
             <Activity size={16} />
-            <span>Patient Record Updates</span>
+            <span>{nt.communication.tabPatientUpdates}</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                 activeTab === 'patient-updates'
@@ -1845,7 +1845,7 @@ export function NurseCommunicationPage() {
             }`}
           >
             <ShieldAlert size={16} />
-            <span>Emergency Alerts</span>
+            <span>{nt.communication.tabEmergencyAlerts}</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                 activeTab === 'emergency-alerts'
@@ -1871,22 +1871,21 @@ export function NurseCommunicationPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-300 bg-cyan-100/80 dark:bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-200 dark:border-cyan-800">
-                        Active Patient
+                        {nt.communication.activePatient}
                       </span>
                       <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-cyan-600 text-white dark:bg-cyan-900/90 dark:text-cyan-200 shadow-2xs">
                         ID: #{updateTabPatient?.dbId || updateTabPatientId || '—'}
                       </span>
                     </div>
                     <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
-                      {updateTabPatient?.name || 'Select Inpatient'}
+                      {updateTabPatient?.name || nt.communication.selectPatient}
                     </h3>
                     <p className="text-xs text-neutral-600 dark:text-slate-300 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <span>{updateTabPatient?.room || 'Inpatient Ward'}</span>
+                      <span>{updateTabPatient?.room || nt.common.ward}</span>
                       <span className="text-neutral-400 dark:text-slate-500">•</span>
                       <span>
-                        Attending:{' '}
                         <strong className="text-cyan-800 dark:text-cyan-300 font-semibold">
-                          {updateTabPatient?.doctor || 'Physician Team'}
+                          {updateTabPatient?.doctor || nt.communication.channelPhysicians}
                         </strong>
                       </span>
                     </p>
@@ -1895,7 +1894,7 @@ export function NurseCommunicationPage() {
 
                 <div className="w-full sm:w-72">
                   <label className="block text-[10px] uppercase font-bold text-neutral-600 dark:text-slate-300 mb-1 tracking-wider">
-                    Select Patient
+                    {nt.communication.selectPatient}
                   </label>
                   <select
                     className="w-full rounded-xl bg-white dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs cursor-pointer font-medium"
@@ -1924,11 +1923,11 @@ export function NurseCommunicationPage() {
                     </h4>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-slate-400">
-                    Transmit non-emergency handoff note or query for{' '}
+                    {nt.communication.physicianCommSubtitlePrefix}{' '}
                     <strong className="text-neutral-700 dark:text-slate-200">
                       {updateTabPatient?.name || `Patient #${updateTabPatientId}`}
                     </strong>{' '}
-                    to {updateTabPatient?.doctor || 'Physician Team'}:
+                    → {updateTabPatient?.doctor || nt.communication.channelPhysicians}
                   </p>
                 </div>
 
@@ -1946,7 +1945,7 @@ export function NurseCommunicationPage() {
                     className="h-9 px-3.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0"
                   >
                     {isSendingMsg ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                    <span>Send</span>
+                    <span>{nt.communication.btnSend}</span>
                   </Button>
                 </div>
               </div>
@@ -1960,14 +1959,14 @@ export function NurseCommunicationPage() {
                   <div className="flex items-center gap-2">
                     <Activity size={18} className="text-cyan-600 dark:text-cyan-400" />
                     <h4 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white">
-                      Patient Record Updates Table
+                      {nt.communication.updatesTableTitle}
                     </h4>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 font-mono">
                       {filteredUpdates.length}
                     </span>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5">
-                    Clinical status updates for{' '}
+                    {nt.communication.clinicalStatusUpdatesFor}{' '}
                     <span className="font-semibold text-neutral-700 dark:text-slate-200">
                       {updateTabPatient?.name || `Patient #${updateTabPatientId}`}
                     </span>{' '}
@@ -1982,7 +1981,7 @@ export function NurseCommunicationPage() {
                     className="h-8 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
                   >
                     <PlusCircle size={13} />
-                    <span>Record Patient Update</span>
+                    <span>{nt.communication.btnRecordPatientUpdate}</span>
                   </Button>
                   <Button
                     size="sm"
@@ -1995,7 +1994,7 @@ export function NurseCommunicationPage() {
                     className="h-8 text-xs font-semibold border-neutral-200 dark:border-slate-700 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw size={12} className={loadingUpdates ? 'animate-spin text-cyan-600 dark:text-cyan-400' : 'text-neutral-500 dark:text-slate-400'} />
-                    <span>Fetch Updates</span>
+                    <span>{nt.communication.btnFetchUpdates}</span>
                   </Button>
                 </div>
               </div>
@@ -2005,7 +2004,7 @@ export function NurseCommunicationPage() {
                 <div className="relative flex-1 max-w-md">
                   <Search size={14} className="absolute left-3 top-2.5 text-neutral-400 dark:text-slate-500" />
                   <Input
-                    placeholder="Search by update ID, type, message, or nurse..."
+                    placeholder={nt.communication.searchUpdatesPlaceholder}
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     className="pl-8 text-xs h-8 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
@@ -2030,7 +2029,13 @@ export function NurseCommunicationPage() {
                           : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                       }`}
                     >
-                      {sev === 'ALL' ? 'All Severities' : sev}
+                      {sev === 'ALL'
+                        ? nt.communication.allSeverities
+                        : sev === 'CRITICAL'
+                        ? nt.communication.severityCritical
+                        : sev === 'WARNING'
+                        ? nt.communication.severityWarning
+                        : nt.communication.severityNormal}
                     </button>
                   ))}
                 </div>
@@ -2041,17 +2046,15 @@ export function NurseCommunicationPage() {
                 <div className="py-16 flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                   <Loader2 size={28} className="animate-spin text-cyan-600 dark:text-cyan-400" />
                   <p className="text-xs font-semibold text-neutral-600 dark:text-slate-300">
-                    Fetching patient record updates...
+                    {nt.common.loading}
                   </p>
                 </div>
               ) : filteredUpdates.length === 0 ? (
                 <div className="py-12 px-4 rounded-xl border border-dashed border-neutral-200 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40 flex flex-col items-center justify-center text-center space-y-2">
                   <FileText size={32} className="text-neutral-300 dark:text-slate-600" />
-                  <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">No Patient Record Updates Found</p>
+                  <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">{nt.communication.noUpdatesTitle}</p>
                   <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
-                    {searchQuery || severityFilter !== 'ALL'
-                      ? 'No updates match the selected filter criteria. Try clearing search or severity filter.'
-                      : `No clinical updates have been logged yet for ${updateTabPatient?.name || 'this patient'}.`}
+                    {`${nt.communication.noUpdatesDescPrefix} ${updateTabPatient?.name || nt.communication.selectedPatient}`}
                   </p>
                   <Button
                     size="sm"
@@ -2059,7 +2062,7 @@ export function NurseCommunicationPage() {
                     className="mt-2 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <PlusCircle size={13} />
-                    <span>Record Patient Clinical Update</span>
+                    <span>{nt.communication.btnRecordClinicalUpdate}</span>
                   </Button>
                 </div>
               ) : (
@@ -2067,14 +2070,14 @@ export function NurseCommunicationPage() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-slate-800/80 border-b border-neutral-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
-                        <th className="py-3 px-4">Update ID</th>
-                        <th className="py-3 px-4">Patient</th>
-                        <th className="py-3 px-4">Update Type</th>
-                        <th className="py-3 px-4">Severity</th>
-                        <th className="py-3 px-4">Clinical Update Message</th>
-                        <th className="py-3 px-4">Recorded By</th>
-                        <th className="py-3 px-4">Created At</th>
-                        <th className="py-3 px-4 text-right">Action</th>
+                        <th className="py-3 px-4">{nt.communication.thUpdateId}</th>
+                        <th className="py-3 px-4">{nt.communication.thPatient}</th>
+                        <th className="py-3 px-4">{nt.communication.thUpdateType}</th>
+                        <th className="py-3 px-4">{nt.communication.thSeverity}</th>
+                        <th className="py-3 px-4">{nt.communication.thMessage}</th>
+                        <th className="py-3 px-4">{nt.communication.thRecordedBy}</th>
+                        <th className="py-3 px-4">{nt.communication.thCreatedAt}</th>
+                        <th className="py-3 px-4 text-right">{nt.communication.thAction}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-200 dark:divide-slate-800 text-xs">
@@ -2220,7 +2223,7 @@ export function NurseCommunicationPage() {
 
                 <div className="w-full sm:w-72">
                   <label className="block text-[10px] uppercase font-bold text-neutral-600 dark:text-slate-300 mb-1 tracking-wider">
-                    Select Patient
+                    {nt.communication.selectPatient}
                   </label>
                   <select
                     className="w-full rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-xs cursor-pointer font-medium"
@@ -2245,7 +2248,7 @@ export function NurseCommunicationPage() {
                   <div className="flex items-center gap-2">
                     <ShieldAlert size={18} className="text-rose-600 dark:text-rose-400" />
                     <h4 className="font-bold text-sm sm:text-base text-neutral-900 dark:text-white">
-                      Emergency Alerts Log Table
+                      {nt.communication.alertsTableTitle}
                     </h4>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-mono">
                       {filteredEmergencyAlerts.length}
@@ -2260,7 +2263,7 @@ export function NurseCommunicationPage() {
                     className="h-8 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 rounded-xl cursor-pointer shadow-xs"
                   >
                     <ShieldAlert size={13} />
-                    <span>Emergency Alert</span>
+                    <span>{nt.communication.btnEmergencyAlert}</span>
                   </Button>
                   <Button
                     size="sm"
@@ -2276,7 +2279,7 @@ export function NurseCommunicationPage() {
                     className="h-8 text-xs font-semibold border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw size={12} className={loadingEmergencyAlerts ? 'animate-spin text-rose-600 dark:text-rose-400' : 'text-rose-600 dark:text-rose-400'} />
-                    <span>Refetch Emergency Alerts</span>
+                    <span>{nt.communication.btnRefetchAlerts}</span>
                   </Button>
                 </div>
               </div>
@@ -2286,7 +2289,7 @@ export function NurseCommunicationPage() {
                 <div className="relative flex-1 max-w-md">
                   <Search size={14} className="absolute left-3 top-2.5 text-neutral-400 dark:text-slate-500" />
                   <Input
-                    placeholder="Search emergency alerts by Alert ID, Appt ID, patient, doctor, type, or message..."
+                    placeholder={nt.common.search}
                     value={alertSearchQuery}
                     onChange={e => setAlertSearchQuery(e.target.value)}
                     className="pl-8 text-xs h-8 bg-neutral-50 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100 rounded-xl"
@@ -2300,9 +2303,9 @@ export function NurseCommunicationPage() {
                     className="h-7 px-2.5 rounded-lg text-[10px] font-bold bg-neutral-100 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-200 focus:outline-none focus:border-rose-500 cursor-pointer"
                     aria-label="Filter emergency alerts by status"
                   >
-                    <option value="ALL">All Status</option>
-                    <option value="Pending">Pending</option>
-                    <option value="Acknowledged">Acknowledged</option>
+                    <option value="ALL">{nt.common.allStatus}</option>
+                    <option value="Pending">{nt.common.pending}</option>
+                    <option value="Acknowledged">{nt.communication.statusAcknowledged}</option>
                   </select>
                   <button
                     type="button"
@@ -2313,7 +2316,7 @@ export function NurseCommunicationPage() {
                         : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    All Patients ({emergencyAlerts.length})
+                    {nt.communication.allPatients} ({emergencyAlerts.length})
                   </button>
                   <button
                     type="button"
@@ -2324,7 +2327,7 @@ export function NurseCommunicationPage() {
                         : 'bg-neutral-100 dark:bg-slate-800 text-neutral-600 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    Selected Patient (#{emergencyTabPatient?.dbId || emergencyTabPatientId})
+                    {nt.communication.selectedPatient} (#{emergencyTabPatient?.dbId || emergencyTabPatientId})
                   </button>
                 </div>
               </div>
@@ -2334,25 +2337,20 @@ export function NurseCommunicationPage() {
                 <div className="py-16 flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                   <Loader2 size={28} className="animate-spin text-rose-600 dark:text-rose-400" />
                   <p className="text-xs font-semibold text-neutral-600 dark:text-slate-300">
-                    Fetching emergency alerts...
+                    {nt.common.loading}
                   </p>
                 </div>
               ) : filteredEmergencyAlerts.length === 0 ? (
                 <div className="py-12 px-4 rounded-xl border border-dashed border-neutral-200 dark:border-slate-800 bg-neutral-50/50 dark:bg-slate-800/40 flex flex-col items-center justify-center text-center space-y-2">
                   <ShieldAlert size={32} className="text-neutral-300 dark:text-slate-600" />
-                  <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">No Emergency Alerts Found</p>
-                  <p className="text-[11px] text-neutral-400 dark:text-slate-400 max-w-sm">
-                    {alertSearchQuery || alertPatientScope === 'SELECTED' || alertStatusFilter !== 'ALL'
-                      ? 'No emergency alerts match the current filter criteria.'
-                      : 'No emergency alerts have been broadcast yet.'}
-                  </p>
+                  <p className="text-xs font-bold text-neutral-700 dark:text-slate-300">{nt.communication.tabEmergencyAlerts}</p>
                   <Button
                     size="sm"
                     onClick={handleOpenEmergencyAlertModal}
                     className="mt-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <ShieldAlert size={13} />
-                    <span>Emergency Alert</span>
+                    <span>{nt.communication.btnEmergencyAlert}</span>
                   </Button>
                 </div>
               ) : (
@@ -2622,7 +2620,7 @@ export function NurseCommunicationPage() {
                     className="h-8 px-3.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Pencil size={12} />
-                    <span>Edit</span>
+                    <span>{nt.common.edit}</span>
                   </Button>
                   <Button
                     type="button"
@@ -2630,7 +2628,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setSelectedUpdateDetail(null)}
                     className="h-8 px-4 text-xs font-semibold rounded-xl cursor-pointer"
                   >
-                    Close
+                    {nt.common.close}
                   </Button>
                 </div>
               </div>
@@ -2718,9 +2716,9 @@ export function NurseCommunicationPage() {
                       value={editUpdateSeverity}
                       onChange={e => setEditUpdateSeverity(e.target.value as any)}
                     >
-                      <option value="NORMAL" className="dark:bg-slate-800">Normal / Routine</option>
-                      <option value="WARNING" className="dark:bg-slate-800">Warning / Elevated</option>
-                      <option value="CRITICAL" className="dark:bg-slate-800">Critical / Urgent</option>
+                      <option value="NORMAL" className="dark:bg-slate-800">{nt.communication.severityNormalRoutine}</option>
+                      <option value="WARNING" className="dark:bg-slate-800">{nt.communication.severityWarningElevated}</option>
+                      <option value="CRITICAL" className="dark:bg-slate-800">{nt.communication.severityCriticalUrgent}</option>
                     </select>
                   </div>
 
@@ -2744,11 +2742,11 @@ export function NurseCommunicationPage() {
                           {editUpdateType}
                         </option>
                       )}
-                      <option value="Status Update" className="dark:bg-slate-800">Status Update</option>
-                      <option value="Clinical Observation" className="dark:bg-slate-800">Clinical Observation</option>
-                      <option value="Doctor Communication" className="dark:bg-slate-800">Doctor Communication</option>
-                      <option value="Medication Observation" className="dark:bg-slate-800">Medication Note</option>
-                      <option value="Post-Op Check" className="dark:bg-slate-800">Post-Op Check</option>
+                      <option value="Status Update" className="dark:bg-slate-800">{nt.communication.typeStatusUpdate}</option>
+                      <option value="Clinical Observation" className="dark:bg-slate-800">{nt.communication.typeClinicalObservation}</option>
+                      <option value="Doctor Communication" className="dark:bg-slate-800">{nt.communication.typeDoctorCommunication}</option>
+                      <option value="Medication Observation" className="dark:bg-slate-800">{nt.communication.typeMedicationNote}</option>
+                      <option value="Post-Op Check" className="dark:bg-slate-800">{nt.communication.typePostOpCheck}</option>
                     </select>
                   </div>
                 </div>
@@ -2774,7 +2772,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setEditingUpdate(null)}
                     className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Cancel
+                    {nt.common.cancel}
                   </Button>
                   <Button
                     type="submit"
@@ -2782,7 +2780,7 @@ export function NurseCommunicationPage() {
                     disabled={loadingEditUpdate || isSavingUpdateEdit || !editUpdateMessage.trim()}
                   >
                     {isSavingUpdateEdit ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={13} />}
-                    <span>Save Changes</span>
+                    <span>{nt.common.saveChanges}</span>
                   </Button>
                 </div>
               </form>
@@ -2936,7 +2934,7 @@ export function NurseCommunicationPage() {
                     className="h-8 px-3.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Pencil size={12} />
-                    <span>Edit</span>
+                    <span>{nt.common.edit}</span>
                   </Button>
                   <Button
                     type="button"
@@ -2944,7 +2942,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setSelectedAlertDetail(null)}
                     className="h-8 px-4 text-xs font-semibold rounded-xl cursor-pointer"
                   >
-                    Close
+                    {nt.common.close}
                   </Button>
                 </div>
               </div>
@@ -3042,7 +3040,7 @@ export function NurseCommunicationPage() {
                       value={editAlertAppointmentId}
                       onChange={e => setEditAlertAppointmentId(e.target.value)}
                     >
-                      <option value="" className="dark:bg-slate-800">Select Appt</option>
+                      <option value="" className="dark:bg-slate-800">{nt.communication.selectAppt}</option>
                       {editAlertAppointmentId &&
                         !editAlertAppointments.some(
                           a => String(a.id ?? a.appointment_number) === String(editAlertAppointmentId)
@@ -3094,7 +3092,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setEditingAlert(null)}
                     className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Cancel
+                    {nt.common.cancel}
                   </Button>
                   <Button
                     type="submit"
@@ -3102,7 +3100,7 @@ export function NurseCommunicationPage() {
                     disabled={isSavingAlertEdit || !editAlertMessage.trim() || (editAlertType === 'Other' && !editCustomAlertType.trim())}
                   >
                     {isSavingAlertEdit ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={13} />}
-                    <span>Save Changes</span>
+                    <span>{nt.common.saveChanges}</span>
                   </Button>
                 </div>
               </form>
@@ -3195,7 +3193,7 @@ export function NurseCommunicationPage() {
                     title="Select appointment"
                     className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 px-3 py-2 text-xs text-neutral-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium cursor-pointer"
                   >
-                    <option value="" className="dark:bg-slate-800">Select Appt</option>
+                    <option value="" className="dark:bg-slate-800">{nt.communication.selectAppt}</option>
                     {patientAppointments.map((a, idx) => {
                       const optVal = String(a.id ?? a.appointment_number ?? '');
                       if (!optVal) return null;
@@ -3309,7 +3307,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setShowEmergencyAlertModal(false)}
                     className="h-9 px-4 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Cancel
+                    {nt.common.cancel}
                   </Button>
                   <Button
                     type="button"
@@ -3320,7 +3318,7 @@ export function NurseCommunicationPage() {
                     title="Immediate Code Blue Rapid Response"
                   >
                     <Zap size={13} className="text-rose-600 dark:text-rose-400" />
-                    <span>Code Blue</span>
+                    <span>{nt.communication.btnCodeBlueQuick}</span>
                   </Button>
                   <Button
                     type="submit"
@@ -3328,7 +3326,7 @@ export function NurseCommunicationPage() {
                     className="h-9 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {isSendingAlert ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
-                    <span>{targetDoctorName ? `Broadcast Alert to ${targetDoctorName}` : 'Broadcast Alert'}</span>
+                    <span>{targetDoctorName ? `${nt.communication.btnBroadcastAlertTo} ${targetDoctorName}` : nt.communication.btnBroadcastAlert}</span>
                   </Button>
                 </div>
               </form>
@@ -3398,7 +3396,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setDeletingAlert(null)}
                     className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Cancel
+                    {nt.common.cancel}
                   </Button>
                   <Button
                     type="button"
@@ -3408,7 +3406,7 @@ export function NurseCommunicationPage() {
                     className="h-9 px-4 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     {isDeletingAlert ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={13} />}
-                    <span>Delete Alert</span>
+                    <span>{nt.communication.btnDeleteAlert}</span>
                   </Button>
                 </div>
               </div>
@@ -3482,9 +3480,9 @@ export function NurseCommunicationPage() {
                       value={severity}
                       onChange={e => setSeverity(e.target.value as any)}
                     >
-                      <option value="NORMAL" className="dark:bg-slate-800">Normal / Routine</option>
-                      <option value="WARNING" className="dark:bg-slate-800">Warning / Elevated</option>
-                      <option value="CRITICAL" className="dark:bg-slate-800">Critical / Urgent</option>
+                      <option value="NORMAL" className="dark:bg-slate-800">{nt.communication.severityNormalRoutine}</option>
+                      <option value="WARNING" className="dark:bg-slate-800">{nt.communication.severityWarningElevated}</option>
+                      <option value="CRITICAL" className="dark:bg-slate-800">{nt.communication.severityCriticalUrgent}</option>
                     </select>
                   </div>
 
@@ -3497,11 +3495,11 @@ export function NurseCommunicationPage() {
                       value={updateType}
                       onChange={e => setUpdateType(e.target.value)}
                     >
-                      <option value="Status Update" className="dark:bg-slate-800">Status Update</option>
-                      <option value="Clinical Observation" className="dark:bg-slate-800">Clinical Observation</option>
-                      <option value="Doctor Communication" className="dark:bg-slate-800">Doctor Communication</option>
-                      <option value="Medication Observation" className="dark:bg-slate-800">Medication Note</option>
-                      <option value="Post-Op Check" className="dark:bg-slate-800">Post-Op Check</option>
+                      <option value="Status Update" className="dark:bg-slate-800">{nt.communication.typeStatusUpdate}</option>
+                      <option value="Clinical Observation" className="dark:bg-slate-800">{nt.communication.typeClinicalObservation}</option>
+                      <option value="Doctor Communication" className="dark:bg-slate-800">{nt.communication.typeDoctorCommunication}</option>
+                      <option value="Medication Observation" className="dark:bg-slate-800">{nt.communication.typeMedicationNote}</option>
+                      <option value="Post-Op Check" className="dark:bg-slate-800">{nt.communication.typePostOpCheck}</option>
                     </select>
                   </div>
                 </div>
@@ -3526,7 +3524,7 @@ export function NurseCommunicationPage() {
                     onClick={() => setShowClinicalUpdateModal(false)}
                     className="h-9 px-3.5 text-xs font-semibold rounded-xl border-neutral-200 dark:border-slate-700 text-neutral-700 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Cancel
+                    {nt.common.cancel}
                   </Button>
                   <Button
                     type="submit"
@@ -3534,7 +3532,7 @@ export function NurseCommunicationPage() {
                     disabled={isSendingUpdate || !updateText.trim()}
                   >
                     {isSendingUpdate ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />}
-                    <span>Post Patient Update</span>
+                    <span>{nt.communication.btnSendUpdate}</span>
                   </Button>
                 </div>
               </form>

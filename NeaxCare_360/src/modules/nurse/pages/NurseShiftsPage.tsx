@@ -10,9 +10,6 @@ import {
   CheckCircle2,
   CalendarDays,
   Sparkles,
-  MapPin,
-  Building2,
-  Stethoscope,
   Users,
   UserCheck,
   LogIn,
@@ -88,6 +85,10 @@ import {
 } from '@/shared/performance';
 
 import { useNurseTranslation } from '../i18n';
+import {
+  computeWorkHoursSummary,
+  evaluateAttendanceTimingFlags,
+} from '../services/nurseAttendanceRules';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -1340,6 +1341,55 @@ export function NurseShiftsPage() {
     };
   }, [dutySchedule, currentShiftDetail, apiShifts, todayStr, nurseDetails, staffDetails]);
 
+  const [clockNowMinutes, setClockNowMinutes] = useState<number>(() => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  });
+
+  useEffect(() => {
+    const updateClock = () => {
+      const d = new Date();
+      setClockNowMinutes(d.getHours() * 60 + d.getMinutes());
+    };
+    updateClock();
+    if (!isCheckedIn) return;
+    const interval = window.setInterval(updateClock, 60000);
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [isCheckedIn]);
+
+  const todayWorkHours = useMemo(
+    () =>
+      computeWorkHoursSummary({
+        checkIn: todayAttendance?.checkIn,
+        checkOut: todayAttendance?.checkOut,
+        nowMinutes: clockNowMinutes,
+      }),
+    [todayAttendance?.checkIn, todayAttendance?.checkOut, clockNowMinutes]
+  );
+
+  const todayTimingFlags = useMemo(
+    () =>
+      evaluateAttendanceTimingFlags({
+        checkIn: todayAttendance?.checkIn,
+        checkOut: todayAttendance?.checkOut,
+        dutyStart: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyStart : null,
+        dutyEnd: todayDutyTiming.hasSchedule ? todayDutyTiming.dutyEnd : null,
+        status: todayAttendance?.status,
+        notes: todayAttendance?.notes,
+      }),
+    [
+      todayAttendance?.checkIn,
+      todayAttendance?.checkOut,
+      todayAttendance?.status,
+      todayAttendance?.notes,
+      todayDutyTiming.hasSchedule,
+      todayDutyTiming.dutyStart,
+      todayDutyTiming.dutyEnd,
+    ]
+  );
+
   // Evaluate check-in against assigned duty schedule timing
   const evaluateCheckIn = useCallback((customNotes?: string) => {
     const now = new Date();
@@ -2140,24 +2190,45 @@ export function NurseShiftsPage() {
         </div>
       )}
 
-      {/* Live Current Shift Hero Card - Structured 3-Band Responsive Layout */}
+      {/* Today's Attendance & Work Hours Card (Check-In/Out, Times, Total Hours, Timing Flags) */}
       <div className="bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 rounded-2xl shadow-xs overflow-hidden">
-        {/* Band 1: Header Strip (Shift Title, Status Badges, Check In/Out Actions) */}
+        {/* Header Strip: Title, Timing Badges, Check In/Out Actions Only */}
         <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 border-b border-neutral-100 dark:border-neutral-800/80">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-500/15 ring-1 ring-blue-100 dark:ring-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Stethoscope size={20} className="stroke-[2.2]" />
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 ring-1 ring-blue-100 dark:ring-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <ClipboardCheck size={19} className="stroke-[2.2]" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-bold text-neutral-900 dark:text-white tracking-tight leading-tight">
-                {shiftTitle}
+              <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white tracking-tight leading-tight">
+                {nt.shifts.todaysAttendance}
               </h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-500/20 whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse shrink-0" />
-                  {nt.shifts.activeAssignment}
-                </span>
-                <StatusBadge status={shiftStatus} />
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <AttendanceStatusBadge
+                  status={
+                    isCheckedIn
+                      ? todayAttendance?.status || 'Present'
+                      : isCompletedToday
+                      ? todayAttendance?.status || 'Completed'
+                      : shiftStatus
+                  }
+                />
+                {(todayTimingFlags.loginTag.kind === 'early' ||
+                  todayTimingFlags.loginTag.kind === 'late') && (
+                  <span
+                    className={
+                      todayTimingFlags.loginTag.kind === 'late'
+                        ? 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap'
+                        : 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30 whitespace-nowrap'
+                    }
+                  >
+                    {todayTimingFlags.loginTag.label} ({todayTimingFlags.loginTag.detail})
+                  </span>
+                )}
+                {todayTimingFlags.logoutTag.kind === 'early' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/30 whitespace-nowrap">
+                    {todayTimingFlags.logoutTag.label} ({todayTimingFlags.logoutTag.detail})
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -2181,7 +2252,7 @@ export function NurseShiftsPage() {
               ) : (
                 <LogIn size={14} className={isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
               )}
-              <span>{isCompletedToday ? nt.shifts.checkInAgain || 'Check In Again' : 'Check In'}</span>
+              <span>{isCompletedToday ? nt.shifts.checkInAgain || nt.shifts.btnCheckIn : nt.shifts.btnCheckIn}</span>
             </Button>
 
             {/* Check Out Button - only available after checked in */}
@@ -2202,110 +2273,115 @@ export function NurseShiftsPage() {
               ) : (
                 <LogOut size={14} className={!isCheckedIn ? 'text-neutral-400 dark:text-neutral-500 stroke-[2.2]' : 'text-white stroke-[2.2]'} />
               )}
-              <span>Check Out</span>
+              <span>{nt.shifts.btnCheckOut}</span>
             </Button>
           </div>
         </div>
 
-        {/* Band 2: Structured 4-Tile Details Grid */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5 p-4 sm:p-5 bg-neutral-50/70 dark:bg-neutral-950/30">
-          {/* Tile 1: Shift Timing */}
-          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              <Clock size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>Shift Timing</span>
-            </div>
-            <p className="text-sm sm:text-[15px] font-bold text-neutral-900 dark:text-white break-words leading-snug">
-              {shiftTiming}
-            </p>
-          </div>
-
-          {/* Tile 2: Department / Ward */}
-          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              <MapPin size={14} className="text-indigo-500 dark:text-indigo-400 shrink-0" />
-              <span>Department / Ward</span>
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm sm:text-[15px] font-bold text-neutral-900 dark:text-white break-words leading-snug">
-                {shiftWard}
-              </p>
-              {currentUser?.hospitalName && (
-                <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400 break-words leading-relaxed">
-                  <Building2 size={12} className="shrink-0" />
-                  <span>{currentUser.hospitalName}</span>
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Tile 3: Nurse Details */}
-          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              <Users size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Nurse Details</span>
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm sm:text-[15px] font-bold text-neutral-900 dark:text-white break-words leading-snug">
-                {displayNurseName}
-              </p>
-              <p className="mt-1 text-xs font-mono text-neutral-500 dark:text-neutral-400 break-words leading-relaxed">
-                ID: #{nurseDetails?.id || resolvedNurseId || activeNurseId || '—'}
-                {displayNurseCode ? ` • ${displayNurseCode}` : ''}
-              </p>
-            </div>
-          </div>
-
-          {/* Tile 4: Today's Attendance */}
-          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        {/* 3-Card Attendance Metrics: Checked-In Time, Checked-Out Time, Total Work Hours */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-4 sm:p-5 bg-neutral-50/70 dark:bg-neutral-950/30">
+          {/* Card 1: Checked-In Time & Early/Late Login */}
+          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                <ClipboardCheck size={14} className="text-purple-600 dark:text-purple-400 shrink-0" />
-                <span>{nt.shifts.todaysAttendance}</span>
+                <LogIn size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>{nt.shifts.checkedInTime}</span>
               </span>
-              <AttendanceStatusBadge
-                status={
-                  isCheckedIn
-                    ? todayAttendance?.status || 'Present'
-                    : isCompletedToday
-                    ? todayAttendance?.status || 'Completed'
-                    : shiftStatus
-                }
-              />
+              {todayTimingFlags.loginTag.kind !== 'none' && (
+                <span
+                  className={
+                    todayTimingFlags.loginTag.kind === 'late'
+                      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap'
+                      : todayTimingFlags.loginTag.kind === 'early'
+                      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 whitespace-nowrap'
+                      : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap'
+                  }
+                >
+                  {todayTimingFlags.loginTag.kind === 'early'
+                    ? nt.shifts.earlyLogin
+                    : todayTimingFlags.loginTag.kind === 'late'
+                    ? nt.shifts.lateLogin
+                    : nt.shifts.onTimeLogin}
+                </span>
+              )}
             </div>
             <div className="min-w-0">
-              <p className="text-sm sm:text-[15px] font-bold text-neutral-900 dark:text-white break-words leading-snug">
-                {isCheckedIn
-                  ? `Checked In at ${todayAttendance?.checkIn || '—'}`
-                  : isCompletedToday
-                  ? `Duty Completed (${todayAttendance?.checkIn || '—'} - ${todayAttendance?.checkOut || '—'})`
-                  : todayDutyTiming.hasSchedule
-                  ? `Scheduled (${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd})`
-                  : 'No Duty Schedule'}
+              <p className="text-base sm:text-lg font-bold font-mono text-neutral-900 dark:text-white leading-snug">
+                {todayAttendance?.checkIn && todayAttendance.checkIn !== '—'
+                  ? todayAttendance.checkIn
+                  : '—'}
               </p>
-              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 break-words leading-relaxed">
-                {isCheckedIn && todayAttendance?.status === 'Late'
-                  ? 'Late Arrival Recorded'
-                  : isCompletedToday && todayAttendance?.status === 'Early Departure'
-                  ? 'Early Departure Recorded'
-                  : todayDutyTiming.hasSchedule
-                  ? `Duty Window: ${todayDutyTiming.dutyStart} - ${todayDutyTiming.dutyEnd}`
-                  : 'Duty schedule not configured'}
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                {todayTimingFlags.loginTag.kind !== 'none'
+                  ? todayTimingFlags.loginTag.detail
+                  : '—'}
+              </p>
+            </div>
+          </div>
+
+          {/* Card 2: Checked-Out Time & Early Logout */}
+          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <LogOut size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                <span>{nt.shifts.checkedOutTime}</span>
+              </span>
+              {todayTimingFlags.logoutTag.kind === 'early' ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/25 whitespace-nowrap">
+                  {nt.shifts.earlyLogout}
+                </span>
+              ) : todayTimingFlags.logoutTag.kind === 'on_time' ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap">
+                  {nt.shifts.onTimeLogout}
+                </span>
+              ) : todayTimingFlags.logoutTag.kind === 'in_progress' ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25 whitespace-nowrap">
+                  {nt.shifts.activeSession}
+                </span>
+              ) : null}
+            </div>
+            <div className="min-w-0">
+              <p className="text-base sm:text-lg font-bold font-mono text-neutral-900 dark:text-white leading-snug">
+                {todayAttendance?.checkOut && todayAttendance.checkOut !== '—'
+                  ? todayAttendance.checkOut
+                  : '—'}
+              </p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                {todayTimingFlags.logoutTag.kind !== 'none'
+                  ? todayTimingFlags.logoutTag.detail
+                  : '—'}
+              </p>
+            </div>
+          </div>
+
+          {/* Card 3: Total Work Hours */}
+          <div className="rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 p-3.5 sm:p-4 min-w-0 flex flex-col justify-between gap-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <Clock size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>{nt.shifts.totalWorkHours}</span>
+              </span>
+              {todayWorkHours.isLive && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {nt.shifts.liveBadge}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-base sm:text-lg font-bold font-mono text-neutral-900 dark:text-white leading-snug">
+                {todayWorkHours.formatted}
+              </p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                {isCheckedIn
+                  ? 'Running elapsed work duration'
+                  : isCompletedToday
+                  ? 'Total duration recorded today'
+                  : 'Starts automatically on check-in'}
               </p>
             </div>
           </div>
         </div>
-
-        {/* Band 3: Supervisor Note Footer Strip */}
-        {currentShiftDetail?.notes && (
-          <div className="px-4 py-3 sm:px-5 border-t border-neutral-100 dark:border-neutral-800/80 bg-blue-50/40 dark:bg-blue-950/20 flex items-start gap-2.5 text-xs sm:text-[13px] text-neutral-700 dark:text-neutral-300">
-            <FileText size={15} className="text-blue-500 dark:text-blue-400 shrink-0 mt-0.5" />
-            <p className="min-w-0 break-words leading-relaxed">
-              <strong className="font-semibold text-neutral-900 dark:text-white">{nt.shifts.supervisorNote}:</strong>{' '}
-              {currentShiftDetail.notes}
-            </p>
-          </div>
-        )}
       </div>
 
       {/* Metrics Row matching Patient Management BentoGrid */}
@@ -2463,15 +2539,15 @@ export function NurseShiftsPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                      Weekly Staff Schedule
+                      {nt.shifts.weeklyStaffSchedule}
                     </h4>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                       <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
-                      {dutySchedule.filter((s) => s.is_active !== false).length} active slots
+                      {dutySchedule.filter((s) => s.is_active !== false).length} {nt.shifts.activeSlots}
                     </span>
                   </div>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Weekly shift timings and assigned duty slots fetched from staff schedule
+                    {nt.shifts.weeklyScheduleSubtitle}
                   </p>
                 </div>
               </div>
@@ -2479,7 +2555,7 @@ export function NurseShiftsPage() {
               <div className="flex items-center gap-2 flex-wrap min-w-0">
                 <span className="inline-flex items-center gap-1.5 flex-wrap max-w-full px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
                   <Clock3 size={14} className="text-indigo-500 shrink-0" />
-                  <span>Active Shift:</span>
+                  <span>{nt.shifts.activeShiftLabel}</span>
                   <strong className="text-neutral-900 dark:text-white break-words">{shiftTiming}</strong>
                 </span>
                 <RefreshButton
@@ -2512,11 +2588,11 @@ export function NurseShiftsPage() {
                   >
                     <div className="flex items-center justify-between gap-1 min-w-0 mb-2">
                       <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200 min-w-0 truncate">
-                        {DAY_FULL_NAMES[dayKey]}
+                        {nt.shifts.days[dayKey] || DAY_FULL_NAMES[dayKey]}
                       </span>
                       {isToday && (
                         <span className="shrink-0 leading-none text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-600 text-white tracking-wide">
-                          Today
+                          {nt.common.today}
                         </span>
                       )}
                     </div>
@@ -2546,7 +2622,7 @@ export function NurseShiftsPage() {
                     ) : (
                       <div className="py-4 text-center">
                         <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500 block">
-                          Off Duty / Rest
+                          {nt.shifts.offDutyRest}
                         </span>
                       </div>
                     )}
@@ -2559,18 +2635,18 @@ export function NurseShiftsPage() {
             <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-xl p-4 border border-neutral-200/80 dark:border-neutral-800 min-w-0 overflow-hidden">
               <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3 flex items-center gap-2">
                 <Briefcase size={14} className="text-indigo-500 shrink-0" />
-                Assigned Staff Details & Duty Profile
+                {nt.shifts.assignedStaffProfile}
               </h5>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3 text-xs min-w-0">
                 <div className="min-w-0">
-                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Staff Name</span>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">{nt.shifts.staffName}</span>
                   <span className="font-bold text-neutral-900 dark:text-white break-words block">
                     {displayNurseName}
                   </span>
                 </div>
                 <div className="min-w-0">
                   <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">
-                    {resolvedStaffId || staffDetails?.id ? 'Staff ID / Code' : 'Nurse ID / Code'}
+                    {resolvedStaffId || staffDetails?.id ? nt.shifts.staffIdCode : nt.shifts.nurseIdCode}
                   </span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {resolvedStaffId || staffDetails?.id
@@ -2582,25 +2658,25 @@ export function NurseShiftsPage() {
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Department / Unit</span>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">{nt.shifts.departmentUnit}</span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {shiftWard}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Role</span>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">{nt.shifts.roleLabel}</span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200 break-words block">
                     {nurseDetails?.role_name || staffDetails?.role_name || currentUser?.role || '—'}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Assigned Shift</span>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">{nt.shifts.assignedShiftLabel}</span>
                   <span className="font-semibold text-blue-600 dark:text-blue-400 break-words block">
                     {shiftTitle}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">Shift Timing</span>
+                  <span className="text-neutral-400 dark:text-neutral-500 block text-[11px]">{nt.shifts.shiftTimingLabel}</span>
                   <span className="font-bold text-emerald-600 dark:text-emerald-400 break-words block">
                     {shiftTiming}
                   </span>
@@ -2644,7 +2720,7 @@ export function NurseShiftsPage() {
                   title="Schedule Nurse Shift"
                 >
                   <Plus size={16} className="text-white stroke-[2.2] shrink-0" />
-                  <span className="font-bold tracking-wide text-white">Schedule Shift</span>
+                  <span className="font-bold tracking-wide text-white">{nt.shifts.btnScheduleShift}</span>
                 </Button>
               </div>
             </div>
@@ -2656,7 +2732,7 @@ export function NurseShiftsPage() {
                 <input
                   value={shiftSearch}
                   onChange={(e) => setShiftSearch(e.target.value)}
-                  placeholder="Search shifts, ward..."
+                  placeholder={nt.shifts.searchShiftsPlaceholder}
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
                 />
               </div>
@@ -2670,11 +2746,10 @@ export function NurseShiftsPage() {
                   onChange={(e) => setShiftFilter(e.target.value)}
                   className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer shadow-xs transition-all"
                 >
-                  {['All', 'Scheduled', 'Completed', 'Absent'].map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt === 'All' ? 'All Status' : opt}
-                    </option>
-                  ))}
+                  <option value="All">{nt.common.allStatus}</option>
+                  <option value="Scheduled">{nt.common.scheduled}</option>
+                  <option value="Completed">{nt.common.completed}</option>
+                  <option value="Absent">{nt.common.absent}</option>
                 </select>
               </div>
             </div>
@@ -2812,7 +2887,7 @@ export function NurseShiftsPage() {
               <input
                 value={attendanceSearch}
                 onChange={(e) => setAttendanceSearch(e.target.value)}
-                placeholder="Search date, remarks, status..."
+                placeholder={nt.shifts.searchAttendancePlaceholder}
                 className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
               />
             </div>
@@ -2826,11 +2901,12 @@ export function NurseShiftsPage() {
                 onChange={(e) => setAttendanceFilter(e.target.value)}
                 className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-emerald-500 cursor-pointer shadow-xs transition-all"
               >
-                {['All', 'Present', 'Completed', 'Late', 'Early Departure', 'Absent'].map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt === 'All' ? 'All Status' : opt}
-                  </option>
-                ))}
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Present">{nt.common.present}</option>
+                <option value="Completed">{nt.common.completed}</option>
+                <option value="Late">{nt.common.late}</option>
+                <option value="Early Departure">{nt.common.earlyDeparture}</option>
+                <option value="Absent">{nt.common.absent}</option>
               </select>
             </div>
           </div>
@@ -2838,7 +2914,7 @@ export function NurseShiftsPage() {
           <DataTable
             rows={filteredAttendance}
             pageSize={10}
-            emptyText="No attendance records found."
+            emptyText={nt.shifts.noAttendanceRecords}
             columns={[
               {
                 key: 'date',
@@ -2991,7 +3067,7 @@ export function NurseShiftsPage() {
                   title="Create Handover"
                 >
                   <Plus size={16} className="text-white stroke-[2.2] shrink-0" />
-                  <span className="font-bold tracking-wide text-white">Create Handover</span>
+                  <span className="font-bold tracking-wide text-white">{nt.shifts.btnAddHandoverNote}</span>
                 </Button>
               </div>
             </div>
@@ -3003,7 +3079,7 @@ export function NurseShiftsPage() {
                 <input
                   value={handoverSearch}
                   onChange={(e) => setHandoverSearch(e.target.value)}
-                  placeholder="Search summary, nurse, patient, or handover ID..."
+                  placeholder={nt.common.search}
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-900 transition-all shadow-xs"
                 />
               </div>
@@ -3015,12 +3091,12 @@ export function NurseShiftsPage() {
                   className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer shadow-xs"
                   title="Filter by handover status"
                 >
-                  <option value="">All Status</option>
-                  <option value="Pending">Pending</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Accepted">Accepted</option>
-                  <option value="Completed">Completed</option>
-                  <option value="Rejected">Rejected</option>
+                  <option value="">{nt.common.allStatus}</option>
+                  <option value="Pending">{nt.common.pending}</option>
+                  <option value="In Progress">{nt.common.inProgress}</option>
+                  <option value="Accepted">{nt.common.accepted}</option>
+                  <option value="Completed">{nt.common.completed}</option>
+                  <option value="Rejected">{nt.common.rejected}</option>
                 </select>
 
                 {apiShifts.length > 0 && (
@@ -3030,7 +3106,7 @@ export function NurseShiftsPage() {
                     className="bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer shadow-xs max-w-[190px]"
                     title="Filter by shift"
                   >
-                    <option value="">All Shifts</option>
+                    <option value="">{nt.shifts.allShifts}</option>
                     {apiShifts.map((s) => (
                       <option key={s.id} value={String(s.id)}>
                         #{s.id} {s.shift_name} ({s.shift_date})
@@ -3261,7 +3337,7 @@ export function NurseShiftsPage() {
                         className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
                         required
                       >
-                        <option value="">Select shift...</option>
+                        <option value="">{nt.shifts.selectShift}</option>
                         {handoverForm.shift_id && !apiShifts.some((s) => String(s.id) === handoverForm.shift_id) && (
                           <option value={handoverForm.shift_id}>Shift #{handoverForm.shift_id}</option>
                         )}
@@ -3310,7 +3386,7 @@ export function NurseShiftsPage() {
                         onChange={(e) => setHandoverForm((f) => ({ ...f, upcoming_nurse_id: e.target.value }))}
                         className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
                       >
-                        <option value="">Select relieving nurse (optional)...</option>
+                        <option value="">{nt.shifts.selectRelievingNurse}</option>
                         {availableNurses.map((n) => (
                           <option key={n.id} value={String(n.id)}>
                             {n.name} (#{n.id}{n.code ? ` • ${n.code}` : ''})
@@ -3339,11 +3415,11 @@ export function NurseShiftsPage() {
                         onChange={(e) => setHandoverForm((f) => ({ ...f, status: e.target.value }))}
                         className="w-full h-9 px-3 rounded-xl bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-white/10 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
                       >
-                        <option value="Pending">Pending</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Accepted">Accepted</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Rejected">Rejected</option>
+                        <option value="Pending">{nt.common.pending}</option>
+                        <option value="In Progress">{nt.common.inProgress}</option>
+                        <option value="Accepted">{nt.common.accepted}</option>
+                        <option value="Completed">{nt.common.completed}</option>
+                        <option value="Rejected">{nt.common.rejected}</option>
                       </select>
                     </div>
                   )}
@@ -3438,7 +3514,7 @@ export function NurseShiftsPage() {
                                   className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
                                   required
                                 >
-                                  <option value="">Select patient...</option>
+                                  <option value="">{nt.shifts.selectPatient}</option>
                                   {row.patient_id &&
                                     !availablePatients.some((p) => String(p.id) === row.patient_id) && (
                                       <option value={row.patient_id}>Patient #{row.patient_id}</option>
@@ -3477,7 +3553,7 @@ export function NurseShiftsPage() {
                                   className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
                                   required
                                 >
-                                  <option value="">Select incoming nurse...</option>
+                                  <option value="">{nt.shifts.selectIncomingNurse}</option>
                                   {row.incoming_nurse_id &&
                                     !availableNurses.some((n) => String(n.id) === row.incoming_nurse_id) && (
                                       <option value={row.incoming_nurse_id}>Nurse #{row.incoming_nurse_id}</option>
@@ -3827,7 +3903,7 @@ export function NurseShiftsPage() {
                     }`}
                   >
                     <LogIn size={16} className="stroke-[2.2]" />
-                    <span>Check In (Start Duty)</span>
+                    <span>{nt.shifts.btnCheckInStart}</span>
                   </button>
                   <button
                     type="button"
@@ -3839,7 +3915,7 @@ export function NurseShiftsPage() {
                     }`}
                   >
                     <LogOut size={16} className="stroke-[2.2]" />
-                    <span>Check Out (End Duty)</span>
+                    <span>{nt.shifts.btnCheckOutEnd}</span>
                   </button>
                 </div>
               </div>
@@ -3921,7 +3997,7 @@ export function NurseShiftsPage() {
                   onClick={() => setShowAttendanceModal(false)}
                   className="text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 font-medium"
                 >
-                  Cancel
+                  {nt.common.cancel}
                 </Button>
                 <Button
                   type="submit"
@@ -3942,7 +4018,7 @@ export function NurseShiftsPage() {
                     <LogOut size={16} className="mr-2 text-white stroke-[2.2]" />
                   )}
                   <span className="font-bold tracking-wide text-white">
-                    {attendanceForm.action === 'check_in' ? 'Check In & Start Duty' : 'Check Out & End Duty'}
+                    {attendanceForm.action === 'check_in' ? nt.shifts.btnCheckInStart : nt.shifts.btnCheckOutEnd}
                   </span>
                 </Button>
               </div>
@@ -4076,7 +4152,7 @@ export function NurseShiftsPage() {
                   onClick={() => setShowAddShiftModal(false)}
                   className="text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 rounded-xl font-medium"
                 >
-                  Cancel
+                  {nt.common.cancel}
                 </Button>
                 <Button
                   type="submit"
@@ -4089,7 +4165,7 @@ export function NurseShiftsPage() {
                   ) : (
                     <CalendarDays size={16} className="text-white stroke-[2.2]" />
                   )}
-                  <span className="font-bold tracking-wide text-white">Schedule Shift</span>
+                  <span className="font-bold tracking-wide text-white">{nt.shifts.btnScheduleShift}</span>
                 </Button>
               </div>
             </form>

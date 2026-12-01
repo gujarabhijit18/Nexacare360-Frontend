@@ -3573,6 +3573,21 @@ const sanitizePharmacyBatchNumber = (raw) => {
   return trimmed;
 };
 
+const normalizePharmacyPaymentMode = (val, fallback = "Cash") => {
+  if (val === undefined || val === null) return fallback;
+  const trimmed = String(val).trim();
+  if (!trimmed) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (lower === "cash") return "Cash";
+  if (lower === "card" || lower.includes("credit card") || lower.includes("debit card")) return "Card";
+  if (lower === "upi") return "UPI";
+  if (lower === "net banking" || lower === "net_banking" || lower === "netbanking") {
+    return "Net Banking";
+  }
+  if (lower === "online") return "Online";
+  return trimmed;
+};
+
 const normalizePharmacyInvoiceStatus = (val, fallback = "paid") => {
   if (val === undefined || val === null || String(val).trim() === "") return fallback;
   const raw = String(val).trim().toLowerCase();
@@ -3581,8 +3596,23 @@ const normalizePharmacyInvoiceStatus = (val, fallback = "paid") => {
   return "pending";
 };
 
-const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
-  if (!payload || typeof payload !== "object") return payload;
+const invalidatePharmacyInvoiceRelatedCaches = () => {
+  clearApiCache("/pharmacy/invoices");
+  clearApiCache("/pharmacy/medicines");
+  clearApiCache("/pharmacy/reports");
+  clearApiCache("/pharmacy/sales-reports");
+  clearApiCache("/pharmacy/sales-report");
+  clearApiCache("/reports/pharmacy/sales");
+  clearApiCache("/pharmacy/reports/sales");
+  clearApiCache("/prescriptions");
+  clearApiCache("/pharmacy/prescriptions");
+  clearApiCache("/inventory");
+};
+
+export const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
+  if (!payload || typeof payload !== "object") {
+    throw Object.assign(new Error("Invalid invoice payload."), { status: 422 });
+  }
   const sanitized = {};
 
   if (payload.patient_id !== undefined) {
@@ -3613,7 +3643,7 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
 
   const rawPaymentMode = payload.payment_mode ?? payload.payment_method ?? payload.paymentMethod;
   if (rawPaymentMode !== undefined && rawPaymentMode !== null && String(rawPaymentMode).trim() !== "") {
-    sanitized.payment_mode = String(rawPaymentMode).trim();
+    sanitized.payment_mode = normalizePharmacyPaymentMode(rawPaymentMode, "Cash");
   } else if (!isUpdate) {
     sanitized.payment_mode = "Cash";
   }
@@ -3698,21 +3728,15 @@ export const createInvoiceApi = async (payload) =>
         status: 422,
       };
     }
-    const invalidateInvoiceRelatedCaches = () => {
-      clearApiCache("/pharmacy/invoices");
-      clearApiCache("/pharmacy/medicines");
-      clearApiCache("/pharmacy/reports");
-      clearApiCache("/inventory");
-    };
 
     try {
       const res = await api.post("/pharmacy/invoices", cleanPayload);
-      invalidateInvoiceRelatedCaches();
+      invalidatePharmacyInvoiceRelatedCaches();
       return res;
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
         const res = await api.post("/pharmacy/invoices/", cleanPayload);
-        invalidateInvoiceRelatedCaches();
+        invalidatePharmacyInvoiceRelatedCaches();
         return res;
       }
       throw err;
@@ -3807,29 +3831,23 @@ export const updateInvoiceApi = async (id, payload) =>
   handlePharmacyRequest(async () => {
     const cleanId = String(id || '').replace(/\D/g, '') || id;
     const cleanPayload = sanitizePharmacyInvoicePayload(payload, true);
-    const invalidateInvoiceRelatedCaches = () => {
-      clearApiCache("/pharmacy/invoices");
-      clearApiCache("/pharmacy/medicines");
-      clearApiCache("/pharmacy/reports");
-      clearApiCache("/inventory");
-    };
 
     // If ID is a local timestamp ID, create on backend instead of sending invalid PUT
     if (cleanId && Number(cleanId) > 100000000) {
       const createCleanPayload = sanitizePharmacyInvoicePayload(payload, false);
       const res = await api.post("/pharmacy/invoices", createCleanPayload);
-      invalidateInvoiceRelatedCaches();
+      invalidatePharmacyInvoiceRelatedCaches();
       return res;
     }
 
     try {
       const res = await api.put(`/pharmacy/invoices/${cleanId}`, cleanPayload);
-      invalidateInvoiceRelatedCaches();
+      invalidatePharmacyInvoiceRelatedCaches();
       return res;
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
         const res = await api.put(`/pharmacy/invoices/${cleanId}/`, cleanPayload);
-        invalidateInvoiceRelatedCaches();
+        invalidatePharmacyInvoiceRelatedCaches();
         return res;
       }
       throw err;

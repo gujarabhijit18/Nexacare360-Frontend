@@ -1,8 +1,16 @@
 // NexaCare 360 Web Push Notification & Offline App Shell Service Worker
-const APP_SHELL_CACHE = 'nexacare-app-shell-v1';
+const APP_SHELL_CACHE = 'nexacare-app-shell-v2';
 const APP_SHELL_URLS = ['/', '/index.html', '/favicon.svg'];
+const IS_LOCAL_DEV =
+  self.location.hostname === 'localhost' ||
+  self.location.hostname === '127.0.0.1' ||
+  self.location.hostname === '[::1]';
 
 self.addEventListener('install', (event) => {
+  if (IS_LOCAL_DEV) {
+    self.skipWaiting();
+    return;
+  }
   event.waitUntil(
     caches
       .open(APP_SHELL_CACHE)
@@ -19,7 +27,10 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith('nexacare-app-shell-') && key !== APP_SHELL_CACHE)
+            .filter((key) =>
+              key.startsWith('nexacare-app-shell-') &&
+              (IS_LOCAL_DEV || key !== APP_SHELL_CACHE)
+            )
             .map((key) => caches.delete(key))
         )
       )
@@ -28,6 +39,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (IS_LOCAL_DEV) return;
+
   const { request } = event;
   if (request.method !== 'GET') return;
 
@@ -41,6 +54,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/app/uploads') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/@vite/') ||
+    url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/@fs/') ||
+    url.pathname.startsWith('/@id/') ||
+    url.pathname.startsWith('/__vite_ping') ||
     url.pathname.startsWith('/node_modules/')
   ) {
     return;
