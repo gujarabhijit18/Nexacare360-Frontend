@@ -13,7 +13,6 @@ import {
   FileSpreadsheet,
   Trash2,
   Loader2,
-  Pencil,
   CheckCircle2,
   Eye,
   Download,
@@ -44,6 +43,7 @@ import {
   logNurseMedicationApi,
   deleteNurseMedicationLogApi,
   listNurseMedicationLogsApi,
+  getNurseMedicationLogByIdApi,
   listNurseMedicationSchedulesApi,
   listPatientsApi,
   getPatientByIdApi,
@@ -65,6 +65,14 @@ import {
 } from '@/shared/performance';
 import { useNurseTranslation } from '../i18n';
 import { cn } from '@/lib/utils';
+import {
+  buildMedicationLogsQueryParams,
+  unwrapMedicationLogDetail,
+  normalizeMedicationLogRecord,
+  formatMedicationLogStatus,
+  matchesMedicationLogFilters,
+  sortMedicationLogsDesc,
+} from '../services/nurseMedicationLogRules';
 
 
 interface PatientOption {
@@ -265,6 +273,22 @@ const formatDisplayDate = (raw?: string | null, includeYear = true): string => {
   });
 };
 
+const formatLogTimestamp = (raw?: string | null): string => {
+  if (!raw) return '—';
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === '—' || trimmed === 'Done') return trimmed || '—';
+  const dt = new Date(trimmed);
+  if (isNaN(dt.getTime())) return trimmed;
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
 const computePrescriptionDurationInfo = (
   startDateRaw?: string | null,
   durationValueRaw?: string | number | null,
@@ -438,20 +462,26 @@ export function NurseMedicationsPage() {
   const [apiSchedules, setApiSchedules] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'schedule' | 'ehr'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'ehr' | 'logs'>('schedule');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [doctorFilter, setDoctorFilter] = useState<string>('All');
   const [discoveredDoctors, setDiscoveredDoctors] = useState<DoctorOption[]>([]);
   const [prescriptionStatusFilter, setPrescriptionStatusFilter] = useState<'All' | 'Active' | 'Completed'>('All');
+  const [medicationLogs, setMedicationLogs] = useState<any[]>([]);
+  const [loadingMedLogs, setLoadingMedLogs] = useState(false);
+  const [logStatusFilter, setLogStatusFilter] = useState<'All' | 'Administered' | 'Missed' | 'Deleted'>('All');
   const [schedulePage, setSchedulePage] = useState(1);
   const [prescriptionPage, setPrescriptionPage] = useState(1);
+  const [logHistoryPage, setLogHistoryPage] = useState(1);
   const pageSize = 20;
   const fetchSeqRef = useRef<number>(0);
+  const medLogQuerySeqRef = useRef<number>(0);
 
   // Modals
   const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
   const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
+  const [loadingLogDetail, setLoadingLogDetail] = useState(false);
   const [loadingPrescriptionDetail, setLoadingPrescriptionDetail] = useState(false);
   const [downloadingPrescription, setDownloadingPrescription] = useState(false);
 
@@ -1120,6 +1150,7 @@ export function NurseMedicationsPage() {
       const medLogsByPrescId = new Map<string, any[]>();
       if (medLogsRes.status === 'fulfilled') {
         const rawMedLogs = unwrapList(medLogsRes.value);
+        setMedicationLogs(sortMedicationLogsDesc(rawMedLogs.map(normalizeMedicationLogRecord)));
         rawMedLogs.forEach((log: any) => {
           if (!isActiveMedLog(log)) return;
           const pKey = String(log.prescription_id ?? log.prescription_db_id ?? '').trim();
@@ -1950,8 +1981,96 @@ export function NurseMedicationsPage() {
     });
   }, [scopedMedications, search, prescriptionStatusFilter, doctorFilter, getCleanMedicineName, getPrescriptionDisplayStatus, getPrescriptionLogStatus]);
 
+  const fetchMedicationLogsHistory = useCallback(
+    async (opts?: { status?: string; search?: string }) => {
+      const seq = ++medLogQuerySeqRef.current;
+      setLoadingMedLogs(true);
+      try {
+        const params = buildMedicationLogsQueryParams({
+          status: opts?.status ?? logStatusFilter,
+          search: opts?.search ?? search,
+        });
+        const res = await listNurseMedicationLogsApi(params);
+        if (seq !== medLogQuerySeqRef.current) return;
+        const rawItems = unwrapList(res);
+        setMedicationLogs(sortMedicationLogsDesc(rawItems.map(normalizeMedicationLogRecord)));
+      } catch (err) {
+        console.warn('Failed to fetch medication log history:', err);
+      } finally {
+        if (seq === medLogQuerySeqRef.current) {
+          setLoadingMedLogs(false);
+        }
+      }
+    },
+    [logStatusFilter, search, unwrapList]
+  );
+
+  // Trigger GET /api/v1/nurses/medication-logs with search & status filters on the Log History tab
+  useEffect(() => {
+    if (activeTab !== 'logs') return;
+    const timer = window.setTimeout(() => {
+      void fetchMedicationLogsHistory({ status: logStatusFilter, search });
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [activeTab, search, logStatusFilter, fetchMedicationLogsHistory]);
+
+  const enrichedMedicationLogs = useMemo(() => {
+    return medicationLogs.map((log: any) => {
+      const pidStr = String(log.patient_id ?? '').trim();
+      const patInfo = pidStr ? patientMap[pidStr] : undefined;
+      const linkedMed = medications.find(
+        (m: any) => String(m.id) === String(log.prescription_id) || String(m.nurse_prescription_id) === String(log.prescription_id)
+      );
+      const docOpt = log.doctor_id
+        ? doctorOptions.find((d) => String(d.id) === String(log.doctor_id))
+        : undefined;
+      const medIdStr = String(linkedMed?.medicine_id ?? '').trim();
+      const resolvedPatientName =
+        (log.patient_name && !isPlaceholderPatientName(log.patient_name) ? log.patient_name : '') ||
+        (patInfo?.name && !isPlaceholderPatientName(patInfo.name) ? patInfo.name : '') ||
+        linkedMed?.patient_name ||
+        (pidStr ? `Patient #${pidStr}` : '—');
+      const resolvedMedicineName =
+        log.medicine_name ||
+        linkedMed?.medicine_name ||
+        (medIdStr && medicinesMap[medIdStr]) ||
+        'Prescribed Medicine';
+      const resolvedDoctorName =
+        log.doctor_name || docOpt?.name || linkedMed?.doctor_name || '—';
+
+      return {
+        ...log,
+        patient_name: resolvedPatientName,
+        patientName: resolvedPatientName,
+        room: patInfo?.room || linkedMed?.room || '—',
+        doctor_name: resolvedDoctorName,
+        medicine_name: resolvedMedicineName,
+        medicineName: resolvedMedicineName,
+        dosage: log.dosage || linkedMed?.dosage || '—',
+        frequency: log.frequency || linkedMed?.frequency || '—',
+        meal_timing: log.meal_timing || linkedMed?.meal_timing || '',
+        start_date: log.start_date || linkedMed?.start_date || '',
+        nurse_name: log.nurse_name || (log.nurse_id ? `Nurse #${log.nurse_id}` : '—'),
+        administered_time: formatLogTimestamp(log.timestamp || log.created_at),
+      };
+    });
+  }, [medicationLogs, patientMap, medications, doctorOptions, medicinesMap]);
+
+  const filteredMedicationLogs = useMemo(() => {
+    return enrichedMedicationLogs.filter((log: any) =>
+      matchesMedicationLogFilters(log, {
+        search,
+        status: logStatusFilter,
+        doctorFilter,
+      })
+    );
+  }, [enrichedMedicationLogs, search, logStatusFilter, doctorFilter]);
+
   const scheduleTotalPages = Math.max(1, Math.ceil(filteredSchedules.length / pageSize));
   const prescriptionTotalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / pageSize));
+  const logHistoryTotalPages = Math.max(1, Math.ceil(filteredMedicationLogs.length / pageSize));
 
   const paginatedSchedules = filteredSchedules.slice(
     (schedulePage - 1) * pageSize,
@@ -1961,11 +2080,16 @@ export function NurseMedicationsPage() {
     (prescriptionPage - 1) * pageSize,
     prescriptionPage * pageSize
   );
+  const paginatedMedicationLogs = filteredMedicationLogs.slice(
+    (logHistoryPage - 1) * pageSize,
+    logHistoryPage * pageSize
+  );
 
   useEffect(() => {
     setSchedulePage(1);
     setPrescriptionPage(1);
-  }, [search, filter, doctorFilter, prescriptionStatusFilter, activeTab]);
+    setLogHistoryPage(1);
+  }, [search, filter, doctorFilter, prescriptionStatusFilter, logStatusFilter, activeTab]);
 
   useEffect(() => {
     if (schedulePage > scheduleTotalPages) {
@@ -1978,6 +2102,61 @@ export function NurseMedicationsPage() {
       setPrescriptionPage(prescriptionTotalPages);
     }
   }, [prescriptionPage, prescriptionTotalPages]);
+
+  useEffect(() => {
+    if (logHistoryPage > logHistoryTotalPages) {
+      setLogHistoryPage(logHistoryTotalPages);
+    }
+  }, [logHistoryPage, logHistoryTotalPages]);
+
+  // Open Medication Log Details modal & fetch complete record via GET /api/v1/nurses/medication-logs/{log_id}
+  const handleViewLogDetails = useCallback(
+    async (row: any) => {
+      setSelectedLogDetail(row);
+      const rawLogId = Number(row?.log_id ?? (row?.prescription_id ? row?.id : 0) ?? 0);
+      if (!Number.isFinite(rawLogId) || rawLogId <= 0) return;
+
+      setLoadingLogDetail(true);
+      try {
+        const res = await getNurseMedicationLogByIdApi(rawLogId);
+        const unwrapped = unwrapMedicationLogDetail(res);
+        if (unwrapped && (unwrapped.id || unwrapped.prescription_id)) {
+          const norm = normalizeMedicationLogRecord(unwrapped);
+          setSelectedLogDetail((prev: any) => {
+            if (!prev) return prev;
+            const prevLogId = Number(prev?.log_id ?? (prev?.prescription_id ? prev?.id : 0) ?? 0);
+            if (prevLogId > 0 && prevLogId !== rawLogId) return prev;
+            return {
+              ...prev,
+              ...norm,
+              patientName:
+                (norm.patient_name && !isPlaceholderPatientName(norm.patient_name) ? norm.patient_name : '') ||
+                prev.patientName ||
+                prev.patient_name,
+              patient_name:
+                (norm.patient_name && !isPlaceholderPatientName(norm.patient_name) ? norm.patient_name : '') ||
+                prev.patient_name ||
+                prev.patientName,
+              medicineName: norm.medicine_name || prev.medicineName || prev.medicine_name,
+              medicine_name: norm.medicine_name || prev.medicine_name || prev.medicineName,
+              doctor_name: norm.doctor_name || prev.doctor_name,
+              dosage: norm.dosage || prev.dosage,
+              frequency: norm.frequency || prev.frequency,
+              meal_timing: norm.meal_timing || prev.meal_timing,
+              special_instructions: norm.special_instructions ?? prev.special_instructions,
+              nurse_name: norm.nurse_name || prev.nurse_name,
+              administered_time: formatLogTimestamp(norm.timestamp || norm.created_at) || prev.administered_time,
+            };
+          });
+        }
+      } catch (err) {
+        console.warn('Could not load medication log detail by ID:', err);
+      } finally {
+        setLoadingLogDetail(false);
+      }
+    },
+    []
+  );
 
   const handleViewPrescription = async (row: any) => {
     setSelectedMedDetail(row);
@@ -2667,7 +2846,13 @@ export function NurseMedicationsPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2 items-center shrink-0">
-            <RefreshButton onRefresh={fetchPrescriptionsAndSchedules} />
+            <RefreshButton
+              onRefresh={() =>
+                activeTab === 'logs'
+                  ? fetchMedicationLogsHistory({ status: logStatusFilter, search })
+                  : fetchPrescriptionsAndSchedules()
+              }
+            />
           </div>
         </div>
 
@@ -2752,6 +2937,15 @@ export function NurseMedicationsPage() {
           >
             {nt.medications.tabPrescriptions} ({scopedMedications.length})
           </button>
+          <button
+            onClick={() => { setActiveTab('logs'); setSearch(''); setLogHistoryPage(1); }}
+            className={`pb-3 px-1 font-bold text-xs sm:text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap ${activeTab === 'logs'
+              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
+              : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
+              }`}
+          >
+            {t('nurse.medications.tabLogHistory', 'Medication Log History')} ({medicationLogs.length})
+          </button>
         </div>
 
         {/* Search and Filters */}
@@ -2764,12 +2958,17 @@ export function NurseMedicationsPage() {
                 placeholder={
                   activeTab === 'schedule'
                     ? nt.medications.searchPlaceholder
+                    : activeTab === 'logs'
+                    ? 'Search logs by patient, medicine, nurse, notes, ID...'
                     : 'Search prescriptions by patient, medicine, ID, status...'
                 }
-                className="pl-9 pr-4 h-9 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                className="pl-9 pr-8 h-9 py-2 w-full bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs text-neutral-800 dark:text-slate-100 placeholder-neutral-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
+              {activeTab === 'logs' && loadingMedLogs && (
+                <Loader2 size={14} className="absolute right-2.5 top-2.5 text-cyan-600 dark:text-cyan-400 animate-spin" />
+              )}
             </div>
 
             {/* Assigned Patients Badge */}
@@ -2825,9 +3024,28 @@ export function NurseMedicationsPage() {
               </select>
             )}
 
+            {activeTab === 'logs' && (
+              <select
+                id="medication-log-status-filter"
+                value={logStatusFilter}
+                onChange={e => setLogStatusFilter(e.target.value as 'All' | 'Administered' | 'Missed' | 'Deleted')}
+                aria-label="Filter Log History by Status"
+                className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              >
+                <option value="All">All Status</option>
+                <option value="Administered">Given (Administered)</option>
+                <option value="Missed">Missed</option>
+                <option value="Deleted">Deleted</option>
+              </select>
+            )}
+
             {(doctorFilter !== 'All' ||
               search.trim() !== '' ||
-              (activeTab === 'schedule' ? filter !== 'All' : prescriptionStatusFilter !== 'All')) && (
+              (activeTab === 'schedule'
+                ? filter !== 'All'
+                : activeTab === 'logs'
+                ? logStatusFilter !== 'All'
+                : prescriptionStatusFilter !== 'All')) && (
               <button
                 type="button"
                 onClick={() => {
@@ -2835,6 +3053,7 @@ export function NurseMedicationsPage() {
                   setSearch('');
                   setFilter('All');
                   setPrescriptionStatusFilter('All');
+                  setLogStatusFilter('All');
                 }}
                 className="h-9 px-3 bg-neutral-100 dark:bg-slate-800 hover:bg-neutral-200 dark:hover:bg-slate-700 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-700 dark:text-slate-200 transition cursor-pointer shrink-0 whitespace-nowrap"
               >
@@ -2864,12 +3083,13 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenTime}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLog', 'Log')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                     {filteredSchedules.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="py-12 px-4 text-center">
+                        <td colSpan={13} className="py-12 px-4 text-center">
                           <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                             <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                             <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
@@ -2981,18 +3201,10 @@ export function NurseMedicationsPage() {
                             {row.status === 'Administered' || row.status === 'Missed' ? (
                               <div className="flex gap-1.5 justify-end items-center">
                                 <ViewActionButton
-                                  onClick={() => setSelectedLogDetail(row)}
+                                  onClick={() => handleViewLogDetails(row)}
                                   title="View Log Details"
                                   size={16}
                                 />
-                                <button
-                                  onClick={() => openLogForSchedule(row)}
-                                  disabled={Boolean(busyScheduleIds[row.id])}
-                                  title="Edit / Update Administration Notes"
-                                  className="p-1 text-neutral-400 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-neutral-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                  <Pencil size={15} />
-                                </button>
                                 <button
                                   onClick={() => handleDeleteLog(row.id)}
                                   disabled={Boolean(busyScheduleIds[row.id])}
@@ -3017,14 +3229,6 @@ export function NurseMedicationsPage() {
                                   )} Give
                                 </button>
                                 <button
-                                  onClick={() => openLogForSchedule(row)}
-                                  disabled={Boolean(busyScheduleIds[row.id])}
-                                  title="Log dose with clinical notes"
-                                  className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                                >
-                                  <ClipboardCheck size={11} /> Log
-                                </button>
-                                <button
                                   onClick={() => handleMarkMissed(row.id)}
                                   disabled={Boolean(busyScheduleIds[row.id])}
                                   title="Mark dose as Missed"
@@ -3034,6 +3238,22 @@ export function NurseMedicationsPage() {
                                 </button>
                               </div>
                             )}
+                          </td>
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            <div className="flex justify-center">
+                              <button
+                                onClick={() => openLogForSchedule(row)}
+                                disabled={Boolean(busyScheduleIds[row.id])}
+                                title={
+                                  row.status === 'Administered' || row.status === 'Missed'
+                                    ? 'Update medication log & clinical notes'
+                                    : 'Log dose with clinical notes'
+                                }
+                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                              >
+                                <ClipboardCheck size={11} /> Log
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -3052,7 +3272,7 @@ export function NurseMedicationsPage() {
               className="border-neutral-200 dark:border-slate-800"
             />
           </>
-        ) : (
+        ) : activeTab === 'ehr' ? (
           <>
             <div key="ehr-table" className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden min-w-0 w-full">
               <div className="w-full overflow-x-auto table-scroll-safe min-w-0">
@@ -3311,6 +3531,155 @@ export function NurseMedicationsPage() {
               totalItems={filteredPrescriptions.length}
               pageSize={pageSize}
               onPageChange={setPrescriptionPage}
+              className="border-neutral-200 dark:border-slate-800"
+            />
+          </>
+        ) : (
+          <>
+            <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden min-w-0 w-full">
+              <div className="w-full overflow-x-auto table-scroll-safe min-w-0">
+                <table className="w-full min-w-[980px] table-auto text-left text-xs">
+                  <thead className="bg-neutral-50 dark:bg-slate-800/90 text-neutral-500 dark:text-slate-400 border-b border-neutral-200 dark:border-slate-800 font-bold uppercase text-[10px]">
+                    <tr>
+                      <th className="py-3 px-3 text-center w-14 whitespace-nowrap">Sr. No.</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Log ID</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thPatient}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('nurse.medications.thDoctorName', 'Doctor Name')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thMedicineDosage}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thTimeOfDay', 'Time of Day')}</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thMealTiming', 'Meal Timing')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Recorded By</th>
+                      <th className="py-3 px-3 whitespace-nowrap">Logged At</th>
+                      <th className="py-3 px-3 text-center whitespace-nowrap">Status</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
+                    {loadingMedLogs && filteredMedicationLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={11} className="py-12 px-4 text-center">
+                          <div className="flex items-center justify-center gap-2 text-neutral-500 dark:text-slate-400 text-xs">
+                            <Loader2 size={16} className="animate-spin text-cyan-600 dark:text-cyan-400" />
+                            <span>Loading medication log history...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : filteredMedicationLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={11} className="py-12 px-4 text-center">
+                          <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
+                            <FileText size={28} className="text-neutral-300 dark:text-slate-600" />
+                            <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
+                              No medication logs found
+                            </p>
+                            <p className="text-[11px] text-neutral-400 dark:text-slate-500">
+                              Try adjusting the search or status filter criteria.
+                            </p>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedMedicationLogs.map((log: any, idx: number) => {
+                        const logStatusLabel = formatMedicationLogStatus(log.status);
+                        const formattedMeal = formatMealTiming(log.meal_timing);
+                        return (
+                          <tr key={`${log.id ?? 'log'}-${idx}`} className="hover:bg-neutral-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                            <td className="py-3 px-3 text-center font-mono font-bold text-neutral-500 dark:text-slate-400 whitespace-nowrap">
+                              {(logHistoryPage - 1) * pageSize + idx + 1}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap font-mono">
+                              <div className="font-bold text-cyan-700 dark:text-cyan-300">#{log.id ?? '—'}</div>
+                              {log.prescription_id && (
+                                <div className="text-[10px] text-neutral-400 dark:text-slate-500">Rx #{log.prescription_id}</div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 max-w-[160px] min-w-0">
+                              <div className="font-semibold text-neutral-900 dark:text-slate-100 truncate" title={log.patient_name}>
+                                {log.patient_name || '—'}
+                              </div>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">
+                                {log.room && log.room !== '—' ? `${log.room} · ` : ''}
+                                {log.patient_id ? `ID: ${log.patient_id}` : ''}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 max-w-[150px] min-w-0">
+                              <span className="font-medium text-neutral-800 dark:text-slate-200 block truncate" title={log.doctor_name}>
+                                {log.doctor_name || '—'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 max-w-[190px] min-w-0">
+                              <div className="font-semibold text-neutral-800 dark:text-slate-200 flex items-center gap-1.5 min-w-0">
+                                <Pill size={12} className="text-cyan-500 shrink-0" />
+                                <span className="truncate" title={log.medicine_name}>{log.medicine_name || '—'}</span>
+                              </div>
+                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 truncate">
+                                {log.dosage || '—'}{log.frequency && log.frequency !== '—' ? ` · ${log.frequency}` : ''}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 font-bold text-[11px] whitespace-nowrap">
+                                {log.time_of_day_slot || '—'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              {formattedMeal !== '—' ? (
+                                <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 font-bold text-[11px] whitespace-nowrap">
+                                  {formattedMeal}
+                                </span>
+                              ) : (
+                                <span className="text-neutral-400 dark:text-slate-500">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 max-w-[140px] min-w-0">
+                              <div className="font-semibold text-neutral-800 dark:text-slate-200 truncate" title={log.nurse_name}>
+                                {log.nurse_name || '—'}
+                              </div>
+                              {log.nurse_id && (
+                                <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
+                                  Nurse ID: {log.nurse_id}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-[11px] text-neutral-600 dark:text-slate-300 whitespace-nowrap">
+                              {formatLogTimestamp(log.timestamp || log.created_at)}
+                            </td>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span
+                                className={cn(
+                                  'px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap inline-block',
+                                  logStatusLabel === 'Given'
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300'
+                                    : logStatusLabel === 'Missed'
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300'
+                                    : 'bg-neutral-100 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-600 dark:text-slate-300'
+                                )}
+                              >
+                                {logStatusLabel}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="flex justify-end">
+                                <ViewActionButton
+                                  onClick={() => handleViewLogDetails(log)}
+                                  title="View All Log Details"
+                                  size={16}
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <Pagination
+              page={logHistoryPage}
+              totalPages={logHistoryTotalPages}
+              totalItems={filteredMedicationLogs.length}
+              pageSize={pageSize}
+              onPageChange={setLogHistoryPage}
               className="border-neutral-200 dark:border-slate-800"
             />
           </>
@@ -3633,12 +4002,13 @@ export function NurseMedicationsPage() {
           </SheetContent>
         </Sheet>
 
-        {/* Log Details Modal */}
+        {/* Log Details Modal (GET /api/v1/nurses/medication-logs/{log_id}) */}
         <Sheet open={!!selectedLogDetail} onOpenChange={(val) => { if (!val) setSelectedLogDetail(null); }}>
           <SheetContent>
             <SheetHeader>
               <SheetTitle className="flex items-center gap-1.5 text-sm">
                 <FileText className="text-cyan-500" size={16} /> Medication Log Details
+                {loadingLogDetail && <Loader2 size={13} className="animate-spin text-cyan-500 ml-1" />}
               </SheetTitle>
               <SheetCloseButton />
             </SheetHeader>
@@ -3647,11 +4017,21 @@ export function NurseMedicationsPage() {
                 <DetailViewBody onClose={() => setSelectedLogDetail(null)}>
                   <DetailViewGrid>
                     <DetailViewField
+                      label="Log ID"
+                      value={selectedLogDetail.log_id || selectedLogDetail.id ? `#${selectedLogDetail.log_id || selectedLogDetail.id}` : '—'}
+                      variant="mono"
+                    />
+                    <DetailViewField
+                      label="Prescription ID"
+                      value={selectedLogDetail.prescription_id ? `#${selectedLogDetail.prescription_id}` : '—'}
+                      variant="mono"
+                    />
+                    <DetailViewField
                       label="Patient"
                       value={
                         (patientMap[String(selectedLogDetail.patient_id)]?.name && !isPlaceholderPatientName(patientMap[String(selectedLogDetail.patient_id)].name))
-                          ? patientMap[String(selectedLogDetail.patient_id)].name
-                          : selectedLogDetail.patientName
+                          ? `${patientMap[String(selectedLogDetail.patient_id)].name}${selectedLogDetail.patient_id ? ` (ID: ${selectedLogDetail.patient_id})` : ''}`
+                          : `${selectedLogDetail.patientName || selectedLogDetail.patient_name || '—'}${selectedLogDetail.patient_id ? ` (ID: ${selectedLogDetail.patient_id})` : ''}`
                       }
                       fullWidth
                     />
@@ -3661,35 +4041,99 @@ export function NurseMedicationsPage() {
                     />
                     <DetailViewField
                       label="Medicine Name"
-                      value={getCleanMedicineName(selectedLogDetail)}
+                      value={selectedLogDetail.medicine_name || getCleanMedicineName(selectedLogDetail)}
                     />
-                    <DetailViewField label="Dosage" value={selectedLogDetail.dosage} />
-                    <DetailViewField label="Session of Day" value={selectedLogDetail.time_of_day_slot || selectedLogDetail.scheduledTime} />
+                    <DetailViewField label="Dosage" value={selectedLogDetail.dosage || '—'} />
+                    <DetailViewField label="Frequency" value={selectedLogDetail.frequency || '—'} />
+                    <DetailViewField label="Time of Day" value={selectedLogDetail.time_of_day_slot || selectedLogDetail.scheduledTime || '—'} />
                     <DetailViewField
                       label="Meal Timing"
                       value={formatMealTiming(selectedLogDetail.meal_timing)}
                     />
+                    {selectedLogDetail.start_date && (
+                      <DetailViewField
+                        label="Start Date"
+                        value={formatDisplayDate(selectedLogDetail.start_date)}
+                        variant="mono"
+                      />
+                    )}
                     <DetailViewField
-                      label="Start Date"
-                      value={formatDisplayDate(selectedLogDetail.start_date)}
+                      label="Status"
+                      value={formatMedicationLogStatus(selectedLogDetail.status)}
+                      variant="badge"
+                      badgeActive={formatMedicationLogStatus(selectedLogDetail.status) === 'Given'}
+                    />
+                    <DetailViewField
+                      label="Recorded By"
+                      value={
+                        selectedLogDetail.nurse_name && selectedLogDetail.nurse_name !== '—'
+                          ? `${selectedLogDetail.nurse_name}${selectedLogDetail.nurse_id && selectedLogDetail.nurse_id !== '—' && selectedLogDetail.nurse_id !== 'NUR' ? ` (ID: ${selectedLogDetail.nurse_id})` : ''}`
+                          : selectedLogDetail.nurse_id
+                          ? `Nurse #${selectedLogDetail.nurse_id}`
+                          : '—'
+                      }
+                    />
+                    <DetailViewField
+                      label="Logged / Given Time"
+                      value={
+                        selectedLogDetail.timestamp
+                          ? formatLogTimestamp(selectedLogDetail.timestamp)
+                          : selectedLogDetail.administered_time || '—'
+                      }
                       variant="mono"
                     />
                     <DetailViewField
-                      label="Status"
-                      value={getDoseDisplayStatus(selectedLogDetail)}
-                      variant="badge"
-                      badgeActive={selectedLogDetail.status === 'Administered'}
+                      label="Created At"
+                      value={selectedLogDetail.created_at ? formatLogTimestamp(selectedLogDetail.created_at) : '—'}
+                      variant="mono"
                     />
-                    <DetailViewField label="Given By" value={selectedLogDetail.nurse_name} />
-                    <DetailViewField label="Given Time" value={selectedLogDetail.administered_time} variant="mono" />
                   </DetailViewGrid>
 
                   <div className="space-y-1">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-slate-400">Notes</span>
                     <p className="text-neutral-700 dark:text-slate-300 bg-neutral-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-neutral-100 dark:border-slate-700 italic text-xs">
-                      <ExpandableText text={selectedLogDetail.special_instructions || selectedLogDetail.notes || 'No notes recorded.'} maxLength={100} />
+                      <ExpandableText text={selectedLogDetail.notes || 'No notes recorded.'} maxLength={160} />
                     </p>
                   </div>
+
+                  {selectedLogDetail.special_instructions && (
+                    <div className="space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-slate-400">Special Instructions</span>
+                      <p className="text-neutral-700 dark:text-slate-300 bg-neutral-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-neutral-100 dark:border-slate-700 text-xs">
+                        {selectedLogDetail.special_instructions}
+                      </p>
+                    </div>
+                  )}
+
+                  {(selectedLogDetail.cancelled_at ||
+                    selectedLogDetail.cancellation_reason ||
+                    selectedLogDetail.cancelled_by_name ||
+                    formatMedicationLogStatus(selectedLogDetail.status) === 'Deleted') && (
+                    <div className="p-3 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 space-y-2">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                        Cancellation / Deletion Details
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <DetailViewField
+                          label="Cancelled By"
+                          value={
+                            selectedLogDetail.cancelled_by_name ||
+                            (selectedLogDetail.cancelled_by ? `User #${selectedLogDetail.cancelled_by}` : '—')
+                          }
+                        />
+                        <DetailViewField
+                          label="Cancelled At"
+                          value={selectedLogDetail.cancelled_at ? formatLogTimestamp(selectedLogDetail.cancelled_at) : '—'}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Cancellation Reason"
+                          value={selectedLogDetail.cancellation_reason || '—'}
+                          fullWidth
+                        />
+                      </div>
+                    </div>
+                  )}
                 </DetailViewBody>
               )}
             </SheetBody>
