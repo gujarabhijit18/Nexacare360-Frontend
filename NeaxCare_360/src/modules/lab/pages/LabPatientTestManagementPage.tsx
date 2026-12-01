@@ -545,7 +545,11 @@ export function LabPatientTestManagementPage() {
                 </tr>
               ) : (
                 paginatedMasterTests.map((test, index) => (
-                  <tr key={test.id} className="hover:bg-neutral-50/70 transition-colors group">
+                  <tr
+                    key={test.id}
+                    className="hover:bg-neutral-50/70 transition-colors group cursor-pointer"
+                    onClick={() => handleViewTest(test.id)}
+                  >
                     <td className="px-4 py-3 font-medium text-neutral-500 text-xs">
                       {(masterPage - 1) * masterPageSize + index + 1}
                     </td>
@@ -581,7 +585,7 @@ export function LabPatientTestManagementPage() {
                           : t('labPatientTestManagementPage.inactive', 'Inactive')}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1.5">
                         <ViewActionButton
                           onClick={() => handleViewTest(test.id)}

@@ -1780,7 +1780,8 @@
     "modals": {
       "generateBillTitle": "Generate Patient Bill",
       "patientSelection": "Patient Selection *",
-      "appointment": "Appointment *",
+      "appointment": "Appointment",
+      "appointmentOptional": "Select Appointment (optional)",
       "patient": "Patient",
       "selectPatient": "Select Patient",
       "dueDate": "Due Date",

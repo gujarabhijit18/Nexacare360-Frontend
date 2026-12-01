@@ -31,6 +31,35 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import {
+  isBrowserOffline,
+  isNetworkFailureError,
+  subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+  createTempLabOrderId,
+  isTempLabOrderId,
+  saveOfflinePatients,
+  readOfflinePatients,
+  saveOfflineDoctors,
+  readOfflineDoctors,
+  saveOfflineAppointments,
+  readOfflineAppointments,
+  saveOfflineLabOrders,
+  replaceOfflineLabOrders,
+  readOfflineLabOrders,
+  deleteOfflineLabOrder,
+  saveOfflineLabTests,
+  replaceOfflineLabTests,
+  readOfflineLabTests,
+  saveOfflineDepartments,
+  readOfflineDepartments,
+  readScopeSyncQueue,
+  enqueueOfflineMutation,
+  drainOfflineSyncQueue,
+  subscribeOfflineSyncResult,
+  isOfflineVerifiedMode,
+} from '@/offline';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -150,6 +179,25 @@ const resolveOrderPatientName = (
   }
 
   return patientId != null ? `Patient #${patientId}` : '—';
+};
+
+const isOfflineOrNetworkFailure = (err: unknown): boolean => {
+  if (isBrowserOffline() || isNetworkFailureError(err)) return true;
+  if (!err || typeof err !== 'object') return false;
+  const e = err as {
+    message?: unknown;
+    detail?: unknown;
+    response?: { data?: { detail?: unknown; message?: unknown } };
+  };
+  const msg = String(
+    e.message || e.detail || e.response?.data?.detail || e.response?.data?.message || ''
+  ).toLowerCase();
+  return (
+    msg.includes('you are currently offline') ||
+    msg.includes('your session is still saved') ||
+    msg.includes('cannot reach the backend server') ||
+    msg.includes('backend api unreachable')
+  );
 };
 
 export function LabReportsPage() {
@@ -399,6 +447,13 @@ export function LabReportsPage() {
     }
 
     const fetchPatientAppointments = async () => {
+      if (isBrowserOffline()) {
+        const cached = await readOfflineAppointments();
+        setPatientAppointmentsList(
+          cached.filter((a: any) => String(a.patient_id || a.patientId || '') === String(orderPatientId))
+        );
+        return;
+      }
       try {
         clearApiCache('/appointments');
         const params: any = { patient_id: Number(orderPatientId), page: 1, size: 1000 };
@@ -407,9 +462,17 @@ export function LabReportsPage() {
           const data = res.data as any;
           const items = Array.isArray(data) ? data : (data.items || data.data || []);
           setPatientAppointmentsList(items);
+          if (items.length > 0) void saveOfflineAppointments(items);
         }
       } catch (err) {
-        console.error('Failed to fetch patient appointments for order:', err);
+        if (isOfflineOrNetworkFailure(err)) {
+          const cached = await readOfflineAppointments();
+          setPatientAppointmentsList(
+            cached.filter((a: any) => String(a.patient_id || a.patientId || '') === String(orderPatientId))
+          );
+        } else {
+          console.error('Failed to fetch patient appointments for order:', err);
+        }
       }
     };
 
@@ -432,7 +495,7 @@ export function LabReportsPage() {
       return;
     }
 
-    if (!hasApiAccessToken()) {
+    if (!hasApiAccessToken() || isBrowserOffline()) {
       setLinkedEditAppointment(null);
       return;
     }
@@ -684,6 +747,20 @@ export function LabReportsPage() {
   const loadOrderDropdownData = useCallback(async () => {
     setLoadingLists(true);
     try {
+      if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+        const [cachedPatients, cachedDoctors, cachedAppts, cachedTests] = await Promise.all([
+          readOfflinePatients(),
+          readOfflineDoctors(),
+          readOfflineAppointments(),
+          readOfflineLabTests(),
+        ]);
+        setPatientsList(cachedPatients);
+        setDoctorsList(cachedDoctors);
+        setAppointmentsList(cachedAppts);
+        setDropdownTests(cachedTests as LabTest[]);
+        return;
+      }
+
       clearApiCache('/appointments');
       const patientParams: any = { page: 1, size: 1000 };
       const appointmentParams: any = { page: 1, size: 1000 };
@@ -702,11 +779,20 @@ export function LabReportsPage() {
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
         const pData = patientsRes.value.data as any;
-        setPatientsList(Array.isArray(pData) ? pData : (pData?.items || pData?.data || []));
+        const items = Array.isArray(pData) ? pData : (pData?.items || pData?.data || []);
+        setPatientsList(items);
+        if (items.length > 0) void saveOfflinePatients(items);
+      } else {
+        setPatientsList(await readOfflinePatients());
       }
+
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
         const dData = doctorsRes.value.data as any;
-        setDoctorsList(Array.isArray(dData) ? dData : (dData?.items || dData?.data || []));
+        const items = Array.isArray(dData) ? dData : (dData?.items || dData?.data || []);
+        setDoctorsList(items);
+        if (items.length > 0) void saveOfflineDoctors(items);
+      } else {
+        setDoctorsList(await readOfflineDoctors());
       }
 
       let apptItems: any[] = [];
@@ -733,11 +819,22 @@ export function LabReportsPage() {
           // ignore fallback error
         }
       }
-      setAppointmentsList(apptItems);
+      if (apptItems.length > 0) {
+        setAppointmentsList(apptItems);
+        void saveOfflineAppointments(apptItems);
+      } else if (appointmentsRes.status === 'rejected') {
+        setAppointmentsList(await readOfflineAppointments());
+      } else {
+        setAppointmentsList(apptItems);
+      }
 
       if (testsRes.status === 'fulfilled' && testsRes.value?.success) {
         const tData = testsRes.value.data as any;
-        setDropdownTests(Array.isArray(tData) ? tData : (tData?.items || tData?.data || []));
+        const items = Array.isArray(tData) ? tData : (tData?.items || tData?.data || []);
+        setDropdownTests(items);
+        if (items.length > 0) void replaceOfflineLabTests(items);
+      } else {
+        setDropdownTests((await readOfflineLabTests()) as LabTest[]);
       }
     } catch (err) {
       console.error('Failed to load patient/doctor/appointment options:', err);
@@ -770,15 +867,25 @@ export function LabReportsPage() {
 
 
   const fetchDepartments = useCallback(async () => {
-    if (!hasApiAccessToken()) return;
+    if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+      const cached = await readOfflineDepartments();
+      setDepartments(cached as Department[]);
+      return;
+    }
     setLoadingDepartments(true);
     try {
       const res = await listDepartmentsApi({ page: 1, size: 100 });
       if (res?.success && res?.data?.items) {
         setDepartments(res.data.items);
+        void saveOfflineDepartments(res.data.items as unknown as Record<string, unknown>[]);
       }
     } catch (err) {
-      console.error('Failed to load departments:', err);
+      if (isOfflineOrNetworkFailure(err)) {
+        const cached = await readOfflineDepartments();
+        setDepartments(cached as Department[]);
+      } else {
+        console.error('Failed to load departments:', err);
+      }
     } finally {
       setLoadingDepartments(false);
     }
@@ -920,16 +1027,27 @@ export function LabReportsPage() {
   useEffect(() => {
     const fetchDoctorProfile = async () => {
       if (!currentUser || currentUser.role !== 'doctor') return;
+      const matchFromList = (list: any[]) =>
+        list.find(
+          (d: any) =>
+            (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+            `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
+            (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+        );
+
+      if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+        const cachedDocs = await readOfflineDoctors();
+        const match = matchFromList(cachedDocs);
+        if (match) setLoggedInDoctor(match);
+        return;
+      }
+
       setLoadingDoctorProfile(true);
       try {
         const res = await listDoctorsApi({ page: 1, size: 1000 });
         if (res?.success && res?.data?.items) {
-          const match = res.data.items.find(
-            (d: any) =>
-              (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
-              `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
-              (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
-          );
+          void saveOfflineDoctors(res.data.items as unknown as Record<string, unknown>[]);
+          const match = matchFromList(res.data.items);
           if (match) {
             const detailRes = await getDoctorByIdApi(match.id);
             if (detailRes?.success && detailRes?.data) {
@@ -940,7 +1058,13 @@ export function LabReportsPage() {
           }
         }
       } catch (err) {
-        console.error('Failed to load logged-in doctor profile:', err);
+        if (isOfflineOrNetworkFailure(err)) {
+          const cachedDocs = await readOfflineDoctors();
+          const match = matchFromList(cachedDocs);
+          if (match) setLoggedInDoctor(match);
+        } else {
+          console.error('Failed to load logged-in doctor profile:', err);
+        }
       } finally {
         setLoadingDoctorProfile(false);
       }
@@ -1103,6 +1227,10 @@ export function LabReportsPage() {
   };
 
   const handleDownloadReport = async (order: TestOrder) => {
+    if (isBrowserOffline()) {
+      showToast('Lab report download requires an internet connection.', 'error');
+      return;
+    }
     const reportId = (order as any).report_id ?? order.id;
     if (!reportId) {
       showToast('Report ID is missing. Unable to download.', 'error');
@@ -1298,13 +1426,172 @@ export function LabReportsPage() {
 
 
 
+  const mergeLabOrdersWithQueue = useCallback(async (serverItems: any[]) => {
+    const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'lab_orders');
+    const cachedAll = await readOfflineLabOrders();
+
+    const deletedIds = new Set(
+      queue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+    );
+    const updateByTargetId = new Map(
+      queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+    );
+    const pendingCreates = queue.filter((q) => q.action === 'create');
+
+    const merged = serverItems
+      .filter((order) => !deletedIds.has(String(order.order_id ?? order.id ?? order._localId)))
+      .map((order) => {
+        const orderKey = String(order.order_id ?? order.id ?? order._localId);
+        const pendingUpdate = updateByTargetId.get(orderKey);
+        if (!pendingUpdate) return order;
+        const p = pendingUpdate.payload || {};
+        return {
+          ...order,
+          ...(p.patient_id !== undefined ? { patient_id: p.patient_id } : {}),
+          ...(p.lab_test_id !== undefined ? { lab_test_id: p.lab_test_id } : {}),
+          ...(p.doctor_id !== undefined ? { doctor_id: p.doctor_id } : {}),
+          ...(p.appointment_id !== undefined ? { appointment_id: p.appointment_id } : {}),
+          ...(p.priority !== undefined ? { priority: p.priority } : {}),
+          ...(p.status !== undefined ? { status: p.status, order_status: p.status } : {}),
+          ...(p.notes !== undefined ? { notes: p.notes } : {}),
+          _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+          _offlineSyncError: pendingUpdate.error,
+        };
+      });
+
+    const existingIds = new Set(merged.map((o) => String(o.order_id ?? o.id ?? o._localId)));
+    const localPendingOrders: any[] = [];
+    for (const q of pendingCreates) {
+      if (existingIds.has(String(q.localId))) continue;
+      const cached = cachedAll.find(
+        (c) => String(c.order_id ?? c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+      );
+      const base = cached || { id: q.localId, order_id: q.localId, _localId: q.localId, ...(q.payload || {}) };
+      localPendingOrders.push({
+        ...base,
+        _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+        _offlineSyncError: q.error,
+      });
+    }
+
+    return [...localPendingOrders, ...merged];
+  }, []);
+
+  const mapRawOrdersToTableRows = useCallback(
+    (rawItems: any[]) => {
+      const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
+      const curDropdownTests = dropdownTestsRef.current.length > 0 ? dropdownTestsRef.current : dropdownTests;
+      const curAppointments = appointmentsListRef.current.length > 0 ? appointmentsListRef.current : appointmentsList;
+
+      return rawItems
+        .map((order: any) => {
+          const matchedDropdownTest = curDropdownTests.find(
+            (t: any) => String(t.id) === String(order.lab_test_id)
+          );
+          const testObj = order.lab_test || matchedDropdownTest || {};
+          const resolvedTestName =
+            testObj.test_name ||
+            testObj.name ||
+            order.lab_test_name ||
+            order.test_name ||
+            (order.lab_test_id ? `Lab Test #${order.lab_test_id}` : undefined);
+          const resolvedPrice =
+            testObj.price ??
+            order.price ??
+            order.test_price ??
+            matchedDropdownTest?.price;
+          const resolvedPatientName = resolveOrderPatientName(order, curPatients, curAppointments);
+
+          return {
+            ...testObj,
+            lab_test: order.lab_test || (matchedDropdownTest ? { ...matchedDropdownTest } : undefined),
+            test_name: resolvedTestName,
+            price: resolvedPrice,
+            patient_name: resolvedPatientName,
+            patient_id: order.patient_id,
+            patient: order.patient,
+            doctor_id: order.doctor_id,
+            lab_test_id: order.lab_test_id,
+            appointment_id: order.appointment_id,
+            priority: order.priority,
+            notes: order.notes,
+            id: order.lab_test_id || order.id,
+            order_id: order.order_id ?? order.id,
+            _localId: order._localId,
+            _offlineSyncStatus: order._offlineSyncStatus,
+            _offlineSyncError: order._offlineSyncError,
+            status: order.status || (order as any).order_status || testObj.status,
+            order_status: order.status || (order as any).order_status || testObj.status,
+            order_number: order.order_number,
+            ordered_at: order.ordered_at || order.created_at,
+            created_at: order.created_at,
+          };
+        })
+        .filter(Boolean);
+    },
+    [patientsList, dropdownTests, appointmentsList]
+  );
+
   const fetchTests = useCallback(async () => {
-    if (!hasApiAccessToken()) {
+    const canLoadOffline = isBrowserOffline() || isOfflineVerifiedMode() || Boolean(currentUser);
+    if (!hasApiAccessToken() && !canLoadOffline) {
       setTests([]);
       return;
     }
+
+    const loadOfflineTests = async () => {
+      const cached = await readOfflineLabOrders();
+      const merged = await mergeLabOrdersWithQueue(cached);
+      let mapped = mapRawOrdersToTableRows(merged);
+
+      if (currentUser?.role === 'doctor') {
+        mapped = mapped.filter((t: any) => isReportOrOrderForDoctor(t));
+      }
+
+      const q = debouncedSearch.toLowerCase().trim();
+      if (q) {
+        mapped = mapped.filter((t: any) => {
+          const hay = [t.test_name, t.category, t.test_code, t.order_number, t.patient_name]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      if (testStatusFilter && testStatusFilter !== 'all') {
+        const filterNorm = String(testStatusFilter).toLowerCase().replace(/[\s-]+/g, '_');
+        mapped = mapped.filter((order: any) => {
+          const raw = String(order.status || order.order_status || '').toLowerCase().replace(/[\s-]+/g, '_');
+          if (filterNorm === 'in_progress') {
+            return raw === 'in_progress' || raw === 'inprogress' || raw === 'processing';
+          }
+          return raw === filterNorm;
+        });
+      }
+
+      const totalCount = mapped.length;
+      const pageSize = pagination.size || 20;
+      const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+      const safePage = Math.min(Math.max(1, pagination.page), totalPages);
+      const start = (safePage - 1) * pageSize;
+
+      setTests(mapped.slice(start, start + pageSize));
+      setPagination((prev) => ({
+        ...prev,
+        page: safePage,
+        total: totalCount,
+        pages: totalPages,
+      }));
+    };
+
     setLoading(true);
     try {
+      if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+        await loadOfflineTests();
+        return;
+      }
+
       const docId = loggedInDoctorIdRef.current || loggedInDoctorId;
       const params: any = {
         page: pagination.page,
@@ -1324,6 +1611,14 @@ export function LabReportsPage() {
       const res = await listLabOrdersApi(params);
       if (res?.success && res?.data) {
         let rawItems = res.data.items || [];
+        rawItems = await mergeLabOrdersWithQueue(rawItems);
+
+        if (!debouncedSearch.trim() && (!testStatusFilter || testStatusFilter === 'all') && pagination.page === 1) {
+          await replaceOfflineLabOrders(rawItems as unknown as Record<string, unknown>[]);
+        } else {
+          await saveOfflineLabOrders(rawItems as unknown as Record<string, unknown>[]);
+        }
+
         if (params.status) {
           const filterNorm = String(params.status).toLowerCase().replace(/[\s-]+/g, '_');
           rawItems = rawItems.filter((order: any) => {
@@ -1334,52 +1629,8 @@ export function LabReportsPage() {
             return raw === filterNorm;
           });
         }
-        const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
-        const curDropdownTests = dropdownTestsRef.current.length > 0 ? dropdownTestsRef.current : dropdownTests;
 
-        const mappedData = rawItems.map((order: any) => {
-          const testObj = order.lab_test || {};
-          const matchedDropdownTest = curDropdownTests.find(
-            (t: any) => String(t.id) === String(order.lab_test_id)
-          );
-          const resolvedTestName =
-            testObj.test_name ||
-            testObj.name ||
-            order.lab_test_name ||
-            order.test_name ||
-            matchedDropdownTest?.test_name ||
-            (order.lab_test_id ? `Lab Test #${order.lab_test_id}` : undefined);
-          const resolvedPrice =
-            testObj.price ??
-            order.price ??
-            order.test_price ??
-            matchedDropdownTest?.price;
-          const resolvedPatientName = resolveOrderPatientName(
-            order,
-            curPatients,
-            appointmentsListRef.current.length > 0 ? appointmentsListRef.current : appointmentsList
-          );
-
-          return {
-            ...testObj,
-            test_name: resolvedTestName,
-            price: resolvedPrice,
-            patient_name: resolvedPatientName,
-            patient_id: order.patient_id,
-            patient: order.patient,
-            doctor_id: order.doctor_id,
-            lab_test_id: order.lab_test_id,
-            appointment_id: order.appointment_id,
-            priority: order.priority,
-            notes: order.notes,
-            id: order.lab_test_id || order.id,
-            order_id: order.id,
-            status: order.status || (order as any).order_status || testObj.status,
-            order_status: order.status || (order as any).order_status || testObj.status,
-            order_number: order.order_number,
-          };
-        }).filter(Boolean);
-
+        const mappedData = mapRawOrdersToTableRows(rawItems);
         const filteredTests = currentUser?.role === 'doctor'
           ? mappedData.filter((t: any) => isReportOrOrderForDoctor(t))
           : mappedData;
@@ -1398,13 +1649,27 @@ export function LabReportsPage() {
         setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
       }
     } catch (err) {
-      console.error('Failed to load lab tests:', err);
-      setTests([]);
-      setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
+      if (isOfflineOrNetworkFailure(err)) {
+        await loadOfflineTests();
+      } else {
+        console.error('Failed to load lab tests:', err);
+        setTests([]);
+        setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
+      }
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter, loggedInDoctorId, currentUser, isReportOrOrderForDoctor]);
+  }, [
+    pagination.page,
+    pagination.size,
+    debouncedSearch,
+    testStatusFilter,
+    loggedInDoctorId,
+    currentUser,
+    isReportOrOrderForDoctor,
+    mergeLabOrdersWithQueue,
+    mapRawOrdersToTableRows,
+  ]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -1422,6 +1687,9 @@ export function LabReportsPage() {
   }, [fetchTests]);
 
   const handleRefresh = useCallback(async () => {
+    if (!isBrowserOffline()) {
+      await drainOfflineSyncQueue();
+    }
     if (activeTab === 'templates') {
       await fetchTests();
     } else {
@@ -1430,9 +1698,47 @@ export function LabReportsPage() {
     await loadOrderDropdownData();
   }, [activeTab, fetchTests, fetchLabOrders, loadOrderDropdownData]);
 
+  // Auto-refresh on network reconnect and lab order sync events
+  useEffect(() => {
+    let wasOffline = isBrowserOffline();
+    const unsubNet = subscribeNetworkStatus((status) => {
+      if (status === 'offline') {
+        wasOffline = true;
+      } else if (status === 'online' && wasOffline) {
+        wasOffline = false;
+        void loadOrderDropdownData();
+        void fetchDepartments();
+        void fetchTests();
+      }
+    });
+
+    const unsubSync = subscribeOfflineSyncResult((event) => {
+      if (event.entity !== 'lab_orders') return;
+      if (event.success) {
+        const verb =
+          event.action === 'create' ? 'created' : event.action === 'update' ? 'updated' : 'deleted';
+        toast.success(`Offline lab test order ${verb} and synced.`);
+      } else {
+        toast.error(`Lab test order sync failed: ${event.error || 'Will retry when online'}`);
+      }
+      void fetchTests();
+    });
+
+    return () => {
+      unsubNet();
+      unsubSync();
+    };
+  }, [loadOrderDropdownData, fetchDepartments, fetchTests, toast]);
+
   const openViewModal = async (t: any) => {
     setSelectedTest(t);
     setShowViewModal(true);
+
+    const orderId = t.order_id || t.id;
+    if (isBrowserOffline() || isTempLabOrderId(orderId)) {
+      return;
+    }
+
     setLoadingDetail(true);
     try {
       if (activeTab === 'orders') {
@@ -1457,15 +1763,20 @@ export function LabReportsPage() {
           });
         }
       } else {
-        const orderId = t.order_id || t.id;
         const res = await getLabOrderByIdApi(orderId);
         if (res?.success && res?.data) {
-          setSelectedTest(res.data);
+          setSelectedTest({
+            ...res.data,
+            _offlineSyncStatus: t._offlineSyncStatus,
+            _offlineSyncError: t._offlineSyncError,
+          });
         }
       }
     } catch (err) {
-      console.error('Failed to load details:', err);
-      showApiError(err);
+      if (!isOfflineOrNetworkFailure(err)) {
+        console.error('Failed to load details:', err);
+        showApiError(err);
+      }
     } finally {
       setLoadingDetail(false);
     }
@@ -1490,7 +1801,7 @@ export function LabReportsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   // Delete State
-  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number | string; label: string } | null>(null);
 
   const openCreateModal = () => {
     setEditTest(null);
@@ -1527,7 +1838,7 @@ export function LabReportsPage() {
     let resolvedPatId = patId ? String(patId) : '';
 
     const orderIdToFetch = t.order_id || t.test_order_id;
-    if (orderIdToFetch && hasApiAccessToken()) {
+    if (orderIdToFetch && hasApiAccessToken() && !isBrowserOffline() && !isTempLabOrderId(orderIdToFetch)) {
       try {
         const res = await getLabOrderByIdApi(orderIdToFetch);
         if (res?.success && res?.data) {
@@ -1583,6 +1894,7 @@ export function LabReportsPage() {
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
 
     const errors: Record<string, string> = {};
     if (!orderPatientId) errors.patient = 'Patient is required';
@@ -1596,22 +1908,112 @@ export function LabReportsPage() {
     }
 
     setSubmitting(true);
-    try {
-      const payload: any = {
-        patient_id: Number(orderPatientId),
-        lab_test_id: Number(orderLabTestId),
-        priority: orderPriority,
-      };
+    const payload: any = {
+      patient_id: Number(orderPatientId),
+      lab_test_id: Number(orderLabTestId),
+      priority: orderPriority,
+    };
+    if (editTest) {
+      payload.status = orderStatus;
+    }
+    if (orderDoctorId) payload.doctor_id = Number(orderDoctorId);
+    if (orderAppointmentId) payload.appointment_id = Number(orderAppointmentId);
+    if (orderNotes.trim()) payload.notes = orderNotes.trim();
+
+    const saveOrderOffline = async () => {
+      const selectedTemplate = dropdownTests.find((t) => String(t.id) === String(orderLabTestId));
+      const matchedPatient = findPatientById(orderPatientId, patientsList);
+      const resolvedPatName =
+        formatPatientRecordName(matchedPatient) ||
+        resolveOrderPatientName({ patient_id: Number(orderPatientId), appointment_id: Number(orderAppointmentId) }, patientsList, appointmentsList);
+
       if (editTest) {
-        payload.status = orderStatus;
+        const targetLocalId = String(editTest._localId || editTest.order_id || editTest.id);
+        const cachedAll = await readOfflineLabOrders();
+        const existingRaw = cachedAll.find(
+          (c) => String(c.order_id ?? c.id) === targetLocalId || String(c._localId) === targetLocalId
+        );
+
+        const updatedRaw: Record<string, unknown> = {
+          ...(existingRaw || {}),
+          ...payload,
+          id: existingRaw?.id ?? editTest.order_id ?? editTest.id,
+          order_id: existingRaw?.order_id ?? editTest.order_id ?? editTest.id,
+          ...(editTest._localId ? { _localId: editTest._localId } : {}),
+          order_number: existingRaw?.order_number ?? editTest.order_number,
+          patient_name: resolvedPatName,
+          lab_test: selectedTemplate ? { ...selectedTemplate } : (existingRaw?.lab_test ?? editTest.lab_test),
+          ordered_at: existingRaw?.ordered_at ?? editTest.ordered_at ?? new Date().toISOString(),
+          created_at: existingRaw?.created_at ?? editTest.created_at ?? new Date().toISOString(),
+          _offlineSyncStatus: 'pending',
+        };
+
+        await saveOfflineLabOrders([updatedRaw]);
+        await enqueueOfflineMutation({
+          entity: 'lab_orders',
+          action: 'update',
+          apiKind: 'updateLabOrder',
+          localId: targetLocalId,
+          payload,
+        });
+
+        const [mappedRow] = mapRawOrdersToTableRows([updatedRaw]);
+        if (mappedRow) {
+          setTests((prev) =>
+            prev.map((row) =>
+              String(row.order_id ?? row.id) === String(editTest.order_id ?? editTest.id) ? mappedRow : row
+            )
+          );
+        }
+        setShowEditModal(false);
+        showToast('Lab test order updated offline (Pending Sync)', 'success');
+      } else {
+        const tempId = createTempLabOrderId();
+        const nowIso = new Date().toISOString();
+        const rawOfflineOrder: Record<string, unknown> = {
+          ...payload,
+          id: tempId,
+          order_id: tempId,
+          _localId: tempId,
+          order_number: `LOCAL-LO-${tempId.slice(-6).toUpperCase()}`,
+          patient_name: resolvedPatName,
+          status: 'ordered',
+          order_status: 'ordered',
+          lab_test: selectedTemplate ? { ...selectedTemplate } : undefined,
+          ordered_at: nowIso,
+          created_at: nowIso,
+          _offlineSyncStatus: 'pending',
+        };
+
+        await saveOfflineLabOrders([rawOfflineOrder]);
+        await enqueueOfflineMutation({
+          entity: 'lab_orders',
+          action: 'create',
+          apiKind: 'createLabOrder',
+          localId: tempId,
+          payload,
+        });
+
+        const [mappedRow] = mapRawOrdersToTableRows([rawOfflineOrder]);
+        if (mappedRow) {
+          setTests((prev) => [mappedRow, ...prev]);
+        }
+        setShowEditModal(false);
+        showToast('Lab test order saved offline (Pending Sync)', 'success');
       }
-      if (orderDoctorId) payload.doctor_id = Number(orderDoctorId);
-      if (orderAppointmentId) payload.appointment_id = Number(orderAppointmentId);
-      if (orderNotes.trim()) payload.notes = orderNotes.trim();
+    };
+
+    try {
+      const targetOrderId = editTest ? (editTest.order_id || editTest.id) : null;
+      if (isBrowserOffline() || (targetOrderId != null && isTempLabOrderId(targetOrderId))) {
+        await saveOrderOffline();
+        return;
+      }
 
       if (editTest) {
         const res = await updateLabOrderApi(editTest.order_id || editTest.id, payload);
         if (res?.success && res?.data) {
+          void saveOfflineLabOrders([res.data as unknown as Record<string, unknown>]);
           setShowEditModal(false);
           fetchTests();
           showToast(res.message || 'Test order updated successfully', 'success');
@@ -1621,6 +2023,7 @@ export function LabReportsPage() {
       } else {
         const res = await createLabOrderApi(payload);
         if (res?.success && res?.data) {
+          void saveOfflineLabOrders([res.data as unknown as Record<string, unknown>]);
           setShowEditModal(false);
           fetchTests();
           showToast(res.message || 'Test order created successfully', 'success');
@@ -1629,6 +2032,10 @@ export function LabReportsPage() {
         }
       }
     } catch (err) {
+      if (isOfflineOrNetworkFailure(err)) {
+        await saveOrderOffline();
+        return;
+      }
       showApiError(err);
     } finally {
       setSubmitting(false);
@@ -1637,15 +2044,45 @@ export function LabReportsPage() {
 
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
+    const orderId = deleteConfirm.id;
+    const matchedRow = tests.find((t) => String(t.order_id ?? t.id) === String(orderId));
+    const targetLocalId = String(matchedRow?._localId || orderId);
+
+    const deleteOffline = async () => {
+      await deleteOfflineLabOrder(targetLocalId);
+      if (String(orderId) !== targetLocalId) {
+        await deleteOfflineLabOrder(orderId);
+      }
+      await enqueueOfflineMutation({
+        entity: 'lab_orders',
+        action: 'delete',
+        apiKind: 'deleteLabOrder',
+        localId: targetLocalId,
+      });
+      setTests((prev) => prev.filter((t) => String(t.order_id ?? t.id) !== String(orderId)));
+      showToast('Test order deleted offline', 'success');
+    };
+
     try {
-      const res = await deleteLabOrderApi(deleteConfirm.id);
+      if (isBrowserOffline() || isTempLabOrderId(orderId)) {
+        await deleteOffline();
+        return;
+      }
+
+      const res = await deleteLabOrderApi(orderId);
       if (res?.success) {
+        await deleteOfflineLabOrder(orderId);
+        setTests((prev) => prev.filter((t) => String(t.order_id ?? t.id) !== String(orderId)));
         showToast('Test order deleted successfully', 'success');
         fetchTests();
       } else {
         showToast(res?.message || 'Failed to delete test order. Please try again.', 'error');
       }
     } catch (err) {
+      if (isOfflineOrNetworkFailure(err)) {
+        await deleteOffline();
+        return;
+      }
       console.error('Failed to delete test order:', err);
       showApiError(err, 'Failed to delete test order');
     } finally {
@@ -1877,9 +2314,19 @@ export function LabReportsPage() {
                     }
 
                     return (
-                      <Badge variant={variant} className={colorClass}>
-                        {label}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={variant} className={colorClass}>
+                          {label}
+                        </Badge>
+                        {row._offlineSyncStatus === 'pending' && (
+                          <Badge variant="warning" className="text-[10px]">Pending Sync</Badge>
+                        )}
+                        {row._offlineSyncStatus === 'failed' && (
+                          <Badge variant="destructive" className="text-[10px]" title={row._offlineSyncError || 'Sync failed'}>
+                            Sync Failed
+                          </Badge>
+                        )}
+                      </div>
                     );
                   }
                 },
@@ -2295,6 +2742,23 @@ export function LabReportsPage() {
           <SheetBody>
             {selectedTest && (
               <DetailViewBody onClose={() => setShowViewModal(false)}>
+                {selectedTest._offlineSyncStatus && (
+                  <div className="mb-3 flex flex-col gap-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/5 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Sync Status</span>
+                      {selectedTest._offlineSyncStatus === 'pending' ? (
+                        <Badge variant="warning" className="text-[10px]">Pending Sync</Badge>
+                      ) : (
+                        <Badge variant="destructive" className="text-[10px]">Sync Failed</Badge>
+                      )}
+                    </div>
+                    {selectedTest._offlineSyncStatus === 'failed' && selectedTest._offlineSyncError && (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                        {selectedTest._offlineSyncError}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <DetailViewGrid>
                   <DetailViewField label="Order Number" value={selectedTest.order_number} variant="highlight" />
                   <DetailViewField label="Test Name" value={selectedTest.lab_test?.test_name || selectedTest.test_name} />
