@@ -1600,7 +1600,8 @@
       "checkIn": "Check-In",
       "checkOut": "Check-Out",
       "complete": "Complete",
-      "assignDoctor": "Assign Doctor"
+      "assignDoctor": "Assign Doctor",
+      "view": "View"
     }
   },
   "billingPage": {

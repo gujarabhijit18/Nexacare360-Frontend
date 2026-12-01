@@ -3536,6 +3536,21 @@ const sanitizePharmacyBatchNumber = (raw) => {
   return trimmed;
 };
 
+const normalizePharmacyPaymentMode = (val, fallback = "Cash") => {
+  if (val === undefined || val === null) return fallback;
+  const trimmed = String(val).trim();
+  if (!trimmed) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (lower === "cash") return "Cash";
+  if (lower === "card" || lower.includes("credit card") || lower.includes("debit card")) return "Card";
+  if (lower === "upi") return "UPI";
+  if (lower === "net banking" || lower === "net_banking" || lower === "netbanking") {
+    return "Net Banking";
+  }
+  if (lower === "online") return "Online";
+  return trimmed;
+};
+
 const normalizePharmacyInvoiceStatus = (val, fallback = "paid") => {
   if (val === undefined || val === null || String(val).trim() === "") return fallback;
   const raw = String(val).trim().toLowerCase();
@@ -3544,8 +3559,23 @@ const normalizePharmacyInvoiceStatus = (val, fallback = "paid") => {
   return "pending";
 };
 
-const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
-  if (!payload || typeof payload !== "object") return payload;
+const invalidatePharmacyInvoiceRelatedCaches = () => {
+  clearApiCache("/pharmacy/invoices");
+  clearApiCache("/pharmacy/medicines");
+  clearApiCache("/pharmacy/reports");
+  clearApiCache("/pharmacy/sales-reports");
+  clearApiCache("/pharmacy/sales-report");
+  clearApiCache("/reports/pharmacy/sales");
+  clearApiCache("/pharmacy/reports/sales");
+  clearApiCache("/prescriptions");
+  clearApiCache("/pharmacy/prescriptions");
+  clearApiCache("/inventory");
+};
+
+export const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
+  if (!payload || typeof payload !== "object") {
+    throw Object.assign(new Error("Invalid invoice payload."), { status: 422 });
+  }
   const sanitized = {};
 
   if (payload.patient_id !== undefined) {
@@ -3576,7 +3606,7 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
 
   const rawPaymentMode = payload.payment_mode ?? payload.payment_method ?? payload.paymentMethod;
   if (rawPaymentMode !== undefined && rawPaymentMode !== null && String(rawPaymentMode).trim() !== "") {
-    sanitized.payment_mode = String(rawPaymentMode).trim();
+    sanitized.payment_mode = normalizePharmacyPaymentMode(rawPaymentMode, "Cash");
   } else if (!isUpdate) {
     sanitized.payment_mode = "Cash";
   }
@@ -3615,31 +3645,47 @@ const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
   }
 
   if (Array.isArray(payload.items)) {
-    sanitized.items = payload.items
-      .map((item) => {
-        if (!item || typeof item !== "object") return null;
-        const medId = Number(item.medicine_id ?? item.medicineId);
-        if (!Number.isInteger(medId) || medId <= 0 || medId >= 100000000) return null;
-        const qty = Math.max(1, Math.floor(Number(item.quantity ?? 1) || 1));
-        const rawUnitPrice = item.unit_price ?? item.unitPrice;
-        const unitPriceNum = Number(rawUnitPrice);
-        const cleanUnitPrice =
-          rawUnitPrice !== undefined &&
-          rawUnitPrice !== null &&
-          rawUnitPrice !== "" &&
-          Number.isFinite(unitPriceNum) &&
-          unitPriceNum > 0
-            ? Number(unitPriceNum.toFixed(2))
-            : null;
-        const cleanBatch = sanitizePharmacyBatchNumber(item.batch_number ?? item.batchNumber);
-        return {
-          medicine_id: medId,
-          quantity: qty,
-          unit_price: cleanUnitPrice,
-          batch_number: cleanBatch,
-        };
-      })
-      .filter(Boolean);
+    const validatedItems = [];
+    for (let idx = 0; idx < payload.items.length; idx += 1) {
+      const item = payload.items[idx];
+      if (!item || typeof item !== "object") {
+        throw Object.assign(new Error(`Invoice item #${idx + 1} is invalid.`), { status: 422 });
+      }
+      const medId = Number(item.medicine_id ?? item.medicineId);
+      if (!Number.isInteger(medId) || medId <= 0 || medId >= 100000000) {
+        throw Object.assign(
+          new Error(`Invoice item '${item.medicine_name || item.medicineName || `#${idx + 1}`}' has an invalid medicine ID.`),
+          { status: 422 }
+        );
+      }
+      const qtyRaw = Number(item.quantity ?? 1);
+      if (!Number.isFinite(qtyRaw) || qtyRaw < 1) {
+        throw Object.assign(
+          new Error(`Invoice item '${item.medicine_name || item.medicineName || `#${idx + 1}`}' must have quantity >= 1.`),
+          { status: 422 }
+        );
+      }
+      const qty = Math.max(1, Math.floor(qtyRaw));
+      const rawUnitPrice = item.unit_price ?? item.unitPrice;
+      const hasExplicitUnitPrice =
+        rawUnitPrice !== undefined && rawUnitPrice !== null && rawUnitPrice !== "";
+      const unitPriceNum = Number(rawUnitPrice);
+      if (hasExplicitUnitPrice && (!Number.isFinite(unitPriceNum) || unitPriceNum <= 0)) {
+        throw Object.assign(
+          new Error(`Invoice item '${item.medicine_name || item.medicineName || `#${idx + 1}`}' must have unit_price greater than 0.`),
+          { status: 422 }
+        );
+      }
+      const cleanUnitPrice = hasExplicitUnitPrice ? Number(unitPriceNum.toFixed(2)) : null;
+      const cleanBatch = sanitizePharmacyBatchNumber(item.batch_number ?? item.batchNumber);
+      validatedItems.push({
+        medicine_id: medId,
+        quantity: qty,
+        unit_price: cleanUnitPrice,
+        batch_number: cleanBatch,
+      });
+    }
+    sanitized.items = validatedItems;
   } else if (!isUpdate) {
     sanitized.items = [];
   }
@@ -3661,21 +3707,15 @@ export const createInvoiceApi = async (payload) =>
         status: 422,
       };
     }
-    const invalidateInvoiceRelatedCaches = () => {
-      clearApiCache("/pharmacy/invoices");
-      clearApiCache("/pharmacy/medicines");
-      clearApiCache("/pharmacy/reports");
-      clearApiCache("/inventory");
-    };
 
     try {
       const res = await api.post("/pharmacy/invoices", cleanPayload);
-      invalidateInvoiceRelatedCaches();
+      invalidatePharmacyInvoiceRelatedCaches();
       return res;
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
         const res = await api.post("/pharmacy/invoices/", cleanPayload);
-        invalidateInvoiceRelatedCaches();
+        invalidatePharmacyInvoiceRelatedCaches();
         return res;
       }
       throw err;
@@ -3770,29 +3810,23 @@ export const updateInvoiceApi = async (id, payload) =>
   handlePharmacyRequest(async () => {
     const cleanId = String(id || '').replace(/\D/g, '') || id;
     const cleanPayload = sanitizePharmacyInvoicePayload(payload, true);
-    const invalidateInvoiceRelatedCaches = () => {
-      clearApiCache("/pharmacy/invoices");
-      clearApiCache("/pharmacy/medicines");
-      clearApiCache("/pharmacy/reports");
-      clearApiCache("/inventory");
-    };
 
     // If ID is a local timestamp ID, create on backend instead of sending invalid PUT
     if (cleanId && Number(cleanId) > 100000000) {
       const createCleanPayload = sanitizePharmacyInvoicePayload(payload, false);
       const res = await api.post("/pharmacy/invoices", createCleanPayload);
-      invalidateInvoiceRelatedCaches();
+      invalidatePharmacyInvoiceRelatedCaches();
       return res;
     }
 
     try {
       const res = await api.put(`/pharmacy/invoices/${cleanId}`, cleanPayload);
-      invalidateInvoiceRelatedCaches();
+      invalidatePharmacyInvoiceRelatedCaches();
       return res;
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
         const res = await api.put(`/pharmacy/invoices/${cleanId}/`, cleanPayload);
-        invalidateInvoiceRelatedCaches();
+        invalidatePharmacyInvoiceRelatedCaches();
         return res;
       }
       throw err;

@@ -1464,6 +1464,11 @@ export declare const downloadPrescriptionApi: (
   options?: { hospitalId?: number | string }
 ) => Promise<PrescriptionDownloadResult>;
 
+export declare const sanitizePharmacyInvoicePayload: (
+  payload: Record<string, any>,
+  isUpdate?: boolean
+) => CreatePharmacyInvoicePayload | UpdatePharmacyInvoicePayload;
+
 export declare const createInvoiceApi: (
   payload: CreatePharmacyInvoicePayload
 ) => Promise<ApiResponse<PharmacyInvoice>>;

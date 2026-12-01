@@ -1214,7 +1214,7 @@ export function NurseTasksPage() {
           )}
         >
           <ClipboardList size={14} className="shrink-0" />
-          <span>Daily Tasks</span>
+          <span>{nt.tasks.tabDailyTasks}</span>
           <span
             className={cn(
               'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
@@ -1238,7 +1238,7 @@ export function NurseTasksPage() {
           )}
         >
           <History size={14} className="shrink-0" />
-          <span>Tasks History</span>
+          <span>{nt.tasks.tabTasksHistory}</span>
           <span
             className={cn(
               'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
@@ -1282,7 +1282,7 @@ export function NurseTasksPage() {
             className="h-7 text-xs border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/40 shrink-0 cursor-pointer"
             onClick={handleManualRefresh}
           >
-            Retry
+            {nt.common.retry}
           </Button>
         </div>
       )}
@@ -1390,9 +1390,14 @@ export function NurseTasksPage() {
           searchValue={search}
           onSearchChange={setSearch}
           placeholder="Search patient, task type, room, priority, or notes..."
-          filterLabel="Status"
+          filterLabel={nt.common.status}
           filterValue={filter}
-          filterOptions={['All', 'Pending', 'Completed', 'Delayed']}
+          filterOptions={[
+            { value: 'All', label: nt.common.all },
+            { value: 'Pending', label: nt.common.pending },
+            { value: 'Completed', label: nt.common.completed },
+            { value: 'Delayed', label: nt.tasks.statusDelayed },
+          ]}
           onFilterChange={setFilter}
         >
           {/* Advance Filter Icon Toggle Button */}
@@ -1408,7 +1413,7 @@ export function NurseTasksPage() {
             )}
           >
             <SlidersHorizontal size={15} className="shrink-0" />
-            <span>Advance Filter</span>
+            <span>{nt.tasks.btnAdvanceFilter}</span>
             {activeAdvanceFilterCount > 0 && (
               <span
                 className={cn(
@@ -1430,7 +1435,7 @@ export function NurseTasksPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 dark:border-white/10 pb-2.5 min-w-0">
               <div className="flex items-center gap-2 text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider min-w-0">
                 <SlidersHorizontal size={14} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                <span className="truncate">Advance Task Filters</span>
+                <span className="truncate">{nt.tasks.advanceTaskFilters}</span>
               </div>
               <button
                 type="button"
@@ -1443,7 +1448,7 @@ export function NurseTasksPage() {
                 className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <RotateCcw size={12} className="shrink-0" />
-                <span>Reset Defaults</span>
+                <span>{nt.tasks.btnResetDefaults}</span>
               </button>
             </div>
 
@@ -1456,7 +1461,7 @@ export function NurseTasksPage() {
                     className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap"
                   >
                     <Calendar size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                    <span>Date Filter</span>
+                    <span>{nt.tasks.dateFilter}</span>
                   </label>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -1469,7 +1474,7 @@ export function NurseTasksPage() {
                           : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
                       )}
                     >
-                      Today
+                      {nt.common.today}
                     </button>
                     <button
                       type="button"
@@ -1481,7 +1486,7 @@ export function NurseTasksPage() {
                           : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
                       )}
                     >
-                      All Dates
+                      {nt.common.allDates}
                     </button>
                   </div>
                 </div>
@@ -1498,17 +1503,17 @@ export function NurseTasksPage() {
               <div className="space-y-1.5 min-w-0">
                 <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
                   <Flag size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                  <span>Priority</span>
+                  <span>{nt.tasks.priorityLabel}</span>
                 </label>
                 <select
                   value={priorityFilter}
                   onChange={e => setPriorityFilter(e.target.value as 'All' | 'High' | 'Medium' | 'Low')}
                   className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
                 >
-                  <option value="All">All Priorities</option>
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
+                  <option value="All">{nt.common.allPriorities}</option>
+                  <option value="High">{nt.common.high}</option>
+                  <option value="Medium">{nt.common.medium}</option>
+                  <option value="Low">{nt.common.low}</option>
                 </select>
               </div>
 
@@ -1516,7 +1521,7 @@ export function NurseTasksPage() {
               <div className="space-y-1.5 min-w-0">
                 <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
                   <ArrowUpDown size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                  <span>Sort By</span>
+                  <span>{nt.tasks.sortByLabel}</span>
                 </label>
                 <select
                   value={`${sortBy}-${sortOrder}`}
@@ -1530,14 +1535,14 @@ export function NurseTasksPage() {
                   }}
                   className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
                 >
-                  <option value="priority-desc">Priority (Desc)</option>
-                  <option value="priority-asc">Priority (Asc)</option>
-                  <option value="due_date-desc">Scheduled Date (Desc)</option>
-                  <option value="due_date-asc">Scheduled Date (Asc)</option>
-                  <option value="created_at-desc">Created Time (Desc)</option>
-                  <option value="created_at-asc">Created Time (Asc)</option>
-                  <option value="status-desc">Status (Desc)</option>
-                  <option value="status-asc">Status (Asc)</option>
+                  <option value="priority-desc">{nt.tasks.sortPriorityDesc}</option>
+                  <option value="priority-asc">{nt.tasks.sortPriorityAsc}</option>
+                  <option value="due_date-desc">{nt.tasks.sortDueDateDesc}</option>
+                  <option value="due_date-asc">{nt.tasks.sortDueDateAsc}</option>
+                  <option value="created_at-desc">{nt.tasks.sortCreatedDesc}</option>
+                  <option value="created_at-asc">{nt.tasks.sortCreatedAsc}</option>
+                  <option value="status-desc">{nt.tasks.sortStatusDesc}</option>
+                  <option value="status-asc">{nt.tasks.sortStatusAsc}</option>
                 </select>
               </div>
             </div>
@@ -1546,21 +1551,32 @@ export function NurseTasksPage() {
 
         {/* Category Pills */}
         <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
-          <span className="text-neutral-500 shrink-0 font-medium whitespace-nowrap">Filter Type:</span>
-          {['All', ...TASK_TYPES].map(type => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => setTypeFilter(type)}
-              className={`px-3 py-1 rounded-full transition-all border shrink-0 whitespace-nowrap text-xs cursor-pointer ${
-                typeFilter === type
-                  ? 'bg-primary-600 text-white border-primary-600 shadow-xs font-semibold'
-                  : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white font-medium'
-              }`}
-            >
-              {type}
-            </button>
-          ))}
+          <span className="text-neutral-500 shrink-0 font-medium whitespace-nowrap">{nt.tasks.filterTypeLabel}</span>
+          {['All', ...TASK_TYPES].map(type => {
+            const typeLabelMap: Record<string, string> = {
+              All: nt.common.all,
+              Dressing: nt.tasks.typeDressing,
+              'Lab Sample Collection': nt.tasks.typeLabSample,
+              'Vitals Check': nt.tasks.typeVitalsCheck,
+              Medication: nt.tasks.typeMedication,
+              'Monitor Patient': nt.tasks.typeMonitorPatient,
+              'Monitor IV': nt.tasks.typeMonitorIv,
+            };
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setTypeFilter(type)}
+                className={`px-3 py-1 rounded-full transition-all border shrink-0 whitespace-nowrap text-xs cursor-pointer ${
+                  typeFilter === type
+                    ? 'bg-primary-600 text-white border-primary-600 shadow-xs font-semibold'
+                    : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white font-medium'
+                }`}
+              >
+                {typeLabelMap[type] || type}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1608,7 +1624,7 @@ export function NurseTasksPage() {
                       setDateFilter('');
                     }}
                   >
-                    Clear Filters
+                    {nt.common.clearFilters}
                   </Button>
                 </div>
               )}
@@ -1790,12 +1806,12 @@ export function NurseTasksPage() {
                         ) : (
                           <CheckCircle2 size={13} className="shrink-0" />
                         )}
-                        <span>Complete</span>
+                        <span>{nt.tasks.btnComplete}</span>
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                         <CheckCircle2 size={12} className="shrink-0" />
-                        <span>Completed</span>
+                        <span>{nt.common.completed}</span>
                       </span>
                     )}
                   </div>
@@ -1832,7 +1848,7 @@ export function NurseTasksPage() {
                   ) : (
                     <CheckCircle2 size={12} className="mr-1" />
                   )}
-                  Complete
+                  {nt.tasks.btnComplete}
                 </Button>
               )}
               <SheetCloseButton />
