@@ -19,9 +19,12 @@ import {
 } from '@/types/discharge';
 
 /** Match `api.js` so dev traffic uses the Vite `/api` proxy (same as Swagger via backend). */
+const configuredDischargeBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ??
-  'https://127.0.0.1:8000//api/v1';
+  configuredDischargeBaseUrl &&
+  !/^https:\/\/api\.nexacare360\.com\/api\/v1\/?$/i.test(configuredDischargeBaseUrl)
+    ? configuredDischargeBaseUrl
+    : '/api/v1';
 
 // Create axios instance with auth
 const createDischargeApi = () => {
@@ -37,15 +40,6 @@ const createDischargeApi = () => {
     const token = getApiAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
-    }
-    const isPatientPath =
-      typeof window !== 'undefined' && /^\/patient(\/|$)/.test(window.location.pathname);
-    if (isPatientPath && !config.headers['X-Hospital-Id']) {
-      const storedHospitalId =
-        localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
-      if (storedHospitalId && /^\d+$/.test(storedHospitalId.trim())) {
-        config.headers['X-Hospital-Id'] = storedHospitalId.trim();
-      }
     }
     return config;
   });

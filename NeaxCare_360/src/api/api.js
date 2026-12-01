@@ -292,15 +292,6 @@ api.interceptors.request.use((config) => {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    if (isPatientSessionRequest(config.url) && !config.headers["X-Hospital-Id"]) {
-      const activeHospitalId =
-        api.defaults.headers.common["X-Hospital-Id"] ||
-        localStorage.getItem("hospital_id") ||
-        localStorage.getItem("hospitalId");
-      if (activeHospitalId && /^\d+$/.test(String(activeHospitalId).trim())) {
-        config.headers["X-Hospital-Id"] = String(activeHospitalId).trim();
-      }
-    }
   }
   return config;
 });
@@ -1400,6 +1391,12 @@ export const getPatientHistoryApi = async (id) =>
 export const getPatientAppointmentsApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}/appointments`));
 
+export const listPatientClinicalRecordsApi = async (id, params = {}) =>
+  handlePatientRequest(() => api.get(`/patients/${id}/clinical-records`, { params }));
+
+export const listClinicalRecordsApi = async (params = {}) =>
+  handlePatientRequest(() => api.get("/clinical-records", { params }));
+
 export const listPatientDocumentsApi = async (id, params = {}) =>
   handlePatientRequest(() =>
     api.get(`/patients/${id}/documents`, {
@@ -2053,6 +2050,11 @@ export const deletePharmacySupplierApi = async (id) =>
 export const createAppointmentApi = async (payload) => {
   clearApiCache("/appointments");
   return handleApiRequest(() => api.post("/appointments", payload));
+};
+
+export const publicBookAppointmentApi = async (payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post("/public/appointments/book", payload));
 };
 
 export const listAppointmentsApi = async (params = {}) => {
@@ -8070,6 +8072,10 @@ export const updateUserPreferencesApi = async (userId, payload = {}) =>
 export const getAdminDashboardApi = async () =>
   handleApiRequest(() => api.get("/dashboard/admin"));
 
+// PATIENT DASHBOARD
+export const getPatientDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/patient"));
+
 // ─── NOTIFICATIONS APIS ─────────────────────────────────────────────
 export const listNotificationsApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -8131,20 +8137,26 @@ export const markAllNotificationsReadApi = async () => {
 
 // ─── HOSPITAL / FACILITY LOOKUP APIS ─────────────────────────────────
 export const listHospitalsApi = async () =>
-  handleApiRequest(() =>
-    api.get("/super-admin/hospitals").catch(() =>
+  handleApiRequest(() => {
+    if (isPatientSessionRequest("/hospitals")) {
+      return api.get("/public/hospitals");
+    }
+    return api.get("/super-admin/hospitals").catch(() =>
       api.get("/public/hospitals")
-    )
-  );
+    );
+  });
 
 export const getHospitalByIdApi = async (hospitalId) => {
   const cleanId = Number(String(hospitalId).replace(/\D/g, "")) || hospitalId;
   const headers = cleanId ? { "X-Hospital-Id": String(cleanId) } : {};
-  return handleApiRequest(() =>
-    api.get(`/super-admin/hospitals/${cleanId}`, { headers }).catch(() =>
+  return handleApiRequest(() => {
+    if (isPatientSessionRequest("/hospitals")) {
+      return api.get(`/public/hospitals/${cleanId}`);
+    }
+    return api.get(`/super-admin/hospitals/${cleanId}`, { headers }).catch(() =>
       api.get(`/public/hospitals/${cleanId}`)
-    )
-  );
+    );
+  });
 };
 
 export const getHospitalSettingsApi = async (hospitalId) => {

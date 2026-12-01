@@ -360,8 +360,12 @@ export function PatientSelectionPage() {
               </div>
               <h3 className="text-xl font-extrabold text-[#0a2540]">No Patient Found</h3>
               <p className="text-sm text-[#6b7d94] mt-2">We couldn&apos;t find any matching patient profile. Try a different search or contact hospital reception.</p>
-              <div className="mt-6 flex gap-3 justify-center">
-                <button onClick={() => setSearchTerm('')} className="rounded-xl bg-[#0a2540] text-white px-6 h-11 text-sm font-bold">Reset Search</button>
+              <div className="mt-6 flex flex-wrap gap-3 justify-center">
+                {searchTerm.trim() ? (
+                  <button onClick={() => setSearchTerm('')} className="rounded-xl bg-[#0a2540] text-white px-6 h-11 text-sm font-bold">Reset Search</button>
+                ) : (
+                  <button onClick={() => navigate('/patient/dashboard', { replace: true })} className="rounded-xl bg-[#2f7cf6] text-white px-6 h-11 text-sm font-bold">Continue to Dashboard</button>
+                )}
                 <button disabled={isRefreshing} onClick={() => void refreshPortalData()} className="rounded-xl border border-[#dbe4ef] px-6 h-11 text-sm font-bold text-[#33475f]">Refresh</button>
               </div>
             </motion.div>
