@@ -51,6 +51,26 @@ export interface VisitAppointment {
   appointmentTime: string;
   appointmentDate: string;
   visitStatus: VisitStatus;
+  checkInTime?: string;
+  checkOutTime?: string;
+  queueToken?: string;
+  queueStatus?: string;
+  departmentName?: string;
+  appointmentType?: string;
+  symptoms?: string;
+  reason?: string;
+  notes?: string;
+  patientPhone?: string;
+  patientEmail?: string;
+  patientCode?: string;
+  admissionStatus?: string;
+  admissionNumber?: string;
+  admissionRecommended?: boolean;
+  recommendedWard?: string;
+  allocatedBedName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  rawStatus?: string;
 }
 
 export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled' | 'Overdue' | 'Refunded';

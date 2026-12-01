@@ -37,7 +37,7 @@ export function ExportReportDialog({ open, onOpenChange, exportType }: ExportRep
       setIsExporting(true);
       setError(null);
       const params = {
-        report_type: reportType,
+        report_type: reportType.toLowerCase(),
         start_date: startDate || null,
         end_date: endDate || null,
       };

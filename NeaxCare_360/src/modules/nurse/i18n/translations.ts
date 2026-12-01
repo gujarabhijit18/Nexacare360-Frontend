@@ -25,6 +25,43 @@ export interface NurseTranslations {
     date: string;
     time: string;
     none: string;
+    close: string;
+    allStatus: string;
+    reset: string;
+    resetFilters: string;
+    clearFilters: string;
+    retry: string;
+    filter: string;
+    today: string;
+    allDates: string;
+    allGenders: string;
+    male: string;
+    female: string;
+    other: string;
+    allBloodGroups: string;
+    allPriorities: string;
+    high: string;
+    medium: string;
+    low: string;
+    pending: string;
+    completed: string;
+    active: string;
+    normal: string;
+    warning: string;
+    critical: string;
+    urgent: string;
+    inProgress: string;
+    accepted: string;
+    rejected: string;
+    approved: string;
+    deleted: string;
+    absent: string;
+    scheduled: string;
+    present: string;
+    late: string;
+    earlyDeparture: string;
+    saveChanges: string;
+    now: string;
   };
 
   // Dashboard
@@ -152,6 +189,17 @@ export interface NurseTranslations {
     openPage: string;
     terminalId: string;
     activeSession: string;
+    viewAll: string;
+    viewPatients: string;
+    viewMedications: string;
+    viewActivities: string;
+    viewCensus: string;
+    selectPatientFirstRequired: string;
+    selectPatientFirst: string;
+    loadingAppointments: string;
+    noCompletedAppointments: string;
+    confirmBroadcastCodeBlue: string;
+    broadcastingCodeBlue: string;
   };
 
   // Medications Page
@@ -193,6 +241,18 @@ export interface NurseTranslations {
     statusDueSoon: string;
     statusMissed: string;
     statusScheduled: string;
+    tabLogHistory: string;
+    allDoctors: string;
+    statusUpcoming: string;
+    statusDue: string;
+    statusGiven: string;
+    statusMissedDelayed: string;
+    btnGive: string;
+    btnMiss: string;
+    btnLog: string;
+    btnLogDose: string;
+    btnSaveLog: string;
+    btnDownloadPrescription: string;
   };
 
   // Vitals Page
@@ -248,6 +308,13 @@ export interface NurseTranslations {
     btnUpdate: string;
     btnDelete: string;
     btnView: string;
+    statusNormal: string;
+    statusCriticalWatchlist: string;
+    statusPending: string;
+    statusAbnormal: string;
+    btnUpdatePatientVitals: string;
+    btnUpdateVitalRecord: string;
+    btnRecordVitals: string;
   };
 
   // Tasks Page
@@ -277,6 +344,31 @@ export interface NurseTranslations {
     thActions: string;
     btnMarkComplete: string;
     btnMarkDelayed: string;
+    tabDailyTasks: string;
+    tabTasksHistory: string;
+    btnAdvanceFilter: string;
+    advanceTaskFilters: string;
+    btnResetDefaults: string;
+    dateFilter: string;
+    priorityLabel: string;
+    sortByLabel: string;
+    sortPriorityDesc: string;
+    sortPriorityAsc: string;
+    sortDueDateDesc: string;
+    sortDueDateAsc: string;
+    sortCreatedDesc: string;
+    sortCreatedAsc: string;
+    sortStatusDesc: string;
+    sortStatusAsc: string;
+    filterTypeLabel: string;
+    typeDressing: string;
+    typeLabSample: string;
+    typeVitalsCheck: string;
+    typeMedication: string;
+    typeMonitorPatient: string;
+    typeMonitorIv: string;
+    btnComplete: string;
+    statusDelayed: string;
   };
 
   // Shifts Page
@@ -311,6 +403,55 @@ export interface NurseTranslations {
     saveHandoverNote: string;
     supervisorNote: string;
     activeShiftSynced: string;
+    weeklyStaffSchedule: string;
+    activeSlots: string;
+    weeklyScheduleSubtitle: string;
+    activeShiftLabel: string;
+    offDutyRest: string;
+    assignedStaffProfile: string;
+    staffName: string;
+    staffIdCode: string;
+    nurseIdCode: string;
+    departmentUnit: string;
+    roleLabel: string;
+    assignedShiftLabel: string;
+    shiftTimingLabel: string;
+    checkedInTime: string;
+    checkedOutTime: string;
+    totalWorkHours: string;
+    earlyLogin: string;
+    lateLogin: string;
+    onTimeLogin: string;
+    earlyLogout: string;
+    onTimeLogout: string;
+    activeSession: string;
+    liveBadge: string;
+    btnCheckIn: string;
+    btnCheckOut: string;
+    tabScheduledShifts: string;
+    tabAttendanceLog: string;
+    tabHandoverNotes: string;
+    btnScheduleShift: string;
+    btnAddHandoverNote: string;
+    btnCheckInStart: string;
+    btnCheckOutEnd: string;
+    allShifts: string;
+    selectShift: string;
+    selectRelievingNurse: string;
+    selectPatient: string;
+    selectIncomingNurse: string;
+    searchShiftsPlaceholder: string;
+    searchAttendancePlaceholder: string;
+    noAttendanceRecords: string;
+    days: {
+      Mon: string;
+      Tue: string;
+      Wed: string;
+      Thu: string;
+      Fri: string;
+      Sat: string;
+      Sun: string;
+    };
   };
 
   // Lab Page
@@ -347,6 +488,20 @@ export interface NurseTranslations {
     thResult: string;
     thDate: string;
     btnViewDetails: string;
+    priorityLabel: string;
+    statusLabel: string;
+    allStatuses: string;
+    priorityStat: string;
+    statusPendingOrdered: string;
+    statusCollected: string;
+    statusInTransit: string;
+    statusInProgress: string;
+    btnTrack: string;
+    btnTrackSample: string;
+    btnReport: string;
+    btnDispatchToLab: string;
+    btnPrintSpecimen: string;
+    btnConfirmRegisterSample: string;
   };
 
   // Communication Page
@@ -367,6 +522,49 @@ export interface NurseTranslations {
     channelPhysicians: string;
     channelStaff: string;
     channelEmergency: string;
+    tabPatientUpdates: string;
+    tabEmergencyAlerts: string;
+    activePatient: string;
+    physicianCommSubtitlePrefix: string;
+    updatesTableTitle: string;
+    clinicalStatusUpdatesFor: string;
+    btnRecordPatientUpdate: string;
+    btnFetchUpdates: string;
+    allSeverities: string;
+    severityNormal: string;
+    severityWarning: string;
+    severityCritical: string;
+    searchUpdatesPlaceholder: string;
+    noUpdatesTitle: string;
+    noUpdatesDescPrefix: string;
+    btnRecordClinicalUpdate: string;
+    thUpdateId: string;
+    thPatient: string;
+    thUpdateType: string;
+    thSeverity: string;
+    thMessage: string;
+    thRecordedBy: string;
+    thCreatedAt: string;
+    thAction: string;
+    alertsTableTitle: string;
+    btnEmergencyAlert: string;
+    btnRefetchAlerts: string;
+    allPatients: string;
+    selectedPatient: string;
+    statusAcknowledged: string;
+    severityNormalRoutine: string;
+    severityWarningElevated: string;
+    severityCriticalUrgent: string;
+    typeStatusUpdate: string;
+    typeClinicalObservation: string;
+    typeDoctorCommunication: string;
+    typeMedicationNote: string;
+    typePostOpCheck: string;
+    selectAppt: string;
+    btnBroadcastAlert: string;
+    btnBroadcastAlertTo: string;
+    btnDeleteAlert: string;
+    btnCodeBlueQuick: string;
   };
 }
 
@@ -396,6 +594,43 @@ export const englishTranslations: NurseTranslations = {
     date: 'Date',
     time: 'Time',
     none: 'None',
+    close: 'Close',
+    allStatus: 'All Status',
+    reset: 'Reset',
+    resetFilters: 'Reset Filters',
+    clearFilters: 'Clear Filters',
+    retry: 'Retry',
+    filter: 'Filter:',
+    today: 'Today',
+    allDates: 'All Dates',
+    allGenders: 'All Genders',
+    male: 'Male',
+    female: 'Female',
+    other: 'Other',
+    allBloodGroups: 'All Blood Groups',
+    allPriorities: 'All Priorities',
+    high: 'High',
+    medium: 'Medium',
+    low: 'Low',
+    pending: 'Pending',
+    completed: 'Completed',
+    active: 'Active',
+    normal: 'Normal',
+    warning: 'Warning',
+    critical: 'Critical',
+    urgent: 'Urgent',
+    inProgress: 'In Progress',
+    accepted: 'Accepted',
+    rejected: 'Rejected',
+    approved: 'Approved',
+    deleted: 'Deleted',
+    absent: 'Absent',
+    scheduled: 'Scheduled',
+    present: 'Present',
+    late: 'Late',
+    earlyDeparture: 'Early Departure',
+    saveChanges: 'Save Changes',
+    now: 'Now',
   },
   dashboard: {
     stationTitle: 'Nurse Station & Clinical Inpatient Workspace',
@@ -521,6 +756,17 @@ export const englishTranslations: NurseTranslations = {
     openPage: 'Open page',
     terminalId: 'Nurse Station Terminal: #NS-04',
     activeSession: 'Active Session',
+    viewAll: 'All',
+    viewPatients: 'Patients',
+    viewMedications: 'Meds',
+    viewActivities: 'Activity',
+    viewCensus: 'Census',
+    selectPatientFirstRequired: '-- Select Patient First (Required) --',
+    selectPatientFirst: '-- Select Patient First --',
+    loadingAppointments: 'Loading appointments...',
+    noCompletedAppointments: '-- No completed appointments found for this patient --',
+    confirmBroadcastCodeBlue: 'Confirm & Broadcast Code Blue',
+    broadcastingCodeBlue: 'Broadcasting Code Blue...',
   },
   medications: {
     pageTitle: 'Medication Management Station',
@@ -560,6 +806,18 @@ export const englishTranslations: NurseTranslations = {
     statusDueSoon: 'Due Soon',
     statusMissed: 'Missed',
     statusScheduled: 'Scheduled',
+    tabLogHistory: 'Medication Log History',
+    allDoctors: 'All Doctors',
+    statusUpcoming: 'Upcoming',
+    statusDue: 'Due',
+    statusGiven: 'Given (Administered)',
+    statusMissedDelayed: 'Missed / Delayed',
+    btnGive: 'Give',
+    btnMiss: 'Miss',
+    btnLog: 'Log',
+    btnLogDose: 'Log Dose',
+    btnSaveLog: 'Save Administration Log',
+    btnDownloadPrescription: 'Download Prescription',
   },
   vitals: {
     pageTitle: 'Vitals Monitoring',
@@ -612,6 +870,13 @@ export const englishTranslations: NurseTranslations = {
     btnUpdate: 'Update',
     btnDelete: 'Delete',
     btnView: 'View',
+    statusNormal: 'Normal',
+    statusCriticalWatchlist: 'Critical Watchlist',
+    statusPending: 'Pending',
+    statusAbnormal: 'Abnormal',
+    btnUpdatePatientVitals: 'Update Patient Vitals',
+    btnUpdateVitalRecord: 'Update Vital Record',
+    btnRecordVitals: 'Record Vitals',
   },
   tasks: {
     pageTitle: 'Daily Nursing Tasks',
@@ -639,6 +904,31 @@ export const englishTranslations: NurseTranslations = {
     thActions: 'Actions',
     btnMarkComplete: 'Done',
     btnMarkDelayed: 'Delay',
+    tabDailyTasks: 'Daily Tasks',
+    tabTasksHistory: 'Tasks History',
+    btnAdvanceFilter: 'Advance Filter',
+    advanceTaskFilters: 'Advance Task Filters',
+    btnResetDefaults: 'Reset Defaults',
+    dateFilter: 'Date Filter',
+    priorityLabel: 'Priority',
+    sortByLabel: 'Sort By',
+    sortPriorityDesc: 'Priority (Desc)',
+    sortPriorityAsc: 'Priority (Asc)',
+    sortDueDateDesc: 'Scheduled Date (Desc)',
+    sortDueDateAsc: 'Scheduled Date (Asc)',
+    sortCreatedDesc: 'Created Time (Desc)',
+    sortCreatedAsc: 'Created Time (Asc)',
+    sortStatusDesc: 'Status (Desc)',
+    sortStatusAsc: 'Status (Asc)',
+    filterTypeLabel: 'Filter Type:',
+    typeDressing: 'Dressing',
+    typeLabSample: 'Lab Sample Collection',
+    typeVitalsCheck: 'Vitals Check',
+    typeMedication: 'Medication',
+    typeMonitorPatient: 'Monitor Patient',
+    typeMonitorIv: 'Monitor IV',
+    btnComplete: 'Complete',
+    statusDelayed: 'Delayed',
   },
   shifts: {
     pageTitle: 'Nurse Shift Management',
@@ -671,6 +961,55 @@ export const englishTranslations: NurseTranslations = {
     saveHandoverNote: 'Save & Dispatch Handover Note',
     supervisorNote: 'Supervisor Note',
     activeShiftSynced: 'Active Shift Synced',
+    weeklyStaffSchedule: 'Weekly Staff Schedule',
+    activeSlots: 'active slots',
+    weeklyScheduleSubtitle: 'Weekly duty schedule and ward roster for your nursing profile',
+    activeShiftLabel: 'Active Shift:',
+    offDutyRest: 'Off Duty / Rest',
+    assignedStaffProfile: 'Assigned Staff Details & Duty Profile',
+    staffName: 'Staff Name',
+    staffIdCode: 'Staff ID / Code',
+    nurseIdCode: 'Nurse ID / Code',
+    departmentUnit: 'Department / Unit',
+    roleLabel: 'Role',
+    assignedShiftLabel: 'Assigned Shift',
+    shiftTimingLabel: 'Shift Timing',
+    checkedInTime: 'Checked-In Time',
+    checkedOutTime: 'Checked-Out Time',
+    totalWorkHours: 'Total Work Hours',
+    earlyLogin: 'Early Login',
+    lateLogin: 'Late Login',
+    onTimeLogin: 'On-Time Login',
+    earlyLogout: 'Early Logout',
+    onTimeLogout: 'On-Time Logout',
+    activeSession: 'Active Session',
+    liveBadge: 'Live',
+    btnCheckIn: 'Check In',
+    btnCheckOut: 'Check Out',
+    tabScheduledShifts: 'Scheduled Shifts',
+    tabAttendanceLog: 'Attendance Log & Check-In History',
+    tabHandoverNotes: 'Handover Notes',
+    btnScheduleShift: 'Schedule Shift',
+    btnAddHandoverNote: 'Add Handover Note',
+    btnCheckInStart: 'Check In (Start Duty)',
+    btnCheckOutEnd: 'Check Out (End Duty)',
+    allShifts: 'All Shifts',
+    selectShift: 'Select shift...',
+    selectRelievingNurse: 'Select relieving nurse (optional)...',
+    selectPatient: 'Select patient...',
+    selectIncomingNurse: 'Select incoming nurse...',
+    searchShiftsPlaceholder: 'Search shifts, ward...',
+    searchAttendancePlaceholder: 'Search date, remarks, status...',
+    noAttendanceRecords: 'No attendance records found.',
+    days: {
+      Mon: 'Monday',
+      Tue: 'Tuesday',
+      Wed: 'Wednesday',
+      Thu: 'Thursday',
+      Fri: 'Friday',
+      Sat: 'Saturday',
+      Sun: 'Sunday',
+    },
   },
   lab: {
     pageTitle: 'Lab & Diagnostic Reports',
@@ -705,6 +1044,20 @@ export const englishTranslations: NurseTranslations = {
     thResult: 'Result / Findings',
     thDate: 'Date',
     btnViewDetails: 'View Details',
+    priorityLabel: 'Priority',
+    statusLabel: 'Status',
+    allStatuses: 'All Statuses',
+    priorityStat: 'STAT / Critical',
+    statusPendingOrdered: 'Pending / Ordered',
+    statusCollected: 'Collected',
+    statusInTransit: 'In Transit',
+    statusInProgress: 'In Progress',
+    btnTrack: 'Track',
+    btnTrackSample: 'Track Sample',
+    btnReport: 'Report',
+    btnDispatchToLab: 'Dispatch to Lab',
+    btnPrintSpecimen: 'Print Specimen Details',
+    btnConfirmRegisterSample: 'Confirm & Register Sample',
   },
   communication: {
     pageTitle: 'Nurse Clinical Communication',
@@ -723,6 +1076,49 @@ export const englishTranslations: NurseTranslations = {
     channelPhysicians: 'Physicians Team',
     channelStaff: 'Duty Nursing Staff',
     channelEmergency: 'Emergency & ICU Care',
+    tabPatientUpdates: 'Patient Record Updates',
+    tabEmergencyAlerts: 'Emergency Alerts',
+    activePatient: 'ACTIVE PATIENT',
+    physicianCommSubtitlePrefix: 'Transmit non-emergency handoff note or query for',
+    updatesTableTitle: 'Patient Record Updates Table',
+    clinicalStatusUpdatesFor: 'Clinical status updates for',
+    btnRecordPatientUpdate: 'Record Patient Update',
+    btnFetchUpdates: 'Fetch Updates',
+    allSeverities: 'All Severities',
+    severityNormal: 'NORMAL',
+    severityWarning: 'WARNING',
+    severityCritical: 'CRITICAL',
+    searchUpdatesPlaceholder: 'Search by update ID, type, message, or nurse...',
+    noUpdatesTitle: 'No Patient Record Updates Found',
+    noUpdatesDescPrefix: 'No clinical updates have been logged yet for',
+    btnRecordClinicalUpdate: 'Record Patient Clinical Update',
+    thUpdateId: 'Update ID',
+    thPatient: 'Patient',
+    thUpdateType: 'Update Type',
+    thSeverity: 'Severity',
+    thMessage: 'Clinical Update Message',
+    thRecordedBy: 'Recorded By',
+    thCreatedAt: 'Created At',
+    thAction: 'Action',
+    alertsTableTitle: 'Emergency Alerts Log Table',
+    btnEmergencyAlert: 'Emergency Alert',
+    btnRefetchAlerts: 'Refetch',
+    allPatients: 'All Patients',
+    selectedPatient: 'Selected Patient',
+    statusAcknowledged: 'Acknowledged',
+    severityNormalRoutine: 'Normal / Routine',
+    severityWarningElevated: 'Warning / Elevated',
+    severityCriticalUrgent: 'Critical / Urgent',
+    typeStatusUpdate: 'Status Update',
+    typeClinicalObservation: 'Clinical Observation',
+    typeDoctorCommunication: 'Doctor Communication',
+    typeMedicationNote: 'Medication Note',
+    typePostOpCheck: 'Post-Op Check',
+    selectAppt: 'Select Appt',
+    btnBroadcastAlert: 'Broadcast Alert',
+    btnBroadcastAlertTo: 'Broadcast Alert to',
+    btnDeleteAlert: 'Delete Alert',
+    btnCodeBlueQuick: 'Code Blue Quick',
   },
 };
 
@@ -752,6 +1148,43 @@ export const hindiTranslations: NurseTranslations = {
     date: 'तारीख',
     time: 'समय',
     none: 'कोई नहीं',
+    close: 'बंद करें',
+    allStatus: 'सभी स्थितियाँ',
+    reset: 'रीसेट',
+    resetFilters: 'फ़िल्टर रीसेट करें',
+    clearFilters: 'फ़िल्टर साफ़ करें',
+    retry: 'पुनः प्रयास करें',
+    filter: 'फ़िल्टर:',
+    today: 'आज',
+    allDates: 'सभी तिथियाँ',
+    allGenders: 'सभी लिंग',
+    male: 'पुरुष',
+    female: 'महिला',
+    other: 'अन्य',
+    allBloodGroups: 'सभी ब्लड ग्रुप',
+    allPriorities: 'सभी प्राथमिकताएँ',
+    high: 'उच्च (High)',
+    medium: 'मध्यम (Medium)',
+    low: 'कम (Low)',
+    pending: 'लंबित',
+    completed: 'पूर्ण',
+    active: 'सक्रिय',
+    normal: 'सामान्य',
+    warning: 'चेतावनी',
+    critical: 'गंभीर',
+    urgent: 'अत्यावश्यक',
+    inProgress: 'प्रगति पर',
+    accepted: 'स्वीकृत',
+    rejected: 'अस्वीकृत',
+    approved: 'स्वीकृत (Approved)',
+    deleted: 'हटाया गया',
+    absent: 'अनुपस्थित',
+    scheduled: 'निर्धारित',
+    present: 'उपस्थित',
+    late: 'विलंब से',
+    earlyDeparture: 'जल्दी प्रस्थान',
+    saveChanges: 'परिवर्तन सहेजें',
+    now: 'अभी',
   },
   dashboard: {
     stationTitle: 'नर्स स्टेशन एवं क्लिनिकल इनपेशेंट कार्यक्षेत्र',
@@ -877,6 +1310,17 @@ export const hindiTranslations: NurseTranslations = {
     openPage: 'पेज खोलें',
     terminalId: 'नर्स स्टेशन टर्मिनल: #NS-04',
     activeSession: 'सक्रिय सत्र',
+    viewAll: 'सभी',
+    viewPatients: 'रोगी',
+    viewMedications: 'दवाएं',
+    viewActivities: 'गतिविधि',
+    viewCensus: 'जनगणना',
+    selectPatientFirstRequired: '-- पहले रोगी चुनें (अनिवार्य) --',
+    selectPatientFirst: '-- पहले रोगी चुनें --',
+    loadingAppointments: 'अपॉइंटमेंट लोड हो रहे हैं...',
+    noCompletedAppointments: '-- इस रोगी के लिए कोई पूर्ण अपॉइंटमेंट नहीं मिला --',
+    confirmBroadcastCodeBlue: 'पुष्टि करें और कोड ब्लू प्रसारित करें',
+    broadcastingCodeBlue: 'कोड ब्लू प्रसारित हो रहा है...',
   },
   medications: {
     pageTitle: 'दवा प्रबंधन स्टेशन (Medication Station)',
@@ -916,6 +1360,18 @@ export const hindiTranslations: NurseTranslations = {
     statusDueSoon: 'शीघ्र देय',
     statusMissed: 'छूट गई',
     statusScheduled: 'शेड्यूल किया गया',
+    tabLogHistory: 'दवा लॉग इतिहास',
+    allDoctors: 'सभी डॉक्टर',
+    statusUpcoming: 'आगामी',
+    statusDue: 'देय',
+    statusGiven: 'दी गई (प्रशासित)',
+    statusMissedDelayed: 'छूट गई / विलंबित',
+    btnGive: 'दें',
+    btnMiss: 'छूटी',
+    btnLog: 'लॉग',
+    btnLogDose: 'खुराक लॉग करें',
+    btnSaveLog: 'दवा लॉग सहेजें',
+    btnDownloadPrescription: 'नुस्खा डाउनलोड करें',
   },
   vitals: {
     pageTitle: 'वाइटल्स निगरानी (Vitals Monitoring)',
@@ -968,6 +1424,13 @@ export const hindiTranslations: NurseTranslations = {
     btnUpdate: 'अपडेट करें',
     btnDelete: 'हटाएं',
     btnView: 'देखें',
+    statusNormal: 'सामान्य',
+    statusCriticalWatchlist: 'गंभीर वॉचलिस्ट',
+    statusPending: 'लंबित',
+    statusAbnormal: 'असामान्य',
+    btnUpdatePatientVitals: 'रोगी वाइटल्स अपडेट करें',
+    btnUpdateVitalRecord: 'वाइटल रिकॉर्ड अपडेट करें',
+    btnRecordVitals: 'वाइटल्स दर्ज करें',
   },
   tasks: {
     pageTitle: 'दैनिक नर्सिंग कार्य (Nursing Tasks)',
@@ -995,6 +1458,31 @@ export const hindiTranslations: NurseTranslations = {
     thActions: 'कार्रवाई',
     btnMarkComplete: 'पूर्ण करें',
     btnMarkDelayed: 'विलंबित करें',
+    tabDailyTasks: 'दैनिक कार्य',
+    tabTasksHistory: 'कार्य इतिहास',
+    btnAdvanceFilter: 'उन्नत फ़िल्टर',
+    advanceTaskFilters: 'उन्नत कार्य फ़िल्टर',
+    btnResetDefaults: 'डिफ़ॉल्ट रीसेट करें',
+    dateFilter: 'तारीख फ़िल्टर',
+    priorityLabel: 'प्राथमिकता',
+    sortByLabel: 'क्रमबद्ध करें',
+    sortPriorityDesc: 'प्राथमिकता (उच्च से कम)',
+    sortPriorityAsc: 'प्राथमिकता (कम से उच्च)',
+    sortDueDateDesc: 'निर्धारित तिथि (नवीनतम)',
+    sortDueDateAsc: 'निर्धारित तिथि (सबसे पुरानी)',
+    sortCreatedDesc: 'निर्माण समय (नवीनतम)',
+    sortCreatedAsc: 'निर्माण समय (सबसे पुराना)',
+    sortStatusDesc: 'स्थिति (Z-A)',
+    sortStatusAsc: 'स्थिति (A-Z)',
+    filterTypeLabel: 'फ़िल्टर प्रकार:',
+    typeDressing: 'ड्रेसिंग',
+    typeLabSample: 'लैब नमूना संग्रह',
+    typeVitalsCheck: 'वाइटल्स जांच',
+    typeMedication: 'दवा',
+    typeMonitorPatient: 'रोगी निगरानी',
+    typeMonitorIv: 'आईवी (IV) निगरानी',
+    btnComplete: 'पूर्ण करें',
+    statusDelayed: 'विलंबित',
   },
   shifts: {
     pageTitle: 'नर्स शिफ्ट प्रबंधन (Shift Management)',
@@ -1027,6 +1515,55 @@ export const hindiTranslations: NurseTranslations = {
     saveHandoverNote: 'हैंडओवर नोट सहेजें व भेजें',
     supervisorNote: 'पर्यवेक्षक नोट',
     activeShiftSynced: 'सक्रिय शिफ्ट सिंक हुई',
+    weeklyStaffSchedule: 'साप्ताहिक स्टाफ शेड्यूल',
+    activeSlots: 'सक्रिय स्लॉट',
+    weeklyScheduleSubtitle: 'आपकी नर्सिंग प्रोफ़ाइल के लिए साप्ताहिक ड्यूटी शेड्यूल और वार्ड रोस्टर',
+    activeShiftLabel: 'सक्रिय शिफ्ट:',
+    offDutyRest: 'ऑफ़ ड्यूटी / विश्राम',
+    assignedStaffProfile: 'सौंपे गए स्टाफ विवरण एवं ड्यूटी प्रोफ़ाइल',
+    staffName: 'स्टाफ का नाम',
+    staffIdCode: 'स्टाफ आईडी / कोड',
+    nurseIdCode: 'नर्स आईडी / कोड',
+    departmentUnit: 'विभाग / यूनिट',
+    roleLabel: 'भूमिका',
+    assignedShiftLabel: 'निर्धारित शिफ्ट',
+    shiftTimingLabel: 'शिफ्ट समय',
+    checkedInTime: 'चेक-इन समय',
+    checkedOutTime: 'चेक-आउट समय',
+    totalWorkHours: 'कुल कार्य घंटे',
+    earlyLogin: 'जल्दी लॉगिन',
+    lateLogin: 'विलंबित लॉगिन',
+    onTimeLogin: 'समय पर लॉगिन',
+    earlyLogout: 'जल्दी लॉगआउट',
+    onTimeLogout: 'समय पर लॉगआउट',
+    activeSession: 'सक्रिय सत्र',
+    liveBadge: 'लाइव',
+    btnCheckIn: 'चेक इन',
+    btnCheckOut: 'चेक आउट',
+    tabScheduledShifts: 'निर्धारित शिफ्ट',
+    tabAttendanceLog: 'उपस्थिति लॉग एवं चेक-इन इतिहास',
+    tabHandoverNotes: 'हैंडओवर नोट्स',
+    btnScheduleShift: 'शिफ्ट शेड्यूल करें',
+    btnAddHandoverNote: 'हैंडओवर नोट जोड़ें',
+    btnCheckInStart: 'चेक इन (ड्यूटी शुरू करें)',
+    btnCheckOutEnd: 'चेक आउट (ड्यूटी समाप्त करें)',
+    allShifts: 'सभी शिफ्ट',
+    selectShift: 'शिफ्ट चुनें...',
+    selectRelievingNurse: 'रिलीविंग नर्स चुनें (वैकल्पिक)...',
+    selectPatient: 'रोगी चुनें...',
+    selectIncomingNurse: 'आने वाली नर्स चुनें...',
+    searchShiftsPlaceholder: 'शिफ्ट, वार्ड खोजें...',
+    searchAttendancePlaceholder: 'तारीख, टिप्पणी, स्थिति खोजें...',
+    noAttendanceRecords: 'कोई उपस्थिति रिकॉर्ड नहीं मिला।',
+    days: {
+      Mon: 'सोमवार',
+      Tue: 'मंगलवार',
+      Wed: 'बुधवार',
+      Thu: 'गुरुवार',
+      Fri: 'शुक्रवार',
+      Sat: 'शनिवार',
+      Sun: 'रविवार',
+    },
   },
   lab: {
     pageTitle: 'लैब और डायग्नोस्टिक रिपोर्ट',
@@ -1061,6 +1598,20 @@ export const hindiTranslations: NurseTranslations = {
     thResult: 'परिणाम / निष्कर्ष',
     thDate: 'दिनांक',
     btnViewDetails: 'विवरण देखें',
+    priorityLabel: 'प्राथमिकता',
+    statusLabel: 'स्थिति',
+    allStatuses: 'सभी स्थितियाँ',
+    priorityStat: 'STAT / गंभीर',
+    statusPendingOrdered: 'लंबित / ऑर्डर किया गया',
+    statusCollected: 'एकत्रित',
+    statusInTransit: 'पारगमन में',
+    statusInProgress: 'प्रगति पर',
+    btnTrack: 'ट्रैक करें',
+    btnTrackSample: 'नमूना ट्रैक करें',
+    btnReport: 'रिपोर्ट',
+    btnDispatchToLab: 'लैब को भेजें',
+    btnPrintSpecimen: 'नमूना विवरण प्रिंट करें',
+    btnConfirmRegisterSample: 'पुष्टि करें और नमूना दर्ज करें',
   },
   communication: {
     pageTitle: 'नर्स क्लिनिकल संचार',
@@ -1079,6 +1630,49 @@ export const hindiTranslations: NurseTranslations = {
     channelPhysicians: 'चिकित्सक टीम',
     channelStaff: 'ड्यूटी नर्सिंग स्टाफ',
     channelEmergency: 'आपातकालीन एवं आईसीयू केयर',
+    tabPatientUpdates: 'रोगी रिकॉर्ड अपडेट',
+    tabEmergencyAlerts: 'आपातकालीन अलर्ट',
+    activePatient: 'सक्रिय रोगी',
+    physicianCommSubtitlePrefix: 'गैर-आपातकालीन हैंडऑफ़ नोट या प्रश्न भेजें:',
+    updatesTableTitle: 'रोगी रिकॉर्ड अपडेट तालिका',
+    clinicalStatusUpdatesFor: 'क्लिनिकल स्थिति अपडेट:',
+    btnRecordPatientUpdate: 'रोगी अपडेट दर्ज करें',
+    btnFetchUpdates: 'अपडेट लाएं',
+    allSeverities: 'सभी गंभीरता स्तर',
+    severityNormal: 'सामान्य (NORMAL)',
+    severityWarning: 'चेतावनी (WARNING)',
+    severityCritical: 'गंभीर (CRITICAL)',
+    searchUpdatesPlaceholder: 'अपडेट आईडी, प्रकार, संदेश या नर्स द्वारा खोजें...',
+    noUpdatesTitle: 'कोई रोगी रिकॉर्ड अपडेट नहीं मिला',
+    noUpdatesDescPrefix: 'अभी तक कोई क्लिनिकल अपडेट दर्ज नहीं किया गया है:',
+    btnRecordClinicalUpdate: 'रोगी क्लिनिकल अपडेट दर्ज करें',
+    thUpdateId: 'अपडेट आईडी',
+    thPatient: 'रोगी',
+    thUpdateType: 'अपडेट प्रकार',
+    thSeverity: 'गंभीरता',
+    thMessage: 'क्लिनिकल अपडेट संदेश',
+    thRecordedBy: 'द्वारा दर्ज',
+    thCreatedAt: 'बनाया गया समय',
+    thAction: 'कार्रवाई',
+    alertsTableTitle: 'आपातकालीन अलर्ट लॉग तालिका',
+    btnEmergencyAlert: 'आपातकालीन अलर्ट',
+    btnRefetchAlerts: 'पुनः प्राप्त करें',
+    allPatients: 'सभी रोगी',
+    selectedPatient: 'चयनित रोगी',
+    statusAcknowledged: 'स्वीकृत (Acknowledged)',
+    severityNormalRoutine: 'सामान्य / नियमित',
+    severityWarningElevated: 'चेतावनी / बढ़ा हुआ',
+    severityCriticalUrgent: 'गंभीर / अत्यावश्यक',
+    typeStatusUpdate: 'स्थिति अपडेट',
+    typeClinicalObservation: 'क्लिनिकल अवलोकन',
+    typeDoctorCommunication: 'डॉक्टर संचार',
+    typeMedicationNote: 'दवा नोट',
+    typePostOpCheck: 'पोस्ट-ऑप जांच',
+    selectAppt: 'अपॉइंटमेंट चुनें',
+    btnBroadcastAlert: 'अलर्ट प्रसारित करें',
+    btnBroadcastAlertTo: 'अलर्ट भेजें:',
+    btnDeleteAlert: 'अलर्ट हटाएं',
+    btnCodeBlueQuick: 'त्वरित कोड ब्लू',
   },
 };
 
@@ -1108,6 +1702,43 @@ export const marathiTranslations: NurseTranslations = {
     date: 'तारीख',
     time: 'वेळ',
     none: 'काहीही नाही',
+    close: 'बंद करा',
+    allStatus: 'सर्व स्थिती',
+    reset: 'रीसेट',
+    resetFilters: 'फिल्टर रीसेट करा',
+    clearFilters: 'फिल्टर साफ करा',
+    retry: 'पुन्हा प्रयत्न करा',
+    filter: 'फिल्टर:',
+    today: 'आज',
+    allDates: 'सर्व तारखा',
+    allGenders: 'सर्व लिंग',
+    male: 'पुरुष',
+    female: 'महिला',
+    other: 'इतर',
+    allBloodGroups: 'सर्व रक्तगट',
+    allPriorities: 'सर्व प्राधान्ये',
+    high: 'उच्च (High)',
+    medium: 'मध्यम (Medium)',
+    low: 'कमी (Low)',
+    pending: 'प्रलंबित',
+    completed: 'पूर्ण',
+    active: 'सक्रिय',
+    normal: 'सामान्य',
+    warning: 'इशारा',
+    critical: 'गंभीर',
+    urgent: 'तातडीचे',
+    inProgress: 'प्रगतीपथावर',
+    accepted: 'स्वीकृत',
+    rejected: 'नाकारले',
+    approved: 'मंजूर',
+    deleted: 'हटवलेले',
+    absent: 'अनुपस्थित',
+    scheduled: 'नियोजित',
+    present: 'उपस्थित',
+    late: 'उशिरा',
+    earlyDeparture: 'लवकर प्रस्थान',
+    saveChanges: 'बदल जतन करा',
+    now: 'आता',
   },
   dashboard: {
     stationTitle: 'परिचारिका केंद्र आणि क्लिनिकल इनपेशंट कार्यक्षेत्र',
@@ -1233,6 +1864,17 @@ export const marathiTranslations: NurseTranslations = {
     openPage: 'पृष्ठ उघडा',
     terminalId: 'नर्स स्टेशन टर्मिनल: #NS-04',
     activeSession: 'सक्रिय सत्र',
+    viewAll: 'सर्व',
+    viewPatients: 'रुग्ण',
+    viewMedications: 'औषधे',
+    viewActivities: 'हालचाली',
+    viewCensus: 'जनगणना',
+    selectPatientFirstRequired: '-- प्रथम रुग्ण निवडा (आवश्यक) --',
+    selectPatientFirst: '-- प्रथम रुग्ण निवडा --',
+    loadingAppointments: 'भेटी लोड होत आहेत...',
+    noCompletedAppointments: '-- या रुग्णासाठी कोणतीही पूर्ण झालेली भेट आढळली नाही --',
+    confirmBroadcastCodeBlue: 'पुष्टी करा आणि कोड ब्लू प्रसारित करा',
+    broadcastingCodeBlue: 'कोड ब्लू प्रसारित होत आहे...',
   },
   medications: {
     pageTitle: 'औषध व्यवस्थापन केंद्र (Medication Station)',
@@ -1272,6 +1914,18 @@ export const marathiTranslations: NurseTranslations = {
     statusDueSoon: 'लवकरच देय',
     statusMissed: 'चुकले',
     statusScheduled: 'नियोजित',
+    tabLogHistory: 'औषध लॉग इतिहास',
+    allDoctors: 'सर्व डॉक्टर',
+    statusUpcoming: 'आगामी',
+    statusDue: 'देय',
+    statusGiven: 'दिलेले (प्रशासित)',
+    statusMissedDelayed: 'चुकलेले / उशिरा',
+    btnGive: 'द्या',
+    btnMiss: 'चुकले',
+    btnLog: 'लॉग',
+    btnLogDose: 'डोस लॉग करा',
+    btnSaveLog: 'औषध लॉग जतन करा',
+    btnDownloadPrescription: 'प्रिस्क्रिप्शन डाउनलोड करा',
   },
   vitals: {
     pageTitle: 'व्हायटल्स निरीक्षण (Vitals Monitoring)',
@@ -1324,6 +1978,13 @@ export const marathiTranslations: NurseTranslations = {
     btnUpdate: 'अपडेट करा',
     btnDelete: 'हटवा',
     btnView: 'पहा',
+    statusNormal: 'सामान्य',
+    statusCriticalWatchlist: 'गंभीर वॉचलिस्ट',
+    statusPending: 'प्रलंबित',
+    statusAbnormal: 'असामान्य',
+    btnUpdatePatientVitals: 'रुग्ण व्हायटल्स अपडेट करा',
+    btnUpdateVitalRecord: 'व्हायटल नोंद अपडेट करा',
+    btnRecordVitals: 'व्हायटल्स नोंदवा',
   },
   tasks: {
     pageTitle: 'दैनंदिन परिचारिका कामे (Nursing Tasks)',
@@ -1351,6 +2012,31 @@ export const marathiTranslations: NurseTranslations = {
     thActions: 'कृती',
     btnMarkComplete: 'पूर्ण करा',
     btnMarkDelayed: 'उशीर नोंदवा',
+    tabDailyTasks: 'दैनंदिन कामे',
+    tabTasksHistory: 'कामाचा इतिहास',
+    btnAdvanceFilter: 'प्रगत फिल्टर',
+    advanceTaskFilters: 'प्रगत काम फिल्टर',
+    btnResetDefaults: 'डीफॉल्ट रीसेट करा',
+    dateFilter: 'तारीख फिल्टर',
+    priorityLabel: 'प्राधान्यता',
+    sortByLabel: 'क्रमवारी लावा',
+    sortPriorityDesc: 'प्राधान्यता (जास्त ते कमी)',
+    sortPriorityAsc: 'प्राधान्यता (कमी ते जास्त)',
+    sortDueDateDesc: 'नियोजित तारीख (नवीनतम)',
+    sortDueDateAsc: 'नियोजित तारीख (सर्वात जुनी)',
+    sortCreatedDesc: 'निर्मिती वेळ (नवीनतम)',
+    sortCreatedAsc: 'निर्मिती वेळ (सर्वात जुनी)',
+    sortStatusDesc: 'स्थिती (Z-A)',
+    sortStatusAsc: 'स्थिती (A-Z)',
+    filterTypeLabel: 'फिल्टर प्रकार:',
+    typeDressing: 'ड्रेसिंग',
+    typeLabSample: 'लॅब नमुना संकलन',
+    typeVitalsCheck: 'व्हायटल्स तपासणी',
+    typeMedication: 'औषध',
+    typeMonitorPatient: 'रुग्ण निरीक्षण',
+    typeMonitorIv: 'आयव्ही (IV) निरीक्षण',
+    btnComplete: 'पूर्ण करा',
+    statusDelayed: 'उशिरा',
   },
   shifts: {
     pageTitle: 'शिफ्ट व्यवस्थापन (Shift Management)',
@@ -1383,6 +2069,55 @@ export const marathiTranslations: NurseTranslations = {
     saveHandoverNote: 'हँडओव्हर नोंद जतन करा व पाठवा',
     supervisorNote: 'पर्यवेक्षक नोंद',
     activeShiftSynced: 'सक्रिय शिफ्ट सिंक झाली',
+    weeklyStaffSchedule: 'साप्ताहिक कर्मचारी वेळापत्रक',
+    activeSlots: 'सक्रिय स्लॉट्स',
+    weeklyScheduleSubtitle: 'तुमच्या नर्सिंग प्रोफाइलसाठी साप्ताहिक ड्युटी वेळापत्रक आणि वॉर्ड रोस्टर',
+    activeShiftLabel: 'सक्रिय शिफ्ट:',
+    offDutyRest: 'ड्युटी नाही / विश्रांती',
+    assignedStaffProfile: 'नेमून दिलेले कर्मचारी तपशील आणि ड्युटी प्रोफाइल',
+    staffName: 'कर्मचाऱ्याचे नाव',
+    staffIdCode: 'कर्मचारी आयडी / कोड',
+    nurseIdCode: 'परिचारिका आयडी / कोड',
+    departmentUnit: 'विभाग / युनिट',
+    roleLabel: 'भूमिका',
+    assignedShiftLabel: 'नियोजित शिफ्ट',
+    shiftTimingLabel: 'शिफ्टची वेळ',
+    checkedInTime: 'चेक-इन वेळ',
+    checkedOutTime: 'चेक-आउट वेळ',
+    totalWorkHours: 'एकूण कामाचे तास',
+    earlyLogin: 'लवकर लॉगिन',
+    lateLogin: 'उशिरा लॉगिन',
+    onTimeLogin: 'वेळेवर लॉगिन',
+    earlyLogout: 'लवकर लॉगआउट',
+    onTimeLogout: 'वेळेवर लॉगआउट',
+    activeSession: 'सक्रिय सत्र',
+    liveBadge: 'थेट',
+    btnCheckIn: 'चेक इन',
+    btnCheckOut: 'चेक आउट',
+    tabScheduledShifts: 'नियोजित शिफ्ट्स',
+    tabAttendanceLog: 'हजेरी लॉग आणि चेक-इन इतिहास',
+    tabHandoverNotes: 'हँडओव्हर नोंदी',
+    btnScheduleShift: 'शिफ्ट नियोजित करा',
+    btnAddHandoverNote: 'हँडओव्हर नोंद जोडा',
+    btnCheckInStart: 'चेक इन (ड्युटी सुरू करा)',
+    btnCheckOutEnd: 'चेक आउट (ड्युटी समाप्त करा)',
+    allShifts: 'सर्व शिफ्ट्स',
+    selectShift: 'शिफ्ट निवडा...',
+    selectRelievingNurse: 'रिलीव्हिंग परिचारिका निवडा (पर्यायी)...',
+    selectPatient: 'रुग्ण निवडा...',
+    selectIncomingNurse: 'येणारी परिचारिका निवडा...',
+    searchShiftsPlaceholder: 'शिफ्ट, वॉर्ड शोधा...',
+    searchAttendancePlaceholder: 'तारीख, शेरा, स्थिती शोधा...',
+    noAttendanceRecords: 'कोणत्याही हजेरीच्या नोंदी आढळल्या नाहीत.',
+    days: {
+      Mon: 'सोमवार',
+      Tue: 'मंगळवार',
+      Wed: 'बुधवार',
+      Thu: 'गुरुवार',
+      Fri: 'शुक्रवार',
+      Sat: 'शनिवार',
+      Sun: 'रविवार',
+    },
   },
   lab: {
     pageTitle: 'लॅब आणि तपासणी अहवाल',
@@ -1417,6 +2152,20 @@ export const marathiTranslations: NurseTranslations = {
     thResult: 'निकाल / निष्कर्ष',
     thDate: 'दिनांक',
     btnViewDetails: 'तपशील पहा',
+    priorityLabel: 'प्राधान्यता',
+    statusLabel: 'स्थिती',
+    allStatuses: 'सर्व स्थिती',
+    priorityStat: 'STAT / गंभीर',
+    statusPendingOrdered: 'प्रलंबित / ऑर्डर केलेले',
+    statusCollected: 'संकलित',
+    statusInTransit: 'प्रवासात',
+    statusInProgress: 'प्रगतीपथावर',
+    btnTrack: 'ट्रॅक करा',
+    btnTrackSample: 'नमुना ट्रॅक करा',
+    btnReport: 'अहवाल',
+    btnDispatchToLab: 'लॅबकडे पाठवा',
+    btnPrintSpecimen: 'नमुना तपशील प्रिंट करा',
+    btnConfirmRegisterSample: 'पुष्टी करा आणि नमुना नोंदवा',
   },
   communication: {
     pageTitle: 'परिचारिका क्लिनिकल संवाद',
@@ -1435,5 +2184,48 @@ export const marathiTranslations: NurseTranslations = {
     channelPhysicians: 'वैद्यकीय डॉक्टर पथक',
     channelStaff: 'ड्युटी नर्सिंग कर्मचारी',
     channelEmergency: 'आणीबाणी आणि आयसीयू विभाग',
+    tabPatientUpdates: 'रुग्ण नोंद अद्यतने',
+    tabEmergencyAlerts: 'आणीबाणी सूचना',
+    activePatient: 'सक्रिय रुग्ण',
+    physicianCommSubtitlePrefix: 'गैर-आणीबाणी हँडऑफ नोंद किंवा शंका पाठवा:',
+    updatesTableTitle: 'रुग्ण नोंद अद्यतने तक्ता',
+    clinicalStatusUpdatesFor: 'क्लिनिकल स्थिती अद्यतने:',
+    btnRecordPatientUpdate: 'रुग्ण अपडेट नोंदवा',
+    btnFetchUpdates: 'अद्यतने आणा',
+    allSeverities: 'सर्व तीव्रता पातळ्या',
+    severityNormal: 'सामान्य (NORMAL)',
+    severityWarning: 'इशारा (WARNING)',
+    severityCritical: 'गंभीर (CRITICAL)',
+    searchUpdatesPlaceholder: 'अपडेट आयडी, प्रकार, संदेश किंवा परिचारिकानुसार शोधा...',
+    noUpdatesTitle: 'कोणतेही रुग्ण नोंद अद्यतन सापडले नाही',
+    noUpdatesDescPrefix: 'अद्याप कोणतेही क्लिनिकल अद्यतन नोंदवलेले नाही:',
+    btnRecordClinicalUpdate: 'रुग्ण क्लिनिकल अद्यतन नोंदवा',
+    thUpdateId: 'अपडेट आयडी',
+    thPatient: 'रुग्ण',
+    thUpdateType: 'अपडेट प्रकार',
+    thSeverity: 'तीव्रता',
+    thMessage: 'क्लिनिकल अपडेट संदेश',
+    thRecordedBy: 'नोंदवणारे',
+    thCreatedAt: 'तयार केलेली वेळ',
+    thAction: 'कृती',
+    alertsTableTitle: 'आणीबाणी सूचना लॉग तक्ता',
+    btnEmergencyAlert: 'आणीबाणी सूचना',
+    btnRefetchAlerts: 'पुन्हा आणा',
+    allPatients: 'सर्व रुग्ण',
+    selectedPatient: 'निवडलेला रुग्ण',
+    statusAcknowledged: 'मान्यताप्राप्त (Acknowledged)',
+    severityNormalRoutine: 'सामान्य / नियमित',
+    severityWarningElevated: 'इशारा / वाढलेली',
+    severityCriticalUrgent: 'गंभीर / तातडीचे',
+    typeStatusUpdate: 'स्थिती अद्यतन',
+    typeClinicalObservation: 'क्लिनिकल निरीक्षण',
+    typeDoctorCommunication: 'डॉक्टर संवाद',
+    typeMedicationNote: 'औषध नोंद',
+    typePostOpCheck: 'शस्त्रक्रियेनंतरची तपासणी',
+    selectAppt: 'भेट निवडा',
+    btnBroadcastAlert: 'सूचना प्रसारित करा',
+    btnBroadcastAlertTo: 'सूचना पाठवा:',
+    btnDeleteAlert: 'सूचना हटवा',
+    btnCodeBlueQuick: 'त्वरित कोड ब्लू',
   },
 };

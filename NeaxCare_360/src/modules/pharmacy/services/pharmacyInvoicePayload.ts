@@ -11,6 +11,25 @@ export type PharmacyPaymentMode = (typeof PHARMACY_PAYMENT_MODES)[number];
 
 export type PharmacyPaymentStatusApi = 'paid' | 'pending' | 'cancelled';
 
+export const PHARMACY_INVOICE_CREATE_KEYS = [
+  'patient_id',
+  'prescription_id',
+  'payment_mode',
+  'payment_status',
+  'discount_amount',
+  'discount_percentage',
+  'tax_percentage',
+  'tax_amount',
+  'items',
+] as const;
+
+export const PHARMACY_INVOICE_ITEM_KEYS = [
+  'medicine_id',
+  'quantity',
+  'unit_price',
+  'batch_number',
+] as const;
+
 const PLACEHOLDER_BATCH_VALUES = new Set([
   '',
   '-',
@@ -34,6 +53,7 @@ export interface InvoicePayloadMedicineInput {
 
 export interface InvoicePayloadPatientInput {
   id?: string | number;
+  dbId?: number | string;
   patient_id?: string | number;
   name?: string;
   full_name?: string;
@@ -212,6 +232,7 @@ export function resolvePatientDbId({
 
   if (!partialMatch) return null;
   return (
+    resolvePositiveDbId(partialMatch.dbId) ??
     resolvePositiveDbId(partialMatch.id) ??
     resolvePositiveDbId(partialMatch.patient_id) ??
     (typeof partialMatch.id === 'string' && /^(?:PAT-)?(\d+)$/i.test(partialMatch.id.trim())
@@ -320,7 +341,7 @@ function buildNormalizedItemsAndSubtotal(
     }
 
     const matchedMed = medicines.find(
-      (m) => resolvePositiveDbId(m.dbId) === medId || resolvePositiveDbId(m.id) === medId
+      (m) => resolveMedicineDbId({ medicineId: m.id, medicineName: m.name }, [m]) === medId
     );
 
     const qtyNum = Number(rawItem.quantity ?? 1);
@@ -416,9 +437,9 @@ function buildCommonPayload(input: BuildInvoicePayloadInput): {
     ? Math.max(0, round2(input.discountAmount ?? input.discount))
     : 0;
 
-  if (hasDiscountPct && !hasDiscountAmt) {
+  if (discount_percentage > 0 && discount_amount === 0 && effectiveSubtotal > 0) {
     discount_amount = round2((effectiveSubtotal * discount_percentage) / 100);
-  } else if (!hasDiscountPct && hasDiscountAmt && effectiveSubtotal > 0) {
+  } else if (discount_amount > 0 && discount_percentage === 0 && effectiveSubtotal > 0) {
     discount_percentage = clamp(round2((discount_amount / effectiveSubtotal) * 100), 0, 100);
   }
 
@@ -430,9 +451,9 @@ function buildCommonPayload(input: BuildInvoicePayloadInput): {
   let tax_percentage = hasTaxPct ? clamp(round2(input.taxPercent), 0, 100) : 0;
   let tax_amount = hasTaxAmt ? Math.max(0, round2(input.taxAmount)) : 0;
 
-  if (hasTaxPct && !hasTaxAmt) {
+  if (tax_percentage > 0 && tax_amount === 0 && effectiveSubtotal > 0) {
     tax_amount = round2((effectiveSubtotal * tax_percentage) / 100);
-  } else if (!hasTaxPct && hasTaxAmt && effectiveSubtotal > 0) {
+  } else if (tax_amount > 0 && tax_percentage === 0 && effectiveSubtotal > 0) {
     tax_percentage = clamp(round2((tax_amount / effectiveSubtotal) * 100), 0, 100);
   }
 
@@ -455,11 +476,39 @@ function buildCommonPayload(input: BuildInvoicePayloadInput): {
   };
 }
 
+/**
+ * Picks ONLY the exact keys allowed by Swagger `PharmacyInvoiceCreate` and `PharmacyInvoiceItemCreate`.
+ */
+export function toStrictCreateInvoicePayload(
+  payload: PharmacyInvoiceCreatePayload
+): PharmacyInvoiceCreatePayload {
+  return {
+    patient_id: payload.patient_id ?? null,
+    prescription_id: payload.prescription_id ?? null,
+    payment_mode: payload.payment_mode ?? 'Cash',
+    payment_status: payload.payment_status ?? 'paid',
+    discount_amount: payload.discount_amount ?? 0,
+    discount_percentage: payload.discount_percentage ?? 0,
+    tax_percentage: payload.tax_percentage ?? 0,
+    tax_amount: payload.tax_amount ?? 0,
+    items: (Array.isArray(payload.items) ? payload.items : []).map((it) => ({
+      medicine_id: it.medicine_id,
+      quantity: it.quantity,
+      unit_price: it.unit_price ?? null,
+      batch_number: it.batch_number ?? null,
+    })),
+  };
+}
+
 export function buildCreatePharmacyInvoicePayload(input: BuildInvoicePayloadInput): {
   payload: PharmacyInvoiceCreatePayload;
   errors: string[];
 } {
-  return buildCommonPayload(input);
+  const { payload, errors } = buildCommonPayload(input);
+  return {
+    payload: toStrictCreateInvoicePayload(payload),
+    errors,
+  };
 }
 
 export function buildUpdatePharmacyInvoicePayload(input: BuildInvoicePayloadInput): {

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  PHARMACY_INVOICE_CREATE_KEYS,
+  PHARMACY_INVOICE_ITEM_KEYS,
   buildCreatePharmacyInvoicePayload,
   buildUpdatePharmacyInvoicePayload,
   normalizeInvoicePaymentMode,
@@ -15,12 +17,14 @@ import {
 const sampleMedicines = [
   { id: '12', dbId: 12, name: 'Aspirin 75mg', price: 25.5, batchNumber: '-' },
   { id: 'MED-19', dbId: 19, name: 'Paracetamol 500mg', price: 15, batchNumber: 'BAT-2026-A' },
+  { id: 'MED-13', name: 'Zerodol SP 500mg', price: 600, batchNumber: 'BAT-Z13' },
   { id: '44', dbId: 44, name: 'Amoxicillin 250mg', price: 80, batch_number: 'N/A' },
 ];
 
 const samplePatients = [
   { id: 7, name: 'Kushal Kumar' },
   { id: 21, first_name: 'Reema', last_name: 'Sate' },
+  { id: 'PAT-202611264F3E43', dbId: 22, name: 'Harshal Sule' },
 ];
 
 const samplePrescriptions = [
@@ -99,6 +103,47 @@ test('buildCreatePharmacyInvoicePayload emits exact Swagger PharmacyInvoiceCreat
     items: [
       { medicine_id: 12, quantity: 2, unit_price: 25.5, batch_number: null },
       { medicine_id: 19, quantity: 4, unit_price: 15, batch_number: 'BAT-2026-A' },
+    ],
+  });
+
+  assert.deepEqual(
+    Object.keys(payload).sort(),
+    [...PHARMACY_INVOICE_CREATE_KEYS].sort()
+  );
+  for (const forbiddenKey of ['gst_amount', 'paid_amount', 'payment_method', 'status', 'subtotal', 'total_amount']) {
+    assert.equal(forbiddenKey in payload, false, `Forbidden key '${forbiddenKey}' must not exist in create payload`);
+  }
+  for (const item of payload.items) {
+    assert.deepEqual(Object.keys(item).sort(), [...PHARMACY_INVOICE_ITEM_KEYS].sort());
+  }
+});
+
+test('buildCreatePharmacyInvoicePayload resolves alphanumeric patient code via dbId, prefixed MED-13 batch/price, and zero-placeholder reconciliation', () => {
+  const { payload, errors } = buildCreatePharmacyInvoicePayload({
+    patientName: 'Harshal Sule',
+    paymentMethod: 'Cash',
+    paymentStatus: 'Paid',
+    discountPercent: 10,
+    discountAmount: 0,
+    taxPercent: 0,
+    taxAmount: 30,
+    items: [{ medicineId: 'MED-13', medicineName: 'Zerodol SP 500mg', quantity: 1 }],
+    patients: samplePatients,
+    medicines: sampleMedicines,
+  });
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual(payload, {
+    patient_id: 22,
+    prescription_id: null,
+    payment_mode: 'Cash',
+    payment_status: 'paid',
+    discount_amount: 60,
+    discount_percentage: 10,
+    tax_percentage: 5,
+    tax_amount: 30,
+    items: [
+      { medicine_id: 13, quantity: 1, unit_price: 600, batch_number: 'BAT-Z13' },
     ],
   });
 });

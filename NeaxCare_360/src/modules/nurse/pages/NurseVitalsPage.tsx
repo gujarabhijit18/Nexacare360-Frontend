@@ -52,6 +52,7 @@ import {
   clearApiCache,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
+import { buildTodayLatestVitalsMap, getLocalDateKey } from '../services/nurseVitalsDateRules';
 
 export interface PatientOption {
   id: string;
@@ -131,6 +132,16 @@ export function NurseVitalsPage() {
   // Search & Filters for Recorded Vitals Log Table
   const [vitalsSearch, setVitalsSearch] = useState('');
   const [vitalsFilter, setVitalsFilter] = useState<'All' | 'Critical' | 'Normal'>('All');
+  const [todayDateKey, setTodayDateKey] = useState<string>(() => getLocalDateKey());
+
+  // Automatically roll daily vitals view over at midnight
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const nextKey = getLocalDateKey();
+      setTodayDateKey((prev) => (prev === nextKey ? prev : nextKey));
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Record Vital Modal Dialog state
   const [isRecordModalOpen, setIsRecordModalOpen] = useState<boolean>(false);
@@ -600,6 +611,7 @@ export function NurseVitalsPage() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    setTodayDateKey(getLocalDateKey());
     try {
       await Promise.all([loadPatients(), loadNurses()]);
       toast.success('Patient vitals data refreshed.');
@@ -608,17 +620,11 @@ export function NurseVitalsPage() {
     }
   };
 
-  // Map of patient ID -> latest VitalRecord
+  // Map of patient ID -> latest VitalRecord recorded TODAY only (past dates shift to Recorded Vitals Log tab)
   const latestVitalsMap = useMemo(() => {
-    const map = new Map<string, VitalRecord>();
-    vitalsList.forEach(v => {
-      const key1 = String(v.patientId);
-      if (!map.has(key1)) {
-        map.set(key1, v);
-      }
-    });
-    return map;
-  }, [vitalsList]);
+    void todayDateKey;
+    return buildTodayLatestVitalsMap(vitalsList, new Date());
+  }, [vitalsList, todayDateKey]);
 
   // Filtered Patients for the Record Vitals Table
   const filteredPatients = useMemo(() => {
@@ -1356,7 +1362,7 @@ export function NurseVitalsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Filter:</span>
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">{nt.common.filter}</span>
 
               {/* Gender Filter */}
               <select
@@ -1366,10 +1372,10 @@ export function NurseVitalsPage() {
                 title="Filter by Gender"
                 aria-label="Filter by Gender"
               >
-                <option value="All">All Genders</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
+                <option value="All">{nt.common.allGenders}</option>
+                <option value="Male">{nt.common.male}</option>
+                <option value="Female">{nt.common.female}</option>
+                <option value="Other">{nt.common.other}</option>
               </select>
 
               {/* Blood Group Filter */}
@@ -1380,7 +1386,7 @@ export function NurseVitalsPage() {
                 title="Filter by Blood Group"
                 aria-label="Filter by Blood Group"
               >
-                <option value="All">All Blood Groups</option>
+                <option value="All">{nt.common.allBloodGroups}</option>
                 <option value="A+">A+</option>
                 <option value="A-">A-</option>
                 <option value="B+">B+</option>
@@ -1401,7 +1407,7 @@ export function NurseVitalsPage() {
                   }}
                   className="h-8 px-2.5 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-100 dark:bg-slate-800 text-xs font-semibold text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700 transition cursor-pointer"
                 >
-                  Reset
+                  {nt.common.reset}
                 </button>
               )}
             </div>
@@ -1415,7 +1421,7 @@ export function NurseVitalsPage() {
                 <span>{nt.vitals.patientRosterTitle}</span>
               </h4>
               <span className="text-xs text-neutral-500">
-                Inpatient roster with latest vital signs monitoring
+                Daily vitals recorded today • Past dates are available in {nt.vitals.tabVitalsLog}
               </span>
             </div>
 
@@ -1563,7 +1569,7 @@ export function NurseVitalsPage() {
                     if (!latest) {
                       return (
                         <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-neutral-100 dark:bg-slate-800 text-neutral-500 dark:text-slate-400 border border-neutral-200 dark:border-slate-700">
-                          Pending
+                          {nt.vitals.statusPending}
                         </span>
                       );
                     }
@@ -1574,9 +1580,9 @@ export function NurseVitalsPage() {
                       temperature: latest.temperatureF,
                     });
                     return abnormal.length > 0 ? (
-                      <StatusBadge status="Critical" label="Abnormal" />
+                      <StatusBadge status="Critical" label={nt.vitals.statusAbnormal} />
                     ) : (
-                      <StatusBadge status="Completed" label="Normal" />
+                      <StatusBadge status="Completed" label={nt.vitals.statusNormal} />
                     );
                   },
                 },
@@ -1653,7 +1659,7 @@ export function NurseVitalsPage() {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Status:</span>
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">{nt.common.status}:</span>
               <button
                 type="button"
                 onClick={() => setVitalsFilter('All')}
@@ -1676,7 +1682,7 @@ export function NurseVitalsPage() {
                     : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
-                {nt.vitals.presetNormal}
+                {nt.vitals.statusNormal}
               </button>
               <button
                 type="button"
@@ -1688,7 +1694,7 @@ export function NurseVitalsPage() {
                     : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
-                {nt.vitals.criticalWatchlist}
+                {nt.vitals.statusCriticalWatchlist}
               </button>
             </div>
           </div>
@@ -2152,7 +2158,7 @@ export function NurseVitalsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-bold text-neutral-900">
-                      Update Patient Vitals
+                      {nt.vitals.btnUpdatePatientVitals}
                     </h3>
                     {fetchingEditVital && (
                       <span className="flex items-center text-[10px] text-amber-600 gap-1 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-semibold">
@@ -2294,7 +2300,7 @@ export function NurseVitalsPage() {
                   onClick={() => setEditingVital(null)}
                   className="text-neutral-600 hover:text-neutral-900"
                 >
-                  Cancel
+                  {nt.common.cancel}
                 </Button>
                 <Button
                   type="submit"
@@ -2305,12 +2311,12 @@ export function NurseVitalsPage() {
                   {isUpdating ? (
                     <>
                       <Loader2 size={13} className="animate-spin" />
-                      Updating...
+                      {nt.common.loading}
                     </>
                   ) : (
                     <>
                       <Edit size={13} />
-                      Update Vital Record
+                      {nt.vitals.btnUpdateVitalRecord}
                     </>
                   )}
                 </Button>
@@ -2369,7 +2375,7 @@ export function NurseVitalsPage() {
                     title="Update this vital record"
                   >
                     <Edit size={13} className="text-amber-600" />
-                    <span>Update</span>
+                    <span>{nt.vitals.btnUpdate}</span>
                   </Button>
                   <Button
                     type="button"
@@ -2382,7 +2388,7 @@ export function NurseVitalsPage() {
                     title="Delete this vital record"
                   >
                     <Trash2 size={13} className="text-rose-600" />
-                    <span>Delete</span>
+                    <span>{nt.vitals.btnDelete}</span>
                   </Button>
                 </>
               )}

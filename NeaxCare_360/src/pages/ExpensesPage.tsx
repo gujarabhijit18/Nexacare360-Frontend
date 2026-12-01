@@ -83,16 +83,49 @@ import {
     downloadVendorsBulkTemplateApi,
     uploadVendorsBulkApi,
     exportVendorsApi,
+    hasApiAccessToken,
 } from '@/api/api';
+import {
+    isBrowserOffline,
+    isNetworkFailureError,
+    subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+    createTempExpenseId,
+    isTempExpenseId,
+    saveOfflineExpenses,
+    replaceOfflineExpenses,
+    readOfflineExpenses,
+    deleteOfflineExpense,
+    saveOfflineExpenseCategories,
+    replaceOfflineExpenseCategories,
+    readOfflineExpenseCategories,
+    deleteOfflineExpenseCategory,
+    saveOfflineExpenseVendors,
+    replaceOfflineExpenseVendors,
+    readOfflineExpenseVendors,
+    deleteOfflineExpenseVendor,
+    getOfflineMetadata,
+    readScopeSyncQueue,
+    enqueueOfflineMutation,
+    drainOfflineSyncQueue,
+    subscribeOfflineSyncResult,
+    isOfflineScopeAuthenticated,
+    isOfflineVerifiedMode,
+    createTempExpenseCategoryId,
+    isTempExpenseCategoryId,
+    createTempVendorId,
+    isTempVendorId,
+} from '@/offline';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+import {
+    useApiQuery,
+    PageLoadingState,
+    TableLoadingSkeleton,
+    InlineRefreshing,
+    QueryErrorState,
+    EmptyDataState
 } from '@/shared/performance';
 
 
@@ -100,26 +133,54 @@ interface Expense {
     id: string;
     amount: number;
     category: string;
+    category_id?: number;
     date: string;
     description: string;
     status: 'Pending' | 'Paid' | 'Cancelled';
     vendor?: string;
+    vendor_id?: number | null;
+    _offlineSyncStatus?: 'pending' | 'failed';
+    _offlineSyncError?: string;
 }
+
+const isOfflineOrNetworkFailure = (err?: unknown): boolean =>
+    isBrowserOffline() || isNetworkFailureError(err);
+
+const shouldUseOfflineExpenses = (): boolean =>
+    isOfflineScopeAuthenticated() &&
+    (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken());
 
 interface ExpenseCategory {
     id: string;
     name: string;
     description: string;
     status?: 'Active' | 'Inactive';
+    is_active?: boolean;
+    created_at?: string;
+    updated_at?: string;
+    _offlineSyncStatus?: 'pending' | 'failed';
+    _offlineSyncError?: string;
 }
 
 interface Vendor {
     id: string;
-    dbId?: number;
+    dbId?: number | string;
     name: string;
     contact: string;
     status: 'Active' | 'Inactive';
     totalPaid: number;
+    vendor_type?: string;
+    contact_person?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    gst_number?: string;
+    service_type?: string;
+    is_active?: boolean;
+    created_at?: string;
+    updated_at?: string;
+    _offlineSyncStatus?: 'pending' | 'failed';
+    _offlineSyncError?: string;
 }
 
 const formatCurrency = (amount: number) => {
@@ -174,11 +235,7 @@ export const ExpensesPage: React.FC = () => {
     }, []);
 
     // Core State
-    const [expenses, setExpenses] = useState<Expense[]>([
-        { id: 'EXP-101', amount: 4500, category: 'Salary', date: '2026-06-01', description: 'June Payroll Base', status: 'Paid' },
-        { id: 'EXP-102', amount: 850, category: 'Utilities', date: '2026-06-05', description: 'Electric Bill', status: 'Paid', vendor: 'City Energy' },
-        { id: 'EXP-103', amount: 1200, category: 'Maintenance', date: '2026-06-10', description: 'Plumbing repair', status: 'Pending' }
-    ]);
+    const [expenses, setExpenses] = useState<Expense[]>([]);
     const [categories, setCategories] = useState<ExpenseCategory[]>([]);
     const [allCategories, setAllCategories] = useState<ExpenseCategory[]>([]);
     const [vendors, setVendors] = useState<Vendor[]>([]);
@@ -350,10 +407,152 @@ export const ExpensesPage: React.FC = () => {
         return filteredAllVendors.slice(start, start + 10);
     }, [filteredAllVendors, drawerVenPage]);
 
+    const mergeExpenseCategoriesWithQueue = useCallback(async (serverItems: any[]) => {
+        if (!isOfflineScopeAuthenticated()) return serverItems;
+        const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'expense_categories');
+        const cachedAll = await readOfflineExpenseCategories();
+
+        const pendingDeleteIds = new Set(
+            queue.filter((q) => q.action === 'delete' && q.status !== 'failed').map((q) => String(q.localId))
+        );
+        const failedDeleteById = new Map(
+            queue.filter((q) => q.action === 'delete' && q.status === 'failed').map((q) => [String(q.localId), q])
+        );
+        const updateByTargetId = new Map(
+            queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+        );
+        const pendingCreates = queue.filter((q) => q.action === 'create');
+
+        const merged = serverItems
+            .filter((item) => !pendingDeleteIds.has(String(item._localId ?? item.id)))
+            .map((item) => {
+                const itemId = String(item._localId ?? item.id);
+                const failedDelete = failedDeleteById.get(itemId);
+                const pendingUpdate = updateByTargetId.get(itemId);
+                let next = { ...item };
+                if (pendingUpdate) {
+                    const p = pendingUpdate.payload || {};
+                    next = {
+                        ...next,
+                        ...(p.name !== undefined ? { name: p.name } : {}),
+                        ...(p.description !== undefined ? { description: p.description } : {}),
+                        ...(p.is_active !== undefined ? { is_active: p.is_active } : {}),
+                        _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+                        _offlineSyncError: pendingUpdate.error,
+                    };
+                }
+                if (failedDelete) {
+                    next = {
+                        ...next,
+                        _offlineSyncStatus: 'failed',
+                        _offlineSyncError: failedDelete.error || 'Delete synchronization failed',
+                    };
+                }
+                return next;
+            });
+
+        const existingIds = new Set(merged.map((item) => String(item._localId ?? item.id)));
+        for (const [failedId, failedDelete] of failedDeleteById.entries()) {
+            if (existingIds.has(failedId)) continue;
+            const cached = cachedAll.find((c) => String(c._localId ?? c.id) === failedId);
+            if (cached) {
+                merged.push({
+                    ...cached,
+                    _offlineSyncStatus: 'failed',
+                    _offlineSyncError: failedDelete.error || 'Delete synchronization failed',
+                });
+                existingIds.add(failedId);
+            }
+        }
+
+        const localPending: any[] = [];
+        for (const q of pendingCreates) {
+            if (existingIds.has(String(q.localId))) continue;
+            const cached = cachedAll.find(
+                (c) => String(c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+            );
+            const p = q.payload || {};
+            const base = cached || {
+                id: q.localId,
+                _localId: q.localId,
+                name: p.name || '',
+                description: p.description || '',
+                is_active: p.is_active !== false,
+                created_at: new Date(q.createdAt).toISOString(),
+            };
+            localPending.push({
+                ...base,
+                _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+                _offlineSyncError: q.error,
+            });
+        }
+
+        return [...localPending, ...merged];
+    }, []);
+
+    const mapRawExpenseCategoryToFrontend = useCallback((c: any): ExpenseCategory => {
+        const rawId = c._localId ?? c.id;
+        const isActive = c.is_active !== false;
+        return {
+            id: String(rawId).startsWith('CAT-') ? String(rawId) : `CAT-${rawId}`,
+            name: c.name,
+            description: c.description || '—',
+            status: isActive ? 'Active' : 'Inactive',
+            is_active: isActive,
+            created_at: c.created_at,
+            updated_at: c.updated_at,
+            _offlineSyncStatus: c._offlineSyncStatus,
+            _offlineSyncError: c._offlineSyncError,
+        };
+    }, []);
+
     const fetchCategoriesData = useCallback(async (targetPage?: number) => {
-        setLoadingMetadata(true);
+        if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+            setCategories([]);
+            setTotalCategoriesPages(1);
+            setTotalCategoriesCount(0);
+            return;
+        }
+
         const p = targetPage ?? categoriesPage;
+        const loadOfflineCategories = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                setCategories([]);
+                setTotalCategoriesPages(1);
+                setTotalCategoriesCount(0);
+                return;
+            }
+            const cached = await readOfflineExpenseCategories();
+            const merged = await mergeExpenseCategoriesWithQueue(cached);
+            let mapped = merged.map(mapRawExpenseCategoryToFrontend);
+
+            const q = categoriesSearchQuery.trim().toLowerCase();
+            if (q) {
+                mapped = mapped.filter((cat) => cat.name.toLowerCase().includes(q));
+            }
+            if (categoriesStatusFilter !== 'All') {
+                mapped = mapped.filter((cat) => cat.status === categoriesStatusFilter);
+            }
+
+            const totalCount = mapped.length;
+            const pageSize = categoriesPageSize || 20;
+            const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+            const safePage = Math.min(Math.max(1, p), totalPages);
+            const start = (safePage - 1) * pageSize;
+
+            setCategories(mapped.slice(start, start + pageSize));
+            setCategoriesPage(safePage);
+            setTotalCategoriesPages(totalPages);
+            setTotalCategoriesCount(totalCount);
+        };
+
+        setLoadingMetadata(true);
         try {
+            if (shouldUseOfflineExpenses()) {
+                await loadOfflineCategories();
+                return;
+            }
+
             const params: Record<string, any> = { page: p };
             if (categoriesSearchQuery.trim()) params.q = categoriesSearchQuery.trim();
             if (categoriesStatusFilter !== 'All') params.status = categoriesStatusFilter;
@@ -361,83 +560,242 @@ export const ExpensesPage: React.FC = () => {
             const catRes = await listExpenseCategoriesApi(params);
             if (catRes?.success && catRes?.data) {
                 const data = catRes.data;
-                const items = Array.isArray(data) ? data : (data.items || []);
-                const mapped = items.map((c: any) => ({
-                    id: `CAT-${c.id}`,
-                    name: c.name,
-                    description: c.description || '—',
-                    status: c.is_active === false ? 'Inactive' as const : 'Active' as const
-                }));
+                const rawItems = Array.isArray(data) ? data : (data.items || []);
+                const merged = await mergeExpenseCategoriesWithQueue(rawItems);
+
+                const isCompleteUnfilteredPage =
+                    !categoriesSearchQuery.trim() &&
+                    categoriesStatusFilter === 'All' &&
+                    p === 1 &&
+                    (Array.isArray(data) || (data.total ?? rawItems.length) <= rawItems.length);
+                if (isCompleteUnfilteredPage) {
+                    await replaceOfflineExpenseCategories(merged as Record<string, unknown>[]).catch(() => undefined);
+                } else if (merged.length > 0) {
+                    await saveOfflineExpenseCategories(merged as Record<string, unknown>[]).catch(() => undefined);
+                }
+
+                const mapped = merged.map(mapRawExpenseCategoryToFrontend);
                 setCategories(mapped);
 
                 if (!Array.isArray(data)) {
                     setCategoriesPage(data.page || p);
                     setTotalCategoriesPages(data.pages ?? (data as any).total_pages ?? 1);
-                    setTotalCategoriesCount(data.total ?? 0);
-                    setCategoriesPageSize(data.size ?? (data as any).page_size ?? (items.length || 20));
+                    setTotalCategoriesCount(data.total ?? mapped.length);
+                    setCategoriesPageSize(data.size ?? (data as any).page_size ?? (rawItems.length || 20));
                 } else {
                     setCategoriesPage(1);
                     setTotalCategoriesPages(1);
-                    setTotalCategoriesCount(items.length);
-                    setCategoriesPageSize(items.length || 20);
+                    setTotalCategoriesCount(mapped.length);
+                    setCategoriesPageSize(mapped.length || 20);
                 }
+            } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+                await loadOfflineCategories();
             } else {
                 setCategories([]);
                 setTotalCategoriesPages(1);
                 setTotalCategoriesCount(0);
             }
         } catch (err) {
-            console.error('Failed to load expense categories:', err);
-            setCategories([]);
-            setTotalCategoriesPages(1);
-            setTotalCategoriesCount(0);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await loadOfflineCategories();
+            } else {
+                console.error('Failed to load expense categories:', err);
+                setCategories([]);
+                setTotalCategoriesPages(1);
+                setTotalCategoriesCount(0);
+            }
         } finally {
             setLoadingMetadata(false);
         }
-    }, [categoriesPage, categoriesSearchQuery, categoriesStatusFilter]);
+    }, [categoriesPage, categoriesPageSize, categoriesSearchQuery, categoriesStatusFilter, mergeExpenseCategoriesWithQueue, mapRawExpenseCategoryToFrontend]);
+
+    const applyCachedDropdownCategories = useCallback((items: any[], isEditingExp?: Expense | null) => {
+        setDropdownCategories(items);
+        const mapped = items.map((c: any) => ({
+            id: `CAT-${c.id}`,
+            name: c.name,
+            description: c.description || '—',
+            status: c.is_active === false ? 'Inactive' as const : 'Active' as const
+        }));
+        setAllCategories(mapped);
+
+        if (isEditingExp) {
+            const catObj = items.find((c: any) => c.name === isEditingExp.category || (isEditingExp.category_id != null && Number(c.id) === Number(isEditingExp.category_id)));
+            if (catObj) {
+                setSelectedCategoryId(catObj.id);
+            }
+        } else if (items.length > 0) {
+            setSelectedCategoryId(items[0].id);
+        } else {
+            setSelectedCategoryId('');
+        }
+    }, []);
 
     const fetchDropdownCategories = useCallback(async (isEditingExp?: Expense | null) => {
+        if (shouldUseOfflineExpenses()) {
+            const cached = await readOfflineExpenseCategories();
+            if (cached.length > 0) {
+                applyCachedDropdownCategories(cached, isEditingExp);
+            }
+            return;
+        }
         try {
             const res = await listExpenseCategoriesApi({ page: 1, size: 100 });
-            console.log("Categories response:", res);
             if (res?.success && res?.data) {
                 const items = Array.isArray(res.data) ? res.data : (res.data?.items || []);
-                setDropdownCategories(items);
-
-                // Keep allCategories in sync
-                const mapped = items.map((c: any) => ({
-                    id: `CAT-${c.id}`,
-                    name: c.name,
-                    description: c.description || '—',
-                    status: c.is_active === false ? 'Inactive' as const : 'Active' as const
-                }));
-                setAllCategories(mapped);
-
-                if (isEditingExp) {
-                    const catObj = items.find((c: any) => c.name === isEditingExp.category);
-                    if (catObj) {
-                        setSelectedCategoryId(catObj.id);
-                    }
-                } else if (items.length > 0) {
-                    setSelectedCategoryId(items[0].id);
-                } else {
-                    setSelectedCategoryId('');
-                }
+                await replaceOfflineExpenseCategories(items as Record<string, unknown>[]).catch(() => undefined);
+                applyCachedDropdownCategories(items, isEditingExp);
             } else {
                 setDropdownCategories([]);
                 setSelectedCategoryId('');
             }
         } catch (err) {
-            console.error("Failed to fetch dropdown categories:", err);
-            setDropdownCategories([]);
-            setSelectedCategoryId('');
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                const cached = await readOfflineExpenseCategories();
+                if (cached.length > 0) {
+                    applyCachedDropdownCategories(cached, isEditingExp);
+                }
+            } else {
+                console.error("Failed to fetch dropdown categories:", err);
+                setDropdownCategories([]);
+                setSelectedCategoryId('');
+            }
         }
+    }, [applyCachedDropdownCategories]);
+
+    const mergeExpensesWithQueue = useCallback(async (serverItems: any[]) => {
+        if (!isOfflineScopeAuthenticated()) return serverItems;
+        const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'expenses');
+        const cachedAll = await readOfflineExpenses();
+
+        const deletedIds = new Set(
+            queue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+        );
+        const updateByTargetId = new Map(
+            queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+        );
+        const pendingCreates = queue.filter((q) => q.action === 'create');
+
+        const merged = serverItems
+            .filter((item) => !deletedIds.has(String(item._localId ?? item.id)))
+            .map((item) => {
+                const itemId = String(item._localId ?? item.id);
+                const pendingUpdate = updateByTargetId.get(itemId);
+                if (!pendingUpdate) return item;
+                const p = pendingUpdate.payload || {};
+                return {
+                    ...item,
+                    ...(p.amount !== undefined ? { amount: p.amount } : {}),
+                    ...(p.category_id !== undefined ? { category_id: p.category_id } : {}),
+                    ...(p.category_name !== undefined ? { category: { ...(item.category || {}), id: p.category_id ?? item.category_id, name: p.category_name } } : {}),
+                    ...(p.vendor_id !== undefined ? { vendor_id: p.vendor_id } : {}),
+                    ...(p.vendor_name !== undefined ? { vendor: p.vendor_name ? { ...(item.vendor || {}), id: p.vendor_id ?? item.vendor_id, name: p.vendor_name } : null } : {}),
+                    ...(p.expense_date !== undefined ? { expense_date: p.expense_date } : {}),
+                    ...(p.description !== undefined ? { description: p.description } : {}),
+                    ...(p.status !== undefined ? { status: p.status } : {}),
+                    _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+                    _offlineSyncError: pendingUpdate.error,
+                };
+            });
+
+        const existingIds = new Set(merged.map((item) => String(item._localId ?? item.id)));
+        const localPending: any[] = [];
+        for (const q of pendingCreates) {
+            if (existingIds.has(String(q.localId))) continue;
+            const cached = cachedAll.find(
+                (c) => String(c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+            );
+            const p = q.payload || {};
+            const base = cached || {
+                id: q.localId,
+                _localId: q.localId,
+                amount: p.amount ?? 0,
+                category_id: p.category_id,
+                category: p.category_name ? { id: p.category_id, name: p.category_name } : undefined,
+                vendor_id: p.vendor_id ?? null,
+                vendor: p.vendor_name ? { id: p.vendor_id, name: p.vendor_name } : undefined,
+                expense_date: p.expense_date,
+                description: p.description,
+                status: p.status || 'Pending',
+            };
+            localPending.push({
+                ...base,
+                _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+                _offlineSyncError: q.error,
+            });
+        }
+
+        return [...localPending, ...merged];
+    }, []);
+
+    const mapRawExpenseToFrontend = useCallback((e: any): Expense => {
+        const rawId = e._localId ?? e.id;
+        return {
+            id: String(rawId).startsWith('EXP-') ? String(rawId) : `EXP-${rawId}`,
+            amount: Number(e.amount),
+            category: e.category?.name || e.category_name || 'Other',
+            category_id: e.category_id ?? e.category?.id,
+            date: e.expense_date || e.date || '',
+            description: e.description || '',
+            status: (e.status === 'Paid' ? 'Paid' : e.status === 'Cancelled' ? 'Cancelled' : 'Pending') as 'Paid' | 'Pending' | 'Cancelled',
+            vendor: e.vendor?.name || e.vendor_name || undefined,
+            vendor_id: e.vendor_id ?? e.vendor?.id ?? null,
+            _offlineSyncStatus: e._offlineSyncStatus,
+            _offlineSyncError: e._offlineSyncError,
+        };
     }, []);
 
     const fetchExpenses = useCallback(async (targetPage?: number) => {
-        setLoadingExpenses(true);
+        if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+            setExpenses([]);
+            setTotalExpensesPages(1);
+            setTotalExpensesCount(0);
+            return;
+        }
+
         const p = targetPage ?? expensesPage;
+        const loadOfflineExpenses = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                setExpenses([]);
+                setTotalExpensesPages(1);
+                setTotalExpensesCount(0);
+                return;
+            }
+            const cached = await readOfflineExpenses();
+            const merged = await mergeExpensesWithQueue(cached);
+            let mapped = merged.map(mapRawExpenseToFrontend);
+
+            const q = searchQuery.trim().toLowerCase();
+            if (q) {
+                mapped = mapped.filter((exp) => exp.description.toLowerCase().includes(q));
+            }
+            if (categoryFilter !== 'All') {
+                mapped = mapped.filter((exp) => exp.category === categoryFilter);
+            }
+            if (statusFilter !== 'All') {
+                mapped = mapped.filter((exp) => exp.status === statusFilter);
+            }
+            mapped.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+            const totalCount = mapped.length;
+            const pageSize = expensesPageSize || 10;
+            const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+            const safePage = Math.min(Math.max(1, p), totalPages);
+            const start = (safePage - 1) * pageSize;
+
+            setExpenses(mapped.slice(start, start + pageSize));
+            setExpensesPage(safePage);
+            setTotalExpensesPages(totalPages);
+            setTotalExpensesCount(totalCount);
+        };
+
+        setLoadingExpenses(true);
         try {
+            if (shouldUseOfflineExpenses()) {
+                await loadOfflineExpenses();
+                return;
+            }
+
             const params: Record<string, any> = {
                 page: p,
                 sort_by: 'created_at',
@@ -448,46 +806,51 @@ export const ExpensesPage: React.FC = () => {
             if (statusFilter !== 'All') params.status = statusFilter;
 
             const expRes = await listExpensesApi(params);
-            console.log("Refreshed GET /api/v1/expenses response:", expRes);
             if (expRes?.success && expRes?.data) {
                 const data = expRes.data;
-                const items = Array.isArray(data) ? data : (data.items || []);
-                const mapped = items.map((e: any) => ({
-                    id: `EXP-${e.id}`,
-                    amount: Number(e.amount),
-                    category: e.category?.name || 'Other',
-                    date: e.expense_date,
-                    description: e.description,
-                    status: (e.status === 'Paid' ? 'Paid' : e.status === 'Cancelled' ? 'Cancelled' : 'Pending') as 'Paid' | 'Pending' | 'Cancelled',
-                    vendor: e.vendor?.name || undefined
-                }));
+                const rawItems = Array.isArray(data) ? data : (data.items || []);
+                const merged = await mergeExpensesWithQueue(rawItems);
+
+                if (!searchQuery.trim() && categoryFilter === 'All' && statusFilter === 'All' && p === 1) {
+                    await replaceOfflineExpenses(merged as Record<string, unknown>[]).catch(() => undefined);
+                } else {
+                    await saveOfflineExpenses(merged as Record<string, unknown>[]).catch(() => undefined);
+                }
+
+                const mapped = merged.map(mapRawExpenseToFrontend);
                 setExpenses(mapped);
 
                 if (!Array.isArray(data)) {
                     setExpensesPage(data.page || p);
                     setTotalExpensesPages(data.pages ?? (data as any).total_pages ?? 1);
-                    setTotalExpensesCount(data.total ?? 0);
-                    setExpensesPageSize(data.size ?? (data as any).page_size ?? (items.length || 10));
+                    setTotalExpensesCount(data.total ?? mapped.length);
+                    setExpensesPageSize(data.size ?? (data as any).page_size ?? (rawItems.length || 10));
                 } else {
                     setExpensesPage(1);
                     setTotalExpensesPages(1);
-                    setTotalExpensesCount(items.length);
-                    setExpensesPageSize(items.length || 10);
+                    setTotalExpensesCount(mapped.length);
+                    setExpensesPageSize(mapped.length || 10);
                 }
+            } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+                await loadOfflineExpenses();
             } else {
                 setExpenses([]);
                 setTotalExpensesPages(1);
                 setTotalExpensesCount(0);
             }
         } catch (err) {
-            console.error('Failed to load expenses:', err);
-            setExpenses([]);
-            setTotalExpensesPages(1);
-            setTotalExpensesCount(0);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await loadOfflineExpenses();
+            } else {
+                console.error('Failed to load expenses:', err);
+                setExpenses([]);
+                setTotalExpensesPages(1);
+                setTotalExpensesCount(0);
+            }
         } finally {
             setLoadingExpenses(false);
         }
-    }, [expensesPage, searchQuery, categoryFilter, statusFilter]);
+    }, [expensesPage, expensesPageSize, searchQuery, categoryFilter, statusFilter, mergeExpensesWithQueue, mapRawExpenseToFrontend]);
 
     useEffect(() => {
         if (activeTab === 'categories') {
@@ -563,16 +926,43 @@ export const ExpensesPage: React.FC = () => {
             setLoadingExpenses(true);
             setLoadingPayments(true);
             try {
-                const [allCatRes, venRes, payRes] = await Promise.all([
+                if (shouldUseOfflineExpenses()) {
+                    const [cachedCats, cachedVens] = await Promise.all([
+                        readOfflineExpenseCategories(),
+                        readOfflineExpenseVendors(),
+                    ]);
+                    applyCachedDropdownCategories(cachedCats);
+                    if (cachedCats.length > 0) {
+                        setNewExpCategory(cachedCats[0].name);
+                    }
+                    if (cachedVens.length > 0) {
+                        setVendors(cachedVens.map((v: any) => ({
+                            id: `VND-${v.id}`,
+                            dbId: v.id,
+                            name: v.name,
+                            contact: v.email || v.phone || '—',
+                            status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                            totalPaid: 0
+                        })));
+                    }
+                    await fetchExpenses();
+                    return;
+                }
+
+                const [catSettled, venSettled, paySettled] = await Promise.allSettled([
                     listExpenseCategoriesApi({ page: 1, size: 100 }),
                     listExpenseVendorsApi({ page: 1, size: 100 }),
                     listVendorPaymentsApi({ page: 1, size: 20 }),
                     fetchExpenses()
                 ]);
 
+                const allCatRes = catSettled.status === 'fulfilled' ? catSettled.value : null;
+                const venRes = venSettled.status === 'fulfilled' ? venSettled.value : null;
+                const payRes = paySettled.status === 'fulfilled' ? paySettled.value : null;
+
                 if (allCatRes?.success && allCatRes?.data) {
                     const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
-                    console.log("Categories response:", allCatRes);
+                    await replaceOfflineExpenseCategories(items as Record<string, unknown>[]).catch(() => undefined);
                     setDropdownCategories(items);
                     const mapped = items.map((c: any) => ({
                         id: `CAT-${c.id}`,
@@ -584,11 +974,15 @@ export const ExpensesPage: React.FC = () => {
                     if (mapped.length > 0) {
                         setNewExpCategory(mapped[0].name);
                     }
+                } else if (isOfflineScopeAuthenticated()) {
+                    const cachedCats = await readOfflineExpenseCategories();
+                    applyCachedDropdownCategories(cachedCats);
                 }
 
                 let loadedVendors: any[] = [];
                 if (venRes?.success && venRes?.data) {
                     const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                    await replaceOfflineExpenseVendors(items as unknown as Record<string, unknown>[]).catch(() => undefined);
                     if (items.length > 0) {
                         loadedVendors = items.map((v: any) => ({
                             id: `VND-${v.id}`,
@@ -598,6 +992,19 @@ export const ExpensesPage: React.FC = () => {
                             status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
                             totalPaid: 0
                         }));
+                    }
+                } else if (isOfflineScopeAuthenticated()) {
+                    const cachedVens = await readOfflineExpenseVendors();
+                    if (cachedVens.length > 0) {
+                        loadedVendors = cachedVens.map((v: any) => ({
+                            id: `VND-${v.id}`,
+                            dbId: v.id,
+                            name: v.name,
+                            contact: v.email || v.phone || '—',
+                            status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                            totalPaid: 0
+                        }));
+                        setVendors(loadedVendors);
                     }
                 }
 
@@ -637,11 +1044,185 @@ export const ExpensesPage: React.FC = () => {
             }
         };
         fetchAllData();
-    }, [fetchExpenses]);
+    }, [fetchExpenses, applyCachedDropdownCategories]);
+
+    const vendorsRef = useRef<Vendor[]>([]);
+    vendorsRef.current = vendors;
+
+    const mergeVendorsWithQueue = useCallback(async (serverItems: any[]) => {
+        if (!isOfflineScopeAuthenticated()) return serverItems;
+        const queue = (await readScopeSyncQueue()).filter((q) => q.entity === 'expense_vendors');
+        const cachedAll = await readOfflineExpenseVendors();
+
+        const pendingDeleteIds = new Set(
+            queue.filter((q) => q.action === 'delete' && q.status !== 'failed').map((q) => String(q.localId))
+        );
+        const failedDeleteById = new Map(
+            queue.filter((q) => q.action === 'delete' && q.status === 'failed').map((q) => [String(q.localId), q])
+        );
+        const updateByTargetId = new Map(
+            queue.filter((q) => q.action === 'update').map((q) => [String(q.localId), q])
+        );
+        const pendingCreates = queue.filter((q) => q.action === 'create');
+
+        const merged = serverItems
+            .filter((item) => !pendingDeleteIds.has(String(item._localId ?? item.dbId ?? item.id)))
+            .map((item) => {
+                const itemId = String(item._localId ?? item.dbId ?? item.id);
+                const failedDelete = failedDeleteById.get(itemId);
+                const pendingUpdate = updateByTargetId.get(itemId);
+                let next = { ...item };
+                if (pendingUpdate) {
+                    const p = pendingUpdate.payload || {};
+                    next = {
+                        ...next,
+                        ...(p.name !== undefined ? { name: p.name } : {}),
+                        ...(p.vendor_type !== undefined ? { vendor_type: p.vendor_type } : {}),
+                        ...(p.contact_person !== undefined ? { contact_person: p.contact_person } : {}),
+                        ...(p.phone !== undefined ? { phone: p.phone } : {}),
+                        ...(p.email !== undefined ? { email: p.email } : {}),
+                        ...(p.address !== undefined ? { address: p.address } : {}),
+                        ...(p.gst_number !== undefined ? { gst_number: p.gst_number } : {}),
+                        ...(p.service_type !== undefined ? { service_type: p.service_type } : {}),
+                        ...(p.is_active !== undefined ? { is_active: p.is_active } : {}),
+                        _offlineSyncStatus: pendingUpdate.status === 'failed' ? 'failed' : 'pending',
+                        _offlineSyncError: pendingUpdate.error,
+                    };
+                }
+                if (failedDelete) {
+                    next = {
+                        ...next,
+                        _offlineSyncStatus: 'failed',
+                        _offlineSyncError: failedDelete.error || 'Delete synchronization failed',
+                    };
+                }
+                return next;
+            });
+
+        const existingIds = new Set(merged.map((item) => String(item._localId ?? item.dbId ?? item.id)));
+        for (const [failedId, failedDelete] of failedDeleteById.entries()) {
+            if (existingIds.has(failedId)) continue;
+            const cached = cachedAll.find((c) => String(c._localId ?? c.dbId ?? c.id) === failedId);
+            if (cached) {
+                merged.push({
+                    ...cached,
+                    _offlineSyncStatus: 'failed',
+                    _offlineSyncError: failedDelete.error || 'Delete synchronization failed',
+                });
+                existingIds.add(failedId);
+            }
+        }
+
+        const localPending: any[] = [];
+        for (const q of pendingCreates) {
+            if (existingIds.has(String(q.localId))) continue;
+            const cached = cachedAll.find(
+                (c) => String(c.id) === String(q.localId) || String(c._localId) === String(q.localId)
+            );
+            const p = q.payload || {};
+            const base = cached || {
+                id: q.localId,
+                _localId: q.localId,
+                name: p.name || '',
+                vendor_type: p.vendor_type || 'expenses',
+                contact_person: p.contact_person || '',
+                phone: p.phone || '',
+                email: p.email || '',
+                address: p.address || '',
+                gst_number: p.gst_number || '',
+                service_type: p.service_type || '',
+                is_active: p.is_active !== false,
+                totalPaid: 0,
+                created_at: new Date(q.createdAt).toISOString(),
+            };
+            localPending.push({
+                ...base,
+                _offlineSyncStatus: q.status === 'failed' ? 'failed' : 'pending',
+                _offlineSyncError: q.error,
+            });
+        }
+
+        return [...localPending, ...merged];
+    }, []);
+
+    const mapRawVendorToFrontend = useCallback((v: any): Vendor => {
+        const rawId = v._localId ?? v.dbId ?? v.id;
+        const strId = String(rawId).startsWith('VND-') ? String(rawId) : `VND-${rawId}`;
+        const existingInState = vendorsRef.current.find(
+            (ev) => ev.id === strId || String(ev.dbId ?? '') === String(rawId)
+        );
+        const resolvedTotalPaid =
+            typeof v.totalPaid === 'number' && v.totalPaid > 0
+                ? v.totalPaid
+                : (existingInState?.totalPaid ?? v.totalPaid ?? 0);
+        const isActive = v.is_active !== false;
+        return {
+            id: strId,
+            dbId: rawId,
+            name: v.name || '',
+            contact: v.email || v.phone || v.contact || '—',
+            status: isActive ? 'Active' : 'Inactive',
+            totalPaid: resolvedTotalPaid,
+            vendor_type: v.vendor_type,
+            contact_person: v.contact_person,
+            phone: v.phone,
+            email: v.email,
+            address: v.address,
+            gst_number: v.gst_number,
+            service_type: v.service_type,
+            is_active: isActive,
+            created_at: v.created_at,
+            updated_at: v.updated_at,
+            _offlineSyncStatus: v._offlineSyncStatus,
+            _offlineSyncError: v._offlineSyncError,
+        };
+    }, []);
 
     const fetchVendors = useCallback(async (targetPage?: number, typeFilter?: string) => {
+        if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+            setVendors([]);
+            setTotalVendorsPages(1);
+            setTotalVendorsCount(0);
+            return;
+        }
+
         const p = targetPage ?? vendorsPage;
         const currentType = typeFilter ?? vendorTypeFilter;
+
+        const loadOfflineVendors = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                setVendors([]);
+                setTotalVendorsPages(1);
+                setTotalVendorsCount(0);
+                return;
+            }
+            const cachedVens = await readOfflineExpenseVendors();
+            const merged = await mergeVendorsWithQueue(cachedVens);
+            let mapped = merged.map(mapRawVendorToFrontend);
+
+            if (currentType && currentType !== 'All') {
+                mapped = mapped.filter(
+                    (v) => String(v.vendor_type || '').toLowerCase() === currentType.toLowerCase()
+                );
+            }
+
+            const totalCount = mapped.length;
+            const pageSize = vendorsPageSize || 10;
+            const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+            const safePage = Math.min(Math.max(1, p), totalPages);
+            const start = (safePage - 1) * pageSize;
+
+            setVendors(mapped.slice(start, start + pageSize));
+            setVendorsPage(safePage);
+            setTotalVendorsPages(totalPages);
+            setTotalVendorsCount(totalCount);
+        };
+
+        if (shouldUseOfflineExpenses()) {
+            await loadOfflineVendors();
+            return;
+        }
+
         try {
             const params: Record<string, any> = { page: p };
             if (currentType && currentType !== 'All') {
@@ -650,40 +1231,55 @@ export const ExpensesPage: React.FC = () => {
             const venRes = await listExpenseVendorsApi(params);
             if (venRes?.success && venRes?.data) {
                 const data = venRes.data;
-                const items = Array.isArray(data) ? data : (data.items || []);
-                const mapped = items.map((v: any) => ({
-                    id: `VND-${v.id}`,
-                    dbId: v.id,
-                    name: v.name,
-                    contact: v.email || v.phone || '—',
-                    status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
-                    totalPaid: 0
+                const rawItems = Array.isArray(data) ? data : (data.items || []);
+                const merged = await mergeVendorsWithQueue(rawItems);
+                const mapped = merged.map(mapRawVendorToFrontend);
+
+                const isCompleteUnfilteredPage =
+                    currentType === 'All' &&
+                    p === 1 &&
+                    (Array.isArray(data) || (data.total ?? rawItems.length) <= rawItems.length);
+                const toCache = merged.map((raw, idx) => ({
+                    ...raw,
+                    ...(mapped[idx]?.totalPaid ? { totalPaid: mapped[idx].totalPaid } : {}),
                 }));
+                if (isCompleteUnfilteredPage) {
+                    await replaceOfflineExpenseVendors(toCache as Record<string, unknown>[]).catch(() => undefined);
+                } else if (toCache.length > 0) {
+                    await saveOfflineExpenseVendors(toCache as Record<string, unknown>[]).catch(() => undefined);
+                }
+
                 setVendors(mapped);
 
                 if (!Array.isArray(data)) {
                     setVendorsPage(data.page || p);
                     setTotalVendorsPages(data.pages ?? (data as any).total_pages ?? 1);
-                    setTotalVendorsCount(data.total ?? 0);
-                    setVendorsPageSize(data.size ?? (data as any).page_size ?? (items.length || 10));
+                    setTotalVendorsCount(data.total ?? mapped.length);
+                    setVendorsPageSize(data.size ?? (data as any).page_size ?? (rawItems.length || 10));
                 } else {
                     setVendorsPage(1);
                     setTotalVendorsPages(1);
-                    setTotalVendorsCount(items.length);
-                    setVendorsPageSize(items.length || 10);
+                    setTotalVendorsCount(mapped.length);
+                    setVendorsPageSize(mapped.length || 10);
                 }
+            } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+                await loadOfflineVendors();
             } else {
                 setVendors([]);
                 setTotalVendorsPages(1);
                 setTotalVendorsCount(0);
             }
         } catch (err) {
-            console.error('Failed to fetch vendors:', err);
-            setVendors([]);
-            setTotalVendorsPages(1);
-            setTotalVendorsCount(0);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await loadOfflineVendors();
+            } else {
+                console.error('Failed to fetch vendors:', err);
+                setVendors([]);
+                setTotalVendorsPages(1);
+                setTotalVendorsCount(0);
+            }
         }
-    }, [vendorsPage, vendorTypeFilter]);
+    }, [vendorsPage, vendorsPageSize, vendorTypeFilter, mergeVendorsWithQueue, mapRawVendorToFrontend]);
 
     useEffect(() => {
         fetchVendors(vendorsPage, vendorTypeFilter);
@@ -693,15 +1289,44 @@ export const ExpensesPage: React.FC = () => {
         setLoadingExpenses(true);
         setLoadingPayments(true);
         try {
-            const [allCatRes, venRes, payRes] = await Promise.all([
+            if (shouldUseOfflineExpenses()) {
+                const [cachedCats, cachedVens] = await Promise.all([
+                    readOfflineExpenseCategories(),
+                    readOfflineExpenseVendors(),
+                ]);
+                applyCachedDropdownCategories(cachedCats);
+                if (cachedVens.length > 0) {
+                    setVendors(cachedVens.map((v: any) => ({
+                        id: `VND-${v.id}`,
+                        dbId: v.id,
+                        name: v.name,
+                        contact: v.email || v.phone || '—',
+                        status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                        totalPaid: 0
+                    })));
+                }
+                await fetchExpenses();
+                return;
+            }
+
+            if (!isBrowserOffline() && hasApiAccessToken()) {
+                await drainOfflineSyncQueue();
+            }
+
+            const [catSettled, venSettled, paySettled] = await Promise.allSettled([
                 listExpenseCategoriesApi({ page: 1, size: 100 }),
                 listExpenseVendorsApi({ page: 1, size: 100 }),
                 listVendorPaymentsApi({ page: 1, size: 20 }),
                 fetchExpenses()
             ]);
 
+            const allCatRes = catSettled.status === 'fulfilled' ? catSettled.value : null;
+            const venRes = venSettled.status === 'fulfilled' ? venSettled.value : null;
+            const payRes = paySettled.status === 'fulfilled' ? paySettled.value : null;
+
             if (allCatRes?.success && allCatRes?.data) {
                 const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
+                void replaceOfflineExpenseCategories(items as Record<string, unknown>[]);
                 setDropdownCategories(items);
                 const mapped = items.map((c: any) => ({
                     id: `CAT-${c.id}`,
@@ -718,6 +1343,7 @@ export const ExpensesPage: React.FC = () => {
             let loadedVendors: any[] = [];
             if (venRes?.success && venRes?.data) {
                 const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                void replaceOfflineExpenseVendors(items as unknown as Record<string, unknown>[]);
                 if (items.length > 0) {
                     loadedVendors = items.map((v: any) => ({
                         id: `VND-${v.id}`,
@@ -785,6 +1411,47 @@ export const ExpensesPage: React.FC = () => {
     const [paymentExpenseId, setPaymentExpenseId] = useState<string | number>('');
     const [submittingPayment, setSubmittingPayment] = useState(false);
 
+    useEffect(() => {
+        if (activeTab === 'history') {
+            void fetchExpenses();
+        }
+    }, [activeTab, fetchExpenses]);
+
+    useEffect(() => {
+        let wasOffline = isBrowserOffline();
+        const unsubNet = subscribeNetworkStatus((status) => {
+            if (status === 'offline') {
+                wasOffline = true;
+            } else if (status === 'online' && wasOffline) {
+                wasOffline = false;
+                void fetchExpenses();
+                void fetchDropdownCategories();
+                if (activeTab === 'categories') {
+                    void fetchCategoriesData();
+                }
+                if (activeTab === 'vendors' && vendorSubTab === 'vendors') {
+                    void fetchVendors();
+                }
+            }
+        });
+        const unsubSync = subscribeOfflineSyncResult((event) => {
+            if (event.entity === 'expenses') {
+                void fetchExpenses();
+            } else if (event.entity === 'expense_categories') {
+                void fetchDropdownCategories();
+                void fetchCategoriesData();
+                void fetchExpenses();
+            } else if (event.entity === 'expense_vendors') {
+                void fetchVendors();
+                void fetchExpenses();
+            }
+        });
+        return () => {
+            unsubNet();
+            unsubSync();
+        };
+    }, [activeTab, vendorSubTab, fetchExpenses, fetchDropdownCategories, fetchCategoriesData, fetchVendors]);
+
     const filteredExpenses = useMemo(() => {
         return expenses.filter(exp => {
             if (searchQuery && !exp.description.toLowerCase().includes(searchQuery.toLowerCase())) return false;
@@ -819,32 +1486,91 @@ export const ExpensesPage: React.FC = () => {
                 return;
             }
             const categoryId = Number(selectedCategoryId);
+            const catObj = dropdownCategories.find(c => Number(c.id) === categoryId) || allCategories.find(c => Number(String(c.id).replace('CAT-', '')) === categoryId);
+            const resolvedCategoryName = catObj?.name || editingExpense.category || newExpCategory || 'Other';
 
             const venObj = newExpVendor ? vendors.find(v => v.name === newExpVendor) : null;
             const vendorId = venObj ? Number(venObj.id.replace('VND-', '')) : null;
 
+            const payload = {
+                category_id: categoryId,
+                vendor_id: vendorId,
+                amount: Number(newExpAmount),
+                description: newExpDesc,
+                expense_date: newExpDate,
+                status: newExpStatus
+            };
+
+            const dbId = editingExpense.id.replace('EXP-', '');
+            const saveOfflineUpdate = async () => {
+                if (!isOfflineScopeAuthenticated()) {
+                    toast.error('Offline session not authenticated.');
+                    return;
+                }
+                const localRaw = {
+                    id: dbId,
+                    ...(isTempExpenseId(dbId) ? { _localId: dbId } : {}),
+                    ...payload,
+                    category: { id: categoryId, name: resolvedCategoryName },
+                    vendor: newExpVendor ? { id: vendorId, name: newExpVendor } : null,
+                    _offlineSyncStatus: 'pending' as const,
+                };
+                await saveOfflineExpenses([localRaw]);
+                await enqueueOfflineMutation({
+                    entity: 'expenses',
+                    action: 'update',
+                    apiKind: 'updateExpense',
+                    localId: dbId,
+                    payload: {
+                        ...payload,
+                        category_name: resolvedCategoryName,
+                        vendor_name: newExpVendor || '',
+                    },
+                });
+                const updatedUi: Expense = {
+                    ...editingExpense,
+                    amount: Number(newExpAmount),
+                    category: resolvedCategoryName,
+                    category_id: categoryId,
+                    date: newExpDate,
+                    description: newExpDesc,
+                    status: newExpStatus,
+                    vendor: newExpVendor || undefined,
+                    vendor_id: vendorId,
+                    _offlineSyncStatus: 'pending',
+                    _offlineSyncError: undefined,
+                };
+                setExpenses(prev => prev.map(item => item.id === editingExpense.id ? updatedUi : item));
+                toast.success('Expense updated offline and queued for sync');
+                setShowExpenseModal(false);
+                setEditingExpense(null);
+                setNewExpAmount('');
+                setNewExpDesc('');
+                setNewExpVendor('');
+                setSelectedCategoryId('');
+            };
+
             setSubmittingExpense(true);
             try {
-                const dbId = editingExpense.id.replace('EXP-', '');
-                const res = await updateExpenseApi(dbId, {
-                    category_id: categoryId,
-                    vendor_id: vendorId,
-                    amount: Number(newExpAmount),
-                    description: newExpDesc,
-                    expense_date: newExpDate,
-                    status: newExpStatus
-                });
+                if (shouldUseOfflineExpenses() || isTempExpenseId(dbId)) {
+                    await saveOfflineUpdate();
+                    return;
+                }
+                const res = await updateExpenseApi(dbId, payload);
 
                 if (res?.success && res?.data) {
                     const updatedItem = res.data;
+                    void saveOfflineExpenses([updatedItem as unknown as Record<string, unknown>]);
                     const exp: Expense = {
                         id: `EXP-${updatedItem.id}`,
                         amount: Number(updatedItem.amount),
-                        category: updatedItem.category?.name || newExpCategory,
+                        category: updatedItem.category?.name || resolvedCategoryName,
+                        category_id: updatedItem.category_id ?? categoryId,
                         date: updatedItem.expense_date,
                         description: updatedItem.description,
                         status: updatedItem.status as 'Pending' | 'Paid' | 'Cancelled',
-                        vendor: updatedItem.vendor?.name || newExpVendor || undefined
+                        vendor: updatedItem.vendor?.name || newExpVendor || undefined,
+                        vendor_id: updatedItem.vendor_id ?? vendorId,
                     };
                     setExpenses(prev => prev.map(e => e.id === editingExpense.id ? exp : e));
                     toast.success('Expense updated successfully');
@@ -859,8 +1585,12 @@ export const ExpensesPage: React.FC = () => {
                     toast.error('Failed to update expense. Please try again.');
                 }
             } catch (err) {
-                console.error('Failed to update expense:', err);
-                showApiError(err);
+                if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                    await saveOfflineUpdate();
+                } else {
+                    console.error('Failed to update expense:', err);
+                    showApiError(err);
+                }
             } finally {
                 setSubmittingExpense(false);
             }
@@ -870,28 +1600,84 @@ export const ExpensesPage: React.FC = () => {
                 return;
             }
             const categoryId = Number(selectedCategoryId);
+            const catObj = dropdownCategories.find(c => Number(c.id) === categoryId) || allCategories.find(c => Number(String(c.id).replace('CAT-', '')) === categoryId);
+            const resolvedCategoryName = catObj?.name || newExpCategory || 'Other';
 
             const venObj = newExpVendor ? vendors.find(v => v.name === newExpVendor) : null;
             const vendorId = venObj ? Number(venObj.id.replace('VND-', '')) : null;
 
+            const payload = {
+                category_id: categoryId,
+                vendor_id: vendorId,
+                amount: Number(newExpAmount),
+                description: newExpDesc,
+                expense_date: newExpDate,
+                status: newExpStatus
+            };
+
+            const saveOfflineCreate = async () => {
+                if (!isOfflineScopeAuthenticated()) {
+                    toast.error('Offline session not authenticated.');
+                    return;
+                }
+                const localId = createTempExpenseId();
+                const localRaw = {
+                    id: localId,
+                    _localId: localId,
+                    ...payload,
+                    category: { id: categoryId, name: resolvedCategoryName },
+                    vendor: newExpVendor ? { id: vendorId, name: newExpVendor } : null,
+                    created_at: new Date().toISOString(),
+                    _offlineSyncStatus: 'pending' as const,
+                };
+                await saveOfflineExpenses([localRaw]);
+                await enqueueOfflineMutation({
+                    entity: 'expenses',
+                    action: 'create',
+                    apiKind: 'createExpense',
+                    localId,
+                    payload: {
+                        ...payload,
+                        category_name: resolvedCategoryName,
+                        vendor_name: newExpVendor || '',
+                    },
+                });
+                const createdUi: Expense = {
+                    id: `EXP-${localId}`,
+                    amount: Number(newExpAmount),
+                    category: resolvedCategoryName,
+                    category_id: categoryId,
+                    date: newExpDate,
+                    description: newExpDesc,
+                    status: newExpStatus,
+                    vendor: newExpVendor || undefined,
+                    vendor_id: vendorId,
+                    _offlineSyncStatus: 'pending',
+                };
+                setExpenses(prev => [createdUi, ...prev]);
+                setTotalExpensesCount(c => c + 1);
+                setSearchQuery('');
+                setCategoryFilter('All');
+                setStatusFilter('All');
+                toast.success('Expense saved offline and queued for sync');
+                setShowExpenseModal(false);
+                setEditingExpense(null);
+                setNewExpAmount('');
+                setNewExpDesc('');
+                setNewExpVendor('');
+                setSelectedCategoryId('');
+            };
+
             setSubmittingExpense(true);
             try {
-                const res = await createExpenseApi({
-                    category_id: categoryId,
-                    vendor_id: vendorId,
-                    amount: Number(newExpAmount),
-                    description: newExpDesc,
-                    expense_date: newExpDate,
-                    status: newExpStatus
-                });
+                if (shouldUseOfflineExpenses()) {
+                    await saveOfflineCreate();
+                    return;
+                }
+                const res = await createExpenseApi(payload);
 
                 if (res?.success && res?.data) {
-                    console.log("POST /api/v1/expenses response:", res);
-
-                    // Refresh the expense history from the server immediately
                     await fetchExpenses();
-
-                    // Reset filters to guarantee the newly recorded expense is visible in the list
                     setSearchQuery('');
                     setCategoryFilter('All');
                     setStatusFilter('All');
@@ -913,8 +1699,12 @@ export const ExpensesPage: React.FC = () => {
                     toast.error('Failed to record expense. Please try again.');
                 }
             } catch (err) {
-                console.error('Failed to create expense:', err);
-                showApiError(err);
+                if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                    await saveOfflineCreate();
+                } else {
+                    console.error('Failed to create expense:', err);
+                    showApiError(err);
+                }
             } finally {
                 setSubmittingExpense(false);
             }
@@ -932,9 +1722,12 @@ export const ExpensesPage: React.FC = () => {
 
     const handleViewExpenseDetail = async (exp: Expense) => {
         setSelectedExpense(exp);
+        const dbId = exp.id.replace('EXP-', '');
+        if (shouldUseOfflineExpenses() || isTempExpenseId(dbId)) {
+            return;
+        }
         setLoadingDetail(true);
         try {
-            const dbId = exp.id.replace('EXP-', '');
             const res = await getExpenseByIdApi(dbId);
             if (res?.success && res?.data) {
                 const e = res.data;
@@ -942,15 +1735,21 @@ export const ExpensesPage: React.FC = () => {
                     id: `EXP-${e.id}`,
                     amount: Number(e.amount),
                     category: e.category?.name || 'Other',
+                    category_id: e.category_id ?? e.category?.id,
                     date: e.expense_date,
                     description: e.description,
                     status: (e.status === 'Paid' ? 'Paid' : e.status === 'Cancelled' ? 'Cancelled' : 'Pending') as 'Paid' | 'Pending' | 'Cancelled',
-                    vendor: e.vendor?.name || undefined
+                    vendor: e.vendor?.name || undefined,
+                    vendor_id: e.vendor_id ?? e.vendor?.id ?? null,
+                    _offlineSyncStatus: exp._offlineSyncStatus,
+                    _offlineSyncError: exp._offlineSyncError,
                 });
             }
         } catch (err) {
-            console.error('Failed to load expense details:', err);
-            showApiError(err);
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to load expense details:', err);
+                showApiError(err);
+            }
         } finally {
             setLoadingDetail(false);
         }
@@ -980,18 +1779,44 @@ export const ExpensesPage: React.FC = () => {
     };
 
     const handleDeleteExpense = async (id: string) => {
+        const dbId = id.replace('EXP-', '');
+        const deleteOffline = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                toast.error('Offline session not authenticated.');
+                return;
+            }
+            setExpenses(prev => prev.filter(e => e.id !== id));
+            setTotalExpensesCount(c => Math.max(0, c - 1));
+            await deleteOfflineExpense(dbId);
+            await enqueueOfflineMutation({
+                entity: 'expenses',
+                action: 'delete',
+                apiKind: 'deleteExpense',
+                localId: dbId,
+            });
+            toast.success(isTempExpenseId(dbId) ? 'Unsynced expense removed' : 'Expense deleted offline and queued for sync');
+        };
+
         try {
-            const dbId = id.replace('EXP-', '');
+            if (shouldUseOfflineExpenses() || isTempExpenseId(dbId)) {
+                await deleteOffline();
+                return;
+            }
             const res = await deleteExpenseApi(dbId);
             if (res?.success) {
                 setExpenses(prev => prev.filter(e => e.id !== id));
+                void deleteOfflineExpense(dbId);
                 toast.success('Expense deleted successfully');
             } else {
                 toast.error('Failed to delete expense. Please try again.');
             }
         } catch (err) {
-            console.error('Failed to delete expense:', err);
-            showApiError(err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await deleteOffline();
+            } else {
+                console.error('Failed to delete expense:', err);
+                showApiError(err);
+            }
         }
     };
 
@@ -1000,26 +1825,76 @@ export const ExpensesPage: React.FC = () => {
         if (!newCatName) return;
 
         if (editingCategory) {
+            const dbId = editingCategory.id.replace('CAT-', '');
+            const payload = {
+                name: newCatName,
+                description: newCatDesc,
+                is_active: newCatStatus
+            };
+
+            const saveOfflineCategoryUpdate = async () => {
+                if (!isOfflineScopeAuthenticated()) {
+                    toast.error('Offline session not authenticated.');
+                    return;
+                }
+                const localRaw = {
+                    id: dbId,
+                    ...(isTempExpenseCategoryId(dbId) ? { _localId: dbId } : {}),
+                    ...payload,
+                    updated_at: new Date().toISOString(),
+                    _offlineSyncStatus: 'pending' as const,
+                };
+                await saveOfflineExpenseCategories([localRaw]);
+                await enqueueOfflineMutation({
+                    entity: 'expense_categories',
+                    action: 'update',
+                    apiKind: 'updateExpenseCategory',
+                    localId: dbId,
+                    payload,
+                });
+                const catObj: ExpenseCategory = {
+                    ...editingCategory,
+                    name: newCatName,
+                    description: newCatDesc || '—',
+                    status: newCatStatus ? 'Active' : 'Inactive',
+                    is_active: newCatStatus,
+                    _offlineSyncStatus: 'pending',
+                    _offlineSyncError: undefined,
+                };
+                setCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
+                setAllCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
+                setDropdownCategories(prev => prev.map(c => String(c.id) === String(dbId) ? { ...c, ...payload } : c));
+                toast.success('Category updated offline and queued for sync');
+                setShowCategoryModal(false);
+                setEditingCategory(null);
+                setNewCatName('');
+                setNewCatDesc('');
+            };
+
             setSubmittingCategory(true);
             try {
-                const dbId = editingCategory.id.replace('CAT-', '');
-                const res = await updateExpenseCategoryApi(dbId, {
-                    name: newCatName,
-                    description: newCatDesc,
-                    is_active: newCatStatus
-                });
+                if (shouldUseOfflineExpenses() || isTempExpenseCategoryId(dbId)) {
+                    await saveOfflineCategoryUpdate();
+                    return;
+                }
+                const res = await updateExpenseCategoryApi(dbId, payload);
 
                 if (res?.success && res?.data) {
                     const updatedItem = res.data;
+                    await saveOfflineExpenseCategories([updatedItem as unknown as Record<string, unknown>]).catch(() => undefined);
                     const catObj: ExpenseCategory = {
                         id: `CAT-${updatedItem.id}`,
                         name: updatedItem.name,
                         description: updatedItem.description || '—',
-                        status: (updatedItem as any).is_active === false ? 'Inactive' : 'Active'
+                        status: (updatedItem as any).is_active === false ? 'Inactive' : 'Active',
+                        is_active: (updatedItem as any).is_active !== false,
+                        created_at: updatedItem.created_at,
+                        updated_at: updatedItem.updated_at,
                     };
 
                     setCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
                     setAllCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
+                    setDropdownCategories(prev => prev.map(c => String(c.id) === String(updatedItem.id) ? updatedItem : c));
                     toast.success('Category updated successfully');
 
                     setShowCategoryModal(false);
@@ -1030,29 +1905,92 @@ export const ExpensesPage: React.FC = () => {
                     toast.error('Failed to update category. Please try again.');
                 }
             } catch (err) {
-                console.error('Failed to update category:', err);
-                showApiError(err);
+                if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                    await saveOfflineCategoryUpdate();
+                } else {
+                    console.error('Failed to update category:', err);
+                    showApiError(err);
+                }
             } finally {
                 setSubmittingCategory(false);
             }
         } else {
+            const payload = {
+                name: newCatName,
+                description: newCatDesc,
+                is_active: true,
+            };
+
+            const saveOfflineCategoryCreate = async () => {
+                if (!isOfflineScopeAuthenticated()) {
+                    toast.error('Offline session not authenticated.');
+                    return;
+                }
+                const localId = createTempExpenseCategoryId();
+                const nowIso = new Date().toISOString();
+                const localRaw = {
+                    id: localId,
+                    _localId: localId,
+                    ...payload,
+                    created_at: nowIso,
+                    updated_at: nowIso,
+                    _offlineSyncStatus: 'pending' as const,
+                };
+                await saveOfflineExpenseCategories([localRaw]);
+                await enqueueOfflineMutation({
+                    entity: 'expense_categories',
+                    action: 'create',
+                    apiKind: 'createExpenseCategory',
+                    localId,
+                    payload,
+                });
+                const catObj: ExpenseCategory = {
+                    id: `CAT-${localId}`,
+                    name: newCatName,
+                    description: newCatDesc || '—',
+                    status: 'Active',
+                    is_active: true,
+                    created_at: nowIso,
+                    updated_at: nowIso,
+                    _offlineSyncStatus: 'pending',
+                };
+                setCategories(prev => [catObj, ...prev]);
+                setAllCategories(prev => [catObj, ...prev]);
+                setDropdownCategories(prev => [localRaw, ...prev]);
+                setTotalCategoriesCount(c => c + 1);
+                if (allCategories.length === 0) {
+                    setNewExpCategory(newCatName);
+                }
+                toast.success('Category saved offline and queued for sync');
+                setShowCategoryModal(false);
+                setEditingCategory(null);
+                setNewCatName('');
+                setNewCatDesc('');
+            };
+
             setSubmittingCategory(true);
             try {
-                const res = await createExpenseCategoryApi({
-                    name: newCatName,
-                    description: newCatDesc
-                });
+                if (shouldUseOfflineExpenses()) {
+                    await saveOfflineCategoryCreate();
+                    return;
+                }
+                const res = await createExpenseCategoryApi(payload);
 
                 if (res?.success && res?.data) {
                     const createdItem = res.data;
+                    await saveOfflineExpenseCategories([createdItem as unknown as Record<string, unknown>]).catch(() => undefined);
                     const catObj: ExpenseCategory = {
                         id: `CAT-${createdItem.id}`,
                         name: createdItem.name,
                         description: createdItem.description || '—',
-                        status: 'Active'
+                        status: (createdItem as any).is_active === false ? 'Inactive' : 'Active',
+                        is_active: (createdItem as any).is_active !== false,
+                        created_at: createdItem.created_at,
+                        updated_at: createdItem.updated_at,
                     };
 
                     setAllCategories(prev => [catObj, ...prev]);
+                    setDropdownCategories(prev => [createdItem, ...prev]);
                     if (allCategories.length === 0) {
                         setNewExpCategory(createdItem.name);
                     }
@@ -1073,8 +2011,12 @@ export const ExpensesPage: React.FC = () => {
                     toast.error('Failed to create expense category. Please try again.');
                 }
             } catch (err) {
-                console.error('Failed to create expense category:', err);
-                showApiError(err);
+                if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                    await saveOfflineCategoryCreate();
+                } else {
+                    console.error('Failed to create expense category:', err);
+                    showApiError(err);
+                }
             } finally {
                 setSubmittingCategory(false);
             }
@@ -1090,21 +2032,32 @@ export const ExpensesPage: React.FC = () => {
     };
 
     const handleViewCategory = async (cat: ExpenseCategory) => {
-        setSelectedViewCategory(cat);
-        setLoadingCatDetail(true);
+        const normalizedCat = {
+            ...cat,
+            is_active: cat.is_active ?? (cat.status !== 'Inactive'),
+        };
+        setSelectedViewCategory(normalizedCat);
         setShowViewCategoryModal(true);
+        const dbId = cat.id.replace('CAT-', '');
+        if (shouldUseOfflineExpenses() || isTempExpenseCategoryId(dbId)) {
+            return;
+        }
+        setLoadingCatDetail(true);
         try {
-            const dbId = cat.id.replace('CAT-', '');
             const res = await getExpenseCategoryByIdApi(dbId);
             if (res?.success && res?.data) {
                 setSelectedViewCategory({
-                    ...cat,
-                    ...res.data
+                    ...normalizedCat,
+                    ...res.data,
+                    _offlineSyncStatus: cat._offlineSyncStatus,
+                    _offlineSyncError: cat._offlineSyncError,
                 });
             }
         } catch (err) {
-            console.error('Failed to load full category details:', err);
-            showApiError(err);
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to load full category details:', err);
+                showApiError(err);
+            }
         } finally {
             setLoadingCatDetail(false);
         }
@@ -1113,12 +2066,15 @@ export const ExpensesPage: React.FC = () => {
     const handleStartEditCategory = async (cat: ExpenseCategory) => {
         setEditingCategory(cat);
         setNewCatName(cat.name);
-        setNewCatDesc(cat.description);
-        setNewCatStatus(cat.status !== 'Inactive');
+        setNewCatDesc(cat.description === '—' ? '' : cat.description);
+        setNewCatStatus(cat.is_active ?? (cat.status !== 'Inactive'));
         setShowCategoryModal(true);
+        const dbId = cat.id.replace('CAT-', '');
+        if (shouldUseOfflineExpenses() || isTempExpenseCategoryId(dbId)) {
+            return;
+        }
         setLoadingCatDetail(true);
         try {
-            const dbId = cat.id.replace('CAT-', '');
             const res = await getExpenseCategoryByIdApi(dbId);
             if (res?.success && res?.data) {
                 setNewCatName(res.data.name);
@@ -1128,8 +2084,10 @@ export const ExpensesPage: React.FC = () => {
                 }
             }
         } catch (err) {
-            console.error('Failed to load category detail:', err);
-            showApiError(err);
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to load category detail:', err);
+                showApiError(err);
+            }
         } finally {
             setLoadingCatDetail(false);
         }
@@ -1154,19 +2112,109 @@ export const ExpensesPage: React.FC = () => {
     };
 
     const handleDeleteCategory = async (id: string) => {
+        const dbId = id.replace('CAT-', '');
+        const deleteOfflineCategory = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                toast.error('Offline session not authenticated.');
+                return;
+            }
+            const targetCat = categories.find(c => c.id === id) || allCategories.find(c => c.id === id);
+            const targetName = targetCat?.name || '';
+
+            const [cachedExpenses, expensesMeta, scopeQueue] = await Promise.all([
+                readOfflineExpenses(),
+                getOfflineMetadata('expenses'),
+                readScopeSyncQueue(),
+            ]);
+
+            const deletedExpenseIds = new Set(
+                scopeQueue
+                    .filter((q) => q.entity === 'expenses' && q.action === 'delete')
+                    .map((q) => String(q.localId))
+            );
+            const pendingExpenseCreates = scopeQueue.filter(
+                (q) => q.entity === 'expenses' && q.action === 'create'
+            );
+
+            const isReferencedInExpense = (exp: any) => {
+                if (exp.category_id != null && String(exp.category_id) === String(dbId)) return true;
+                if (exp.category?.id != null && String(exp.category.id) === String(dbId)) return true;
+                if (exp.category_id == null && exp.category?.id == null && targetName && exp.category?.name === targetName) return true;
+                return false;
+            };
+
+            const referencedByCached = cachedExpenses
+                .filter((exp) => !deletedExpenseIds.has(String(exp._localId ?? exp.id)))
+                .some(isReferencedInExpense);
+
+            const referencedByQueuedCreate = pendingExpenseCreates.some((q) => {
+                if (String(q.payload?.category_id ?? '') === String(dbId)) return true;
+                if (q.payload?.category_id == null && targetName && q.payload?.category_name === targetName) return true;
+                return false;
+            });
+
+            if (referencedByCached || referencedByQueuedCreate) {
+                toast.error('Cannot delete category offline because it is referenced by existing expenses.');
+                return;
+            }
+
+            if (!isTempExpenseCategoryId(dbId)) {
+                const isCacheComplete =
+                    Boolean(expensesMeta) &&
+                    (totalExpensesCount === 0 || cachedExpenses.length >= totalExpensesCount);
+                if (!isCacheComplete) {
+                    toast.error('Cannot verify category dependencies offline because the full expense cache is unavailable. Connect to the internet to delete this category.');
+                    return;
+                }
+            }
+
+            setCategories(prev => prev.filter(c => c.id !== id));
+            setAllCategories(prev => prev.filter(c => c.id !== id));
+            setDropdownCategories(prev => prev.filter(c => String(c.id) !== String(dbId)));
+            setTotalCategoriesCount(c => Math.max(0, c - 1));
+
+            if (isTempExpenseCategoryId(dbId)) {
+                await deleteOfflineExpenseCategory(dbId);
+                await enqueueOfflineMutation({
+                    entity: 'expense_categories',
+                    action: 'delete',
+                    apiKind: 'deleteExpenseCategory',
+                    localId: dbId,
+                });
+                toast.success('Unsynced category removed');
+            } else {
+                await enqueueOfflineMutation({
+                    entity: 'expense_categories',
+                    action: 'delete',
+                    apiKind: 'deleteExpenseCategory',
+                    localId: dbId,
+                });
+                toast.success('Category deletion queued for sync');
+            }
+        };
+
         try {
-            const dbId = id.replace('CAT-', '');
+            if (shouldUseOfflineExpenses() || isTempExpenseCategoryId(dbId)) {
+                await deleteOfflineCategory();
+                return;
+            }
             const res = await deleteExpenseCategoryApi(dbId);
             if (res?.success) {
                 setCategories(prev => prev.filter(c => c.id !== id));
                 setAllCategories(prev => prev.filter(c => c.id !== id));
+                setDropdownCategories(prev => prev.filter(c => String(c.id) !== String(dbId)));
+                void deleteOfflineExpenseCategory(dbId);
                 toast.success('Category deleted successfully');
             } else {
                 toast.error('Failed to delete category. Please try again.');
             }
         } catch (err) {
-            console.error('Failed to delete category:', err);
-            showApiError(err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await deleteOfflineCategory();
+            } else {
+                console.error('Failed to delete category:', err);
+                showApiError(err);
+            }
         }
     };
 
@@ -1182,18 +2230,32 @@ export const ExpensesPage: React.FC = () => {
     };
 
     const handleViewVendor = async (vendor: any) => {
-        setSelectedVendor(vendor);
-        setLoadingVendorDetail(true);
+        const normalizedVendor = {
+            ...vendor,
+            is_active: vendor.is_active ?? (vendor.status !== 'Inactive'),
+        };
+        setSelectedVendor(normalizedVendor);
         setShowViewVendorModal(true);
+        const dbId = String(vendor.dbId ?? String(vendor.id).replace('VND-', ''));
+        if (shouldUseOfflineExpenses() || isTempVendorId(dbId)) {
+            return;
+        }
+        setLoadingVendorDetail(true);
         try {
-            const dbId = vendor.dbId || Number(vendor.id.replace('VND-', ''));
             const res = await getVendorByIdApi(dbId);
             if (res?.success && res?.data) {
-                setSelectedVendor(res.data);
+                setSelectedVendor({
+                    ...normalizedVendor,
+                    ...res.data,
+                    _offlineSyncStatus: vendor._offlineSyncStatus,
+                    _offlineSyncError: vendor._offlineSyncError,
+                });
             }
         } catch (err) {
-            console.error('Failed to load full vendor details:', err);
-            showApiError(err);
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to load full vendor details:', err);
+                showApiError(err);
+            }
         } finally {
             setLoadingVendorDetail(false);
         }
@@ -1203,17 +2265,20 @@ export const ExpensesPage: React.FC = () => {
         setEditingVendor(vendor);
         setNewVenName(vendor.name || '');
         setNewVenType(vendor.vendor_type || 'expenses');
-        setNewVenContactPerson('');
-        setNewVenPhone('');
-        setNewVenEmail('');
-        setNewVenAddress('');
-        setNewVenGst('');
-        setNewVenServiceType('');
-        setNewVenStatus(vendor.status !== 'Inactive');
+        setNewVenContactPerson(vendor.contact_person || '');
+        setNewVenPhone(vendor.phone || '');
+        setNewVenEmail(vendor.email || '');
+        setNewVenAddress(vendor.address || '');
+        setNewVenGst(vendor.gst_number || '');
+        setNewVenServiceType(vendor.service_type || '');
+        setNewVenStatus(vendor.is_active ?? (vendor.status !== 'Inactive'));
         setShowVendorModal(true);
+        const dbId = String(vendor.dbId ?? String(vendor.id).replace('VND-', ''));
+        if (shouldUseOfflineExpenses() || isTempVendorId(dbId)) {
+            return;
+        }
         setLoadingEditVendor(true);
         try {
-            const dbId = vendor.dbId || Number(vendor.id.replace('VND-', ''));
             const res = await getVendorByIdApi(dbId);
             if (res?.success && res?.data) {
                 setNewVenName(res.data.name || '');
@@ -1229,8 +2294,10 @@ export const ExpensesPage: React.FC = () => {
                 }
             }
         } catch (err) {
-            console.error('Failed to load full vendor details:', err);
-            showApiError(err);
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to load full vendor details:', err);
+                showApiError(err);
+            }
         } finally {
             setLoadingEditVendor(false);
         }
@@ -1258,47 +2325,165 @@ export const ExpensesPage: React.FC = () => {
             setVenGstError(null);
         }
 
-        setSubmittingVendor(true);
-        try {
-            const payload = {
-                name: newVenName,
-                vendor_type: newVenType,
-                contact_person: newVenContactPerson,
-                phone: newVenPhone,
-                email: newVenEmail,
-                address: newVenAddress,
-                gst_number: newVenGst,
-                service_type: newVenServiceType,
-                is_active: newVenStatus
+        const payload = {
+            name: newVenName,
+            vendor_type: newVenType,
+            contact_person: newVenContactPerson,
+            phone: newVenPhone,
+            email: newVenEmail,
+            address: newVenAddress,
+            gst_number: newVenGst,
+            service_type: newVenServiceType,
+            is_active: editingVendor ? newVenStatus : true,
+        };
+
+        if (editingVendor) {
+            const dbId = String(editingVendor.dbId ?? String(editingVendor.id).replace('VND-', ''));
+            const saveOfflineVendorUpdate = async () => {
+                if (!isOfflineScopeAuthenticated()) {
+                    toast.error('Offline session not authenticated.');
+                    return;
+                }
+                const localRaw = {
+                    id: dbId,
+                    ...(isTempVendorId(dbId) ? { _localId: dbId } : {}),
+                    ...payload,
+                    totalPaid: editingVendor.totalPaid ?? 0,
+                    updated_at: new Date().toISOString(),
+                    _offlineSyncStatus: 'pending' as const,
+                };
+                await saveOfflineExpenseVendors([localRaw]);
+                await enqueueOfflineMutation({
+                    entity: 'expense_vendors',
+                    action: 'update',
+                    apiKind: 'updateVendor',
+                    localId: dbId,
+                    payload,
+                });
+                setVendors(prev => prev.map(v => v.id === editingVendor.id ? {
+                    ...v,
+                    ...payload,
+                    name: payload.name,
+                    contact: payload.email || payload.phone || '—',
+                    status: payload.is_active === false ? 'Inactive' : 'Active',
+                    _offlineSyncStatus: 'pending',
+                    _offlineSyncError: undefined,
+                } : v));
+                toast.success('Vendor updated offline and queued for sync');
+                handleCloseVendorModal();
             };
 
-            if (editingVendor) {
-                const dbId = editingVendor.dbId || Number(editingVendor.id.replace('VND-', ''));
+            setSubmittingVendor(true);
+            try {
+                if (shouldUseOfflineExpenses() || isTempVendorId(dbId)) {
+                    await saveOfflineVendorUpdate();
+                    return;
+                }
                 const res = await updateVendorApi(dbId, payload);
                 if (res?.success && res?.data) {
                     const updated = res.data;
+                    await saveOfflineExpenseVendors([{
+                        ...(updated as unknown as Record<string, unknown>),
+                        totalPaid: editingVendor.totalPaid ?? 0,
+                    }]).catch(() => undefined);
                     setVendors(prev => prev.map(v => v.id === editingVendor.id ? {
                         ...v,
                         name: updated.name,
                         contact: updated.email || updated.phone || '—',
-                        status: updated.is_active === false ? 'Inactive' : 'Active'
+                        status: updated.is_active === false ? 'Inactive' : 'Active',
+                        vendor_type: updated.vendor_type,
+                        contact_person: updated.contact_person,
+                        phone: updated.phone,
+                        email: updated.email,
+                        address: updated.address,
+                        gst_number: updated.gst_number,
+                        service_type: updated.service_type,
+                        is_active: updated.is_active !== false,
                     } : v));
                     toast.success('Vendor updated successfully');
                     handleCloseVendorModal();
                 } else {
                     toast.error('Failed to update vendor. Please try again.');
                 }
-            } else {
+            } catch (err) {
+                if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                    await saveOfflineVendorUpdate();
+                } else {
+                    console.error('Failed to save vendor:', err);
+                    showApiError(err);
+                }
+            } finally {
+                setSubmittingVendor(false);
+            }
+        } else {
+            const saveOfflineVendorCreate = async () => {
+                if (!isOfflineScopeAuthenticated()) {
+                    toast.error('Offline session not authenticated.');
+                    return;
+                }
+                const localId = createTempVendorId();
+                const nowIso = new Date().toISOString();
+                const localRaw = {
+                    id: localId,
+                    _localId: localId,
+                    ...payload,
+                    is_active: true,
+                    totalPaid: 0,
+                    created_at: nowIso,
+                    updated_at: nowIso,
+                    _offlineSyncStatus: 'pending' as const,
+                };
+                await saveOfflineExpenseVendors([localRaw]);
+                await enqueueOfflineMutation({
+                    entity: 'expense_vendors',
+                    action: 'create',
+                    apiKind: 'createVendor',
+                    localId,
+                    payload: { ...payload, is_active: true },
+                });
+                const newVendor: Vendor = {
+                    id: `VND-${localId}`,
+                    dbId: localId,
+                    contact: payload.email || payload.phone || '—',
+                    status: 'Active',
+                    totalPaid: 0,
+                    ...payload,
+                    is_active: true,
+                    created_at: nowIso,
+                    updated_at: nowIso,
+                    _offlineSyncStatus: 'pending',
+                };
+                setVendors(prev => [newVendor, ...prev]);
+                setTotalVendorsCount(c => c + 1);
+                toast.success('Vendor saved offline and queued for sync');
+                handleCloseVendorModal();
+            };
+
+            setSubmittingVendor(true);
+            try {
+                if (shouldUseOfflineExpenses()) {
+                    await saveOfflineVendorCreate();
+                    return;
+                }
                 const res = await createExpenseVendorApi(payload);
                 if (res?.success && res?.data) {
                     const created = res.data;
+                    await saveOfflineExpenseVendors([created as unknown as Record<string, unknown>]).catch(() => undefined);
                     const newVendor: Vendor = {
                         id: `VND-${created.id}`,
                         dbId: created.id,
                         name: created.name,
                         contact: created.email || created.phone || '—',
                         status: created.is_active === false ? 'Inactive' : 'Active',
-                        totalPaid: 0
+                        totalPaid: 0,
+                        vendor_type: created.vendor_type,
+                        contact_person: created.contact_person,
+                        phone: created.phone,
+                        email: created.email,
+                        address: created.address,
+                        gst_number: created.gst_number,
+                        service_type: created.service_type,
+                        is_active: created.is_active !== false,
                     };
 
                     setVendors(prev => [...prev, newVendor]);
@@ -1307,13 +2492,16 @@ export const ExpensesPage: React.FC = () => {
                 } else {
                     toast.error('Failed to create vendor. Please try again.');
                 }
+            } catch (err) {
+                if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                    await saveOfflineVendorCreate();
+                } else {
+                    console.error('Failed to save vendor:', err);
+                    showApiError(err);
+                }
+            } finally {
+                setSubmittingVendor(false);
             }
-
-        } catch (err) {
-            console.error('Failed to save vendor:', err);
-            showApiError(err);
-        } finally {
-            setSubmittingVendor(false);
         }
     };
 
@@ -1330,6 +2518,10 @@ export const ExpensesPage: React.FC = () => {
     }, []);
 
     const handleDownloadExpenseBulkTemplate = useCallback(async () => {
+        if (isBrowserOffline() || isOfflineVerifiedMode()) {
+            toast.error('Downloading expense template requires an internet connection.');
+            return;
+        }
         if (downloadingExpenseTemplate) return;
         setDownloadingExpenseTemplate(true);
         try {
@@ -1349,6 +2541,10 @@ export const ExpensesPage: React.FC = () => {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
+        if (isBrowserOffline() || isOfflineVerifiedMode()) {
+            toast.error('Bulk upload requires an internet connection.');
+            return;
+        }
 
         setUploadingExpenseBulk(true);
         try {
@@ -1409,6 +2605,10 @@ export const ExpensesPage: React.FC = () => {
     }, [fetchExpenses]);
 
     const handleExportExpenses = useCallback(async (format: 'excel' | 'pdf' = 'excel') => {
+        if (isBrowserOffline() || isOfflineVerifiedMode()) {
+            toast.error('Exporting expenses requires an internet connection.');
+            return;
+        }
         if (exportingExpenses) return;
         setExportingExpenses(true);
         setBulkActionsOpen(false);
@@ -1432,6 +2632,10 @@ export const ExpensesPage: React.FC = () => {
         if (activeVendorBulkAction) return;
 
         if (action === 'download') {
+            if (isBrowserOffline() || isOfflineVerifiedMode()) {
+                toast.error('Downloading vendor template requires an internet connection.');
+                return;
+            }
             setActiveVendorBulkAction('download');
             try {
                 const { blob, filename } = await downloadVendorsBulkTemplateApi();
@@ -1447,6 +2651,10 @@ export const ExpensesPage: React.FC = () => {
         }
 
         if (action === 'upload') {
+            if (isBrowserOffline() || isOfflineVerifiedMode()) {
+                toast.error('Bulk upload requires an internet connection.');
+                return;
+            }
             vendorBulkUploadInputRef.current?.click();
             return;
         }
@@ -1455,6 +2663,13 @@ export const ExpensesPage: React.FC = () => {
             const exportFormat = format === 'pdf' ? 'pdf' : 'excel';
             setActiveVendorBulkAction(exportFormat === 'pdf' ? 'export-pdf' : 'export-excel');
             try {
+                if (isBrowserOffline() || isOfflineVerifiedMode()) {
+                    if (vendors.length === 0) {
+                        toast.error('No cached vendors available to export.');
+                        return;
+                    }
+                    throw new Error('Offline client-side export');
+                }
                 const { blob, filename } = await exportVendorsApi({ format: exportFormat });
                 const defaultFilename = exportFormat === 'pdf' ? `vendors_export_${new Date().toISOString().split('T')[0]}.pdf` : `vendors_export_${new Date().toISOString().split('T')[0]}.xlsx`;
                 const resolvedFilename = filename && (exportFormat === 'pdf' ? filename.endsWith('.pdf') : filename.endsWith('.xlsx'))
@@ -1552,8 +2767,12 @@ export const ExpensesPage: React.FC = () => {
 
     const handleVendorBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        e.target.value = '';
         if (!file) return;
+        if (isBrowserOffline() || isOfflineVerifiedMode()) {
+            toast.error('Bulk upload requires an internet connection.');
+            return;
+        }
+        e.target.value = '';
 
         setActiveVendorBulkAction('upload');
         try {
@@ -1578,18 +2797,111 @@ export const ExpensesPage: React.FC = () => {
 
     const handleDeleteVendor = async (vendor: any) => {
         if (!window.confirm("Are you sure you want to delete this vendor?")) return;
+        const dbId = String(vendor.dbId ?? String(vendor.id).replace('VND-', ''));
+
+        const deleteOfflineVendor = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                toast.error('Offline session not authenticated.');
+                return;
+            }
+            const targetName = vendor.name || '';
+            const [cachedExpenses, expensesMeta, scopeQueue] = await Promise.all([
+                readOfflineExpenses(),
+                getOfflineMetadata('expenses'),
+                readScopeSyncQueue(),
+            ]);
+
+            const deletedExpenseIds = new Set(
+                scopeQueue
+                    .filter((q) => q.entity === 'expenses' && q.action === 'delete')
+                    .map((q) => String(q.localId))
+            );
+            const pendingExpenseCreates = scopeQueue.filter(
+                (q) => q.entity === 'expenses' && q.action === 'create'
+            );
+
+            const isReferencedInExpense = (exp: any) => {
+                if (exp.vendor_id != null && String(exp.vendor_id) === String(dbId)) return true;
+                if (exp.vendor?.id != null && String(exp.vendor.id) === String(dbId)) return true;
+                if (exp.vendor_id == null && exp.vendor?.id == null && targetName && exp.vendor?.name === targetName) return true;
+                return false;
+            };
+
+            const referencedByCachedExpense = cachedExpenses
+                .filter((exp) => !deletedExpenseIds.has(String(exp._localId ?? exp.id)))
+                .some(isReferencedInExpense);
+
+            const referencedByQueuedExpense = pendingExpenseCreates.some((q) => {
+                if (String(q.payload?.vendor_id ?? '') === String(dbId)) return true;
+                if (q.payload?.vendor_id == null && targetName && q.payload?.vendor_name === targetName) return true;
+                return false;
+            });
+
+            const referencedByPayment = vendorPayments.some(
+                (p) => targetName && String(p.vendor || '') === targetName
+            );
+
+            if (referencedByCachedExpense || referencedByQueuedExpense || referencedByPayment || (vendor.totalPaid || 0) > 0) {
+                toast.error('Cannot delete vendor offline because it is referenced by existing expenses or payments.');
+                return;
+            }
+
+            if (!isTempVendorId(dbId)) {
+                const isExpensesComplete =
+                    Boolean(expensesMeta) &&
+                    (totalExpensesCount === 0 || cachedExpenses.length >= totalExpensesCount);
+                const isPaymentsComplete =
+                    totalVendorPaymentsCount === 0 ||
+                    (vendorPayments.length > 0 && vendorPayments.length >= totalVendorPaymentsCount);
+                if (!isExpensesComplete || !isPaymentsComplete) {
+                    toast.error('Cannot verify vendor dependencies offline because cached expenses or payments are incomplete. Connect to the internet to delete this vendor.');
+                    return;
+                }
+            }
+
+            setVendors(prev => prev.filter(v => v.id !== vendor.id));
+            setTotalVendorsCount(c => Math.max(0, c - 1));
+
+            if (isTempVendorId(dbId)) {
+                await deleteOfflineExpenseVendor(dbId);
+                await enqueueOfflineMutation({
+                    entity: 'expense_vendors',
+                    action: 'delete',
+                    apiKind: 'deleteVendor',
+                    localId: dbId,
+                });
+                toast.success('Unsynced vendor removed');
+            } else {
+                await enqueueOfflineMutation({
+                    entity: 'expense_vendors',
+                    action: 'delete',
+                    apiKind: 'deleteVendor',
+                    localId: dbId,
+                });
+                toast.success('Vendor deletion queued for sync');
+            }
+        };
+
         try {
-            const dbId = vendor.dbId || Number(vendor.id.replace('VND-', ''));
+            if (shouldUseOfflineExpenses() || isTempVendorId(dbId)) {
+                await deleteOfflineVendor();
+                return;
+            }
             const res = await deleteVendorApi(dbId);
             if (res?.success) {
                 setVendors(prev => prev.filter(v => v.id !== vendor.id));
+                void deleteOfflineExpenseVendor(dbId);
                 toast.success('Vendor deleted successfully');
             } else {
                 toast.error('Failed to delete vendor. Please try again.');
             }
         } catch (err) {
-            console.error('Failed to delete vendor:', err);
-            showApiError(err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await deleteOfflineVendor();
+            } else {
+                console.error('Failed to delete vendor:', err);
+                showApiError(err);
+            }
         }
     };
 
@@ -1637,7 +2949,7 @@ export const ExpensesPage: React.FC = () => {
             try {
                 const dbId = editingPayment.id.replace('VPM-', '');
                 const res = await updateVendorPaymentApi(dbId, {
-                    vendor_id: vendorId,
+                    vendor_id: typeof vendorId === 'number' ? vendorId : (Number(vendorId) || undefined),
                     expense_id: expenseId,
                     amount: amountToPay,
                     payment_method: paymentMethod,
@@ -1674,7 +2986,7 @@ export const ExpensesPage: React.FC = () => {
             setSubmittingPayment(true);
             try {
                 const res = await createVendorPaymentApi({
-                    vendor_id: vendorId,
+                    vendor_id: typeof vendorId === 'number' ? vendorId : (Number(vendorId) || undefined),
                     expense_id: expenseId,
                     amount: amountToPay,
                     payment_method: paymentMethod,
@@ -2148,12 +3460,27 @@ export const ExpensesPage: React.FC = () => {
                                                                 {formatCurrency(exp.amount)}
                                                             </td>
                                                             <td className="py-3 px-3">
-                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${exp.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                                    exp.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                                        'bg-rose-50 text-rose-600 border-rose-200'
-                                                                    }`}>
-                                                                    {exp.status}
-                                                                </span>
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${exp.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                                                        exp.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                                                            'bg-rose-50 text-rose-600 border-rose-200'
+                                                                        }`}>
+                                                                        {exp.status}
+                                                                    </span>
+                                                                    {exp._offlineSyncStatus === 'pending' && (
+                                                                        <span className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
+                                                                            Pending Sync
+                                                                        </span>
+                                                                    )}
+                                                                    {exp._offlineSyncStatus === 'failed' && (
+                                                                        <span
+                                                                            title={exp._offlineSyncError || 'Synchronization failed'}
+                                                                            className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                                        >
+                                                                            Sync Failed
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </td>
                                                             <td className="py-3 px-3 text-right">
                                                                 <div className="flex justify-end gap-1.5">
@@ -2284,9 +3611,24 @@ export const ExpensesPage: React.FC = () => {
                                                         <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
                                                             <List size={14} />
                                                         </div>
-                                                        <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase border ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-100 text-neutral-500 border-neutral-200'}`}>
-                                                            {cat.status}
-                                                        </span>
+                                                        <div className="flex flex-wrap items-center justify-end gap-1">
+                                                            <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase border ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-100 text-neutral-500 border-neutral-200'}`}>
+                                                                {cat.status}
+                                                            </span>
+                                                            {cat._offlineSyncStatus === 'pending' && (
+                                                                <span className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
+                                                                    Pending Sync
+                                                                </span>
+                                                            )}
+                                                            {cat._offlineSyncStatus === 'failed' && (
+                                                                <span
+                                                                    title={cat._offlineSyncError || 'Synchronization failed'}
+                                                                    className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border bg-rose-50 text-rose-700 border-rose-200"
+                                                                >
+                                                                    Sync Failed
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <h4 className="font-bold text-sm text-neutral-900 break-words">{cat.name}</h4>
                                                     <p className="text-[11px] text-neutral-500 break-words line-clamp-3 leading-relaxed mt-0.5">{cat.description}</p>
@@ -2341,9 +3683,24 @@ export const ExpensesPage: React.FC = () => {
                                                                 <td className="py-3 px-3 font-bold text-neutral-900">{cat.name}</td>
                                                                 <td className="py-3 px-3 text-neutral-500 max-w-md break-words">{cat.description}</td>
                                                                 <td className="py-3 px-3">
-                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
-                                                                        {cat.status}
-                                                                    </span>
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
+                                                                            {cat.status}
+                                                                        </span>
+                                                                        {cat._offlineSyncStatus === 'pending' && (
+                                                                            <span className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
+                                                                                Pending Sync
+                                                                            </span>
+                                                                        )}
+                                                                        {cat._offlineSyncStatus === 'failed' && (
+                                                                            <span
+                                                                                title={cat._offlineSyncError || 'Synchronization failed'}
+                                                                                className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                                            >
+                                                                                Sync Failed
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </td>
                                                                 <td className="py-3 px-3 text-right">
                                                                     <div className="flex justify-end gap-1.5">
@@ -2541,9 +3898,24 @@ export const ExpensesPage: React.FC = () => {
                                                             <h4 className="font-bold text-neutral-900">{vendor.name}</h4>
                                                             <p className="text-[10px] font-mono text-neutral-400">{vendor.contact}</p>
                                                         </div>
-                                                        <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-neutral-100 text-neutral-500'}`}>
-                                                            {vendor.status}
-                                                        </span>
+                                                        <div className="flex flex-wrap items-center justify-end gap-1">
+                                                            <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-neutral-100 text-neutral-500'}`}>
+                                                                {vendor.status}
+                                                            </span>
+                                                            {vendor._offlineSyncStatus === 'pending' && (
+                                                                <span className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
+                                                                    Pending Sync
+                                                                </span>
+                                                            )}
+                                                            {vendor._offlineSyncStatus === 'failed' && (
+                                                                <span
+                                                                    title={vendor._offlineSyncError || 'Synchronization failed'}
+                                                                    className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border bg-rose-50 text-rose-700 border-rose-200"
+                                                                >
+                                                                    Sync Failed
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <div className="pt-3 border-t border-neutral-100 flex justify-between items-center gap-2">
                                                         <div className="flex gap-1">
@@ -2600,9 +3972,24 @@ export const ExpensesPage: React.FC = () => {
                                                                     <td className="py-3 px-3 font-semibold text-neutral-900">{vendor.name}</td>
                                                                     <td className="py-3 px-3 font-mono text-neutral-500">{vendor.contact}</td>
                                                                     <td className="py-3 px-3">
-                                                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
-                                                                            {vendor.status}
-                                                                        </span>
+                                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
+                                                                                {vendor.status}
+                                                                            </span>
+                                                                            {vendor._offlineSyncStatus === 'pending' && (
+                                                                                <span className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
+                                                                                    Pending Sync
+                                                                                </span>
+                                                                            )}
+                                                                            {vendor._offlineSyncStatus === 'failed' && (
+                                                                                <span
+                                                                                    title={vendor._offlineSyncError || 'Synchronization failed'}
+                                                                                    className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                                                >
+                                                                                    Sync Failed
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
                                                                     </td>
                                                                     <td className="py-3 px-3 text-right font-mono font-bold text-neutral-900">
                                                                         {formatCurrency(vendor.totalPaid)}
@@ -2899,6 +4286,14 @@ export const ExpensesPage: React.FC = () => {
                                     <DetailViewField label="Date" value={selectedExpense.date} variant="mono" />
                                     <DetailViewField label="Category" value={selectedExpense.category} />
                                     <DetailViewField label="Vendor" value={selectedExpense.vendor || 'N/A'} />
+                                    {selectedExpense._offlineSyncStatus && (
+                                        <DetailViewField
+                                            label="Sync Status"
+                                            value={selectedExpense._offlineSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync'}
+                                            variant="badge"
+                                            badgeActive={false}
+                                        />
+                                    )}
                                 </DetailViewGrid>
                                 <div className="space-y-1">
                                     <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Description</span>
@@ -3007,6 +4402,14 @@ export const ExpensesPage: React.FC = () => {
                                         variant="badge"
                                         badgeActive={!!selectedViewCategory.is_active}
                                     />
+                                    {selectedViewCategory._offlineSyncStatus && (
+                                        <DetailViewField
+                                            label="Sync Status"
+                                            value={selectedViewCategory._offlineSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync'}
+                                            variant="badge"
+                                            badgeActive={false}
+                                        />
+                                    )}
                                     <DetailViewField label="Description" value={<ExpandableText text={selectedViewCategory.description} maxLength={100} />} fullWidth />
                                     <DetailViewField label="Created At" value={formatDetailDate(selectedViewCategory.created_at)} variant="mono" />
                                     <DetailViewField label="Updated At" value={formatDetailDate(selectedViewCategory.updated_at)} variant="mono" />
@@ -3043,6 +4446,14 @@ export const ExpensesPage: React.FC = () => {
                                         variant="badge"
                                         badgeActive={!!selectedVendor.is_active}
                                     />
+                                    {selectedVendor._offlineSyncStatus && (
+                                        <DetailViewField
+                                            label="Sync Status"
+                                            value={selectedVendor._offlineSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync'}
+                                            variant="badge"
+                                            badgeActive={false}
+                                        />
+                                    )}
                                     <DetailViewField label="Vendor Type" value={selectedVendor.vendor_type} />
                                     <DetailViewField label="Contact Person" value={selectedVendor.contact_person} />
                                     <DetailViewField label="Phone" value={selectedVendor.phone} variant="mono" />

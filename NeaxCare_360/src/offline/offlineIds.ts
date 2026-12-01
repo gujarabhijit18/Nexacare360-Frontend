@@ -8,12 +8,72 @@ export function isTempAppointmentId(id: string | number | null | undefined): boo
   return String(id || '').startsWith('tmp_');
 }
 
+export function isTempPrescriptionId(id: string | number | null | undefined): boolean {
+  return String(id || '').startsWith('tmp_rx_');
+}
+
+export function isTempMedicalRecordId(id: string | number | null | undefined): boolean {
+  const clean = String(id || '').replace(/^REC-/, '');
+  return clean.startsWith('tmp_mr_');
+}
+
+export function isTempLabOrderId(id: string | number | null | undefined): boolean {
+  return String(id || '').startsWith('tmp_lo_');
+}
+
+export function isTempExpenseId(id: string | number | null | undefined): boolean {
+  const clean = String(id || '').replace(/^EXP-/, '');
+  return clean.startsWith('tmp_exp_');
+}
+
+export function isTempExpenseCategoryId(id: string | number | null | undefined): boolean {
+  const clean = String(id || '').replace(/^CAT-/, '');
+  return clean.startsWith('tmp_cat_');
+}
+
+export function isTempVendorId(id: string | number | null | undefined): boolean {
+  const clean = String(id || '').replace(/^VND-/, '');
+  return clean.startsWith('tmp_vnd_');
+}
+
+export function isTempTransactionId(id: string | number | null | undefined): boolean {
+  return String(id || '').startsWith('tmp_txn_');
+}
+
 export function createTempPatientId(): number {
   return -Date.now();
 }
 
 export function createTempAppointmentId(): string {
   return `tmp_apt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempPrescriptionId(): string {
+  return `tmp_rx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempMedicalRecordId(): string {
+  return `tmp_mr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempLabOrderId(): string {
+  return `tmp_lo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempExpenseId(): string {
+  return `tmp_exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempExpenseCategoryId(): string {
+  return `tmp_cat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempVendorId(): string {
+  return `tmp_vnd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempTransactionId(): string {
+  return `tmp_txn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function isTempDischargeId(id: string | number | null | undefined): boolean {
