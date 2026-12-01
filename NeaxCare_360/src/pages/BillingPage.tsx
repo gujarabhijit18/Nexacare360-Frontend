@@ -4228,7 +4228,8 @@ export const BillingPage: React.FC = () => {
                               <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700 dark:text-neutral-300">
                                 <thead>
                                   <tr className="border-b border-neutral-100 dark:border-neutral-800/50/80 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold bg-neutral-50/50 dark:bg-neutral-800/50">
-                                    <th className="py-3 px-3 rounded-tl-lg">{t('billingPage.table.invoiceNo')}</th>
+                                    <th className="py-3 px-3 rounded-tl-lg whitespace-nowrap">{t('billingPage.table.srNo')}</th>
+                                    <th className="py-3 px-3">{t('billingPage.table.invoiceNo')}</th>
                                     <th className="py-3 px-3">{t('billingPage.table.patient')}</th>
                                     <th className="py-3 px-3">{t('billingPage.table.dueDate')}</th>
                                     <th className="py-3 px-3">{t('billingPage.details.balanceAmount')}</th>
@@ -4238,12 +4239,14 @@ export const BillingPage: React.FC = () => {
                                 </thead>
                                 <tbody className="divide-y divide-neutral-100">
                                   {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
+                                    const srNo = (pendingPage - 1) * pendingPageSize + idx + 1;
                                     const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
                                     const balance = item.balance_amount ?? item.balanceAmount ?? 0;
                                     const status = getEffectiveBillStatus(item);
 
                                     return (
                                       <tr key={idx} className="hover:bg-indigo-50/30 transition-all duration-200 border-b border-neutral-100 dark:border-neutral-800/50/50 last:border-0">
+                                        <td className="py-3 px-3 font-mono font-semibold text-neutral-500 dark:text-neutral-400">{srNo}</td>
                                         <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
                                         <td className="py-3 px-3 font-semibold text-neutral-900 dark:text-neutral-100">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
                                         <td className="py-3 px-3 font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{formatDate(item.due_date ?? item.dueDate)}</td>
