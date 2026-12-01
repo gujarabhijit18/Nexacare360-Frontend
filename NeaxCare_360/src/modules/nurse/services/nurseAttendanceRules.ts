@@ -87,7 +87,6 @@ export function parseWorkHoursDurationToMinutes(
 
   return null;
 }
-
 export function computeWorkHoursSummary(params: {
   checkIn?: string | null;
   checkOut?: string | null;
@@ -226,7 +225,6 @@ export function computeDailyTotalWorkHours(
     hasBackendSync,
   };
 }
-
 export interface TimingFlag {
   kind: 'early' | 'late' | 'on_time' | 'in_progress' | 'none';
   label: string;

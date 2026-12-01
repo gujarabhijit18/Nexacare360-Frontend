@@ -2847,7 +2847,7 @@ export function NurseMedicationsPage() {
               : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
               }`}
           >
-            {t('nurse.medications.tabLogHistory', 'Medication Log History')} ({medicationLogs.length})
+            {nt.medications.tabLogHistory} ({medicationLogs.length})
           </button>
         </div>
 
@@ -2950,10 +2950,10 @@ export function NurseMedicationsPage() {
                 aria-label="Filter Log History by Status"
                 className="flex-1 sm:flex-none sm:w-44 min-w-[140px] h-9 px-3 bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
               >
-                <option value="All">All Status</option>
-                <option value="Administered">Given (Administered)</option>
-                <option value="Missed">Missed</option>
-                <option value="Deleted">Deleted</option>
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Administered">{nt.medications.statusGiven}</option>
+                <option value="Missed">{nt.medications.filterMissed}</option>
+                <option value="Deleted">{nt.common.deleted}</option>
               </select>
             )}
 
@@ -3169,7 +3169,7 @@ export function NurseMedicationsPage() {
                                 }
                                 className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                               >
-                                <ClipboardCheck size={11} /> Log
+                                <ClipboardCheck size={11} /> {nt.medications.btnLog}
                               </button>
                             </div>
                           </td>
