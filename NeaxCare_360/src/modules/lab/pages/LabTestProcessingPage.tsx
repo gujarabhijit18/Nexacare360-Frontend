@@ -979,7 +979,7 @@ export function LabTestProcessingPage() {
                               type="button"
                               onClick={() => handleOpenEnter(row)}
                               className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-all cursor-pointer"
-                              title="Enter Test Result (POST /api/v1/lab/results)"
+                              title="Enter Test Result"
                             >
                               <Plus size={13} />
                             </button>
@@ -988,7 +988,7 @@ export function LabTestProcessingPage() {
                           {/* Button 2: View Result */}
                           <ViewActionButton
                             onClick={() => handleOpenView(row)}
-                            title="View Test Result (GET /api/v1/lab/results/{id})"
+                            title="View Test Result"
                             size={13}
                           />
 
@@ -998,7 +998,7 @@ export function LabTestProcessingPage() {
                               type="button"
                               onClick={() => handleOpenUpdate(row)}
                               className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
-                              title="Update Test Result (PUT /api/v1/lab/results/{id})"
+                              title="Update Test Result"
                             >
                               <Pencil size={13} />
                             </button>
@@ -1036,9 +1036,6 @@ export function LabTestProcessingPage() {
                         <Plus size={16} />
                       </span>
                       <span>Enter Test Result</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-normal">
-                        POST
-                      </span>
                     </>
                   ) : formMode === 'view' ? (
                     <>
@@ -1046,11 +1043,6 @@ export function LabTestProcessingPage() {
                         <Eye size={16} />
                       </span>
                       <span>View Diagnostic Results</span>
-                      {selectedResultId ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 font-normal">
-                          GET #{selectedResultId}
-                        </span>
-                      ) : null}
                     </>
                   ) : (
                     <>
@@ -1058,11 +1050,6 @@ export function LabTestProcessingPage() {
                         <Pencil size={16} />
                       </span>
                       <span>Update Test Result</span>
-                      {selectedResultId ? (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-normal">
-                          PUT #{selectedResultId}
-                        </span>
-                      ) : null}
                     </>
                   )}
                 </SheetTitle>
