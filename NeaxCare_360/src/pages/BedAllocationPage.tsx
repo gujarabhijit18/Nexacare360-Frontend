@@ -3060,7 +3060,7 @@ export function BedAllocationPage() {
                                               )}
 
                                               {connectedDevices.length > 0 && (
-                                                <div className="relative z-0 space-y-2 min-w-0">
+                                                <div className="space-y-2">
                                                   {connectedDevices.map((device) => (
                                                     <BedDeviceInfo
                                                       key={device.id}
@@ -3074,12 +3074,12 @@ export function BedAllocationPage() {
                                               )}
 
                                               {/* Bed Quick Actions Button Grid */}
-                                              <div className="relative z-10 flex flex-col gap-2.5 border-t border-neutral-100 dark:border-neutral-800 pt-3 text-sm min-w-0 bg-inherit">
+                                              <div className="flex flex-col gap-2.5 border-t border-neutral-100 dark:border-neutral-800 pt-3 text-sm min-w-0">
 
                                                 {/* Row 1: Bed Controls + single primary action (fits all widths) */}
                                                 <div className="flex items-center justify-between gap-2 min-w-0">
                                                   {/* Bed Controls Add Device / Edit / Delete */}
-                                                  <div className="relative z-10 flex items-center gap-1 bg-neutral-50 dark:bg-neutral-800 p-1 rounded-lg shrink-0">
+                                                  <div className="flex items-center gap-1 bg-neutral-50 dark:bg-neutral-800 p-1 rounded-lg shrink-0">
                                                     <button
                                                       onClick={() => openDeviceModal(floor, room, bed)}
                                                       className="p-1.5 rounded hover:bg-white dark:bg-neutral-900 text-[#5B2D6E] dark:text-purple-400 hover:text-[#4a2459] transition-all"
