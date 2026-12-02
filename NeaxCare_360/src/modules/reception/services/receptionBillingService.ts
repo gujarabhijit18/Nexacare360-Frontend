@@ -369,6 +369,11 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
       ? mapApiItemsToReceptionBillItems(items, tax, apiSubtotal, consultationFee)
       : undefined;
 
+  const mappedItemsList =
+    items.length > 0
+      ? mapApiItemsToReceptionBillItems(items, tax, apiSubtotal, consultationFee)
+      : undefined;
+
   return {
     id: numericId,
     billId,
@@ -689,7 +694,7 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
         : 'consultation';
     const queryParams = {
       page: 1,
-      size: 100,
+      size: 20,
       sort_by: 'created_at',
       sort_order: 'desc',
       ...params,
