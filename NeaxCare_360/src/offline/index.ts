@@ -62,6 +62,10 @@ export {
   replaceOfflineBills,
   readOfflineBills,
   deleteOfflineBill,
+  saveOfflinePharmacyInvoices,
+  replaceOfflinePharmacyInvoices,
+  readOfflinePharmacyInvoices,
+  deleteOfflinePharmacyInvoice,
   saveOfflineDischarges,
   replaceOfflineDischarges,
   readOfflineDischarges,
@@ -92,6 +96,8 @@ export {
   createTempHistoryId,
   isTempBillId,
   createTempBillId,
+  isTempPharmacyInvoiceId,
+  createTempPharmacyInvoiceId,
 } from './offlineIds';
 
 export {

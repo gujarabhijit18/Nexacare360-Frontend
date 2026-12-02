@@ -61,6 +61,30 @@ import {
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import {
+  isBrowserOffline,
+  isNetworkFailureError,
+  subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+  saveOfflineMedicines,
+  readOfflineMedicines,
+  saveOfflinePatients,
+  readOfflinePatients,
+  saveOfflinePrescriptions,
+  readOfflinePrescriptions,
+  saveOfflinePharmacyInvoices,
+  replaceOfflinePharmacyInvoices,
+  readOfflinePharmacyInvoices,
+  deleteOfflinePharmacyInvoice,
+  readScopeSyncQueue,
+  enqueueOfflineMutation,
+  subscribeOfflineSyncResult,
+  isOfflineScopeAuthenticated,
+  isOfflineVerifiedMode,
+  createTempPharmacyInvoiceId,
+  isTempPharmacyInvoiceId,
+} from '@/offline';
+import {
   buildCreatePharmacyInvoicePayload,
   buildUpdatePharmacyInvoicePayload,
   normalizeInvoicePaymentMode,
@@ -1645,6 +1669,84 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const lastLoadTimestampRef = useRef<number>(0);
   const loadDataInProgressRef = useRef(false);
 
+  const shouldUseOfflinePharmacy = () =>
+    isOfflineScopeAuthenticated() &&
+    (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken());
+
+  const mergeInvoicesWithQueue = async (
+    mappedInvoices: Invoice[],
+    medsList: Medicine[],
+    patsList: any[]
+  ): Promise<Invoice[]> => {
+    if (!isOfflineScopeAuthenticated()) return mappedInvoices;
+    const queue = await readScopeSyncQueue();
+    const invQueue = queue.filter((q) => q.entity === 'pharmacy_invoices');
+    if (invQueue.length === 0) return mappedInvoices;
+
+    const deletedIds = new Set(
+      invQueue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+    );
+    const statusById = new Map<string, { status: 'pending' | 'failed'; error?: string; requiresReconciliation?: boolean }>();
+    const updatesById = new Map<string, Record<string, unknown>>();
+
+    invQueue.forEach((q) => {
+      const key = String(q.localId);
+      if (q.action === 'create' || q.action === 'update') {
+        statusById.set(key, {
+          status: q.status === 'failed' ? 'failed' : 'pending',
+          error: q.error,
+          requiresReconciliation: q.requiresReconciliation,
+        });
+      }
+      if (q.action === 'update' && q.payload) {
+        updatesById.set(key, q.payload);
+      }
+    });
+
+    const merged = mappedInvoices
+      .filter((inv) => !deletedIds.has(String(inv.id)) && !(inv.dbId && deletedIds.has(String(inv.dbId))))
+      .map((inv) => {
+        const keyId = String(inv.id);
+        const keyDb = inv.dbId ? String(inv.dbId) : '';
+        const syncMeta = statusById.get(keyId) || (keyDb ? statusById.get(keyDb) : undefined);
+        const upd = updatesById.get(keyId) || (keyDb ? updatesById.get(keyDb) : undefined);
+        let next = inv;
+        if (upd) {
+          const mappedUpd = mapBackendInvoice({ ...upd, id: inv.dbId ?? inv.id }, medsList, patsList);
+          next = { ...inv, ...mappedUpd, id: inv.id, dbId: inv.dbId };
+        }
+        return syncMeta
+          ? {
+              ...next,
+              _offlineSyncStatus: syncMeta.status,
+              _offlineSyncError: syncMeta.error,
+              _requiresReconciliation: syncMeta.requiresReconciliation,
+            }
+          : next;
+      });
+
+    const existingIds = new Set(merged.map((inv) => String(inv.id)));
+    const localPending = invQueue
+      .filter((q) => q.action === 'create' && !existingIds.has(String(q.localId)) && !deletedIds.has(String(q.localId)))
+      .map((q) => {
+        const p = q.payload || {};
+        const mapped = mapBackendInvoice(
+          { ...p, id: q.localId, invoice_number: q.localId, created_at: new Date(q.createdAt).toISOString() },
+          medsList,
+          patsList
+        );
+        return {
+          ...mapped,
+          id: q.localId,
+          _offlineSyncStatus: (q.status === 'failed' ? 'failed' : 'pending') as 'pending' | 'failed',
+          _offlineSyncError: q.error,
+          _requiresReconciliation: q.requiresReconciliation,
+        };
+      });
+
+    return [...localPending, ...merged];
+  };
+
   const loadAllData = async (filterParams: any = {}) => {
     const now = Date.now();
     const force = filterParams === true || filterParams?.force === true;
@@ -1657,8 +1759,38 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
     console.log('PharmacyContext: loadAllData() initiated. hasToken:', hasApiAccessToken());
-    if (!hasApiAccessToken()) {
+    if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
       console.log('PharmacyContext: loadAllData returned early because hasApiAccessToken() is false');
+      return;
+    }
+
+    if (shouldUseOfflinePharmacy()) {
+      loadDataInProgressRef.current = true;
+      setLoading(true);
+      setError(null);
+      setIsApiOffline(true);
+      try {
+        const [cachedMeds, cachedPats, cachedPrescriptions, cachedInvoices] = await Promise.all([
+          readOfflineMedicines(),
+          readOfflinePatients(),
+          readOfflinePrescriptions(),
+          readOfflinePharmacyInvoices(),
+        ]);
+        const medsMapped = applyMedicineOverrides(cachedMeds.map(mapBackendMedicine));
+        setMedicines(medsMapped);
+        setTotalMedicinesCount(medsMapped.length);
+        setPatients(cachedPats);
+        const presMapped = cachedPrescriptions.map((p) => mapBackendPrescription(p, medsMapped, cachedPats, doctors, []));
+        setPrescriptions(presMapped);
+        const invMapped = applyInvoiceOverrides(cachedInvoices.map((inv) => mapBackendInvoice(inv, medsMapped, cachedPats)));
+        const mergedInvs = await mergeInvoicesWithQueue(invMapped, medsMapped, cachedPats);
+        setInvoices(mergedInvs);
+      } catch (err) {
+        console.warn('PharmacyContext: offline cache read failed:', err);
+      } finally {
+        setLoading(false);
+        loadDataInProgressRef.current = false;
+      }
       return;
     }
 
@@ -1686,6 +1818,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             apiParams.category = filterParams.category;
           }
           const rawItems = await fetchAllPaginatedItems(listPharmacyMedicinesApi, apiParams);
+          if (rawItems.length > 0) void saveOfflineMedicines(rawItems);
           mappedMeds = rawItems.map(mapBackendMedicine);
           mappedMeds = applyMedicineOverrides(mappedMeds);
           setMedicines(mappedMeds);
@@ -1693,7 +1826,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch (err) {
           console.error('Failed to load pharmacy medicines from API', err);
           setIsApiOffline(true);
-          if (medicinesRef.current.length === 0) {
+          const cachedMeds = await readOfflineMedicines();
+          if (cachedMeds.length > 0) {
+            mappedMeds = applyMedicineOverrides(cachedMeds.map(mapBackendMedicine));
+            setMedicines(mappedMeds);
+            setTotalMedicinesCount(mappedMeds.length);
+          } else if (medicinesRef.current.length === 0) {
             setMedicines(applyMedicineOverrides([]));
             setTotalMedicinesCount(0);
           }
@@ -1781,11 +1919,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const fetchPatients = async () => {
         try {
           const items = await fetchAllPaginatedItems(listPatientsApi);
+          if (items.length > 0) void saveOfflinePatients(items);
           setPatients(items);
           return items;
         } catch (err) {
           console.error('Failed to load patients for pharmacy', err);
-          return [];
+          const cached = await readOfflinePatients();
+          if (cached.length > 0) setPatients(cached);
+          return cached;
         }
       };
 
@@ -1819,12 +1960,19 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           clearApiCache('/pharmacy/prescriptions');
           clearApiCache('/prescriptions');
           const rawItems = await fetchAllPaginatedItems((params: any) => listPrescriptionsApi(params));
+          if (rawItems.length > 0) void saveOfflinePrescriptions(rawItems);
           console.log(`PharmacyContext: Loaded ${rawItems.length} total prescriptions from API across all pages`);
           const mappedPrescriptions = rawItems.map(p => mapBackendPrescription(p, medsList, currentPats, currentDocs, currentAppts));
           setPrescriptions(mappedPrescriptions);
         } catch (err) {
           console.error('Failed to load pharmacy prescriptions from API:', err);
-          setPrescriptions([]);
+          const cached = await readOfflinePrescriptions();
+          if (cached.length > 0) {
+            const mapped = cached.map((p) => mapBackendPrescription(p, mappedMeds.length > 0 ? mappedMeds : medicines, patients, doctors, []));
+            setPrescriptions(mapped);
+          } else {
+            setPrescriptions([]);
+          }
         }
       };
 
@@ -1833,14 +1981,21 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const medsList = mappedMeds.length > 0 ? mappedMeds : medicines;
           clearApiCache("/pharmacy/invoices");
           const rawItems = await fetchAllPaginatedItems((params: any) => listInvoicesApi(params));
+          if (rawItems.length > 0) {
+            await replaceOfflinePharmacyInvoices(rawItems).catch(() => undefined);
+          }
           let mappedInvoices = rawItems.map(inv => mapBackendInvoice(inv, medsList, patsList));
           mappedInvoices = applyInvoiceOverrides(mappedInvoices);
+          mappedInvoices = await mergeInvoicesWithQueue(mappedInvoices, medsList, patsList);
           setInvoices(mappedInvoices);
           return mappedInvoices;
         } catch (err) {
           console.error('Failed to load pharmacy invoices from API', err);
           setIsApiOffline(true);
-          const fallback = applyInvoiceOverrides([]);
+          const medsList = mappedMeds.length > 0 ? mappedMeds : medicines;
+          const cached = await readOfflinePharmacyInvoices();
+          let fallback = applyInvoiceOverrides(cached.map((inv) => mapBackendInvoice(inv, medsList, patsList)));
+          fallback = await mergeInvoicesWithQueue(fallback, medsList, patsList);
           setInvoices(fallback);
           return fallback;
         }
@@ -1986,6 +2141,30 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       loadAllData();
     }
   }, [currentUser?.role, currentUser?.id, location.pathname]);
+
+  useEffect(() => {
+    let wasOffline = isBrowserOffline();
+    const unsubNet = subscribeNetworkStatus((status) => {
+      if (status === 'offline') {
+        wasOffline = true;
+      } else if (status === 'online' && wasOffline) {
+        wasOffline = false;
+        const pathname = location.pathname.toLowerCase();
+        if (pathname.includes('/pharmacy') || pathname.includes('pharmacy-')) {
+          void loadAllData({ force: true });
+        }
+      }
+    });
+    const unsubSync = subscribeOfflineSyncResult((event) => {
+      if (event.entity === 'pharmacy_invoices') {
+        void loadAllData({ force: true });
+      }
+    });
+    return () => {
+      unsubNet();
+      unsubSync();
+    };
+  }, [location.pathname]);
 
   // Medicine CRUD
   const addMedicine = async (med: Omit<Medicine, 'status'>) => {
@@ -2333,7 +2512,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ): Promise<Invoice | void> => {
     const paymentStatusVal = invoice.paymentStatus || 'Paid';
 
-    if (!hasApiAccessToken()) {
+    if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
       const newInvoiceId = `INV-${5600 + invoices.length + 1}`;
       const today = new Date().toISOString().split('T')[0];
 
@@ -2355,30 +2534,64 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return newInvoice;
     }
 
+    const { payload, errors } = buildCreatePharmacyInvoicePayload({
+      patientId: invoice.patientId,
+      patientName: invoice.patientName,
+      prescriptionId: prescriptionId ?? invoice.prescriptionId,
+      prescriptionDbId: prescriptionDbId ?? invoice.prescriptionDbId,
+      paymentMethod: invoice.paymentMethod,
+      paymentStatus: paymentStatusVal,
+      discount: invoice.discount,
+      discountPercent: (invoice as any).discountPercent ?? (invoice as any).discount_percentage ?? (invoice as any).discountPercentage,
+      taxPercent: (invoice as any).taxPercent ?? (invoice as any).tax_percentage ?? (invoice as any).taxPercentage,
+      taxAmount: invoice.taxAmount,
+      items,
+      patients,
+      prescriptions,
+      medicines,
+      fallbackSubtotal: invoice.subtotal,
+    });
+
+    if (errors.length > 0) {
+      throw new Error(errors[0]);
+    }
+
+    const queueOfflineInvoiceCreate = async (): Promise<Invoice> => {
+      const localId = createTempPharmacyInvoiceId();
+      const today = new Date().toISOString().split('T')[0];
+      const optimisticRaw = {
+        ...payload,
+        id: localId,
+        _localId: localId,
+        invoice_number: localId,
+        created_at: new Date().toISOString(),
+      };
+      await saveOfflinePharmacyInvoices([optimisticRaw]);
+      await enqueueOfflineMutation({
+        entity: 'pharmacy_invoices',
+        action: 'create',
+        apiKind: 'createPharmacyInvoice',
+        localId,
+        payload: payload as unknown as Record<string, unknown>,
+      });
+      const optimisticInvoice: Invoice = {
+        ...invoice,
+        id: localId,
+        invoiceNumber: localId,
+        date: today,
+        paymentStatus: paymentStatusVal,
+        _offlineSyncStatus: 'pending',
+      };
+      setInvoices((prev) => [optimisticInvoice, ...prev]);
+      return optimisticInvoice;
+    };
+
+    if (shouldUseOfflinePharmacy()) {
+      return await queueOfflineInvoiceCreate();
+    }
+
     setLoading(true);
     try {
-      const { payload, errors } = buildCreatePharmacyInvoicePayload({
-        patientId: invoice.patientId,
-        patientName: invoice.patientName,
-        prescriptionId: prescriptionId ?? invoice.prescriptionId,
-        prescriptionDbId: prescriptionDbId ?? invoice.prescriptionDbId,
-        paymentMethod: invoice.paymentMethod,
-        paymentStatus: paymentStatusVal,
-        discount: invoice.discount,
-        discountPercent: (invoice as any).discountPercent ?? (invoice as any).discount_percentage ?? (invoice as any).discountPercentage,
-        taxPercent: (invoice as any).taxPercent ?? (invoice as any).tax_percentage ?? (invoice as any).taxPercentage,
-        taxAmount: invoice.taxAmount,
-        items,
-        patients,
-        prescriptions,
-        medicines,
-        fallbackSubtotal: invoice.subtotal,
-      });
-
-      if (errors.length > 0) {
-        throw new Error(errors[0]);
-      }
-
       const res: any = await createInvoiceApi(payload);
       setIsApiOffline(false);
 
@@ -2387,6 +2600,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (newInvoiceData && typeof newInvoiceData === 'object' && (newInvoiceData.id || newInvoiceData.invoice_number)) {
         mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines, patients);
         setInvoices((prev) => [mappedNewInvoice!, ...prev.filter((i) => i.id !== mappedNewInvoice!.id)]);
+        await saveOfflinePharmacyInvoices([newInvoiceData as Record<string, unknown>]).catch(() => undefined);
       }
 
       clearApiCache('/pharmacy/invoices');
@@ -2399,6 +2613,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         console.warn('Refetch after generate invoice failed:', refetchErr);
       }
       return mappedNewInvoice;
+    } catch (err) {
+      if ((isBrowserOffline() || isNetworkFailureError(err)) && isOfflineScopeAuthenticated()) {
+        return await queueOfflineInvoiceCreate();
+      }
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -2490,8 +2709,34 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       targetApiId = resolvePositiveDbId(id) ?? undefined;
     }
 
-    if (!hasApiAccessToken()) {
+    if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
       setStorageOverride('pharmacy_updated_invoices', updatedInv);
+      return;
+    }
+
+    const queueOfflineInvoiceUpdate = async () => {
+      const localKey = String(targetApiId || id);
+      const rawUpdated = {
+        ...payload,
+        id: isTempPharmacyInvoiceId(id) ? id : (targetApiId || id),
+        _localId: isTempPharmacyInvoiceId(id) ? id : undefined,
+        invoice_number: invObj?.invoiceNumber || id,
+      };
+      await saveOfflinePharmacyInvoices([rawUpdated as Record<string, unknown>]);
+      await enqueueOfflineMutation({
+        entity: 'pharmacy_invoices',
+        action: 'update',
+        apiKind: 'updatePharmacyInvoice',
+        localId: localKey,
+        payload: payload as unknown as Record<string, unknown>,
+      });
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === id ? { ...updatedInv, _offlineSyncStatus: 'pending' } : inv))
+      );
+    };
+
+    if (shouldUseOfflinePharmacy() || isTempPharmacyInvoiceId(id)) {
+      await queueOfflineInvoiceUpdate();
       return;
     }
 
@@ -2521,6 +2766,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (res && (res.data || res.id || res.success)) {
         const newInvoiceData = res.data?.data ?? res.data ?? res;
         if (newInvoiceData && typeof newInvoiceData === 'object') {
+          await saveOfflinePharmacyInvoices([newInvoiceData as Record<string, unknown>]).catch(() => undefined);
           const mappedBackend = mapBackendInvoice(newInvoiceData, medicines, patients);
           const finalMerged: Invoice = { ...updatedInv, ...mappedBackend, id: mappedBackend.id || id, dbId: mappedBackend.dbId || targetApiId };
           setInvoices((prev) => prev.map((inv) => (inv.id === id ? finalMerged : inv)));
@@ -2533,6 +2779,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         console.warn('Refetch after update invoice failed:', refetchErr);
       }
     } catch (err: any) {
+      if ((isBrowserOffline() || isNetworkFailureError(err)) && isOfflineScopeAuthenticated()) {
+        await queueOfflineInvoiceUpdate();
+        return;
+      }
       console.warn('API update invoice failed:', err);
       throw err;
     } finally {
@@ -2541,23 +2791,54 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deleteInvoice = async (id: string) => {
-    addDeletedId('pharmacy_deleted_invoices', id);
-    removeStorageOverride('pharmacy_updated_invoices', id);
-    removeAddedItem('pharmacy_added_invoices', id);
-    setInvoices((prev) => prev.filter((inv) => inv.id !== id));
-
     const invObj = invoices.find((inv) => inv.id === id);
     const dbId = invObj?.dbId || (id.includes('INV-') ? Number(id.replace(/\D/g, '')) - 5600 : Number(id.replace(/\D/g, '')));
+    const targetKey = isTempPharmacyInvoiceId(id) ? id : String(dbId && !isNaN(dbId) && dbId > 0 ? dbId : id);
 
-    if (!hasApiAccessToken() || isApiOffline || !dbId || isNaN(dbId) || dbId <= 0) {
+    setInvoices((prev) => prev.filter((inv) => inv.id !== id));
+
+    const queueOfflineInvoiceDelete = async () => {
+      await deleteOfflinePharmacyInvoice(id);
+      if (targetKey !== id) {
+        await deleteOfflinePharmacyInvoice(targetKey);
+      }
+      await enqueueOfflineMutation({
+        entity: 'pharmacy_invoices',
+        action: 'delete',
+        apiKind: 'deletePharmacyInvoice',
+        localId: targetKey,
+      });
+    };
+
+    if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+      addDeletedId('pharmacy_deleted_invoices', id);
+      removeStorageOverride('pharmacy_updated_invoices', id);
+      removeAddedItem('pharmacy_added_invoices', id);
+      return;
+    }
+
+    if (shouldUseOfflinePharmacy() || isTempPharmacyInvoiceId(id)) {
+      await queueOfflineInvoiceDelete();
+      return;
+    }
+
+    if (!dbId || isNaN(dbId) || dbId <= 0) {
+      await queueOfflineInvoiceDelete();
       return;
     }
 
     setLoading(true);
     try {
       await deleteInvoiceApi(dbId);
+      await deleteOfflinePharmacyInvoice(id);
+      await deleteOfflinePharmacyInvoice(dbId);
     } catch (err: any) {
-      console.warn('API delete invoice failed, falling back to local simulation:', err);
+      if ((isBrowserOffline() || isNetworkFailureError(err)) && isOfflineScopeAuthenticated()) {
+        await queueOfflineInvoiceDelete();
+        return;
+      }
+      console.warn('API delete invoice failed:', err);
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -2565,6 +2846,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const getInvoice = async (id: string | number): Promise<any> => {
     const rawId = String(id);
+    const cached = invoices.find((inv) => inv.id === rawId || String(inv.dbId) === rawId);
+    if (shouldUseOfflinePharmacy() || isTempPharmacyInvoiceId(rawId)) {
+      return cached || null;
+    }
     const numericId = Number(rawId.replace(/\D/g, ''));
     const queryId = numericId > 0 ? numericId : id;
     try {
@@ -2575,7 +2860,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch (err) {
       console.warn(`Failed to fetch pharmacy invoice #${id} via API:`, err);
     }
-    const cached = invoices.find((inv) => inv.id === rawId || String(inv.dbId) === rawId);
     return cached || null;
   };
 

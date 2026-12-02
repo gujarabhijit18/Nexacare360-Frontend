@@ -12,6 +12,7 @@ import {
   deleteOfflineMedicalRecord,
   deleteOfflineMedicalRecordFile,
   deleteOfflinePatient,
+  deleteOfflinePharmacyInvoice,
   deleteOfflinePrescription,
   deleteOfflineTransaction,
   deleteOfflineTransactionHistory,
@@ -34,6 +35,7 @@ import {
   saveOfflineMedicalRecordFile,
   saveOfflineMedicalRecords,
   saveOfflinePatients,
+  saveOfflinePharmacyInvoices,
   saveOfflinePrescriptions,
   type OfflineSyncAction,
   type OfflineSyncEntity,
@@ -49,6 +51,7 @@ import {
   isTempTransactionId,
   isTempHistoryId,
   isTempBillId,
+  isTempPharmacyInvoiceId,
   isTempVendorId,
   payloadToFormData,
 } from './offlineIds';
@@ -1163,6 +1166,79 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       }
       await deleteOfflineBill(item.localId);
       await deleteOfflineBill(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'pharmacy_invoices') {
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempPharmacyInvoiceId(targetId)) {
+        await deleteOfflinePharmacyInvoice(item.localId);
+        return;
+      }
+
+      let res: any;
+      try {
+        res = await api.createInvoiceApi(payload as any);
+      } catch (err: any) {
+        const status = err?.response?.status ?? err?.status;
+        if (typeof status === 'number' && status >= 400 && status < 500) {
+          throw err;
+        }
+        const uncertainErr = new Error(
+          err?.message || 'Pharmacy invoice create outcome is uncertain; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+        throw new Error(res?.message || 'Failed to create pharmacy invoice on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempPharmacyInvoiceId(serverId)) {
+        const uncertainErr = new Error(
+          'Server did not return a valid pharmacy invoice ID; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      item.serverId = serverId;
+      item.requiresReconciliation = false;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('pharmacy_invoices', item.localId, serverId);
+      await deleteOfflinePharmacyInvoice(item.localId);
+      const created = res?.data?.data ?? res?.data ?? res ?? { ...payload, id: Number(serverId) || serverId };
+      await saveOfflinePharmacyInvoices([{ ...created, id: Number(serverId) || created.id }]);
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempPharmacyInvoiceId(targetId)) {
+        throw new Error('Pharmacy invoice is waiting for initial creation sync');
+      }
+      const res: any = await api.updateInvoiceApi(targetId, payload as any);
+      if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+        throw new Error(res?.message || 'Failed to update pharmacy invoice on server');
+      }
+      const updated = res?.data?.data ?? res?.data ?? res ?? { ...payload, id: Number(targetId) || targetId };
+      await saveOfflinePharmacyInvoices([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (isTempPharmacyInvoiceId(targetId)) {
+        await deleteOfflinePharmacyInvoice(item.localId);
+        await deleteOfflinePharmacyInvoice(targetId);
+        return;
+      }
+      const res: any = await api.deleteInvoiceApi(targetId);
+      if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+        throw new Error(res?.message || 'Failed to delete pharmacy invoice on server');
+      }
+      await deleteOfflinePharmacyInvoice(item.localId);
+      await deleteOfflinePharmacyInvoice(targetId);
       return;
     }
   }

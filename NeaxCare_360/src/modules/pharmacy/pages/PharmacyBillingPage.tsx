@@ -16,6 +16,13 @@ import {
   sanitizeBatchNumber,
 } from '../services/pharmacyInvoicePayload';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
+import { isBrowserOffline } from '@/utils/networkConnectivity';
+import {
+  drainOfflineSyncQueue,
+  retryFailedOfflineEntity,
+  isOfflineVerifiedMode,
+  isTempPharmacyInvoiceId,
+} from '@/offline';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -420,6 +427,17 @@ export function PharmacyBillingPage() {
 
     const dbId = resolveInvoiceDbId(invoice);
     const queryId = dbId || invoice.id;
+    if (
+      isBrowserOffline() ||
+      isOfflineVerifiedMode() ||
+      !hasApiAccessToken() ||
+      isTempPharmacyInvoiceId(invoice.id) ||
+      isTempPharmacyInvoiceId(queryId)
+    ) {
+      setLoadingDetails(false);
+      return;
+    }
+
     try {
       const apiRes = await getInvoiceByIdApi(queryId);
       if (apiRes?.success && apiRes?.data) {
@@ -504,6 +522,16 @@ export function PharmacyBillingPage() {
   }, [invoices, downloadInvoiceId]);
 
   const handleDownloadInvoice = async (invoice: Invoice) => {
+    if (
+      isBrowserOffline() ||
+      isOfflineVerifiedMode() ||
+      !hasApiAccessToken() ||
+      isTempPharmacyInvoiceId(invoice.id)
+    ) {
+      toast.error('Invoice PDF download is unavailable offline or before sync completes.');
+      return;
+    }
+
     setDownloadingId(invoice.id);
     toast.success(`Preparing invoice for #${invoice.id}...`);
 
@@ -826,7 +854,14 @@ export function PharmacyBillingPage() {
         subtitle={t('pharmacyBilling.subtitle', 'Generate medicine invoices with tax and discount calculations')}
         action={
           <div className="flex items-center gap-2">
-            <RefreshButton onRefresh={() => loadAllData()} />
+            <RefreshButton
+              onRefresh={async () => {
+                if (!isBrowserOffline() && hasApiAccessToken()) {
+                  await drainOfflineSyncQueue();
+                }
+                await loadAllData({ force: true });
+              }}
+            />
             <button
               type="button"
               onClick={() => setShowDownloadModal(true)}
@@ -1520,7 +1555,50 @@ export function PharmacyBillingPage() {
               );
             },
           },
-          { key: 'status', header: t('pharmacyBilling.table.status', 'Status'), render: (row) => <StatusBadge status={row.paymentStatus} /> },
+          {
+            key: 'status',
+            header: t('pharmacyBilling.table.status', 'Status'),
+            render: (row) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge status={row.paymentStatus} />
+                {row._requiresReconciliation && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                    Needs Reconciliation
+                  </span>
+                )}
+                {!row._requiresReconciliation && row._offlineSyncStatus === 'pending' && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-300">
+                    Pending Sync
+                  </span>
+                )}
+                {row._offlineSyncStatus === 'failed' && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300"
+                      title={row._offlineSyncError || 'Sync failed'}
+                    >
+                      Sync Failed
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await retryFailedOfflineEntity('pharmacy_invoices', row.id);
+                        if (ok) {
+                          toast.success('Retrying invoice sync...');
+                          await loadAllData({ force: true });
+                        } else {
+                          toast.error('No failed sync entry found for this invoice');
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white hover:bg-rose-700 transition-colors cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </span>
+                )}
+              </div>
+            ),
+          },
           { key: 'date', header: t('pharmacyBilling.table.date', 'Date'), render: (row) => <span className="font-mono font-semibold text-slate-700">{row.date}</span> },
           {
             key: 'actions',
@@ -1947,6 +2025,10 @@ export function PharmacyBillingPage() {
                   type="button"
                   disabled={!downloadInvoiceId || downloadingId === downloadInvoiceId}
                   onClick={async () => {
+                    if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+                      toast.error('Invoice PDF download is unavailable offline.');
+                      return;
+                    }
                     const targetInv = invoices.find((inv) => inv.id === downloadInvoiceId);
                     if (targetInv) {
                       await handleDownloadInvoice(targetInv);

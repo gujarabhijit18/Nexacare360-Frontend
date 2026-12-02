@@ -48,6 +48,10 @@ export function isTempBillId(id: string | number | null | undefined): boolean {
   return String(id || '').startsWith('tmp_bill_');
 }
 
+export function isTempPharmacyInvoiceId(id: string | number | null | undefined): boolean {
+  return String(id || '').startsWith('tmp_phinv_');
+}
+
 export function createTempPatientId(): number {
   return -Date.now();
 }
@@ -90,6 +94,10 @@ export function createTempHistoryId(): string {
 
 export function createTempBillId(): string {
   return `tmp_bill_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempPharmacyInvoiceId(): string {
+  return `tmp_phinv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function isTempDischargeId(id: string | number | null | undefined): boolean {
