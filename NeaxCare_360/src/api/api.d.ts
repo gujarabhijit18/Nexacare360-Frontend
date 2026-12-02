@@ -2407,6 +2407,8 @@ export declare const listPatientVitalsApi: (
   params?: {
     page?: number;
     size?: number;
+    search?: string;
+    status?: string;
     gender?: string;
     blood_group?: string;
     bloodGroup?: string;
@@ -3903,6 +3905,8 @@ export declare const listPatientVitalsApi: (
   params?: {
     page?: number;
     size?: number;
+    search?: string;
+    status?: string;
     gender?: string;
     blood_group?: string;
     bloodGroup?: string;
