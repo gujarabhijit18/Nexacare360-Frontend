@@ -744,6 +744,83 @@ export function LabReportsPage() {
     });
   }, [orderPatientId, orderAppointmentId, patientAppointmentsList, appointmentsList, patientsList, currentUser, loggedInDoctorId, isAppointmentForDoctor, linkedEditAppointment]);
 
+  const extractPaginatedItems = (res: any): any[] => {
+    const d = res?.data ?? res;
+    if (Array.isArray(d)) return d;
+    if (Array.isArray(d?.items)) return d.items;
+    if (Array.isArray(d?.data?.items)) return d.data.items;
+    if (Array.isArray(d?.data)) return d.data;
+    if (Array.isArray(d?.patients)) return d.patients;
+    if (Array.isArray(d?.appointments)) return d.appointments;
+    return [];
+  };
+
+  const fetchAllPaginated = async (
+    fetcher: (params: Record<string, any>) => Promise<any>,
+    baseParams: Record<string, any> = {},
+    pageSize = 200
+  ): Promise<any[]> => {
+    const firstRes: any = await fetcher({ ...baseParams, page: 1, size: pageSize });
+    const rawData = firstRes?.data ?? firstRes;
+    const firstPageItems = extractPaginatedItems(firstRes);
+
+    const totalPages = Number(
+      rawData?.pages ??
+      rawData?.total_pages ??
+      rawData?.totalPages ??
+      firstRes?.pages ??
+      firstRes?.total_pages ??
+      1
+    );
+    const totalCount = Number(
+      rawData?.total ??
+      rawData?.total_items ??
+      rawData?.total_count ??
+      firstRes?.total ??
+      firstPageItems.length
+    );
+
+    if (totalPages <= 1 && totalCount <= firstPageItems.length) {
+      return firstPageItems;
+    }
+
+    const pagesToFetch =
+      totalPages > 1
+        ? totalPages
+        : firstPageItems.length > 0 && totalCount > firstPageItems.length
+          ? Math.ceil(totalCount / firstPageItems.length)
+          : 1;
+
+    if (pagesToFetch <= 1) {
+      return firstPageItems;
+    }
+
+    const pagePromises: Promise<any[]>[] = [];
+    for (let p = 2; p <= Math.min(pagesToFetch, 50); p++) {
+      pagePromises.push(
+        fetcher({ ...baseParams, page: p, size: pageSize })
+          .then((res: any) => extractPaginatedItems(res))
+          .catch(() => [])
+      );
+    }
+
+    const restPages = await Promise.all(pagePromises);
+    const allItems = [...firstPageItems];
+    const seenIds = new Set(firstPageItems.map((item: any) => String(item?.id ?? '')));
+
+    for (const chunk of restPages) {
+      for (const item of chunk) {
+        const key = String(item?.id ?? '');
+        if (!key || !seenIds.has(key)) {
+          if (key) seenIds.add(key);
+          allItems.push(item);
+        }
+      }
+    }
+
+    return allItems;
+  };
+
   const loadOrderDropdownData = useCallback(async () => {
     setLoadingLists(true);
     try {
@@ -762,8 +839,8 @@ export function LabReportsPage() {
       }
 
       clearApiCache('/appointments');
-      const patientParams: any = { page: 1, size: 1000 };
-      const appointmentParams: any = { page: 1, size: 1000 };
+      clearApiCache('/patients');
+      const appointmentParams: any = {};
 
       const docId = loggedInDoctorIdRef.current || loggedInDoctorId;
       if (currentUser?.role === 'doctor' && docId) {
@@ -771,15 +848,14 @@ export function LabReportsPage() {
       }
 
       const [patientsRes, doctorsRes, appointmentsRes, testsRes] = await Promise.allSettled([
-        listPatientsApi(patientParams),
+        fetchAllPaginated(listPatientsApi, {}, 200),
         listDoctorsApi({ page: 1, size: 1000 }),
-        listAppointmentsApi(appointmentParams),
+        fetchAllPaginated(listAppointmentsApi, appointmentParams, 200),
         listLabTestsApi({ page: 1, size: 1000 })
       ]);
 
-      if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        const pData = patientsRes.value.data as any;
-        const items = Array.isArray(pData) ? pData : (pData?.items || pData?.data || []);
+      if (patientsRes.status === 'fulfilled') {
+        const items = patientsRes.value;
         setPatientsList(items);
         if (items.length > 0) void saveOfflinePatients(items);
       } else {
@@ -796,25 +872,20 @@ export function LabReportsPage() {
       }
 
       let apptItems: any[] = [];
-      if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
-        const aData = appointmentsRes.value.data as any;
-        apptItems = Array.isArray(aData) ? aData : (aData?.items || aData?.data || []);
+      if (appointmentsRes.status === 'fulfilled') {
+        apptItems = appointmentsRes.value;
       }
 
       // Merge all appointments to ensure completed appointments are available if filtered by doctor_id
       if (appointmentParams.doctor_id) {
         try {
-          const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
-          if (fallbackApptRes?.success && fallbackApptRes?.data) {
-            const aData = fallbackApptRes.data as any;
-            const fallbackItems = Array.isArray(aData) ? aData : (aData?.items || aData?.data || []);
-            const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
-            fallbackItems.forEach((item: any) => {
-              if (!existingIds.has(String(item.id))) {
-                apptItems.push(item);
-              }
-            });
-          }
+          const fallbackItems = await fetchAllPaginated(listAppointmentsApi, {}, 200);
+          const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
+          fallbackItems.forEach((item: any) => {
+            if (!existingIds.has(String(item.id))) {
+              apptItems.push(item);
+            }
+          });
         } catch (e) {
           // ignore fallback error
         }
@@ -1804,6 +1875,8 @@ export function LabReportsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number | string; label: string } | null>(null);
 
   const openCreateModal = () => {
+    clearApiCache('/appointments');
+    clearApiCache('/patients');
     setEditTest(null);
     setOrderPatientId('');
     setOrderDoctorId((currentUser?.role === 'doctor' && loggedInDoctor) ? String(loggedInDoctor.id) : '');
@@ -1814,6 +1887,7 @@ export function LabReportsPage() {
     setOrderNotes('');
     setOrderErrors({});
     setShowEditModal(true);
+    void loadOrderDropdownData();
   };
 
   const openEditModal = async (t: any) => {
