@@ -1993,19 +1993,31 @@ export function PrescriptionManagementPage() {
       }
 
       setSubmitting(true);
-      const payload = {
+      const rawHospitalId =
+        (currentUser as any)?.hospital_id ??
+        localStorage.getItem('hospital_id') ??
+        localStorage.getItem('hospitalId');
+      const parsedHospitalId = rawHospitalId ? parseInt(String(rawHospitalId), 10) : NaN;
+      const hospitalId = Number.isInteger(parsedHospitalId) && parsedHospitalId > 0 ? parsedHospitalId : undefined;
+
+      const payload: any = {
         patient_id: parseInt(selectedPatientId, 10),
         doctor_id: parseInt(selectedDoctorId, 10),
         appointment_id: parseInt(selectedAppointmentId, 10),
+        start_date: startDate,
         instructions: notes.trim(),
+        ...(hospitalId ? { hospital_id: hospitalId } : {}),
         items: finalMedicines.map(med => ({
           medicine_id: med.medicine_id,
           dosage: med.dosage,
           frequency: med.frequency,
           duration_days: med.duration_days,
           quantity: med.quantity,
-          instructions: med.instructions
-        }))
+          batch_number: med.batch_number || '',
+          instructions: med.instructions,
+          meal_timing: med.meal_timing || '',
+          time_of_day: med.time_of_day || '',
+        })),
       };
 
       const saveCreatedOffline = async () => {
@@ -2018,6 +2030,8 @@ export function PrescriptionManagementPage() {
           patient_id: payload.patient_id,
           doctor_id: payload.doctor_id,
           appointment_id: payload.appointment_id,
+          start_date: payload.start_date,
+          ...(hospitalId ? { hospital_id: hospitalId } : {}),
           instructions: payload.instructions,
           status: 'Pending Sync',
           _offlineSyncStatus: 'pending',
@@ -2029,7 +2043,10 @@ export function PrescriptionManagementPage() {
             frequency: med.frequency,
             duration_days: med.duration_days,
             quantity: med.quantity,
+            batch_number: med.batch_number || '',
             instructions: med.instructions,
+            meal_timing: med.meal_timing || '',
+            time_of_day: med.time_of_day || '',
           })),
         };
         await saveOfflinePrescriptions([offlineRecord]);
@@ -2147,7 +2164,7 @@ export function PrescriptionManagementPage() {
             const updatedRecord: any = {
               ...rawItem,
               ...payload,
-              items: payload.items.map((it, idx) => ({
+              items: payload.items.map((it: any, idx: number) => ({
                 ...it,
                 medicine_name: editMedicines[idx]?.medicine_name || medicinesMap[String(it.medicine_id)] || `Medicine #${it.medicine_id}`,
               })),
@@ -2756,6 +2773,11 @@ export function PrescriptionManagementPage() {
                             value={selectedMedicineId}
                             onChange={(val) => {
                               setSelectedMedicineId(val);
+                              const matchedMed = medicinesList.find((m: any) => String(m.id) === String(val));
+                              const defaultBatch = matchedMed?.batch_number || matchedMed?.batchNumber || '';
+                              if (defaultBatch) {
+                                setBatchNumber(String(defaultBatch));
+                              }
                               if (formErrors.selectedMedicineId) {
                                 setFormErrors((prev) => ({ ...prev, selectedMedicineId: '' }));
                               }
@@ -2858,6 +2880,57 @@ export function PrescriptionManagementPage() {
                           {formErrors.quantity && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
                           )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Batch Number
+                          </label>
+                          <Input
+                            value={batchNumber}
+                            onChange={(e) => setBatchNumber(e.target.value)}
+                            className="bg-neutral-50 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
+                            placeholder="e.g. BATCH-001"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Meal Timing
+                          </label>
+                          <select
+                            value={mealTiming}
+                            onChange={(e) => setMealTiming(e.target.value)}
+                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                          >
+                            <option value="">Select Meal Timing</option>
+                            <option value="Before Meal">Before Meal</option>
+                            <option value="After Meal">After Meal</option>
+                            <option value="With Meal">With Meal</option>
+                            <option value="Empty Stomach">Empty Stomach</option>
+                            <option value="Anytime">Anytime</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Time of Day
+                          </label>
+                          <select
+                            value={timeOfDay}
+                            onChange={(e) => setTimeOfDay(e.target.value)}
+                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                          >
+                            <option value="">Select Time of Day</option>
+                            <option value="Morning">Morning</option>
+                            <option value="Afternoon">Afternoon</option>
+                            <option value="Evening">Evening</option>
+                            <option value="Night">Night</option>
+                            <option value="Morning & Night">Morning &amp; Night</option>
+                            <option value="Morning, Afternoon & Night">Morning, Afternoon &amp; Night</option>
+                          </select>
                         </div>
                       </div>
 
