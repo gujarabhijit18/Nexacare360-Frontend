@@ -18,6 +18,13 @@ import {
   sanitizeBatchNumber,
 } from '../services/pharmacyInvoicePayload';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
+import { isBrowserOffline } from '@/utils/networkConnectivity';
+import {
+  drainOfflineSyncQueue,
+  retryFailedOfflineEntity,
+  isOfflineVerifiedMode,
+  isTempPharmacyInvoiceId,
+} from '@/offline';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -422,6 +429,17 @@ export function PharmacyBillingPage() {
 
     const dbId = resolveInvoiceDbId(invoice);
     const queryId = dbId || invoice.id;
+    if (
+      isBrowserOffline() ||
+      isOfflineVerifiedMode() ||
+      !hasApiAccessToken() ||
+      isTempPharmacyInvoiceId(invoice.id) ||
+      isTempPharmacyInvoiceId(queryId)
+    ) {
+      setLoadingDetails(false);
+      return;
+    }
+
     try {
       const apiRes = await getInvoiceByIdApi(queryId);
       if (apiRes?.success && apiRes?.data) {
@@ -430,7 +448,7 @@ export function PharmacyBillingPage() {
         const itemsList = (item.items || []).map((it: any) => {
           const med = medicines.find(
             (m: any) => String(m.id) === String(it.medicine_id) ||
-                        String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+              String(m.id).replace(/\D/g, '') === String(it.medicine_id)
           );
           const qty = Number(it.quantity ?? 1);
           const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
@@ -506,6 +524,16 @@ export function PharmacyBillingPage() {
   }, [invoices, downloadInvoiceId]);
 
   const handleDownloadInvoice = async (invoice: Invoice) => {
+    if (
+      isBrowserOffline() ||
+      isOfflineVerifiedMode() ||
+      !hasApiAccessToken() ||
+      isTempPharmacyInvoiceId(invoice.id)
+    ) {
+      toast.error('Invoice PDF download is unavailable offline or before sync completes.');
+      return;
+    }
+
     setDownloadingId(invoice.id);
     toast.success(`Preparing invoice for #${invoice.id}...`);
 
@@ -1132,15 +1160,14 @@ export function PharmacyBillingPage() {
               return (
                 <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
                   <div
-                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${
-                      isExpired
+                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${isExpired
                         ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
                         : isExpiringSoon
-                        ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
-                        : isMissingOrOutOfStock
-                        ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
-                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
-                    }`}
+                          ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
+                          : isMissingOrOutOfStock
+                            ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                      }`}
                   >
                     <div className="sm:col-span-5">
                       <select
@@ -1153,27 +1180,26 @@ export function PharmacyBillingPage() {
                             prev.map((row, rowIndex) =>
                               rowIndex === index
                                 ? {
-                                    ...row,
-                                    medicineId: med.id,
-                                    medicineName: med.name,
-                                    unitPrice: med.price,
-                                    batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
-                                    isNotAvailable: false,
-                                    availabilityError: undefined,
-                                  }
+                                  ...row,
+                                  medicineId: med.id,
+                                  medicineName: med.name,
+                                  unitPrice: med.price,
+                                  batchNumber: sanitizeBatchNumber(med.batchNumber || (med as any).batch_number) ?? undefined,
+                                  isNotAvailable: false,
+                                  availabilityError: undefined,
+                                }
                                 : row
                             )
                           );
                         }}
-                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${
-                          isExpired
+                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${isExpired
                             ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
                             : isExpiringSoon
-                            ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
-                            : isMissingOrOutOfStock
-                            ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
-                            : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
-                        }`}
+                              ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
+                              : isMissingOrOutOfStock
+                                ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
+                                : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
+                          }`}
                       >
                         <option value="" className="text-rose-700 font-bold">
                           {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}
@@ -1539,7 +1565,50 @@ export function PharmacyBillingPage() {
               );
             },
           },
-          { key: 'status', header: t('pharmacyBilling.table.status', 'Status'), render: (row) => <StatusBadge status={row.paymentStatus} /> },
+          {
+            key: 'status',
+            header: t('pharmacyBilling.table.status', 'Status'),
+            render: (row) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge status={row.paymentStatus} />
+                {row._requiresReconciliation && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                    Needs Reconciliation
+                  </span>
+                )}
+                {!row._requiresReconciliation && row._offlineSyncStatus === 'pending' && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-300">
+                    Pending Sync
+                  </span>
+                )}
+                {row._offlineSyncStatus === 'failed' && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300"
+                      title={row._offlineSyncError || 'Sync failed'}
+                    >
+                      Sync Failed
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await retryFailedOfflineEntity('pharmacy_invoices', row.id);
+                        if (ok) {
+                          toast.success('Retrying invoice sync...');
+                          await loadAllData({ force: true });
+                        } else {
+                          toast.error('No failed sync entry found for this invoice');
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white hover:bg-rose-700 transition-colors cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </span>
+                )}
+              </div>
+            ),
+          },
           { key: 'date', header: t('pharmacyBilling.table.date', 'Date'), render: (row) => <span className="font-mono font-semibold text-slate-700">{row.date}</span> },
           {
             key: 'actions',
@@ -1942,7 +2011,7 @@ export function PharmacyBillingPage() {
           <SheetBody>
             <div className="space-y-4 text-xs text-slate-300">
               <p className="text-slate-400">Select a recent invoice or enter a custom invoice number to download.</p>
-              
+
               <div className="space-y-2">
                 <label className="text-slate-400 block font-bold">Recent Invoices</label>
                 <select
@@ -1982,6 +2051,10 @@ export function PharmacyBillingPage() {
                   type="button"
                   disabled={!downloadInvoiceId || downloadingId === downloadInvoiceId}
                   onClick={async () => {
+                    if (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken()) {
+                      toast.error('Invoice PDF download is unavailable offline.');
+                      return;
+                    }
                     const targetInv = invoices.find((inv) => inv.id === downloadInvoiceId);
                     if (targetInv) {
                       await handleDownloadInvoice(targetInv);

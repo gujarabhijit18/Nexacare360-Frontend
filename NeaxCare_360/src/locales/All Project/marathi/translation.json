@@ -72,6 +72,9 @@
     "advancedFilter": "प्रगत फिल्टर",
     "confirmVisitList": "भेट पुष्टी यादी",
     "bookAppointment": "अपॉइंटमेंट बुक करा",
+    "download": "डाउनलोड",
+    "downloadExcel": "Excel (.xlsx)",
+    "downloadPdf": "PDF (.pdf)",
     "clearSearch": "शोध साफ करा",
     "viewDetails": "तपशील पहा",
     "closePanel": "पॅनेल बंद करा",
@@ -191,6 +194,7 @@
       "notAvailable": "उपलब्ध नाही",
       "opd": "ओपीडी",
       "ipd": "आयपीडी",
+      "emergency": "इमरजन्सी",
       "completedVisit": "पूर्ण",
       "confirming": "पुष्टी होत आहे...",
       "confirmAppointment": "अपॉइंटमेंट पुष्टी करा",
@@ -302,7 +306,9 @@
       "deleteFailed": "अपॉइंटमेंट हटवण्यात अयशस्वी.",
       "noApptsOnDate": "या तारखेसाठी अपॉइंटमेंट नियोजित नाहीत.",
       "noticeTitle": "सूचना",
-      "noApptsSubtitle": "अपॉइंटमेंट नाहीत"
+      "noApptsSubtitle": "अपॉइंटमेंट नाहीत",
+      "todayDownloadSuccess": "आजच्या अपॉइंटमेंट यशस्वीरित्या डाउनलोड झाल्या.",
+      "todayDownloadFailed": "आजच्या अपॉइंटमेंट डाउनलोड करता आल्या नाहीत."
     },
     "bookToast": {
       "appointmentScheduled": "अपॉइंटमेंट नियोजित",

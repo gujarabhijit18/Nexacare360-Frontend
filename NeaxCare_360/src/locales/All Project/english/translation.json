@@ -72,6 +72,9 @@
     "advancedFilter": "Advanced Filter",
     "confirmVisitList": "Confirm Visit List",
     "bookAppointment": "Book Appointment",
+    "download": "Download",
+    "downloadExcel": "Excel (.xlsx)",
+    "downloadPdf": "PDF (.pdf)",
     "clearSearch": "Clear search",
     "viewDetails": "View details",
     "closePanel": "Close Panel",
@@ -191,6 +194,7 @@
       "notAvailable": "N/A",
       "opd": "OPD",
       "ipd": "IPD",
+      "emergency": "Emergency",
       "completedVisit": "Completed",
       "confirming": "Confirming...",
       "confirmAppointment": "Confirm Appointment",
@@ -302,7 +306,9 @@
       "deleteFailed": "Failed to delete appointment.",
       "noApptsOnDate": "There are no appointments scheduled for this date.",
       "noticeTitle": "Notice",
-      "noApptsSubtitle": "No appointments"
+      "noApptsSubtitle": "No appointments",
+      "todayDownloadSuccess": "Today's appointments downloaded successfully.",
+      "todayDownloadFailed": "Failed to download today's appointments."
     },
     "bookToast": {
       "appointmentScheduled": "Appointment scheduled",

@@ -1887,6 +1887,31 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
 export const getTodayAppointmentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/today", { params }));
 
+export const downloadTodayAppointmentsApi = async (params = {}) => {
+  const queryParams = { format: params.format || "excel" };
+  if (params.doctor_id != null && params.doctor_id !== "") queryParams.doctor_id = params.doctor_id;
+  if (params.department_id != null && params.department_id !== "") queryParams.department_id = params.department_id;
+  if (params.patient_id != null && params.patient_id !== "") queryParams.patient_id = params.patient_id;
+  if (params.status) queryParams.status = params.status;
+  if (params.admission_status) queryParams.admission_status = params.admission_status;
+
+  try {
+    const response = await api.get("/appointments/today/download", {
+      params: queryParams,
+      responseType: "blob",
+    });
+    const ext = queryParams.format === "pdf" ? "pdf" : "xlsx";
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        `todays_appointments.${ext}`,
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
 export const getUpcomingAppointmentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/upcoming", { params }));
 
@@ -3388,8 +3413,17 @@ export const deletePurchaseApi = async (id) =>
   });
 
 // PHARMACY - PRESCRIPTIONS
-export const createPrescriptionApi = async (payload) =>
-  handleApiRequest(() => api.post("/pharmacy/prescriptions", payload));
+export const createPrescriptionApi = async (payload) => {
+  const hospitalId =
+    payload?.hospital_id ||
+    localStorage.getItem("hospital_id") ||
+    localStorage.getItem("hospitalId");
+  const config =
+    hospitalId && !Number.isNaN(Number(hospitalId)) && Number(hospitalId) > 0
+      ? { headers: { "X-Hospital-Id": String(hospitalId) } }
+      : undefined;
+  return handleApiRequest(() => api.post("/pharmacy/prescriptions", payload, config));
+};
 
 export const listPrescriptionsApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -3449,8 +3483,17 @@ export const getPrescriptionByIdApi = getPrescriptionApi;
 export const deletePrescriptionApi = async (id) =>
   handleApiRequest(() => api.delete(`/pharmacy/prescriptions/${id}`));
 
-export const updatePrescriptionApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
+export const updatePrescriptionApi = async (id, payload) => {
+  const hospitalId =
+    payload?.hospital_id ||
+    localStorage.getItem("hospital_id") ||
+    localStorage.getItem("hospitalId");
+  const config =
+    hospitalId && !Number.isNaN(Number(hospitalId)) && Number(hospitalId) > 0
+      ? { headers: { "X-Hospital-Id": String(hospitalId) } }
+      : undefined;
+  return handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload, config));
+};
 
 export const downloadPrescriptionApi = async (prescriptionId, options = {}) => {
   const cleanId = typeof prescriptionId === 'number'

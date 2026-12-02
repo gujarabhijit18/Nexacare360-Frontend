@@ -11,6 +11,9 @@ export const OFFLINE_PAGE_IDS = {
   pharmacyDashboard: 'pharmacy-dashboard',
   receptionDashboard: 'reception-dashboard',
   dischargeClearances: 'discharge-clearances',
+  transactionHistorySummary: 'transaction-history-summary',
+  billingDashboard: 'billing-dashboard',
+  billingReports: 'billing-reports',
 } as const;
 
 export interface OfflinePageSnapshot<T = unknown> {
