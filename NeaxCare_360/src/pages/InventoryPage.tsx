@@ -84,6 +84,7 @@ import api, {
   deleteWarehouseApi,
   listDepartmentsApi,
   getReorderAlertsApi,
+  getExpiryAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
   getInventoryDashboardApi,
@@ -158,7 +159,74 @@ interface StockSummary {
   stock_alerts?: number;
   active_warehouse_units?: number;
   inactive_warehouse_units?: number;
+  total_warehouses?: number;
   total_vendors?: number;
+}
+
+type InventoryKpiKey =
+  | 'totalItems'
+  | 'totalQuantity'
+  | 'lowStock'
+  | 'expiredItems'
+  | 'inventoryValue'
+  | 'stockAlerts'
+  | 'totalWarehouse'
+  | 'activeWarehouse'
+  | 'inactiveWarehouse'
+  | 'totalVendors';
+
+function unwrapInventoryRecords(res: unknown): any[] {
+  const r = res as any;
+  if (Array.isArray(r)) return r;
+  if (Array.isArray(r?.items)) return r.items;
+  if (Array.isArray(r?.data?.items)) return r.data.items;
+  if (Array.isArray(r?.data)) return r.data;
+  if (Array.isArray(r?.alerts)) return r.alerts;
+  if (Array.isArray(r?.data?.alerts)) return r.data.alerts;
+  if (Array.isArray(r?.expired_items)) return r.expired_items;
+  if (Array.isArray(r?.expiring_items)) return r.expiring_items;
+  if (Array.isArray(r?.data?.expired_items)) return r.data.expired_items;
+  if (Array.isArray(r?.data?.expiring_items)) return r.data.expiring_items;
+  return [];
+}
+
+function isInventoryItemLowStock(item: any): boolean {
+  if (!item) return false;
+  if (item.is_low_stock === true || item.low_stock === true || item.needs_reorder === true) return true;
+  const status = String(item.status || item.stock_status || item.alert_status || '').toLowerCase();
+  if (status.includes('low') || status.includes('reorder')) return true;
+  const qty = Number(
+    item.quantity ?? item.stock_quantity ?? item.current_quantity ?? item.current_stock ?? item.available_quantity
+  );
+  const reorder = Number(
+    item.reorder_level ?? item.reorderLevel ?? item.minRequired ?? item.min_required ?? item.safety_stock
+  );
+  if (!Number.isFinite(qty) || !Number.isFinite(reorder)) return false;
+  return qty <= reorder;
+}
+
+function isInventoryItemExpired(item: any): boolean {
+  if (!item) return false;
+  if (item.is_expired === true || item.expired === true) return true;
+  const status = String(item.status || item.stock_status || item.alert_status || '').toLowerCase();
+  if (status.includes('expired') && !status.includes('expiring')) return true;
+  const daysLeft = Number(item.days_to_expiry ?? item.days_until_expiry ?? item.daysLeft);
+  if (Number.isFinite(daysLeft) && daysLeft <= 0) return true;
+  const raw = item.expiry_date || item.expiryDate || item.expires_at || item.expiration_date;
+  if (!raw) return false;
+  const expiry = new Date(raw);
+  if (Number.isNaN(expiry.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  expiry.setHours(0, 0, 0, 0);
+  return expiry.getTime() <= today.getTime();
+}
+
+function isWarehouseUnitActive(wh: any): boolean {
+  if (wh?.is_active === false) return false;
+  const status = String(wh?.status || '').toLowerCase();
+  if (status === 'inactive' || status === 'disabled') return false;
+  return true;
 }
 
 function unwrapInventoryMetricsPayload(res: unknown): Record<string, unknown> {
@@ -246,7 +314,22 @@ function normalizeStockSummaryFromApi(res: unknown): StockSummary | null {
     'inactive_warehouses',
     'inactiveWarehouses',
   ]);
+  assign('total_warehouses', [
+    'total_warehouses',
+    'totalWarehouses',
+    'warehouses_count',
+    'warehousesCount',
+    'warehouse_count',
+  ]);
   assign('total_vendors', ['total_vendors', 'totalVendors', 'vendors_count', 'vendorsCount']);
+
+  if (
+    summary.total_warehouses === undefined &&
+    (summary.active_warehouse_units !== undefined || summary.inactive_warehouse_units !== undefined)
+  ) {
+    summary.total_warehouses =
+      Number(summary.active_warehouse_units ?? 0) + Number(summary.inactive_warehouse_units ?? 0);
+  }
 
   if (summary.total_items === undefined && summary.total_registered_items !== undefined) {
     summary.total_items = summary.total_registered_items;
@@ -268,6 +351,7 @@ const EMPTY_STOCK_SUMMARY: StockSummary = {
   stock_alerts: 0,
   active_warehouse_units: 0,
   inactive_warehouse_units: 0,
+  total_warehouses: 0,
   total_vendors: 0,
 };
 
@@ -776,6 +860,7 @@ export const InventoryPage: React.FC = () => {
   // Navigation & View Tabs
   const [activeTab, setActiveTab] = useState<'items' | 'warehouses' | 'vendors' | 'reports'>('items');
   const [reportsSubTab, setReportsSubTab] = useState<'transactions' | 'alerts' | 'consumption'>('transactions');
+  const [selectedKpi, setSelectedKpi] = useState<InventoryKpiKey | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [whSearch, setWhSearch] = useState('');
@@ -1004,9 +1089,11 @@ export const InventoryPage: React.FC = () => {
     try {
       const searchQuery = debouncedSearch.trim();
       const pageSize = 20;
+      const needsClientFilter =
+        Boolean(searchQuery) || selectedKpi === 'lowStock' || selectedKpi === 'expiredItems';
       const params: any = {
-        page: searchQuery ? 1 : page,
-        size: searchQuery ? 200 : pageSize,
+        page: needsClientFilter ? 1 : page,
+        size: needsClientFilter ? 200 : pageSize,
         sort_by: sortBy,
         sort_order: sortOrder
       };
@@ -1067,23 +1154,59 @@ export const InventoryPage: React.FC = () => {
           const vId = i.vendor_id ?? i.supplier_id ?? i.vendorId ?? i.supplierId;
           const fallbackVendorName = lookupVendors.length > 0 ? lookupVendors[itemIdx % lookupVendors.length]?.name : '-';
 
+          const qty = Number(i.quantity ?? i.stock_quantity ?? i.current_quantity ?? i.current_stock ?? 0);
+          const reorder = Number(i.reorder_level ?? i.reorderLevel ?? i.minRequired ?? 10);
           return {
-            id: String(i.id),
-            name: i.name || i.medicine_name || 'Unnamed Item',
+            id: String(i.id ?? i.item_id ?? `${itemIdx}`),
+            name: i.name || i.medicine_name || i.item_name || 'Unnamed Item',
             category: i.category || 'Pharmaceuticals',
-            quantity: Number(i.quantity ?? i.stock_quantity ?? 0),
-            minRequired: Number(i.reorder_level ?? i.reorderLevel ?? 10),
+            quantity: qty,
+            minRequired: reorder,
             unit: i.unit || 'Units',
-            expiryDate: i.expiry_date || i.expiryDate,
+            expiryDate: i.expiry_date || i.expiryDate || i.expires_at,
             pricePerUnit: Number(i.unit_cost ?? i.unit_price ?? i.price ?? 0.0),
             supplier: directVendorName || (vId ? getVendorName(vId) : fallbackVendorName),
             is_active: i.is_active !== false,
-            status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
+            status: selectedKpi === 'expiredItems' || isInventoryItemExpired(i)
+              ? 'Expired'
+              : qty <= 0
+                ? 'Out of Stock'
+                : qty <= reorder || selectedKpi === 'lowStock'
+                  ? 'Low Stock'
+                  : 'In Stock'
           };
         };
 
-        if (searchQuery) {
-          const filtered = rawItems.filter((i: any) => matchesItemSearch(i, searchQuery));
+        if (needsClientFilter) {
+          let filtered = searchQuery
+            ? rawItems.filter((i: any) => matchesItemSearch(i, searchQuery))
+            : rawItems;
+          if (selectedKpi === 'lowStock') {
+            const fromItems = filtered.filter(isInventoryItemLowStock);
+            let liveAlerts: any[] = [];
+            try {
+              liveAlerts = unwrapInventoryRecords(
+                await getReorderAlertsApi({ page: 1, size: 50, limit: 50 })
+              );
+            } catch {
+              liveAlerts = [];
+            }
+            filtered = liveAlerts.length > 0 ? liveAlerts : fromItems;
+          } else if (selectedKpi === 'expiredItems') {
+            const fromItems = filtered.filter(isInventoryItemExpired);
+            let liveExpired: any[] = [];
+            try {
+              liveExpired = unwrapInventoryRecords(await getExpiryAlertsApi({ days: 0 }));
+              if (liveExpired.length === 0) {
+                liveExpired = unwrapInventoryRecords(await getExpiryAlertsApi());
+              }
+            } catch {
+              liveExpired = [];
+            }
+            const strictlyExpired = liveExpired.filter(isInventoryItemExpired);
+            const liveSource = strictlyExpired.length > 0 ? strictlyExpired : liveExpired;
+            filtered = liveSource.length > 0 ? liveSource : fromItems;
+          }
           const searchTotal = filtered.length;
           const searchPages = Math.max(1, Math.ceil(searchTotal / pageSize));
           const safePage = Math.min(page, searchPages);
@@ -1110,32 +1233,70 @@ export const InventoryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortOrder, debouncedSearch, catFilter, warehouseFilter, getVendorName]);
+  }, [page, sortBy, sortOrder, debouncedSearch, catFilter, warehouseFilter, selectedKpi, getVendorName]);
 
   // Load Warehouse grid (paginated)
   const loadWarehousesOnly = useCallback(async () => {
     setLoading(true);
     try {
+      const needsWhFilter =
+        selectedKpi === 'totalWarehouse' ||
+        selectedKpi === 'activeWarehouse' ||
+        selectedKpi === 'inactiveWarehouse';
       const params: any = {
-        page: whPage,
-        size: 20
+        page: needsWhFilter ? 1 : whPage,
+        size: needsWhFilter ? 200 : 20
       };
       if (whSearch.trim()) {
         params.q = whSearch.trim();
       }
+      if (selectedKpi === 'activeWarehouse') params.is_active = true;
+      if (selectedKpi === 'inactiveWarehouse') params.is_active = false;
       const whRes: any = await listWarehousesApi(params);
       const whData = whRes?.data ?? whRes;
-      const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
-      setWarehouses(whItems);
-      setWhTotal(Number(whData?.total ?? whItems.length));
-      setWhPages(Number(whData?.pages ?? 1));
+      let whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
+      const whPagesFromApi = Number(whData?.pages ?? 1);
+      if (needsWhFilter && whPagesFromApi > 1) {
+        for (let p = 2; p <= Math.min(whPagesFromApi, 20); p++) {
+          try {
+            const nextRes: any = await listWarehousesApi({ ...params, page: p });
+            const nextData = nextRes?.data ?? nextRes;
+            const nextItems = Array.isArray(nextData?.items)
+              ? nextData.items
+              : (Array.isArray(nextData) ? nextData : []);
+            whItems = whItems.concat(nextItems);
+          } catch {
+            break;
+          }
+        }
+      }
+      if (selectedKpi === 'activeWarehouse') {
+        whItems = whItems.filter(isWarehouseUnitActive);
+      } else if (selectedKpi === 'inactiveWarehouse') {
+        whItems = whItems.filter((wh: any) => !isWarehouseUnitActive(wh));
+      }
+      if (needsWhFilter) {
+        const pageSize = 20;
+        const total = whItems.length;
+        const pages = Math.max(1, Math.ceil(total / pageSize));
+        const safePage = Math.min(whPage, pages);
+        const start = (safePage - 1) * pageSize;
+        setWarehouses(whItems.slice(start, start + pageSize));
+        setWhTotal(total);
+        setWhPages(pages);
+        if (safePage !== whPage) setWhPage(safePage);
+      } else {
+        setWarehouses(whItems);
+        setWhTotal(Number(whData?.total ?? whItems.length));
+        setWhPages(Number(whData?.pages ?? 1));
+      }
     } catch (err) {
       console.error("Failed to load warehouses:", err);
       showApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [whPage, whSearch]);
+  }, [whPage, whSearch, selectedKpi]);
 
   // Load Vendors table list (paginated)
   const loadVendorsOnly = useCallback(async () => {
@@ -1258,7 +1419,7 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes: any = await listWarehousesApi({ page: 1, size: 20 });
+      const whRes: any = await listWarehousesApi({ page: 1, size: 200 });
       const whData = whRes?.data ?? whRes;
       const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
       if (whItems.length > 0) {
@@ -1886,6 +2047,12 @@ export const InventoryPage: React.FC = () => {
       loadConsumptionReportsOnly();
     }
   }, [activeTab, reportsSubTab, loadConsumptionReportsOnly]);
+
+  useEffect(() => {
+    if (activeTab === 'reports' && reportsSubTab === 'alerts') {
+      loadReorderAlertsOnly();
+    }
+  }, [activeTab, reportsSubTab, loadReorderAlertsOnly]);
 
   // Handle Item Create/Update
   const handleItemSubmit = async (e: React.FormEvent) => {
@@ -2835,6 +3002,56 @@ export const InventoryPage: React.FC = () => {
     setPage(1);
   };
 
+  const handleKpiCardClick = (key: InventoryKpiKey) => {
+    setSelectedKpi(key);
+    setSearch('');
+    setDebouncedSearch('');
+    setWhSearch('');
+    setVendSearch('');
+    setReportsSearch('');
+    setCatFilter('All');
+    setWarehouseFilter('All');
+    setPage(1);
+    setWhPage(1);
+    setVendPage(1);
+
+    if (
+      key === 'totalItems' ||
+      key === 'totalQuantity' ||
+      key === 'lowStock' ||
+      key === 'expiredItems' ||
+      key === 'inventoryValue'
+    ) {
+      setActiveTab('items');
+      return;
+    }
+    if (key === 'stockAlerts') {
+      setActiveTab('reports');
+      setReportsSubTab('alerts');
+      return;
+    }
+    if (key === 'totalWarehouse' || key === 'activeWarehouse' || key === 'inactiveWarehouse') {
+      setActiveTab('warehouses');
+      return;
+    }
+    setActiveTab('vendors');
+  };
+
+  const kpiCardProps = (key: InventoryKpiKey, ringClass: string) => ({
+    role: 'button' as const,
+    tabIndex: 0,
+    className: `h-full cursor-pointer transition-all duration-200 hover:scale-[1.02] ${
+      selectedKpi === key ? ringClass : ''
+    }`,
+    onClick: () => handleKpiCardClick(key),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleKpiCardClick(key);
+      }
+    },
+  });
+
   // Adaptive Creation Button handler
   const handleDynamicButtonClick = () => {
     if (activeTab === 'items') {
@@ -2901,14 +3118,20 @@ export const InventoryPage: React.FC = () => {
     const apiTotalVal = hasField(stockSummary, ['total_value', 'totalValue', 'inventory_value']) ??
       hasField(dashboardData, ['total_value', 'totalValue', 'inventory_value']);
 
-    const apiActiveWh = hasField(stockSummary, ['active_warehouse_units', 'activeWarehouseUnits', 'total_warehouses']) ??
-      hasField(dashboardData, ['active_warehouse_units', 'activeWarehouseUnits', 'total_warehouses']);
+    const apiActiveWh = hasField(stockSummary, ['active_warehouse_units', 'activeWarehouseUnits']) ??
+      hasField(dashboardData, ['active_warehouse_units', 'activeWarehouseUnits']);
 
-    const apiInactiveWh = hasField(stockSummary, ['inactive_warehouse_units']) ??
-      hasField(dashboardData, ['inactive_warehouse_units']);
+    const apiInactiveWh = hasField(stockSummary, ['inactive_warehouse_units', 'inactiveWarehouseUnits']) ??
+      hasField(dashboardData, ['inactive_warehouse_units', 'inactiveWarehouseUnits']);
+
+    const apiTotalWh = hasField(stockSummary, ['total_warehouses', 'totalWarehouses']) ??
+      hasField(dashboardData, ['total_warehouses', 'totalWarehouses']);
 
     const apiTotalVendors = hasField(stockSummary, ['total_vendors', 'totalVendors', 'vendors_count']) ??
       hasField(dashboardData, ['total_vendors', 'totalVendors', 'vendors_count']);
+
+    const activeWarehouses = apiActiveWh !== undefined ? apiActiveWh : lookupWarehouses.filter(isWarehouseUnitActive).length;
+    const inactiveWarehouses = apiInactiveWh !== undefined ? apiInactiveWh : lookupWarehouses.filter((wh) => !isWarehouseUnitActive(wh)).length;
 
     return {
       totalItems: apiTotalItems !== undefined ? apiTotalItems : (items.length > 0 ? total : 0),
@@ -2917,8 +3140,9 @@ export const InventoryPage: React.FC = () => {
       expiredCount: apiExpired !== undefined ? apiExpired : 0,
       totalValue: apiTotalVal !== undefined ? apiTotalVal : 0,
       stockAlerts: effectiveStockAlerts,
-      activeWarehouses: apiActiveWh !== undefined ? apiActiveWh : (warehouses.length > 0 ? warehouses.length : lookupWarehouses.length),
-      inactiveWarehouses: apiInactiveWh !== undefined ? apiInactiveWh : 0,
+      totalWarehouses: apiTotalWh !== undefined ? apiTotalWh : activeWarehouses + inactiveWarehouses,
+      activeWarehouses,
+      inactiveWarehouses,
       totalVendors: apiTotalVendors !== undefined ? apiTotalVendors : (vendors.length > 0 ? vendTotal : lookupVendors.length),
     };
   }, [stockSummary, reorderAlerts, items, dashboardData, total, warehouses.length, lookupWarehouses.length, vendors.length, vendTotal, lookupVendors.length]);
@@ -2969,14 +3193,14 @@ export const InventoryPage: React.FC = () => {
           value={inventorySummaryMetrics.totalItems}
           icon={Package}
           color="indigo"
-          className="h-full"
+          {...kpiCardProps('totalItems', 'ring-2 ring-indigo-500/50 border-indigo-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.totalQuantity', 'Total Quantity')}
           value={inventorySummaryMetrics.totalQuantity.toLocaleString('en-IN')}
           icon={Activity}
           color="blue"
-          className="h-full"
+          {...kpiCardProps('totalQuantity', 'ring-2 ring-blue-500/50 border-blue-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.lowStock', 'Low Stock')}
@@ -2984,49 +3208,56 @@ export const InventoryPage: React.FC = () => {
           hint={t('inventoryPage.kpi.lowStockHint', 'Below reorder threshold')}
           icon={AlertTriangle}
           color="amber"
-          className="h-full"
+          {...kpiCardProps('lowStock', 'ring-2 ring-amber-500/50 border-amber-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.expiredItems', 'Expired Items')}
           value={inventorySummaryMetrics.expiredCount}
           icon={Calendar}
           color="rose"
-          className="h-full"
+          {...kpiCardProps('expiredItems', 'ring-2 ring-rose-500/50 border-rose-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.inventoryValue', 'Inventory Value')}
           value={`₹${formattedInventoryValue}`}
           icon={IndianRupee}
           color="emerald"
-          className="h-full"
+          {...kpiCardProps('inventoryValue', 'ring-2 ring-emerald-500/50 border-emerald-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.stockAlerts', 'Stock Alerts')}
           value={inventorySummaryMetrics.stockAlerts}
           icon={Bell}
           color="orange"
-          className="h-full"
+          {...kpiCardProps('stockAlerts', 'ring-2 ring-orange-500/50 border-orange-500')}
+        />
+        <StatCard
+          title={t('inventoryPage.kpi.totalWarehouse', 'Total Warehouse')}
+          value={inventorySummaryMetrics.totalWarehouses}
+          icon={Building}
+          color="violet"
+          {...kpiCardProps('totalWarehouse', 'ring-2 ring-violet-500/50 border-violet-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.activeWarehouse', 'Active Warehouse')}
           value={inventorySummaryMetrics.activeWarehouses}
           icon={Building}
           color="teal"
-          className="h-full"
+          {...kpiCardProps('activeWarehouse', 'ring-2 ring-teal-500/50 border-teal-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.inactiveWarehouse', 'Inactive Warehouse')}
           value={inventorySummaryMetrics.inactiveWarehouses}
           icon={Building}
           color="neutral"
-          className="h-full"
+          {...kpiCardProps('inactiveWarehouse', 'ring-2 ring-neutral-500/50 border-neutral-500')}
         />
         <StatCard
           title={t('inventoryPage.kpi.totalVendors', 'Total Vendors')}
           value={inventorySummaryMetrics.totalVendors}
           icon={Users}
           color="sky"
-          className="h-full"
+          {...kpiCardProps('totalVendors', 'ring-2 ring-sky-500/50 border-sky-500')}
         />
       </div>
 
@@ -3034,7 +3265,7 @@ export const InventoryPage: React.FC = () => {
       <div className="flex border-b border-neutral-200 dark:border-white/10 pb-0.5 gap-1.5 overflow-x-auto min-w-0 scrollbar-thin">
         {[
           { id: 'items', label: t('inventoryPage.tabs.items', 'Inventory Stock'), icon: Package },
-          { id: 'warehouses', label: t('inventoryPage.tabs.warehouses', { count: inventorySummaryMetrics.activeWarehouses, defaultValue: `Warehouses (${inventorySummaryMetrics.activeWarehouses})` }), icon: Building },
+          { id: 'warehouses', label: t('inventoryPage.tabs.warehouses', { count: inventorySummaryMetrics.totalWarehouses, defaultValue: `Warehouses (${inventorySummaryMetrics.totalWarehouses})` }), icon: Building },
           { id: 'vendors', label: t('inventoryPage.tabs.vendors', 'Authorized Vendors'), icon: Users },
           { id: 'reports', label: t('inventoryPage.tabs.reports', 'Transactions & Alerts'), icon: FileSpreadsheet }
         ].map(tab => {
@@ -3043,7 +3274,10 @@ export const InventoryPage: React.FC = () => {
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => {
+                setSelectedKpi(null);
+                setActiveTab(tab.id as any);
+              }}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0
                 ${isActive
                   ? 'bg-indigo-50 text-indigo-600 border border-indigo-200/50'
