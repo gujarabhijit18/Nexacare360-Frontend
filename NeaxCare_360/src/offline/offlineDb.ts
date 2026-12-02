@@ -31,6 +31,7 @@ export type OfflineStoreName =
   | 'expense_categories'
   | 'expense_vendors'
   | 'transactions'
+  | 'transaction_histories'
   | 'bills';
 export type OfflineSyncEntity =
   | 'patients'
@@ -43,6 +44,7 @@ export type OfflineSyncEntity =
   | 'expense_categories'
   | 'expense_vendors'
   | 'transactions'
+  | 'transaction_histories'
   | 'bills';
 export type OfflineSyncAction = 'create' | 'update' | 'delete';
 export type OfflineSyncStatus = 'pending' | 'syncing' | 'failed';
@@ -242,6 +244,11 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineEntityRecord<Record<string, unknown>>;
     indexes: { 'by-scope': string };
   };
+  transaction_histories: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
   bills: {
     key: string;
     value: OfflineEntityRecord<Record<string, unknown>>;
@@ -401,6 +408,10 @@ function ensureOfflineStores(
   if (!db.objectStoreNames.contains('transactions')) {
     const transactions = db.createObjectStore('transactions', { keyPath: 'cacheKey' });
     transactions.createIndex('by-scope', 'scopeKey');
+  }
+  if (!db.objectStoreNames.contains('transaction_histories')) {
+    const histories = db.createObjectStore('transaction_histories', { keyPath: 'cacheKey' });
+    histories.createIndex('by-scope', 'scopeKey');
   }
   if (!db.objectStoreNames.contains('bills')) {
     const bills = db.createObjectStore('bills', { keyPath: 'cacheKey' });
@@ -709,6 +720,7 @@ type GenericEntityStore =
   | 'expense_categories'
   | 'expense_vendors'
   | 'transactions'
+  | 'transaction_histories'
   | 'bills';
 
 async function saveScopedEntityRecords(
@@ -1117,6 +1129,25 @@ export async function deleteOfflineTransaction(recordId: string | number): Promi
   }
 }
 
+export const saveOfflineTransactionHistories = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('transaction_histories', records, (r) => (r._localId ?? r.id) as string | number | undefined);
+export const replaceOfflineTransactionHistories = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('transaction_histories', records, (r) => (r._localId ?? r.id) as string | number | undefined);
+export const readOfflineTransactionHistories = () =>
+  readScopedEntityRecords<Record<string, any>>('transaction_histories');
+
+export async function deleteOfflineTransactionHistory(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('transaction_histories', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached transaction history:', err);
+  }
+}
+
 function idMapKey(entity: OfflineSyncEntity, localId: string, scopeKey: string): string {
   return `${scopeKey}::${entity}::${localId}`;
 }
@@ -1238,6 +1269,12 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('lab_orders'),
       db.clear('lab_tests'),
       db.clear('departments'),
+      db.clear('expenses'),
+      db.clear('expense_categories'),
+      db.clear('expense_vendors'),
+      db.clear('transactions'),
+      db.clear('transaction_histories'),
+      db.clear('bills'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
       db.clear('sync_queue'),

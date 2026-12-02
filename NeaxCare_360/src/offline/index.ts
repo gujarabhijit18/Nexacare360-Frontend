@@ -112,6 +112,10 @@ export {
   replaceOfflineTransactions,
   readOfflineTransactions,
   deleteOfflineTransaction,
+  saveOfflineTransactionHistories,
+  replaceOfflineTransactionHistories,
+  readOfflineTransactionHistories,
+  deleteOfflineTransactionHistory,
   saveOfflineBills,
   replaceOfflineBills,
   readOfflineBills,
@@ -135,6 +139,8 @@ export {
   createTempVendorId,
   isTempTransactionId,
   createTempTransactionId,
+  isTempHistoryId,
+  createTempHistoryId,
 } from './offlineIds';
 
 export {
