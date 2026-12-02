@@ -120,6 +120,10 @@ export {
   replaceOfflineBills,
   readOfflineBills,
   deleteOfflineBill,
+  saveOfflinePharmacyInvoices,
+  replaceOfflinePharmacyInvoices,
+  readOfflinePharmacyInvoices,
+  deleteOfflinePharmacyInvoice,
   readScopeSyncQueue,
   clearOfflineStore,
   clearAllOfflineData,
@@ -144,6 +148,8 @@ export {
   createTempHistoryId,
   isTempBillId,
   createTempBillId,
+  isTempPharmacyInvoiceId,
+  createTempPharmacyInvoiceId,
 } from './offlineIds';
 
 export {
