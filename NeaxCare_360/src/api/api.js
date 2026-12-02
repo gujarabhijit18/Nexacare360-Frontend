@@ -3388,8 +3388,17 @@ export const deletePurchaseApi = async (id) =>
   });
 
 // PHARMACY - PRESCRIPTIONS
-export const createPrescriptionApi = async (payload) =>
-  handleApiRequest(() => api.post("/pharmacy/prescriptions", payload));
+export const createPrescriptionApi = async (payload) => {
+  const hospitalId =
+    payload?.hospital_id ||
+    localStorage.getItem("hospital_id") ||
+    localStorage.getItem("hospitalId");
+  const config =
+    hospitalId && !Number.isNaN(Number(hospitalId)) && Number(hospitalId) > 0
+      ? { headers: { "X-Hospital-Id": String(hospitalId) } }
+      : undefined;
+  return handleApiRequest(() => api.post("/pharmacy/prescriptions", payload, config));
+};
 
 export const listPrescriptionsApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -3449,8 +3458,17 @@ export const getPrescriptionByIdApi = getPrescriptionApi;
 export const deletePrescriptionApi = async (id) =>
   handleApiRequest(() => api.delete(`/pharmacy/prescriptions/${id}`));
 
-export const updatePrescriptionApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
+export const updatePrescriptionApi = async (id, payload) => {
+  const hospitalId =
+    payload?.hospital_id ||
+    localStorage.getItem("hospital_id") ||
+    localStorage.getItem("hospitalId");
+  const config =
+    hospitalId && !Number.isNaN(Number(hospitalId)) && Number(hospitalId) > 0
+      ? { headers: { "X-Hospital-Id": String(hospitalId) } }
+      : undefined;
+  return handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload, config));
+};
 
 export const downloadPrescriptionApi = async (prescriptionId, options = {}) => {
   const cleanId = typeof prescriptionId === 'number'
