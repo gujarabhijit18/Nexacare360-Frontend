@@ -1,19 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserProfile } from '../../../types/profile';
 import { User, Shield, Award } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { resolveUserAvatarUrl } from '@/utils/userProfileSync';
 import { toTitleCase } from '@/utils/formatDisplayText';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
-} from '@/shared/performance';
-
+import { AuthenticatedAvatar } from '@/components/common/AuthenticatedAvatar';
 
 interface ProfileHeaderProps {
   profile: UserProfile;
@@ -22,7 +13,6 @@ interface ProfileHeaderProps {
 
 export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewImage }) => {
   const { t } = useTranslation();
-  const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
   const getInitials = (name: string) => {
     if (!name) return 'U';
@@ -34,12 +24,11 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewIm
   };
 
   const displayImage = previewImage || profile.profile_image;
-  const imageSrc = displayImage ? resolveUserAvatarUrl(displayImage) : '';
-  const showPhoto = Boolean(imageSrc) && !imageLoadFailed;
-
-  useEffect(() => {
-    setImageLoadFailed(false);
-  }, [imageSrc]);
+  const initialsFallback = (
+    <div className="h-24 w-24 rounded-2xl bg-indigo-900/50 ring-4 ring-[#0b0f19] shadow-2xl flex items-center justify-center text-3xl font-bold text-indigo-300 uppercase">
+      {getInitials(profile.full_name)}
+    </div>
+  );
 
   return (
     <motion.div
@@ -51,18 +40,13 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewIm
 
       <div className="relative flex flex-col sm:flex-row items-start sm:items-end gap-6 pt-16">
         <div className="relative">
-          {showPhoto ? (
-            <img
-              src={imageSrc}
-              alt={profile.full_name || 'Profile'}
-              className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#0b0f19] shadow-2xl"
-              onError={() => setImageLoadFailed(true)}
-            />
-          ) : (
-            <div className="h-24 w-24 rounded-2xl bg-indigo-900/50 ring-4 ring-[#0b0f19] shadow-2xl flex items-center justify-center text-3xl font-bold text-indigo-300 uppercase">
-              {getInitials(profile.full_name)}
-            </div>
-          )}
+          <AuthenticatedAvatar
+            src={displayImage}
+            alt={profile.full_name || 'Profile'}
+            className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#0b0f19] shadow-2xl"
+            cacheBust={profile.updated_at}
+            fallback={initialsFallback}
+          />
           <span className={`absolute bottom-1 right-1 h-4 w-4 rounded-full ring-2 ring-[#0b0f19] ${profile.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
         </div>
 

@@ -13,7 +13,14 @@ import { motion } from 'framer-motion';
 import { Edit3, AlertCircle, RefreshCw } from 'lucide-react';
 import { AxiosError } from 'axios';
 import { useApp } from '@/context/AppContext';
-import { writeProfileOverrideCache } from '@/utils/userProfileSync';
+import {
+  clearLocalAvatarDataCache,
+  extractProfileImagePath,
+  fileToAvatarDataUrl,
+  readLocalAvatarDataCacheForUser,
+  writeLocalAvatarDataCache,
+  writeProfileOverrideCache,
+} from '@/utils/userProfileSync';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -35,24 +42,29 @@ export const ProfilePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
-  const syncProfileAcrossApp = (data: UserProfile) => {
+  const applyProfile = (data: UserProfile) => {
+    const next: UserProfile = {
+      ...data,
+      profile_image: extractProfileImagePath(data.profile_image),
+    };
+    const email = next.email || currentUser?.email;
+    const cachedPhoto = readLocalAvatarDataCacheForUser(next.profile_image, email);
+    setProfile(next);
     updateCurrentUserProfile({
-      name: data.full_name,
-      avatar: data.profile_image,
+      name: next.full_name,
+      avatar: cachedPhoto || next.profile_image,
     });
-    if (data.email) {
+    if (email) {
       writeProfileOverrideCache({
-        email: data.email,
-        full_name: data.full_name,
-        profile_image: data.profile_image,
-      });
-    } else if (currentUser?.email) {
-      writeProfileOverrideCache({
-        email: currentUser.email,
-        full_name: data.full_name,
-        profile_image: data.profile_image,
+        email,
+        full_name: next.full_name,
+        profile_image: cachedPhoto || next.profile_image,
       });
     }
+    if (cachedPhoto) {
+      setPreviewImage(cachedPhoto);
+    }
+    return next;
   };
 
   const fetchProfile = async () => {
@@ -61,8 +73,7 @@ export const ProfilePage: React.FC = () => {
       setError(null);
       const res = await getCurrentUser();
       if (res && res.data) {
-        setProfile(res.data);
-        syncProfileAcrossApp(res.data);
+        applyProfile(res.data);
       }
     } catch (err) {
       console.error('Failed to fetch profile', err);
@@ -81,11 +92,39 @@ export const ProfilePage: React.FC = () => {
       setIsSaving(true);
       setError(null);
       const res = await updateProfile(formData);
-      if (res && res.data) {
-        setProfile(res.data);
-        syncProfileAcrossApp(res.data);
+      let next = res?.data;
+      try {
+        const fresh = await getCurrentUser();
+        if (fresh?.data) {
+          next = {
+            ...next,
+            ...fresh.data,
+            profile_image:
+              extractProfileImagePath(fresh.data.profile_image) ||
+              extractProfileImagePath(next?.profile_image) ||
+              null,
+          };
+        }
+      } catch {
+        // Keep the PUT payload if GET /auth/me is briefly stale.
+      }
+      if (next) {
+        const saved = applyProfile(next);
+        const uploaded = formData.get('profile_image');
+        if (uploaded instanceof File) {
+          try {
+            const dataUrl = await fileToAvatarDataUrl(uploaded);
+            writeLocalAvatarDataCache(
+              saved.profile_image,
+              dataUrl,
+              saved.email || currentUser?.email,
+            );
+            setPreviewImage(dataUrl);
+          } catch {
+            // Keep the object-URL preview if thumbnail encoding fails.
+          }
+        }
         setIsEditing(false);
-        setPreviewImage(null);
         toast.success('Profile updated successfully.');
       }
     } catch (err) {
@@ -112,8 +151,10 @@ export const ProfilePage: React.FC = () => {
     try {
       setIsSaving(true);
       setError(null);
+      const previousImage = profile?.profile_image;
       const res = await deleteProfileImage();
       toast.success(res?.message || 'Profile image removed successfully.');
+      clearLocalAvatarDataCache(previousImage, profile?.email || currentUser?.email);
       await fetchProfile();
       setPreviewImage(null);
     } catch (err) {
@@ -186,7 +227,9 @@ export const ProfilePage: React.FC = () => {
           onSubmit={handleUpdate} 
           onCancel={() => {
             setIsEditing(false);
-            setPreviewImage(null);
+            setPreviewImage(
+              readLocalAvatarDataCacheForUser(profile.profile_image, profile.email) || null,
+            );
             setError(null);
           }} 
           isSaving={isSaving}

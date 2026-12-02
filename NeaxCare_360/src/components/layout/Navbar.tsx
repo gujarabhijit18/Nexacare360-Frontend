@@ -21,7 +21,8 @@ import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { LanguageDropdown } from '@/components/layout/LanguageDropdown';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { PROFILE_UPDATED_EVENT, resolveUserAvatarUrl } from '@/utils/userProfileSync';
+import { PROFILE_UPDATED_EVENT } from '@/utils/userProfileSync';
+import { AuthenticatedAvatar } from '@/components/common/AuthenticatedAvatar';
 import { toTitleCase } from '@/utils/formatDisplayText';
 
 interface NavbarProps {
@@ -168,7 +169,6 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
   const cleanCustom = customAvatar && customAvatar !== 'removed' && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
-  const avatarSrc = resolveUserAvatarUrl(rawAvatar);
 
   const isDark = theme === 'dark';
 
@@ -284,17 +284,15 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
               }`}
             >
               <div className="relative shrink-0">
-                {avatarSrc ? (
-                  <img
-                    src={avatarSrc}
-                    alt=""
-                    className="h-8 w-8 rounded-lg object-cover border border-indigo-200 shadow-xs"
-                  />
-                ) : (
-                  <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
-                    <User size={16} />
-                  </div>
-                )}
+                <AuthenticatedAvatar
+                  src={rawAvatar}
+                  className="h-8 w-8 rounded-lg object-cover border border-indigo-200 shadow-xs"
+                  fallback={
+                    <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
+                      <User size={16} />
+                    </div>
+                  }
+                />
                 <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
               </div>
               <div className="hidden sm:flex flex-col text-left">
