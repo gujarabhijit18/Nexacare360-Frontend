@@ -5837,6 +5837,12 @@ export const listPatientVitalsApi = async (patientId, params = {}) =>
     const rawBloodGroup = params.blood_group ?? params.bloodGroup;
     const bloodGroupVal = rawBloodGroup !== undefined && rawBloodGroup !== null ? String(rawBloodGroup).trim() : "";
     if (bloodGroupVal && bloodGroupVal.toLowerCase() !== "all") cleanParams.blood_group = bloodGroupVal;
+    const rawSearch = params.search ?? params.q;
+    const searchVal = rawSearch !== undefined && rawSearch !== null ? String(rawSearch).trim() : "";
+    if (searchVal) cleanParams.search = searchVal;
+    const rawStatus = params.status;
+    const statusVal = rawStatus !== undefined && rawStatus !== null ? String(rawStatus).trim() : "";
+    if (statusVal && statusVal.toLowerCase() !== "all") cleanParams.status = statusVal;
     return await api.get(`/nurses/patients/${pId}/vitals`, {
       params: cleanParams,
       headers: { "Cache-Control": "no-cache" },

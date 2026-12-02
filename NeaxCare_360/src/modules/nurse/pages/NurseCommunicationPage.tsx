@@ -245,6 +245,27 @@ const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
 
 const formatDoctorNameClean = formatCleanDoctorDisplayName;
 
+const renderStackedCreatedAt = (value?: string) => {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const datePart = parsed.toLocaleDateString([], {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  const timePart = parsed.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return (
+    <div className="flex flex-col leading-tight">
+      <span className="text-neutral-700 dark:text-slate-300 font-semibold">{datePart}</span>
+      <span className="text-[10px] text-neutral-500 dark:text-slate-400 mt-0.5">{timePart}</span>
+    </div>
+  );
+};
+
 const getDoctorFromAppointment = (
   appt: any,
   docMap: Map<string, { id: number; name: string; specialty?: string }>
@@ -411,6 +432,8 @@ export function NurseCommunicationPage() {
 
   const [patientUpdates, setPatientUpdates] = useState<PatientUpdate[]>([]);
   const [emergencyAlerts, setEmergencyAlerts] = useState<EmergencyAlertRecord[]>([]);
+  const emergencyAlertsRef = useRef<EmergencyAlertRecord[]>(emergencyAlerts);
+  emergencyAlertsRef.current = emergencyAlerts;
 
   const [loadingPatients, setLoadingPatients] = useState(false);
   const [loadingUpdates, setLoadingUpdates] = useState(false);
@@ -509,6 +532,8 @@ export function NurseCommunicationPage() {
   // Nurses lookup map (Nurse ID -> Name & code)
   const [nursesMap, setNursesMap] = useState<Map<number, { id: number; name: string; code?: string }>>(new Map());
   const fetchedNurseIdsRef = useRef<Set<number>>(new Set());
+  const staffByUserIdRef = useRef<Map<number, string>>(new Map());
+  const staffByCodeRef = useRef<Map<string, string>>(new Map());
   // Hydrated patients map for alerts whose patient ID is outside the initial patient page
   const [hydratedPatientsMap, setHydratedPatientsMap] = useState<Map<number, AlertPatientLookupEntry>>(new Map());
   const hydratedPatientsRef = useRef(hydratedPatientsMap);
@@ -544,20 +569,17 @@ export function NurseCommunicationPage() {
 
     const results = await Promise.allSettled(missingIds.map(id => getNurseByIdApi(id)));
     const resolvedEntries: Array<{ requestedId: number; entry: { id: number; name: string; code?: string } }> = [];
+    const currentUserUid = Number((currentUser as any)?.user_id ?? (currentUser as any)?.userId ?? currentUser?.dbId ?? currentUser?.id ?? 0);
 
     results.forEach((res, idx) => {
       const requestedId = missingIds[idx];
       if (res.status !== 'fulfilled' || !res.value) return;
       const raw: any = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
       if (!raw || typeof raw !== 'object') return;
-      const fullName = String(
-        raw.full_name ||
-        raw.name ||
-        `${raw.first_name || ''} ${raw.last_name || ''}`.trim() ||
-        raw.user?.full_name ||
-        raw.staff?.full_name ||
-        ''
-      ).trim();
+      let fullName = matchNurseNameFromListItem(raw, staffByUserIdRef.current, staffByCodeRef.current);
+      if (!fullName && currentUserUid > 0 && Number(raw.user_id) === currentUserUid && currentUser?.name) {
+        fullName = String(currentUser.name).trim();
+      }
       const recId = Number(raw.id || requestedId);
       if (fullName && Number.isFinite(recId) && recId > 0) {
         resolvedEntries.push({
@@ -581,7 +603,7 @@ export function NurseCommunicationPage() {
         return next;
       });
     }
-  }, []);
+  }, [currentUser]);
 
   const resolveNurseInfo = useCallback(
     (nId?: number | null, fallbackMessage?: string, explicitName?: string | null): { id: number; name: string } => {
@@ -625,23 +647,63 @@ export function NurseCommunicationPage() {
     async function loadPatients() {
       setLoadingPatients(true);
       try {
-        const [nurseStatusRes, nursePatRes, patRes, doctorsRes, apptsRes, nursesRes, staffRes] = await Promise.allSettled([
+        const fetchAllPages = async (
+          fetcher: (params: any) => Promise<any>,
+          maxPages = 15
+        ): Promise<any[]> => {
+          try {
+            const firstRes = await fetcher({ page: 1, size: 20 });
+            const items = [...unwrapList(firstRes)];
+            const sources = [firstRes?.data?.data, firstRes?.data, firstRes];
+            const readMeta = (keys: string[]) => {
+              for (const src of sources) {
+                if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+                for (const key of keys) {
+                  const val = Number((src as Record<string, unknown>)[key]);
+                  if (Number.isFinite(val) && val > 0) return val;
+                }
+              }
+              return undefined;
+            };
+            const total = readMeta(['total', 'total_items', 'count']) ?? items.length;
+            const pageSize = readMeta(['size', 'limit', 'per_page']) ?? (items.length || 20);
+            let pages = readMeta(['pages', 'total_pages', 'page_count']) ?? (pageSize > 0 ? Math.ceil(total / pageSize) : 1);
+            if (pages <= 1 && total > items.length && pageSize > 0) {
+              pages = Math.ceil(total / pageSize);
+            }
+            if (pages > 1 && items.length < total) {
+              const capped = Math.min(pages, maxPages);
+              const extra = await Promise.allSettled(
+                Array.from({ length: capped - 1 }, (_, i) => fetcher({ page: i + 2, size: 20 }))
+              );
+              extra.forEach((r) => {
+                if (r.status === 'fulfilled' && r.value) {
+                  items.push(...unwrapList(r.value));
+                }
+              });
+            }
+            return items;
+          } catch {
+            return [];
+          }
+        };
+
+        const [nurseStatusRes, nursePatRes, patRes, docItems, apptsRes, nItems, sItems] = await Promise.allSettled([
           listNursePatientStatusesApi(nurseId, { page: 1, size: 100 }),
           listNursePatientsApi(nurseId, { page: 1, size: 100 }),
           listPatientsApi({ page: 1, size: 200 }),
-          listDoctorsApi({ page: 1, size: 1000 }),
+          fetchAllPages((p) => listDoctorsApi(p)),
           listAppointmentsApi({ page: 1, size: 1000 }),
-          listNursesApi({ page: 1, size: 200 }).catch(() => null),
-          listStaffApi({ page: 1, size: 200 }).catch(() => null),
+          fetchAllPages((p) => listNursesApi(p)),
+          fetchAllPages((p) => listStaffApi(p)),
         ]);
 
         if (!isMounted) return;
 
         // Build doctors map indexed by id, doctor_id, and user_id
         const docMap = new Map<string, { id: number; name: string; specialty?: string }>();
-        if (doctorsRes.status === 'fulfilled') {
-          const docItems = unwrapList(doctorsRes.value);
-          docItems.forEach((d: any) => {
+        if (docItems.status === 'fulfilled') {
+          docItems.value.forEach((d: any) => {
             const docId = d.id ?? d.doctor_id ?? d.user_id;
             const rawName =
               d.full_name ||
@@ -673,9 +735,8 @@ export function NurseCommunicationPage() {
         const seededNurses = new Map<number, { id: number; name: string; code?: string }>();
         const staffByUserId = new Map<number, string>();
         const staffByCode = new Map<string, string>();
-        if (staffRes.status === 'fulfilled' && staffRes.value) {
-          const sItems = unwrapList(staffRes.value);
-          sItems.forEach((s: any) => {
+        if (sItems.status === 'fulfilled' && Array.isArray(sItems.value)) {
+          sItems.value.forEach((s: any) => {
             const sName = String(s.full_name || s.name || `${s.first_name || ''} ${s.last_name || ''}`.trim()).trim();
             if (!sName) return;
             if (s.user_id !== undefined && s.user_id !== null) {
@@ -690,9 +751,10 @@ export function NurseCommunicationPage() {
             }
           });
         }
-        if (nursesRes.status === 'fulfilled' && nursesRes.value) {
-          const nItems = unwrapList(nursesRes.value);
-          nItems.forEach((n: any) => {
+        staffByUserIdRef.current = staffByUserId;
+        staffByCodeRef.current = staffByCode;
+        if (nItems.status === 'fulfilled' && Array.isArray(nItems.value)) {
+          nItems.value.forEach((n: any) => {
             const nRecId = Number(n.id);
             const nName = matchNurseNameFromListItem(n, staffByUserId, staffByCode);
             if (Number.isFinite(nRecId) && nRecId > 0 && nName) {
@@ -716,10 +778,11 @@ export function NurseCommunicationPage() {
         // Build appointments maps by patient_id and by appointment id
         const apptsByPatient = new Map<number, any[]>();
         const apptsById = new Map<number, any>();
+        let loadedApptItems: any[] = [];
         if (apptsRes.status === 'fulfilled') {
           const raw = (apptsRes.value as any)?.data ?? apptsRes.value;
-          const apptItems: any[] = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
-          apptItems.forEach((apt: any) => {
+          loadedApptItems = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+          loadedApptItems.forEach((apt: any) => {
             const aId = Number(apt?.id);
             if (Number.isFinite(aId) && aId > 0) {
               apptsById.set(aId, apt);
@@ -743,6 +806,9 @@ export function NurseCommunicationPage() {
         }
         setAllAppointmentsByPatient(apptsByPatient);
         setAppointmentsByIdMap(apptsById);
+        if (loadedApptItems.length > 0) {
+          void hydrateDoctorsForList(loadedApptItems);
+        }
 
         const resolveDoctorAndAppt = (pId: number, rawP: any) => {
           const pAppts = apptsByPatient.get(pId) || [];
@@ -841,6 +907,12 @@ export function NurseCommunicationPage() {
           setUpdateTabPatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
           setEmergencyTabPatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
           setModalUpdatePatientId(prev => (prev && map.has(Number(prev)) ? prev : defaultId));
+        }
+
+        // Ensure loaded emergency alerts hydrate any missing/placeholder patients or nurses once initial lists settle
+        if (emergencyAlertsRef.current.length > 0) {
+          void fetchPatientDetailsByIds(emergencyAlertsRef.current.map(a => a.patient_id));
+          void fetchNurseDetailsByIds(emergencyAlertsRef.current.map(a => a.nurse_id));
         }
       } catch (err) {
         console.warn('Failed to load patients for communication:', err);
@@ -978,7 +1050,8 @@ export function NurseCommunicationPage() {
               n =>
                 Number.isFinite(n) &&
                 n > 0 &&
-                !patientMapRef.current.has(n) &&
+                (!patientMapRef.current.has(n) ||
+                  isPlaceholderPatientLabel(patientMapRef.current.get(n)?.name)) &&
                 !hydratedPatientsRef.current.has(n) &&
                 !fetchedPatientIdsRef.current.has(n)
             )
@@ -996,21 +1069,45 @@ export function NurseCommunicationPage() {
         const requestedId = missingIds[idx];
         if (res.status !== 'fulfilled' || !res.value) return;
         const raw: any =
-          (res.value as any)?.data && !Array.isArray((res.value as any).data)
+          (res.value as any)?.data?.patient ??
+          (res.value as any)?.data?.data ??
+          ((res.value as any)?.data && !Array.isArray((res.value as any).data)
             ? (res.value as any).data
-            : res.value;
+            : res.value);
         if (!raw || typeof raw !== 'object') return;
 
-        const details = extractPatientDetailsFromApi(res.value);
+        const details = extractPatientDetailsFromApi({ data: raw });
         const recId = Number(raw.id ?? raw.patient_id ?? requestedId);
-        const docIdNum = Number(raw.doctor_id ?? raw.assigned_doctor_id ?? raw.doctor?.id ?? 0);
+        const docIdNum = Number(
+          raw.doctor_id ??
+            raw.assigned_doctor_id ??
+            raw.attending_doctor_id ??
+            raw.primary_doctor_id ??
+            raw.doctor?.id ??
+            raw.bed_allocation?.doctor_id ??
+            raw.current_admission?.doctor_id ??
+            raw.latest_appointment?.doctor_id ??
+            0
+        );
         const rawDoc =
           formatDoctorNameClean(
             raw.doctor_name ||
               raw.attending_physician ||
+              raw.attending_doctor_name ||
+              raw.assigned_doctor_name ||
+              raw.primary_doctor_name ||
+              raw.bed_allocation?.doctor_name ||
+              raw.current_admission?.doctor_name ||
+              raw.latest_appointment?.doctor_name ||
               (typeof raw.doctor === 'string'
                 ? raw.doctor
-                : raw.doctor?.full_name || raw.doctor?.name)
+                : raw.doctor?.full_name || raw.doctor?.name) ||
+              (typeof raw.attending_doctor === 'string'
+                ? raw.attending_doctor
+                : raw.attending_doctor?.full_name || raw.attending_doctor?.name) ||
+              (typeof raw.assigned_doctor === 'string'
+                ? raw.assigned_doctor
+                : raw.assigned_doctor?.full_name || raw.assigned_doctor?.name)
           ) || undefined;
         if (Number.isFinite(docIdNum) && docIdNum > 0) {
           docIdsToHydrate.push(docIdNum);
@@ -1243,7 +1340,11 @@ export function NurseCommunicationPage() {
     const patIdsNeedingAppts = Array.from(
       new Set(
         emergencyAlerts
-          .filter(a => !a.doctor_name && !a.doctor_id && !a.appointment_id && Number(a.patient_id) > 0)
+          .filter(
+            a =>
+              (!formatDoctorNameClean(a.doctor_name) && !a.doctor_id) &&
+              Number(a.patient_id) > 0
+          )
           .map(a => Number(a.patient_id))
           .filter(
             pid =>
@@ -1564,7 +1665,11 @@ export function NurseCommunicationPage() {
       const raw = res?.data && !Array.isArray(res.data) ? res.data : res;
       let resolvedAlert = alertItem;
       if (raw && (raw.id || raw.emergency_type || raw.message)) {
-        resolvedAlert = normalizeEmergencyAlert(raw);
+        const normalized = normalizeEmergencyAlert(raw);
+        resolvedAlert = {
+          ...normalized,
+          message: normalized.message || alertItem.message || '',
+        };
         setSelectedAlertDetail(resolvedAlert);
         if (resolvedAlert.nurse_id) {
           fetchNurseDetailsByIds([resolvedAlert.nurse_id]);
@@ -2320,15 +2425,7 @@ export function NurseCommunicationPage() {
                               {u.nurse_name || 'Staff Nurse'}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-neutral-500 dark:text-slate-400">
-                              {u.created_at
-                                ? new Date(u.created_at).toLocaleString([], {
-                                    year: 'numeric',
-                                    month: 'short',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })
-                                : '—'}
+                              {renderStackedCreatedAt(u.created_at)}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-1.5">
@@ -2549,7 +2646,6 @@ export function NurseCommunicationPage() {
                         <th className="py-3 px-4">Nurse</th>
                         <th className="py-3 px-4">Emergency Type</th>
                         <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4">Alert Message</th>
                         <th className="py-3 px-4">Created At</th>
                         <th className="py-3 px-4 text-right">Action</th>
                       </tr>
@@ -2622,21 +2718,8 @@ export function NurseCommunicationPage() {
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-neutral-700 dark:text-slate-200 max-w-md">
-                              <p className="line-clamp-2 break-words leading-relaxed">
-                                {alertItem.message || '—'}
-                              </p>
-                            </td>
                             <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-neutral-500 dark:text-slate-400">
-                              {alertItem.created_at
-                                ? new Date(alertItem.created_at).toLocaleString([], {
-                                    year: 'numeric',
-                                    month: 'short',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })
-                                : '—'}
+                              {renderStackedCreatedAt(alertItem.created_at)}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-1.5">
@@ -3091,7 +3174,7 @@ export function NurseCommunicationPage() {
 
                 <div>
                   <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-slate-400 block mb-1">
-                    Emergency Alert Message
+                    Alert Message
                   </span>
                   <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 text-neutral-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
                     {selectedAlertDetail.message || '—'}
