@@ -5,7 +5,6 @@ import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import {
   AlertCircle,
-  AlertTriangle,
   Calendar,
   CalendarCheck,
   CheckCircle2,
@@ -15,7 +14,6 @@ import {
   LogOut,
   UserCheck,
 } from 'lucide-react';
-import { toast } from '@/hooks/useToast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -41,7 +39,6 @@ import {
   fetchVisitTrackingDetail,
   getNextVisitStatus,
   getTodayVisitsSummary,
-  isAppointmentBeforeScheduledTime,
   isTodayDate,
   searchVisits,
   type TodayVisitsSummary,
@@ -157,7 +154,6 @@ export function CheckInCheckOutPage() {
   const [visits, setVisits] = useState<VisitAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [warningMsg, setWarningMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -507,16 +503,6 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (next === 'Checked Out') {
-      if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
-        const { formattedTime } = getDateTimeParts(visit.appointmentDate, visit.appointmentTime);
-        const timeSuffix = formattedTime || visit.appointmentTime ? ` (${formattedTime || visit.appointmentTime})` : '';
-        const warn = `Appointment cannot complete before scheduled time${timeSuffix}.`;
-        toast.warning(warn);
-        setWarningMsg(warn);
-        setError(null);
-        return;
-      }
-      setWarningMsg(null);
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -564,16 +550,6 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (targetStatus === 'Checked Out') {
-      if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
-        const { formattedTime } = getDateTimeParts(visit.appointmentDate, visit.appointmentTime);
-        const timeSuffix = formattedTime || visit.appointmentTime ? ` (${formattedTime || visit.appointmentTime})` : '';
-        const warn = `Appointment cannot complete before scheduled time${timeSuffix}.`;
-        toast.warning(warn);
-        setWarningMsg(warn);
-        setError(null);
-        return;
-      }
-      setWarningMsg(null);
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -637,18 +613,6 @@ export function CheckInCheckOutPage() {
 
   const handleCheckOutConfirm = async () => {
     if (!checkOutVisit) return;
-    if (isAppointmentBeforeScheduledTime(checkOutVisit.appointmentDate, checkOutVisit.appointmentTime)) {
-      const { formattedTime } = getDateTimeParts(checkOutVisit.appointmentDate, checkOutVisit.appointmentTime);
-      const timeSuffix = formattedTime || checkOutVisit.appointmentTime ? ` (${formattedTime || checkOutVisit.appointmentTime})` : '';
-      const warn = `Appointment cannot complete before scheduled time${timeSuffix}.`;
-      toast.warning(warn);
-      setWarningMsg(warn);
-      setError(null);
-      setCheckOutOpen(false);
-      setCheckOutVisit(null);
-      return;
-    }
-    setWarningMsg(null);
     setActionLoading(true);
     try {
       const updated = await advanceVisitStatus(checkOutVisit, 'Checked Out');
@@ -711,18 +675,6 @@ export function CheckInCheckOutPage() {
             {error}
           </div>
           <button type="button" onClick={() => setError(null)} className="text-rose-200 hover:text-white">
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {warningMsg && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={14} className="text-amber-400 shrink-0" />
-            {warningMsg}
-          </div>
-          <button type="button" onClick={() => setWarningMsg(null)} className="text-amber-200 hover:text-white cursor-pointer">
             Dismiss
           </button>
         </div>
@@ -911,9 +863,7 @@ export function CheckInCheckOutPage() {
                   const buttonText = isCheckedIn ? t('checkInCheckOutPage.actions.checkOut') : t('checkInCheckOutPage.actions.checkIn');
                   const isCheckOut = isCheckedIn;
                   const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.visitStatus);
-                  const isCheckOutBeforeTime = isCheckOut && isAppointmentBeforeScheduledTime(row.appointmentDate, row.appointmentTime);
                   const isButtonDisabled = actionLoading || (!isCheckOut && !isConfirmed);
-                  const { formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime, dateLocale);
 
                   return (
                     <div className="inline-flex items-center justify-end gap-2">
@@ -922,11 +872,9 @@ export function CheckInCheckOutPage() {
                         type="button"
                         disabled={isButtonDisabled}
                         title={
-                          isCheckOutBeforeTime
-                            ? `Appointment cannot complete before scheduled time (${formattedTime || row.appointmentTime || 'scheduled time'})`
-                            : !isCheckOut && !isConfirmed
-                              ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
-                              : `${buttonText} Patient`
+                          !isCheckOut && !isConfirmed
+                            ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
+                            : `${buttonText} Patient`
                         }
                         onClick={() => handleSimpleAdvance(row)}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isCheckOut
