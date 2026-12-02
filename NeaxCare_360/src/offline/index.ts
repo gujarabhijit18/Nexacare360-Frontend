@@ -67,6 +67,7 @@ export {
   saveOfflineBills,
   replaceOfflineBills,
   readOfflineBills,
+  deleteOfflineBill,
   readScopeSyncQueue,
   clearOfflineStore,
   clearAllOfflineData,
@@ -89,6 +90,8 @@ export {
   createTempTransactionId,
   isTempHistoryId,
   createTempHistoryId,
+  isTempBillId,
+  createTempBillId,
 } from './offlineIds';
 
 export {
