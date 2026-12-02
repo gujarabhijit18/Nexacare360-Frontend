@@ -118,6 +118,8 @@ export interface NurseTranslations {
     thRoomAndBed: string;
     thAttendingDoctor: string;
     thTriage: string;
+    thAssignmentStatus: string;
+    thNotes: string;
     noMatchingPatients: string;
     noAssignedPatients: string;
     monitorTelemetry: string;
@@ -684,7 +686,9 @@ export const englishTranslations: NurseTranslations = {
     thPatientAndCode: 'Patient & Code',
     thRoomAndBed: 'Room / Bed',
     thAttendingDoctor: 'Attending Doctor',
-    thTriage: 'Triage',
+    thTriage: 'Patient Status',
+    thAssignmentStatus: 'Assignment Status',
+    thNotes: 'Notes',
     noMatchingPatients: 'No matching patients found.',
     noAssignedPatients: 'No assigned patients recorded.',
     monitorTelemetry: 'Monitor Vitals Telemetry',
@@ -1238,7 +1242,9 @@ export const hindiTranslations: NurseTranslations = {
     thPatientAndCode: 'रोगी और कोड',
     thRoomAndBed: 'कमरा / बेड',
     thAttendingDoctor: 'उपस्थित डॉक्टर',
-    thTriage: 'ट्राएज',
+    thTriage: 'रोगी की स्थिति',
+    thAssignmentStatus: 'नियुक्ति स्थिति',
+    thNotes: 'नोट्स',
     noMatchingPatients: 'कोई मेल खाने वाला रोगी नहीं मिला।',
     noAssignedPatients: 'कोई सौंपा गया रोगी दर्ज नहीं है।',
     monitorTelemetry: 'वाइटल्स टेलीमेट्री मॉनिटर करें',
@@ -1792,7 +1798,9 @@ export const marathiTranslations: NurseTranslations = {
     thPatientAndCode: 'रुग्ण आणि कोड',
     thRoomAndBed: 'खोली / बेड',
     thAttendingDoctor: 'उपस्थित डॉक्टर',
-    thTriage: 'ट्रायज',
+    thTriage: 'रुग्णाची स्थिती',
+    thAssignmentStatus: 'नेमणूक स्थिती',
+    thNotes: 'नोंदी',
     noMatchingPatients: 'कोणताही जुळणारा रुग्ण सापडला नाही.',
     noAssignedPatients: 'कोणताही नेमून दिलेला रुग्ण नोंदवलेला नाही.',
     monitorTelemetry: 'व्हायटल्स टेलिमेट्री मॉनिटर करा',

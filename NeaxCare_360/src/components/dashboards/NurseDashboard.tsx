@@ -27,7 +27,6 @@ import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { ViewActionButton } from '@/components/ui/view-action-button';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -143,10 +142,6 @@ export function NurseDashboard() {
   const [tableView, setTableView] = useState<'all' | 'patients' | 'medications' | 'activities' | 'census'>('all');
 
   // Table search & filter states
-  const [patientSearch, setPatientSearch] = useState('');
-  const [patientTriageFilter] = useState<'all' | 'critical' | 'stable' | 'observation'>('all');
-  const [patientGenderFilter, setPatientGenderFilter] = useState<string>('all');
-  const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('all');
   const [medSearch, setMedSearch] = useState('');
   const [medStatusFilter] = useState<'all' | 'due_soon' | 'scheduled'>('all');
   const [activitySearch, setActivitySearch] = useState('');
@@ -914,29 +909,7 @@ export function NurseDashboard() {
   }, [dashboardData?.recent_activities, liveRecentActivities]);
 
   // Filtered table datasets
-  const filteredDisplayPatients = useMemo(() => {
-    return displayPatients.filter((p) => {
-      const q = patientSearch.trim().toLowerCase();
-      const matchesQ = !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.code.toLowerCase().includes(q) ||
-        p.room.toLowerCase().includes(q) ||
-        p.doctor.toLowerCase().includes(q) ||
-        (p.notes && p.notes.toLowerCase().includes(q)) ||
-        (p.gender && p.gender.toLowerCase().includes(q)) ||
-        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
-      const matchesTriage =
-        patientTriageFilter === 'all' ||
-        p.status.toLowerCase().includes(patientTriageFilter);
-      const matchesGender =
-        patientGenderFilter === 'all' ||
-        (p.gender && p.gender.toLowerCase() === patientGenderFilter.toLowerCase());
-      const matchesBloodGroup =
-        patientBloodGroupFilter === 'all' ||
-        (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
-      return matchesQ && matchesTriage && matchesGender && matchesBloodGroup;
-    });
-  }, [displayPatients, patientSearch, patientTriageFilter, patientGenderFilter, patientBloodGroupFilter]);
+  const filteredDisplayPatients = displayPatients;
 
   const filteredUpcomingMeds = useMemo(() => {
     return upcomingMeds.filter((m) => {
@@ -1407,57 +1380,6 @@ export function NurseDashboard() {
                         {nt.dashboard.btnPatients || 'Patients'}
                       </Button>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
-                      <div className="relative flex-1 min-w-[130px] max-w-full sm:max-w-[200px]">
-                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={patientSearch}
-                          onChange={(e) => setPatientSearch(e.target.value)}
-                          placeholder={nt.dashboard.searchPatientPlaceholder || 'Search patient...'}
-                          className="w-full pl-7 pr-6 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
-                        />
-                        {patientSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setPatientSearch('')}
-                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-
-                      <select
-                        value={patientGenderFilter}
-                        onChange={(e) => setPatientGenderFilter(e.target.value)}
-                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer min-w-0 max-w-full"
-                        title="Filter by Gender"
-                      >
-                        <option value="all">{nt.common.allGenders}</option>
-                        <option value="Male">{nt.common.male}</option>
-                        <option value="Female">{nt.common.female}</option>
-                        <option value="Other">{nt.common.other}</option>
-                      </select>
-
-                      <select
-                        value={patientBloodGroupFilter}
-                        onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
-                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer min-w-0 max-w-full"
-                        title="Filter by Blood Group"
-                      >
-                        <option value="all">{nt.common.allBloodGroups}</option>
-                        <option value="A+">A+</option>
-                        <option value="A-">A-</option>
-                        <option value="B+">B+</option>
-                        <option value="B-">B-</option>
-                        <option value="AB+">AB+</option>
-                        <option value="AB-">AB-</option>
-                        <option value="O+">O+</option>
-                        <option value="O-">O-</option>
-                      </select>
-                    </div>
                   </div>
 
                   <div className={cn('overflow-x-auto overflow-y-auto scrollbar-thin', tableView === 'all' ? 'h-[300px]' : 'h-[420px]')}>
@@ -1465,24 +1387,22 @@ export function NurseDashboard() {
                       <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
                           <th className="px-3 py-2.5">{nt.vitals?.thPatient || 'Patient'}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thRoomAndBed || 'Room / Assignment'}</th>
-                          <th className="px-3 py-2.5">{nt.dashboard.thAttendingDoctor || 'Attending Doctor'}</th>
+                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thAssignmentStatus || 'Assignment Status'}</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thNotes || 'Notes'}</th>
                           <th className="px-3 py-2.5 text-center">{nt.dashboard.thTriage || 'Patient Status'}</th>
-                          <th className="px-3 py-2.5 text-right">{nt.common.actions || 'Actions'}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
                         {filteredDisplayPatients.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {patientSearch || patientGenderFilter !== 'all' || patientBloodGroupFilter !== 'all'
-                                ? (nt.dashboard.noMatchingPatients || 'No matching patients found')
-                                : (nt.dashboard.noAssignedPatients || 'No assigned patients found')}
+                            <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
+                              {nt.dashboard.noAssignedPatients || 'No assigned patients found'}
                             </td>
                           </tr>
                         ) : (
                           filteredDisplayPatients.map((p) => {
                             const isSelected = String(p.id) === String(selectedId);
+                            const isInactiveAssignment = String(p.assignmentStatus || '').trim().toLowerCase() === 'inactive';
                             return (
                               <tr
                                 key={`${p.id}-${p.dbId}`}
@@ -1515,30 +1435,27 @@ export function NurseDashboard() {
                                     )}
                                   </div>
                                 </td>
-                                <td className="px-3 py-2">
-                                  <div className="font-medium text-neutral-800 dark:text-neutral-200">{p.room}</div>
-                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400">
-                                    {p.assignmentStatus}
-                                    {p.notes ? ` · ${p.notes}` : ''}
-                                  </div>
-                                </td>
-                                <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
-                                  <span className="truncate block max-w-[130px] font-medium">{p.doctor}</span>
-                                </td>
                                 <td className="px-3 py-2 text-center">
-                                  <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border', STATUS_BADGES[p.status] || STATUS_BADGES.Stable)}>
-                                    {p.status}
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap',
+                                      isInactiveAssignment
+                                        ? 'bg-neutral-500/10 border-neutral-500/30 text-neutral-600 dark:text-neutral-400'
+                                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                                    )}
+                                  >
+                                    {p.assignmentStatus || 'Assigned'}
                                   </span>
                                 </td>
-                                <td className="px-3 py-2 text-right">
-                                  <ViewActionButton
-                                    onClick={() => {
-                                      setSelectedId(String(p.id));
-                                      toast.info(`Viewing live telemetry for ${p.name}`);
-                                    }}
-                                    title={nt.dashboard.monitorTelemetry || 'View Telemetry'}
-                                    variant="dark"
-                                  />
+                                <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
+                                  <span className="block max-w-[220px] break-words">
+                                    {p.notes && String(p.notes).trim() ? p.notes : '—'}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 text-center">
+                                  <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap', STATUS_BADGES[p.status] || STATUS_BADGES.Stable)}>
+                                    {p.status}
+                                  </span>
                                 </td>
                               </tr>
                             );

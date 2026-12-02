@@ -484,6 +484,7 @@ export function NurseMedicationsPage() {
   const [loadingLogDetail, setLoadingLogDetail] = useState(false);
   const [loadingPrescriptionDetail, setLoadingPrescriptionDetail] = useState(false);
   const [downloadingPrescription, setDownloadingPrescription] = useState(false);
+  const [downloadingPrescriptionKey, setDownloadingPrescriptionKey] = useState<string | null>(null);
 
   // Table-driven Medication Log Modal State
   const [logModalData, setLogModalData] = useState<{
@@ -2214,13 +2215,50 @@ export function NurseMedicationsPage() {
     }
   };
 
-  const handleDownloadPrescription = async (row: any) => {
-    const numericId = Number(row?.id);
-    if (!row?.id || isNaN(numericId) || numericId <= 0) return;
+  const resolvePrescriptionDownloadId = (row: any): number | null => {
+    const candidates = [
+      row?.prescription_id,
+      row?.prescription_db_id,
+      row?.id,
+      row?.nurse_prescription_id,
+    ];
+    for (const candidate of candidates) {
+      if (candidate === undefined || candidate === null || typeof candidate === 'boolean') continue;
+      if (typeof candidate === 'number') {
+        if (Number.isInteger(candidate) && candidate > 0 && candidate < 100000000) return candidate;
+        continue;
+      }
+      const str = String(candidate).trim();
+      if (!str) continue;
+      if (/^\d+$/.test(str)) {
+        const parsed = Number(str);
+        if (Number.isInteger(parsed) && parsed > 0 && parsed < 100000000) return parsed;
+      }
+      const prefixed = str.match(/^(?:PRSC|RX)-(\d+)$/i);
+      if (prefixed) {
+        const parsed = Number(prefixed[1]);
+        if (Number.isInteger(parsed) && parsed > 0 && parsed < 100000000) return parsed;
+      }
+    }
+    return null;
+  };
 
+  const handleDownloadPrescription = async (row: any, rowKey?: string) => {
+    const numericId = resolvePrescriptionDownloadId(row);
+    if (!numericId) {
+      toast.error('Prescription PDF is not available for this record.');
+      return;
+    }
+
+    const activeKey = rowKey ?? String(row?.medication_id ?? row?.id ?? numericId);
     setDownloadingPrescription(true);
+    setDownloadingPrescriptionKey(activeKey);
     try {
       const { blob, filename } = await downloadPrescriptionApi(numericId);
+      if (!blob || blob.size === 0) {
+        toast.error('Empty prescription PDF received from server.');
+        return;
+      }
       if (blob.type?.includes('application/json')) {
         const text = await blob.text();
         try {
@@ -2234,7 +2272,7 @@ export function NurseMedicationsPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename || `prescription_${row.prescription_number || row.id}.pdf`;
+      a.download = filename || `prescription_${row.prescription_number || numericId}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2245,6 +2283,7 @@ export function NurseMedicationsPage() {
       showApiError(err, 'Failed to download prescription.');
     } finally {
       setDownloadingPrescription(false);
+      setDownloadingPrescriptionKey(null);
     }
   };
 
@@ -3487,35 +3526,57 @@ export function NurseMedicationsPage() {
 
                             {/* Actions */}
                             <td className="py-3 px-3 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => handleViewPrescription(row)}
-                                  title="View Prescription"
-                                  aria-label="View Prescription"
-                                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
-                                >
-                                  <Eye size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openLogForPrescription(row)}
-                                  title="Log Dose"
-                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
-                                >
-                                  <ClipboardCheck size={13} />
-                                  {nt.medications.btnLog}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeletePrescription(row)}
-                                  title="Delete Prescription"
-                                  aria-label="Delete Prescription"
-                                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-neutral-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
+                              {(() => {
+                                const rowKey = `ehr-${row.id}-${row.medication_id}-${rowIdx}`;
+                                const downloadId = resolvePrescriptionDownloadId(row);
+                                const isDownloadingRow = downloadingPrescriptionKey === rowKey;
+                                const downloadLabel = nt.medications.btnDownloadPrescription || 'Download Prescription';
+                                return (
+                                  <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleViewPrescription(row)}
+                                      title="View Prescription"
+                                      aria-label="View Prescription"
+                                      className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
+                                    >
+                                      <Eye size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={!downloadId || isDownloadingRow}
+                                      onClick={() => handleDownloadPrescription(row, rowKey)}
+                                      title={downloadLabel}
+                                      aria-label={downloadLabel}
+                                      className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                    >
+                                      {isDownloadingRow ? (
+                                        <Loader2 size={14} className="animate-spin" />
+                                      ) : (
+                                        <Download size={14} />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openLogForPrescription(row)}
+                                      title="Log Dose"
+                                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+                                    >
+                                      <ClipboardCheck size={13} />
+                                      {nt.medications.btnLog}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeletePrescription(row)}
+                                      title="Delete Prescription"
+                                      aria-label="Delete Prescription"
+                                      className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-neutral-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                );
+                              })()}
                             </td>
                           </tr>
                         );
@@ -3856,7 +3917,7 @@ export function NurseMedicationsPage() {
             <SheetBody>
               {selectedMedDetail && (
                 <DetailViewBody onClose={() => setSelectedMedDetail(null)}>
-                  {selectedMedDetail.id && !isNaN(Number(selectedMedDetail.id)) && (
+                  {resolvePrescriptionDownloadId(selectedMedDetail) && (
                     <div className="flex justify-end">
                       <Button
                         type="button"

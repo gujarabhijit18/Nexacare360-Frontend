@@ -2404,38 +2404,6 @@ export function NurseShiftsPage() {
 
         <BentoCell>
           <StatCard
-            title={nt.shifts.scheduledShifts}
-            value={shifts.length}
-            hint={nt.shifts.scheduledShiftsHint}
-            icon={CalendarDays}
-            color="indigo"
-            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
-              activeTab === 'shifts' ? 'ring-2 ring-indigo-500 shadow-md shadow-indigo-500/10' : ''
-            }`}
-            role="button"
-            tabIndex={0}
-            onClick={() => setActiveTab('shifts')}
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <StatCard
-            title={nt.shifts.daysPresent}
-            value={attendance.filter(a => ['present', 'completed', 'on time'].includes(String(a.status || '').toLowerCase().trim())).length}
-            hint={nt.shifts.daysPresentHint}
-            icon={CheckCircle2}
-            color="emerald"
-            className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${
-              activeTab === 'attendance' ? 'ring-2 ring-emerald-500 shadow-md shadow-emerald-500/10' : ''
-            }`}
-            role="button"
-            tabIndex={0}
-            onClick={() => setActiveTab('attendance')}
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <StatCard
             title={nt.shifts.handoverNotes}
             value={notes.length}
             hint={nt.shifts.handoverNotesHint}

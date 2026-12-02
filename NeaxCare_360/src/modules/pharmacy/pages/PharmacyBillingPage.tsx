@@ -1230,7 +1230,7 @@ export function PharmacyBillingPage() {
                         onChange={(e) =>
                           setItems((prev) =>
                             prev.map((row, rowIndex) =>
-                              rowIndex === index ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
+                              rowIndex === index ? { ...row, quantity: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : row
                             )
                           )
                         }
