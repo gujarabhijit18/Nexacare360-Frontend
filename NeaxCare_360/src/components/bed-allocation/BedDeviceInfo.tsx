@@ -37,7 +37,7 @@ export function BedDeviceInfo({ device, onEdit }: BedDeviceInfoProps) {
             {device.device_serial}
           </span>
         </div>
-        <div className="flex items-start gap-1.5 min-w-0">
+        <div className="flex items-start gap-1.5">
           <span className="text-neutral-400 shrink-0">Name:</span>
           <span className="text-neutral-700 min-w-0 flex-1 break-all" title={device.name}>
             {device.name}
