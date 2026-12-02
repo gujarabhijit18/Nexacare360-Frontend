@@ -11,8 +11,8 @@ import {
 } from './offlineScope';
 
 export const OFFLINE_DB_NAME = 'nexacare_offline_db';
-/** Must be >= any version already in the browser (v13 adds transaction_histories store). */
-export const OFFLINE_DB_VERSION = 13;
+/** Must be >= any version already in the browser (v14 adds pharmacy_invoices store). */
+export const OFFLINE_DB_VERSION = 14;
 
 export type OfflineStoreName =
   | 'patients'
@@ -32,7 +32,8 @@ export type OfflineStoreName =
   | 'expense_vendors'
   | 'transactions'
   | 'transaction_histories'
-  | 'bills';
+  | 'bills'
+  | 'pharmacy_invoices';
 export type OfflineSyncEntity =
   | 'patients'
   | 'appointments'
@@ -45,7 +46,8 @@ export type OfflineSyncEntity =
   | 'expense_vendors'
   | 'transactions'
   | 'transaction_histories'
-  | 'bills';
+  | 'bills'
+  | 'pharmacy_invoices';
 export type OfflineSyncAction = 'create' | 'update' | 'delete';
 export type OfflineSyncStatus = 'pending' | 'syncing' | 'failed';
 
@@ -184,6 +186,11 @@ interface NexaCareOfflineDB extends DBSchema {
     value: OfflineEntityRecord<Record<string, unknown>>;
     indexes: { 'by-scope': string };
   };
+  pharmacy_invoices: {
+    key: string;
+    value: OfflineEntityRecord<Record<string, unknown>>;
+    indexes: { 'by-scope': string };
+  };
   departments: {
     key: string;
     value: OfflineEntityRecord<Record<string, unknown>>;
@@ -291,6 +298,10 @@ function ensureOfflineStores(
     const bills = db.createObjectStore('bills', { keyPath: 'cacheKey' });
     bills.createIndex('by-scope', 'scopeKey');
   }
+  if (!db.objectStoreNames.contains('pharmacy_invoices')) {
+    const pharmacyInvoices = db.createObjectStore('pharmacy_invoices', { keyPath: 'cacheKey' });
+    pharmacyInvoices.createIndex('by-scope', 'scopeKey');
+  }
   if (!db.objectStoreNames.contains('metadata')) {
     db.createObjectStore('metadata', { keyPath: 'key' });
   }
@@ -327,6 +338,9 @@ const REQUIRED_ENTITY_STORES: OfflineStoreName[] = [
   'transactions',
   'transaction_histories',
   'bills',
+  'pharmacy_invoices',
+  'discharges',
+  'doctor_schedules',
 ];
 
 export async function getOfflineDb(): Promise<IDBPDatabase<NexaCareOfflineDB> | null> {
@@ -592,7 +606,8 @@ type GenericEntityStore =
   | 'expense_vendors'
   | 'transactions'
   | 'transaction_histories'
-  | 'bills';
+  | 'bills'
+  | 'pharmacy_invoices';
 
 async function saveScopedEntityRecords(
   store: GenericEntityStore,
@@ -1000,6 +1015,25 @@ export async function deleteOfflineBill(recordId: string | number): Promise<void
   }
 }
 
+export const saveOfflinePharmacyInvoices = (records: Record<string, unknown>[]) =>
+  saveScopedEntityRecords('pharmacy_invoices', records, (r) => (r._localId ?? r.id ?? r.invoice_number) as string | number | undefined);
+export const replaceOfflinePharmacyInvoices = (records: Record<string, unknown>[]) =>
+  replaceScopedEntityRecords('pharmacy_invoices', records, (r) => (r._localId ?? r.id ?? r.invoice_number) as string | number | undefined);
+export const readOfflinePharmacyInvoices = () =>
+  readScopedEntityRecords<Record<string, any>>('pharmacy_invoices');
+
+export async function deleteOfflinePharmacyInvoice(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('pharmacy_invoices', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached pharmacy invoice:', err);
+  }
+}
+
 export async function deleteOfflineTransaction(recordId: string | number): Promise<void> {
   const scope = getOfflineDataScope();
   if (!isOfflineScopeAuthenticated(scope)) return;
@@ -1144,6 +1178,7 @@ export async function clearAllOfflineData(): Promise<void> {
       db.clear('transactions'),
       db.clear('transaction_histories'),
       db.clear('bills'),
+      db.clear('pharmacy_invoices'),
       db.clear('metadata'),
       db.clear('auth_sessions'),
       db.clear('sync_queue'),

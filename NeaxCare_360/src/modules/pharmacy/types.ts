@@ -110,6 +110,9 @@ export interface Invoice {
   prescriptionId?: string;
   prescriptionDbId?: number | null;
   notes?: string;
+  _offlineSyncStatus?: 'pending' | 'failed';
+  _offlineSyncError?: string;
+  _requiresReconciliation?: boolean;
 }
 
 export interface Supplier {
