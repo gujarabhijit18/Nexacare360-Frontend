@@ -56,6 +56,15 @@ import {
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
+import {
+  extractNurseNameFromAlertMessage,
+  formatCleanDoctorDisplayName,
+  isPlaceholderPatientLabel,
+  matchNurseNameFromListItem,
+  resolveEmergencyAlertDoctorName,
+  resolveEmergencyAlertPatientName,
+  type AlertPatientLookupEntry,
+} from '../services/emergencyAlertDisplayRules';
 
 export const ABNORMAL_ACTIVITIES = [
   'Critical Vitals Spike',
@@ -97,12 +106,16 @@ export interface PatientUpdate {
 export interface EmergencyAlertRecord {
   id: number;
   patient_id: number;
+  patient_name?: string | null;
   nurse_id: number;
+  nurse_name?: string | null;
   appointment_id?: number | null;
+  doctor_id?: number | null;
   emergency_type: string;
   message: string;
   status: 'Pending' | 'Acknowledged';
   acknowledged_at?: string | null;
+  acknowledged_by?: number | null;
   doctor_name?: string | null;
   created_at: string;
 }
@@ -185,33 +198,52 @@ const normalizePatientUpdate = (item: any, fallbackPatientId?: number): PatientU
 const normalizeEmergencyAlert = (item: any): EmergencyAlertRecord => {
   const rawAppt = item?.appointment_id ?? item?.appointmentId ?? item?.appointment?.id;
   const parsedAppt = rawAppt !== undefined && rawAppt !== null && rawAppt !== '' ? Number(rawAppt) : null;
+  const rawDocId = item?.doctor_id ?? item?.doctorId ?? item?.doctor?.id;
+  const parsedDocId = rawDocId !== undefined && rawDocId !== null && rawDocId !== '' ? Number(rawDocId) : null;
   const rawStatus = String(item?.status || item?.alert_status || '').trim().toLowerCase();
   const isAcknowledged =
     Boolean(item?.is_acknowledged || item?.acknowledged || item?.acknowledged_at) ||
     rawStatus.includes('ack') ||
     rawStatus === 'resolved';
 
+  const nestedPatName =
+    item?.patient && typeof item.patient === 'object'
+      ? item.patient.full_name ||
+        item.patient.name ||
+        `${item.patient.first_name || ''} ${item.patient.last_name || ''}`.trim()
+      : '';
+  const nestedNurseName =
+    item?.nurse && typeof item.nurse === 'object'
+      ? item.nurse.full_name ||
+        item.nurse.name ||
+        `${item.nurse.first_name || ''} ${item.nurse.last_name || ''}`.trim()
+      : '';
+  const nestedDoctorName =
+    item?.doctor && typeof item.doctor === 'object'
+      ? item.doctor.full_name ||
+        item.doctor.name ||
+        `${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim()
+      : '';
+
   return {
     id: Number(item?.id ?? item?.alert_id ?? 0),
     patient_id: Number(item?.patient_id ?? item?.patientId ?? 0),
+    patient_name: item?.patient_name || item?.patientName || nestedPatName || null,
     nurse_id: Number(item?.nurse_id ?? item?.nurseId ?? 0),
+    nurse_name: item?.nurse_name || item?.nurseName || nestedNurseName || null,
     appointment_id: parsedAppt !== null && Number.isFinite(parsedAppt) && parsedAppt > 0 ? parsedAppt : null,
+    doctor_id: parsedDocId !== null && Number.isFinite(parsedDocId) && parsedDocId > 0 ? parsedDocId : null,
     emergency_type: String(item?.emergency_type || item?.emergencyType || item?.type || 'Emergency Alert'),
     message: String(item?.message || item?.notes || item?.description || ''),
     status: isAcknowledged ? 'Acknowledged' : 'Pending',
     acknowledged_at: item?.acknowledged_at || null,
-    doctor_name: item?.doctor_name || item?.doctorName || null,
+    acknowledged_by: item?.acknowledged_by != null ? Number(item.acknowledged_by) : null,
+    doctor_name: item?.doctor_name || item?.doctorName || nestedDoctorName || null,
     created_at: String(item?.created_at || item?.createdAt || item?.timestamp || ''),
   };
 };
 
-const formatDoctorNameClean = (raw?: string | null): string => {
-  const val = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (!val || val === '—') return '';
-  const lower = val.toLowerCase();
-  if (lower === 'physician' || lower === 'dr. physician' || lower === 'attending physician') return '';
-  return /^dr\.?\s/i.test(val) ? val : `Dr. ${val}`;
-};
+const formatDoctorNameClean = formatCleanDoctorDisplayName;
 
 const getDoctorFromAppointment = (
   appt: any,
@@ -477,6 +509,12 @@ export function NurseCommunicationPage() {
   // Nurses lookup map (Nurse ID -> Name & code)
   const [nursesMap, setNursesMap] = useState<Map<number, { id: number; name: string; code?: string }>>(new Map());
   const fetchedNurseIdsRef = useRef<Set<number>>(new Set());
+  // Hydrated patients map for alerts whose patient ID is outside the initial patient page
+  const [hydratedPatientsMap, setHydratedPatientsMap] = useState<Map<number, AlertPatientLookupEntry>>(new Map());
+  const hydratedPatientsRef = useRef(hydratedPatientsMap);
+  hydratedPatientsRef.current = hydratedPatientsMap;
+  const fetchedPatientIdsRef = useRef<Set<number>>(new Set());
+  const fetchedAlertPatientApptsRef = useRef<Set<number>>(new Set());
   // Appointments lookup caches from backend API
   const [allAppointmentsByPatient, setAllAppointmentsByPatient] = useState<Map<number, any[]>>(new Map());
   const allAppointmentsByPatientRef = useRef(allAppointmentsByPatient);
@@ -505,12 +543,12 @@ export function NurseCommunicationPage() {
     missingIds.forEach(id => fetchedNurseIdsRef.current.add(id));
 
     const results = await Promise.allSettled(missingIds.map(id => getNurseByIdApi(id)));
-    const resolvedEntries: Array<{ id: number; name: string; code?: string }> = [];
+    const resolvedEntries: Array<{ requestedId: number; entry: { id: number; name: string; code?: string } }> = [];
 
     results.forEach((res, idx) => {
       const requestedId = missingIds[idx];
       if (res.status !== 'fulfilled' || !res.value) return;
-      const raw: any = (res.value as any)?.data ?? res.value;
+      const raw: any = (res.value as any)?.data?.data ?? (res.value as any)?.data ?? res.value;
       if (!raw || typeof raw !== 'object') return;
       const fullName = String(
         raw.full_name ||
@@ -523,9 +561,12 @@ export function NurseCommunicationPage() {
       const recId = Number(raw.id || requestedId);
       if (fullName && Number.isFinite(recId) && recId > 0) {
         resolvedEntries.push({
-          id: recId,
-          name: fullName,
-          code: raw.nurse_code ? String(raw.nurse_code) : undefined,
+          requestedId,
+          entry: {
+            id: recId,
+            name: fullName,
+            code: raw.nurse_code ? String(raw.nurse_code) : undefined,
+          },
         });
       }
     });
@@ -533,15 +574,23 @@ export function NurseCommunicationPage() {
     if (resolvedEntries.length > 0) {
       setNursesMap(prev => {
         const next = new Map(prev);
-        resolvedEntries.forEach(entry => next.set(entry.id, entry));
+        resolvedEntries.forEach(({ requestedId, entry }) => {
+          next.set(entry.id, entry);
+          if (requestedId > 0) next.set(requestedId, entry);
+        });
         return next;
       });
     }
   }, []);
 
   const resolveNurseInfo = useCallback(
-    (nId?: number | null, fallbackMessage?: string): { id: number; name: string } => {
+    (nId?: number | null, fallbackMessage?: string, explicitName?: string | null): { id: number; name: string } => {
+      const cleanExplicit = String(explicitName || '').trim();
       const numericId = Number(nId) || Number(nurseId) || 0;
+      if (cleanExplicit && !/^nurse\s*#?\d*$/i.test(cleanExplicit)) {
+        return { id: numericId, name: cleanExplicit };
+      }
+
       const mapped = numericId ? nursesMap.get(numericId) : undefined;
       if (mapped?.name) {
         return { id: numericId, name: mapped.name };
@@ -560,15 +609,9 @@ export function NurseCommunicationPage() {
         return { id: numericId, name: currentUser.name };
       }
 
-      if (fallbackMessage) {
-        const matchTriggered = fallbackMessage.match(/triggered by\s+(.+?)\s+for\s+/i);
-        if (matchTriggered?.[1]?.trim()) {
-          return { id: numericId, name: matchTriggered[1].trim() };
-        }
-        const matchReported = fallbackMessage.match(/\(Reported by:\s*([^)]+)\)/i);
-        if (matchReported?.[1]?.trim()) {
-          return { id: numericId, name: matchReported[1].trim() };
-        }
+      const fromMsg = extractNurseNameFromAlertMessage(fallbackMessage);
+      if (fromMsg) {
+        return { id: numericId, name: fromMsg };
       }
 
       return { id: numericId, name: '' };
@@ -626,16 +669,24 @@ export function NurseCommunicationPage() {
         }
         setDoctorsMap(docMap);
 
-        // Seed nurses map from listNursesApi + listStaffApi
+        // Seed nurses map strictly (never collide staff.id with nurse.user_id)
         const seededNurses = new Map<number, { id: number; name: string; code?: string }>();
         const staffByUserId = new Map<number, string>();
+        const staffByCode = new Map<string, string>();
         if (staffRes.status === 'fulfilled' && staffRes.value) {
           const sItems = unwrapList(staffRes.value);
           sItems.forEach((s: any) => {
-            const uId = Number(s.user_id ?? s.id);
             const sName = String(s.full_name || s.name || `${s.first_name || ''} ${s.last_name || ''}`.trim()).trim();
-            if (Number.isFinite(uId) && uId > 0 && sName) {
-              staffByUserId.set(uId, sName);
+            if (!sName) return;
+            if (s.user_id !== undefined && s.user_id !== null) {
+              const uId = Number(s.user_id);
+              if (Number.isFinite(uId) && uId > 0) {
+                staffByUserId.set(uId, sName);
+              }
+            }
+            const sCode = String(s.staff_code || s.nurse_code || '').trim().toUpperCase();
+            if (sCode) {
+              staffByCode.set(sCode, sName);
             }
           });
         }
@@ -643,13 +694,7 @@ export function NurseCommunicationPage() {
           const nItems = unwrapList(nursesRes.value);
           nItems.forEach((n: any) => {
             const nRecId = Number(n.id);
-            const uId = Number(n.user_id);
-            const nName = String(
-              n.full_name ||
-              n.name ||
-              (Number.isFinite(uId) ? staffByUserId.get(uId) : '') ||
-              ''
-            ).trim();
+            const nName = matchNurseNameFromListItem(n, staffByUserId, staffByCode);
             if (Number.isFinite(nRecId) && nRecId > 0 && nName) {
               seededNurses.set(nRecId, {
                 id: nRecId,
@@ -815,6 +860,8 @@ export function NurseCommunicationPage() {
     patients.forEach(p => map.set(p.dbId, p));
     return map;
   }, [patients]);
+  const patientMapRef = useRef(patientMap);
+  patientMapRef.current = patientMap;
 
   // Active patient per tab (Patient Record Updates vs Emergency Alerts)
   const updateTabPatient = useMemo(() => {
@@ -855,33 +902,31 @@ export function NurseCommunicationPage() {
     }
   }, [unwrapList, toast]);
 
-  const hydrateDoctorsForList = useCallback(async (appts: any[]) => {
-    if (!Array.isArray(appts) || appts.length === 0) return;
-    const docIdsToFetch = new Set<string>();
-    appts.forEach((a: any) => {
-      if (!a || typeof a !== 'object') return;
-      const dId = a.doctor_id ?? a.doctorId ?? a.doctor?.id ?? a.doctor?.doctor_id;
-      const key = dId !== undefined && dId !== null ? String(dId).trim() : '';
-      if (
-        key &&
-        /^\d+$/.test(key) &&
-        !doctorsMapRef.current.has(key) &&
-        !fetchedDoctorIdsRef.current.has(key)
-      ) {
-        docIdsToFetch.add(key);
-      }
-    });
-    if (docIdsToFetch.size === 0) return;
+  const hydrateDoctorsByIds = useCallback(async (ids: Array<string | number | null | undefined>) => {
+    const docIdsToFetch = Array.from(
+      new Set(
+        ids
+          .map(v => (v !== undefined && v !== null ? String(v).trim() : ''))
+          .filter(
+            key =>
+              key !== '' &&
+              /^\d+$/.test(key) &&
+              Number(key) > 0 &&
+              !doctorsMapRef.current.has(key) &&
+              !fetchedDoctorIdsRef.current.has(key)
+          )
+      )
+    );
+    if (docIdsToFetch.length === 0) return;
 
-    const idsList = [...docIdsToFetch];
-    idsList.forEach(id => fetchedDoctorIdsRef.current.add(id));
+    docIdsToFetch.forEach(id => fetchedDoctorIdsRef.current.add(id));
 
-    const docResults = await Promise.allSettled(idsList.map(id => getDoctorByIdApi(id)));
+    const docResults = await Promise.allSettled(docIdsToFetch.map(id => getDoctorByIdApi(id)));
     const resolvedDocs: Array<{ keys: string[]; entry: { id: number; name: string; specialty?: string } }> = [];
 
     docResults.forEach((res, idx) => {
       if (res.status !== 'fulfilled' || !res.value) return;
-      const requestedId = idsList[idx];
+      const requestedId = docIdsToFetch[idx];
       const d: any = (res.value as any)?.data?.doctor ?? (res.value as any)?.data ?? res.value;
       if (!d || typeof d !== 'object') return;
       const name = formatDoctorNameClean(
@@ -911,6 +956,98 @@ export function NurseCommunicationPage() {
       });
     }
   }, []);
+
+  const hydrateDoctorsForList = useCallback(
+    async (appts: any[]) => {
+      if (!Array.isArray(appts) || appts.length === 0) return;
+      const docIds = appts
+        .filter((a: any) => a && typeof a === 'object')
+        .map((a: any) => a.doctor_id ?? a.doctorId ?? a.doctor?.id ?? a.doctor?.doctor_id);
+      await hydrateDoctorsByIds(docIds);
+    },
+    [hydrateDoctorsByIds]
+  );
+
+  const fetchPatientDetailsByIds = useCallback(
+    async (ids: Array<number | string | null | undefined>) => {
+      const missingIds = Array.from(
+        new Set(
+          ids
+            .map(v => Number(v))
+            .filter(
+              n =>
+                Number.isFinite(n) &&
+                n > 0 &&
+                !patientMapRef.current.has(n) &&
+                !hydratedPatientsRef.current.has(n) &&
+                !fetchedPatientIdsRef.current.has(n)
+            )
+        )
+      );
+      if (missingIds.length === 0) return;
+
+      missingIds.forEach(id => fetchedPatientIdsRef.current.add(id));
+
+      const results = await Promise.allSettled(missingIds.map(id => getPatientByIdApi(id)));
+      const resolvedEntries: Array<{ id: number; entry: AlertPatientLookupEntry }> = [];
+      const docIdsToHydrate: number[] = [];
+
+      results.forEach((res, idx) => {
+        const requestedId = missingIds[idx];
+        if (res.status !== 'fulfilled' || !res.value) return;
+        const raw: any =
+          (res.value as any)?.data && !Array.isArray((res.value as any).data)
+            ? (res.value as any).data
+            : res.value;
+        if (!raw || typeof raw !== 'object') return;
+
+        const details = extractPatientDetailsFromApi(res.value);
+        const recId = Number(raw.id ?? raw.patient_id ?? requestedId);
+        const docIdNum = Number(raw.doctor_id ?? raw.assigned_doctor_id ?? raw.doctor?.id ?? 0);
+        const rawDoc =
+          formatDoctorNameClean(
+            raw.doctor_name ||
+              raw.attending_physician ||
+              (typeof raw.doctor === 'string'
+                ? raw.doctor
+                : raw.doctor?.full_name || raw.doctor?.name)
+          ) || undefined;
+        if (Number.isFinite(docIdNum) && docIdNum > 0) {
+          docIdsToHydrate.push(docIdNum);
+        }
+
+        const patName = details?.name && !isPlaceholderPatientLabel(details.name) ? details.name : undefined;
+        if (Number.isFinite(recId) && recId > 0 && (patName || rawDoc || docIdNum > 0)) {
+          resolvedEntries.push({
+            id: requestedId,
+            entry: {
+              dbId: recId,
+              name: patName,
+              room: details?.room,
+              doctor: rawDoc,
+              doctorId: Number.isFinite(docIdNum) && docIdNum > 0 ? docIdNum : undefined,
+            },
+          });
+        }
+      });
+
+      if (resolvedEntries.length > 0) {
+        setHydratedPatientsMap(prev => {
+          const next = new Map(prev);
+          resolvedEntries.forEach(({ id, entry }) => {
+            next.set(id, entry);
+            if (entry.dbId && entry.dbId > 0) next.set(entry.dbId, entry);
+          });
+          return next;
+        });
+      }
+
+      if (docIdsToHydrate.length > 0) {
+        void hydrateDoctorsByIds(docIdsToHydrate);
+      }
+    },
+    [hydrateDoctorsByIds]
+  );
 
   const hydrateAppointmentsAndDoctors = useCallback(
     async (apptIds: Array<number | null | undefined>) => {
@@ -980,6 +1117,8 @@ export function NurseCommunicationPage() {
         });
       setEmergencyAlerts(normalizedAlerts);
       fetchNurseDetailsByIds(normalizedAlerts.map((a: EmergencyAlertRecord) => a.nurse_id));
+      fetchPatientDetailsByIds(normalizedAlerts.map((a: EmergencyAlertRecord) => a.patient_id));
+      hydrateDoctorsByIds(normalizedAlerts.map((a: EmergencyAlertRecord) => a.doctor_id));
       hydrateAppointmentsAndDoctors(normalizedAlerts.map((a: EmergencyAlertRecord) => a.appointment_id));
 
       if (showToastFeedback) {
@@ -994,14 +1133,16 @@ export function NurseCommunicationPage() {
     } finally {
       setLoadingEmergencyAlerts(false);
     }
-  }, [unwrapList, toast, fetchNurseDetailsByIds, hydrateAppointmentsAndDoctors]);
+  }, [unwrapList, toast, fetchNurseDetailsByIds, fetchPatientDetailsByIds, hydrateDoctorsByIds, hydrateAppointmentsAndDoctors]);
 
-  // Also resolve any nurse IDs present in emergencyAlerts via GET /api/v1/nurses/{nurse_id}
+  // Hydrate missing nurse, patient, doctor, and appointment records for emergency alerts
   useEffect(() => {
-    if (emergencyAlerts.length > 0) {
-      fetchNurseDetailsByIds(emergencyAlerts.map(a => a.nurse_id));
-    }
-  }, [emergencyAlerts, fetchNurseDetailsByIds]);
+    if (emergencyAlerts.length === 0) return;
+    fetchNurseDetailsByIds(emergencyAlerts.map(a => a.nurse_id));
+    fetchPatientDetailsByIds(emergencyAlerts.map(a => a.patient_id));
+    hydrateDoctorsByIds(emergencyAlerts.map(a => a.doctor_id));
+    hydrateAppointmentsAndDoctors(emergencyAlerts.map(a => a.appointment_id));
+  }, [emergencyAlerts, fetchNurseDetailsByIds, fetchPatientDetailsByIds, hydrateDoctorsByIds, hydrateAppointmentsAndDoctors]);
 
   // Helper to fetch & merge appointments strictly belonging to the target patient ID
   const fetchAppointmentsForPatient = useCallback(
@@ -1095,6 +1236,27 @@ export function NurseCommunicationPage() {
     },
     [hydrateDoctorsForList]
   );
+
+  // Hydrate patient appointments for any emergency alert missing doctor_name / doctor_id / appointment_id
+  useEffect(() => {
+    if (emergencyAlerts.length === 0) return;
+    const patIdsNeedingAppts = Array.from(
+      new Set(
+        emergencyAlerts
+          .filter(a => !a.doctor_name && !a.doctor_id && !a.appointment_id && Number(a.patient_id) > 0)
+          .map(a => Number(a.patient_id))
+          .filter(
+            pid =>
+              !allAppointmentsByPatientRef.current.has(pid) &&
+              !fetchedAlertPatientApptsRef.current.has(pid)
+          )
+      )
+    );
+    if (patIdsNeedingAppts.length === 0) return;
+
+    patIdsNeedingAppts.forEach(pid => fetchedAlertPatientApptsRef.current.add(pid));
+    void Promise.allSettled(patIdsNeedingAppts.map(pid => fetchAppointmentsForPatient(pid, false)));
+  }, [emergencyAlerts, fetchAppointmentsForPatient]);
 
   // Sync Emergency Tab selected patient live appointments
   useEffect(() => {
@@ -1358,20 +1520,29 @@ export function NurseCommunicationPage() {
     }
   };
 
-  const resolveAppointmentDoctorLabel = useCallback(
-    (apptId?: number | null, fallbackPatDoctor?: string): string => {
-      if (apptId) {
-        const appt = appointmentsByIdMap.get(Number(apptId));
-        if (appt) {
-          const fromAppt = getDoctorFromAppointment(appt, doctorsMap);
-          if (fromAppt) return fromAppt;
-        }
-        return '—';
-      }
-      const cleanPatDoc = formatDoctorNameClean(fallbackPatDoctor);
-      return cleanPatDoc || '—';
-    },
-    [appointmentsByIdMap, doctorsMap]
+  const resolveEmergencyPatientLabel = useCallback(
+    (alertItem: EmergencyAlertRecord): string =>
+      resolveEmergencyAlertPatientName({
+        alert: alertItem,
+        patientMap,
+        hydratedPatientsMap,
+        appointmentsByIdMap,
+        appointmentsByPatientMap: allAppointmentsByPatient,
+      }),
+    [patientMap, hydratedPatientsMap, appointmentsByIdMap, allAppointmentsByPatient]
+  );
+
+  const resolveEmergencyDoctorLabel = useCallback(
+    (alertItem: EmergencyAlertRecord): string =>
+      resolveEmergencyAlertDoctorName({
+        alert: alertItem,
+        patientMap,
+        hydratedPatientsMap,
+        appointmentsByIdMap,
+        appointmentsByPatientMap: allAppointmentsByPatient,
+        doctorsMap,
+      }),
+    [patientMap, hydratedPatientsMap, appointmentsByIdMap, allAppointmentsByPatient, doctorsMap]
   );
 
   // 4d. View single Emergency Alert via GET /api/v1/nurse/emergency-alerts/{alert_id}
@@ -1379,6 +1550,12 @@ export function NurseCommunicationPage() {
     setSelectedAlertDetail(alertItem);
     if (alertItem?.nurse_id) {
       fetchNurseDetailsByIds([alertItem.nurse_id]);
+    }
+    if (alertItem?.patient_id) {
+      fetchPatientDetailsByIds([alertItem.patient_id]);
+    }
+    if (alertItem?.doctor_id) {
+      hydrateDoctorsByIds([alertItem.doctor_id]);
     }
     if (!alertItem?.id) return;
     setLoadingAlertDetail(true);
@@ -1391,6 +1568,12 @@ export function NurseCommunicationPage() {
         setSelectedAlertDetail(resolvedAlert);
         if (resolvedAlert.nurse_id) {
           fetchNurseDetailsByIds([resolvedAlert.nurse_id]);
+        }
+        if (resolvedAlert.patient_id) {
+          fetchPatientDetailsByIds([resolvedAlert.patient_id]);
+        }
+        if (resolvedAlert.doctor_id) {
+          hydrateDoctorsByIds([resolvedAlert.doctor_id]);
         }
       }
 
@@ -1772,9 +1955,9 @@ export function NurseCommunicationPage() {
         !cleanSelectedId ||
         Number(a.patient_id) === Number(cleanSelectedId);
 
-      const patInfo = patientMap.get(Number(a.patient_id));
-      const patName = patInfo?.name || '';
-      const rowDoctor = formatDoctorNameClean(a.doctor_name) || resolveAppointmentDoctorLabel(a.appointment_id, patInfo?.doctor);
+      const patName = resolveEmergencyPatientLabel(a);
+      const rowDoctor = resolveEmergencyDoctorLabel(a);
+      const nurseName = resolveNurseInfo(a.nurse_id, a.message, a.nurse_name).name;
       const matchStatus = alertStatusFilter === 'ALL' || a.status === alertStatusFilter;
       const q = alertSearchQuery.trim().toLowerCase();
       const matchQuery =
@@ -1784,13 +1967,14 @@ export function NurseCommunicationPage() {
         String(a.patient_id || '').toLowerCase().includes(q) ||
         patName.toLowerCase().includes(q) ||
         rowDoctor.toLowerCase().includes(q) ||
+        nurseName.toLowerCase().includes(q) ||
         String(a.status || '').toLowerCase().includes(q) ||
         String(a.emergency_type || '').toLowerCase().includes(q) ||
         String(a.message || '').toLowerCase().includes(q);
 
       return matchPatient && matchStatus && matchQuery;
     });
-  }, [emergencyAlerts, alertPatientScope, alertStatusFilter, emergencyTabPatientId, emergencyTabPatient?.dbId, patientMap, alertSearchQuery, resolveAppointmentDoctorLabel]);
+  }, [emergencyAlerts, alertPatientScope, alertStatusFilter, emergencyTabPatientId, emergencyTabPatient?.dbId, alertSearchQuery, resolveEmergencyPatientLabel, resolveEmergencyDoctorLabel, resolveNurseInfo]);
 
   return (
     <AppThemeProvider>
@@ -2372,10 +2556,10 @@ export function NurseCommunicationPage() {
                     </thead>
                     <tbody className="divide-y divide-neutral-200 dark:divide-slate-800 text-xs">
                       {filteredEmergencyAlerts.map((alertItem, idx) => {
-                        const patInfo = patientMap.get(Number(alertItem.patient_id));
                         const displayAppt = alertItem.appointment_id;
-                        const rowDoctor = formatDoctorNameClean(alertItem.doctor_name) || resolveAppointmentDoctorLabel(displayAppt, patInfo?.doctor);
-                        const nurseInfo = resolveNurseInfo(alertItem.nurse_id, alertItem.message);
+                        const patDisplayName = resolveEmergencyPatientLabel(alertItem);
+                        const rowDoctor = resolveEmergencyDoctorLabel(alertItem);
+                        const nurseInfo = resolveNurseInfo(alertItem.nurse_id, alertItem.message, alertItem.nurse_name);
                         const isAcknowledged = alertItem.status === 'Acknowledged';
                         return (
                           <tr
@@ -2395,11 +2579,11 @@ export function NurseCommunicationPage() {
                               )}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
-                              <div className="font-semibold text-neutral-900 dark:text-slate-100">
-                                {patInfo?.name || `Patient #${alertItem.patient_id}`}
-                              </div>
-                              <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono mt-0.5">
-                                ID: #{alertItem.patient_id}
+                              <div
+                                className="font-semibold text-neutral-900 dark:text-slate-100"
+                                title={alertItem.patient_id ? `Patient ID: #${alertItem.patient_id}` : undefined}
+                              >
+                                {patDisplayName}
                               </div>
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
@@ -2410,17 +2594,12 @@ export function NurseCommunicationPage() {
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               {nurseInfo.name ? (
-                                <div>
-                                  <div className="font-semibold text-neutral-900 dark:text-slate-100">
-                                    {nurseInfo.name}
-                                  </div>
-                                  <div className="text-[10px] text-neutral-400 dark:text-slate-500 font-mono">
-                                    ID: #{nurseInfo.id}
-                                  </div>
+                                <div className="font-semibold text-neutral-900 dark:text-slate-100">
+                                  {nurseInfo.name}
                                 </div>
                               ) : (
                                 <span className="font-mono text-neutral-600 dark:text-slate-300">
-                                  #{nurseInfo.id}
+                                  Nurse #{nurseInfo.id}
                                 </span>
                               )}
                             </td>
@@ -2850,18 +3029,14 @@ export function NurseCommunicationPage() {
                   <div>
                     <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Patient</span>
                     <span className="font-semibold text-neutral-900 dark:text-slate-100">
-                      {patientMap.get(Number(selectedAlertDetail.patient_id))?.name || `Patient #${selectedAlertDetail.patient_id}`} (ID: #{selectedAlertDetail.patient_id})
+                      {resolveEmergencyPatientLabel(selectedAlertDetail)} (ID: #{selectedAlertDetail.patient_id})
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-slate-500 block">Doctor Name</span>
                     <span className="font-semibold text-neutral-900 dark:text-slate-100 flex items-center gap-1">
                       <Stethoscope size={11} className="text-rose-500 shrink-0" />
-                      {formatDoctorNameClean(selectedAlertDetail.doctor_name) ||
-                        resolveAppointmentDoctorLabel(
-                          selectedAlertDetail.appointment_id,
-                          patientMap.get(Number(selectedAlertDetail.patient_id))?.doctor
-                        )}
+                      {resolveEmergencyDoctorLabel(selectedAlertDetail) || '—'}
                     </span>
                   </div>
                   <div>
@@ -2878,7 +3053,8 @@ export function NurseCommunicationPage() {
                       {(() => {
                         const nurseInfo = resolveNurseInfo(
                           selectedAlertDetail.nurse_id,
-                          selectedAlertDetail.message
+                          selectedAlertDetail.message,
+                          selectedAlertDetail.nurse_name
                         );
                         return nurseInfo.name ? (
                           <span>
@@ -2969,9 +3145,13 @@ export function NurseCommunicationPage() {
                       {loadingEditAlert && <Loader2 size={13} className="animate-spin text-rose-600" />}
                     </h3>
                     <p className="text-[11px] text-neutral-500 dark:text-slate-400">
-                      {patientMap.get(Number(editingAlert.patient_id))?.name || `Patient #${editingAlert.patient_id}`} (ID: #{editingAlert.patient_id})
+                      {resolveEmergencyPatientLabel(editingAlert)} (ID: #{editingAlert.patient_id})
                       {(() => {
-                        const nurseInfo = resolveNurseInfo(editingAlert.nurse_id, editingAlert.message);
+                        const nurseInfo = resolveNurseInfo(
+                          editingAlert.nurse_id,
+                          editingAlert.message,
+                          editingAlert.nurse_name
+                        );
                         return nurseInfo.name
                           ? ` • Nurse: ${nurseInfo.name} (#${editingAlert.nurse_id})`
                           : ` • Nurse #${editingAlert.nurse_id}`;

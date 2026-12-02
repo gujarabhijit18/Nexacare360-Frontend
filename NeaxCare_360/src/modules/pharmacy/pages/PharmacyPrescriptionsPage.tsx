@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import { resolvePositiveDbId, sanitizeBatchNumber } from '../services/pharmacyInvoicePayload';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
@@ -219,6 +220,7 @@ export function PharmacyPrescriptionsPage() {
         medicineName: med?.name ?? medName,
         unitPrice: med?.price ?? 0,
         quantity: 1,
+        batchNumber: sanitizeBatchNumber(med?.batchNumber ?? (med as any)?.batch_number) ?? undefined,
         ...(!med
           ? {
               isNotAvailable: true,
@@ -231,16 +233,18 @@ export function PharmacyPrescriptionsPage() {
     const patDisplayName = getPatientDisplayName(prescription);
     const patientObj =
       (prescription.patientId
-        ? patients.find((p: any) => Number(p.id ?? p.patient_id) === prescription.patientId)
+        ? patients.find((p: any) => (resolvePositiveDbId(p.dbId) ?? resolvePositiveDbId(p.id ?? p.patient_id)) === prescription.patientId)
         : undefined) ||
       patients.find(
         (p: any) =>
           String(p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`).trim().toLowerCase() ===
           patDisplayName.trim().toLowerCase()
       );
-    const resolvedPatientId = patientObj?.id ?? patientObj?.patient_id ?? prescription.patientId;
+    const resolvedPatientId =
+      resolvePositiveDbId(patientObj?.dbId ?? patientObj?.id ?? patientObj?.patient_id ?? prescription.patientId) ??
+      undefined;
     const prefilledPatientName = patientObj
-      ? `${patientObj.name || patientObj.full_name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim()} (#${patientObj.id ?? patientObj.patient_id})`
+      ? `${patientObj.name || patientObj.full_name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim()}${resolvedPatientId ? ` (#${resolvedPatientId})` : ''}`
       : patDisplayName;
 
     navigate(`/${role}/pharmacy-billing`, {
