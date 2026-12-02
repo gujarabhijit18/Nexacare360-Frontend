@@ -4104,7 +4104,7 @@ export const InventoryPage: React.FC = () => {
                                 ₹{Number(tx.unit_cost ?? 0).toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 font-mono text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
-                                {tx.reference_type || 'N/A'} {tx.reference_id ? `(#${tx.reference_id})` : ''}
+                                {tx.reference_type || 'N/A'}
                               </td>
                               <td className="py-3.5 px-4 text-right">
                                 <div className="flex justify-end gap-1.5">
