@@ -40,7 +40,8 @@ import {
   deletePrescriptionApi,
   updatePrescriptionApi,
   updateAppointmentApi,
-  downloadPrescriptionApi
+  downloadPrescriptionApi,
+  clearApiCache,
 } from '../api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
@@ -173,6 +174,110 @@ interface EditMedicineItem {
   duration_days: number | string;
   quantity: number | string;
   instructions: string;
+}
+
+const FREQUENCY_OPTIONS = [
+  'Once a day',
+  'Twice a day',
+  'Thrice a day',
+  'Four times a day',
+  'Every 6 hours',
+  'Every 8 hours',
+  'Every 12 hours',
+  'As needed',
+  'Before meals',
+  'After meals',
+] as const;
+
+interface MedicineAvailabilityInfo {
+  statusLabel: 'Expired' | 'Out of Stock' | 'Low Stock' | null;
+  severity: 'danger' | 'warning' | null;
+  details?: string;
+}
+
+function parseMedicineExpiryDate(rawExpiry: string): Date | null {
+  const trimmed = rawExpiry.trim();
+  if (!trimmed) return null;
+  const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (ymdMatch) {
+    return new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]));
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function getMedicineAvailabilityInfo(m: any): MedicineAvailabilityInfo {
+  if (!m) return { statusLabel: null, severity: null };
+
+  const rawStock = m.stock_quantity ?? m.quantity ?? m.current_stock ?? m.stock ?? m.available_quantity;
+  const stockQty =
+    rawStock !== undefined && rawStock !== null && rawStock !== '' && Number.isFinite(Number(rawStock))
+      ? Number(rawStock)
+      : null;
+
+  const rawReorder = m.reorder_level ?? m.reorderLevel ?? m.min_stock ?? m.min_stock_level;
+  const reorderLevel =
+    rawReorder !== undefined && rawReorder !== null && rawReorder !== '' && Number.isFinite(Number(rawReorder))
+      ? Number(rawReorder)
+      : null;
+
+  const rawExpiry = m.expiry_date ?? m.expiryDate ?? '';
+  const expiryDateStr = rawExpiry ? String(rawExpiry).trim() : '';
+  const parsedExpiry = expiryDateStr ? parseMedicineExpiryDate(expiryDateStr) : null;
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const isDateExpired = parsedExpiry !== null && parsedExpiry.getTime() <= todayStart.getTime();
+
+  const rawStatus = String(m.status ?? m.stock_status ?? '')
+    .toLowerCase()
+    .replace(/[_-]/g, ' ')
+    .trim();
+
+  const isExpired = m.is_expired === true || m.expired === true || rawStatus === 'expired' || isDateExpired;
+  const isOutOfStock =
+    m.is_out_of_stock === true ||
+    m.out_of_stock === true ||
+    rawStatus === 'out of stock' ||
+    (stockQty !== null && stockQty <= 0);
+  const isLowStock =
+    m.is_low_stock === true ||
+    m.low_stock === true ||
+    m.needs_reorder === true ||
+    rawStatus === 'low stock' ||
+    (stockQty !== null && stockQty > 0 && reorderLevel !== null && stockQty <= reorderLevel);
+
+  const statusLabel: MedicineAvailabilityInfo['statusLabel'] = isExpired
+    ? 'Expired'
+    : isOutOfStock
+      ? 'Out of Stock'
+      : isLowStock
+        ? 'Low Stock'
+        : null;
+
+  const severity: MedicineAvailabilityInfo['severity'] =
+    statusLabel === 'Expired' || statusLabel === 'Out of Stock'
+      ? 'danger'
+      : statusLabel === 'Low Stock'
+        ? 'warning'
+        : null;
+
+  const detailParts: string[] = [];
+  if (stockQty !== null) {
+    detailParts.push(`Stock: ${stockQty}${m.unit ? ` ${m.unit}` : ''}`);
+  }
+  if (expiryDateStr) {
+    detailParts.push(`Exp: ${expiryDateStr}`);
+  }
+
+  const details = statusLabel
+    ? detailParts.length > 0
+      ? `${statusLabel} • ${detailParts.join(' • ')}`
+      : statusLabel
+    : detailParts.length > 0
+      ? detailParts.join(' • ')
+      : undefined;
+
+  return { statusLabel, severity, details };
 }
 
 const extractMedicineItems = (res: any): any[] => {
@@ -751,13 +856,24 @@ export function PrescriptionManagementPage() {
     return availableMedicines.map((m: any) => {
       const medName = m.name || m.medicine_name || `Medicine #${m.id}`;
       const extraInfo = m.generic_name && m.generic_name !== medName ? m.generic_name : undefined;
+      const availability = getMedicineAvailabilityInfo(m);
       return {
         value: String(m.id),
         label: extraInfo ? `${medName} (${extraInfo})` : medName,
         subLabel: extraInfo,
+        badge: availability.statusLabel ?? undefined,
+        details: availability.details,
       };
     });
   }, [availableMedicines]);
+
+  const selectedMedicineAvailability = useMemo(() => {
+    if (!selectedMedicineId) return null;
+    const med = medicinesList.find((m: any) => String(m.id) === String(selectedMedicineId));
+    if (!med) return null;
+    const info = getMedicineAvailabilityInfo(med);
+    return info.statusLabel ? info : null;
+  }, [selectedMedicineId, medicinesList]);
 
   // Load selector options on mount / when loggedInDoctorId changes
   const loadSelectorOptions = useCallback(async () => {
@@ -1246,11 +1362,13 @@ export function PrescriptionManagementPage() {
     setSelectedPatientId('');
     setSelectedAppointmentId('');
     setSelectedMedicineId('');
-    if (medicinesList.length === 0) {
+    if (!isBrowserOffline()) {
+      clearApiCache('/pharmacy/medicines');
       fetchAllMedicines()
         .then((items: any[]) => {
           if (items.length > 0) {
             setMedicinesList(items);
+            void saveOfflineMedicines(items);
           }
         })
         .catch(() => { });
@@ -2237,6 +2355,17 @@ export function PrescriptionManagementPage() {
                             searchPlaceholder="Search medicine by name or generic name..."
                             className="w-full text-xs"
                           />
+                          {selectedMedicineAvailability && (
+                            <p
+                              className={`text-[11px] font-medium mt-1 ${
+                                selectedMedicineAvailability.severity === 'danger'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {selectedMedicineAvailability.details}
+                            </p>
+                          )}
                           {formErrors.selectedMedicineId && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
                           )}
@@ -2269,16 +2398,9 @@ export function PrescriptionManagementPage() {
                             className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                           >
                             <option value="">Select Frequency</option>
-                            <option value="Once a day">Once a day</option>
-                            <option value="Twice a day">Twice a day</option>
-                            <option value="Thrice a day">Thrice a day</option>
-                            <option value="Four times a day">Four times a day</option>
-                            <option value="Every 6 hours">Every 6 hours</option>
-                            <option value="Every 8 hours">Every 8 hours</option>
-                            <option value="Every 12 hours">Every 12 hours</option>
-                            <option value="As needed">As needed</option>
-                            <option value="Before meals">Before meals</option>
-                            <option value="After meals">After meals</option>
+                            {FREQUENCY_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
                           </select>
                           {formErrors.frequency && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
@@ -2476,12 +2598,29 @@ export function PrescriptionManagementPage() {
                             <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
                               Frequency
                             </label>
-                            <Input
-                              value={med.frequency}
-                              onChange={(e) => handleEditMedicineChange(idx, 'frequency', e.target.value)}
-                              className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs"
-                              placeholder="e.g. Twice a day"
-                            />
+                            {(() => {
+                              const currentFreq = med.frequency || '';
+                              const matchedOption = FREQUENCY_OPTIONS.find(
+                                (opt) => opt.toLowerCase() === currentFreq.trim().toLowerCase()
+                              );
+                              const selectValue = matchedOption ?? currentFreq;
+                              const hasCustomFreq = Boolean(currentFreq.trim()) && !matchedOption;
+                              return (
+                                <select
+                                  value={selectValue}
+                                  onChange={(e) => handleEditMedicineChange(idx, 'frequency', e.target.value)}
+                                  className="w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                                >
+                                  <option value="">Select Frequency</option>
+                                  {hasCustomFreq && (
+                                    <option value={currentFreq}>{currentFreq}</option>
+                                  )}
+                                  {FREQUENCY_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              );
+                            })()}
                           </div>
 
                           <div>
