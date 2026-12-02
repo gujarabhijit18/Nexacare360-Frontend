@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarCheck,
   CheckCircle2,
+  Eye,
   Loader2,
   LogIn,
   LogOut,
@@ -30,12 +31,14 @@ import {
   CheckOutConfirmModal,
   CompleteVisitConfirmModal,
   VisitStatusBadge,
+  VisitTrackingDrawer,
 } from '../components';
 import {
   advanceVisitStatus,
   fetchDoctors,
   fetchTodayVisits,
   fetchTodayVisitsWithSummary,
+  fetchVisitTrackingDetail,
   getNextVisitStatus,
   getTodayVisitsSummary,
   isAppointmentBeforeScheduledTime,
@@ -43,6 +46,7 @@ import {
   searchVisits,
   type TodayVisitsSummary,
 } from '../services/checkInService';
+import { canViewVisitTracking, normalizeVisitTrackingDetail } from '../services/visitTrackingRules';
 import { isAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { normalizeAppLanguage } from '@/i18n';
@@ -172,6 +176,10 @@ export function CheckInCheckOutPage() {
 
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completeVisit, setCompleteVisit] = useState<VisitAppointment | null>(null);
+
+  const [trackingVisit, setTrackingVisit] = useState<VisitAppointment | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const trackingReqIdRef = useRef(0);
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -446,6 +454,38 @@ export function CheckInCheckOutPage() {
   const updateVisitInList = (updated: VisitAppointment) => {
     setTodayVisits((prev) => prev.map((v) => (v.appointmentId === updated.appointmentId ? updated : v)));
     setVisits((prev) => prev.map((v) => (v.appointmentId === updated.appointmentId ? updated : v)));
+  };
+
+  const handleViewTracking = async (visit: VisitAppointment) => {
+    const matchedPatient = patients.find(
+      (pat) =>
+        String(pat.id).toLowerCase() === String(visit.patientId).toLowerCase() ||
+        (pat.dbId && String(pat.dbId) === String(visit.patientId))
+    );
+    const patientLookup = matchedPatient
+      ? {
+          phone: matchedPatient.phone,
+          email: matchedPatient.email,
+          code: String(matchedPatient.id),
+        }
+      : undefined;
+
+    const initialDetail = normalizeVisitTrackingDetail(visit, undefined, patientLookup);
+    setTrackingVisit(initialDetail);
+
+    const reqId = ++trackingReqIdRef.current;
+    setTrackingLoading(true);
+    try {
+      const liveDetail = await fetchVisitTrackingDetail(initialDetail);
+      if (reqId !== trackingReqIdRef.current) return;
+      const merged = normalizeVisitTrackingDetail(liveDetail, undefined, patientLookup);
+      setTrackingVisit(merged);
+      updateVisitInList(merged);
+    } finally {
+      if (reqId === trackingReqIdRef.current) {
+        setTrackingLoading(false);
+      }
+    }
   };
 
   const handleSimpleAdvance = async (visit: VisitAppointment) => {
@@ -845,8 +885,26 @@ export function CheckInCheckOutPage() {
                 className: 'whitespace-nowrap text-right',
                 render: (row) => {
                   const s = row.visitStatus;
+                  const showViewButton = canViewVisitTracking(s);
+                  const viewLabel = t('checkInCheckOutPage.actions.view', 'View');
+                  const viewButton = showViewButton ? (
+                    <button
+                      type="button"
+                      onClick={() => handleViewTracking(row)}
+                      title={`${viewLabel} — ${row.patientName}`}
+                      aria-label={`${viewLabel} ${row.patientName}`}
+                      className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 transition-all shadow-2xs cursor-pointer"
+                    >
+                      <Eye size={14} />
+                    </button>
+                  ) : null;
+
                   if (s === 'Completed' || s === 'Checked Out') {
-                    return <span className="text-neutral-400 dark:text-neutral-500 font-medium text-xs px-2">—</span>;
+                    return (
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {viewButton}
+                      </div>
+                    );
                   }
 
                   const isCheckedIn = s === 'Checked In' || s === 'In Consultation';
@@ -858,25 +916,28 @@ export function CheckInCheckOutPage() {
                   const { formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime, dateLocale);
 
                   return (
-                    <button
-                      type="button"
-                      disabled={isButtonDisabled}
-                      title={
-                        isCheckOutBeforeTime
-                          ? `Appointment cannot complete before scheduled time (${formattedTime || row.appointmentTime || 'scheduled time'})`
-                          : !isCheckOut && !isConfirmed
-                            ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
-                            : `${buttonText} Patient`
-                      }
-                      onClick={() => handleSimpleAdvance(row)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isCheckOut
-                        ? 'bg-amber-100 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30'
-                        : 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/30'
-                        }`}
-                    >
-                      {isCheckOut ? <LogOut size={13} /> : <LogIn size={13} />}
-                      {buttonText}
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-2">
+                      {viewButton}
+                      <button
+                        type="button"
+                        disabled={isButtonDisabled}
+                        title={
+                          isCheckOutBeforeTime
+                            ? `Appointment cannot complete before scheduled time (${formattedTime || row.appointmentTime || 'scheduled time'})`
+                            : !isCheckOut && !isConfirmed
+                              ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
+                              : `${buttonText} Patient`
+                        }
+                        onClick={() => handleSimpleAdvance(row)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isCheckOut
+                          ? 'bg-amber-100 dark:bg-amber-500/20 hover:bg-amber-200 dark:hover:bg-amber-500/30 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30'
+                          : 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/30'
+                          }`}
+                      >
+                        {isCheckOut ? <LogOut size={13} /> : <LogIn size={13} />}
+                        {buttonText}
+                      </button>
+                    </div>
                   );
                 },
               },
@@ -931,6 +992,18 @@ export function CheckInCheckOutPage() {
           setCompleteVisit(null);
         }}
         submitting={actionLoading}
+      />
+
+      <VisitTrackingDrawer
+        open={Boolean(trackingVisit)}
+        visit={trackingVisit}
+        loading={trackingLoading}
+        locale={dateLocale}
+        onClose={() => {
+          trackingReqIdRef.current++;
+          setTrackingLoading(false);
+          setTrackingVisit(null);
+        }}
       />
     </ResponsiveLayout>
     </AppThemeProvider>

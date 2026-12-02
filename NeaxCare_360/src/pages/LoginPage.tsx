@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Navigate, useLocation } from 'react-router-dom';
-import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft, Lock, Smartphone, CheckCircle2, ArrowRight, Activity, AlertCircle } from 'lucide-react';
+import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft, Lock, Smartphone, CheckCircle2, ArrowRight, AlertCircle } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { demoUsers } from '../data/users';
 import { ROLE_LABELS } from '@/data/roles';
@@ -1045,9 +1045,11 @@ export function LoginPage() {
 
           {/* Centered Brand Header matching screenshot */}
           <div className="flex flex-col items-center text-center mb-6 px-2">
-            <div className="h-12 w-12 sm:h-16 sm:w-16 rounded-full bg-[#5B2D6E] dark:bg-purple-600 text-white flex items-center justify-center shadow-lg shadow-[#5B2D6E]/30 dark:shadow-purple-900/40 mb-3">
-              <Activity className="h-6 w-6 sm:h-8 sm:w-8 text-white" />
-            </div>
+            <img
+              src="/nexacare-app-logo.png"
+              alt="NexaCare 360"
+              className="h-16 w-16 sm:h-20 sm:w-20 rounded-full object-contain mb-3"
+            />
             <h2 className="text-lg sm:text-2xl font-black text-neutral-900 dark:text-white tracking-wide uppercase break-words text-center">
               NEXACARE <span className="text-[#5B2D6E] dark:text-purple-400">AI 360</span>
             </h2>

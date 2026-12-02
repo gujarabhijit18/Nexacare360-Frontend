@@ -89,6 +89,7 @@ import {
   buildUpdatePharmacyInvoicePayload,
   normalizeInvoicePaymentMode,
   resolvePositiveDbId,
+  sanitizeBatchNumber,
   MAX_DB_ID,
 } from '../services/pharmacyInvoicePayload';
 import { normalizePharmacySalesReport } from '../services/pharmacySalesReportMapper';
@@ -931,6 +932,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
         quantity: qty,
         lineTotal: lTotal,
         totalPrice: lTotal,
+        batchNumber: sanitizeBatchNumber(it.batch_number ?? it.batchNumber ?? med?.batchNumber ?? (med as any)?.batch_number) ?? undefined,
       };
     })
     : [];
@@ -994,8 +996,9 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
 
   const patientObj = patientsList.find(
     (p) => p && (
+      String(p.dbId || p.id || p.patient_id || p.user_id || '') === String(item.patient_id) ||
       String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id) ||
-      (!isNaN(Number(String(item.patient_id).replace(/\D/g, ''))) && Number(String(p.id ?? '').replace(/\D/g, '')) === Number(String(item.patient_id).replace(/\D/g, '')))
+      (!isNaN(Number(String(item.patient_id).replace(/\D/g, ''))) && Number(String(p.dbId ?? p.id ?? '').replace(/\D/g, '')) === Number(String(item.patient_id).replace(/\D/g, '')))
     )
   );
   let patientName = '';
@@ -1668,6 +1671,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const lastLoadTimestampRef = useRef<number>(0);
   const loadDataInProgressRef = useRef(false);
+  const pendingForceReloadRef = useRef(false);
 
   const shouldUseOfflinePharmacy = () =>
     isOfflineScopeAuthenticated() &&
@@ -1755,6 +1759,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
     if (loadDataInProgressRef.current) {
+      if (force) {
+        pendingForceReloadRef.current = true;
+      }
       console.log('PharmacyContext: loadAllData returned early because load is already in progress');
       return;
     }
@@ -2119,6 +2126,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } finally {
       setLoading(false);
       loadDataInProgressRef.current = false;
+      if (pendingForceReloadRef.current) {
+        pendingForceReloadRef.current = false;
+        void loadAllData({ force: true });
+      }
     }
   };
 
@@ -2503,6 +2514,41 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   };
 
+  const refreshInvoicesAndCatalogAfterMutation = async () => {
+    clearApiCache('/pharmacy/invoices');
+    clearApiCache('/pharmacy/medicines');
+    clearApiCache('/pharmacy/reports');
+    clearApiCache('/pharmacy/sales-reports');
+    clearApiCache('/pharmacy/sales-report');
+    clearApiCache('/reports/pharmacy/sales');
+    clearApiCache('/pharmacy/reports/sales');
+    clearApiCache('/prescriptions');
+    clearApiCache('/pharmacy/prescriptions');
+    clearApiCache('/inventory');
+
+    if (loadDataInProgressRef.current) {
+      pendingForceReloadRef.current = true;
+      try {
+        const rawItems = await fetchAllPaginatedItems((params: any) => listInvoicesApi(params));
+        if (rawItems.length > 0) {
+          const mappedInvoices = applyInvoiceOverrides(
+            rawItems.map((inv) => mapBackendInvoice(inv, medicines, patients))
+          );
+          setInvoices(mappedInvoices);
+        }
+      } catch (directErr) {
+        console.warn('Direct invoice refetch while loadAllData in progress failed:', directErr);
+      }
+      return;
+    }
+
+    try {
+      await loadAllData({ force: true });
+    } catch (refetchErr) {
+      console.warn('Refetch after invoice mutation failed:', refetchErr);
+    }
+  };
+
   // Billing & Payments
   const addInvoice = async (
     invoice: Omit<Invoice, 'id' | 'date'>,
@@ -2603,15 +2649,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await saveOfflinePharmacyInvoices([newInvoiceData as Record<string, unknown>]).catch(() => undefined);
       }
 
-      clearApiCache('/pharmacy/invoices');
-      clearApiCache('/pharmacy/medicines');
-      clearApiCache('/pharmacy/reports');
-      clearApiCache('/inventory');
-      try {
-        await loadAllData({ force: true });
-      } catch (refetchErr) {
-        console.warn('Refetch after generate invoice failed:', refetchErr);
-      }
+      await refreshInvoicesAndCatalogAfterMutation();
       return mappedNewInvoice;
     } catch (err) {
       if ((isBrowserOffline() || isNetworkFailureError(err)) && isOfflineScopeAuthenticated()) {
@@ -2758,10 +2796,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       setIsApiOffline(false);
-      clearApiCache('/pharmacy/invoices');
-      clearApiCache('/pharmacy/medicines');
-      clearApiCache('/pharmacy/reports');
-      clearApiCache('/inventory');
 
       if (res && (res.data || res.id || res.success)) {
         const newInvoiceData = res.data?.data ?? res.data ?? res;
@@ -2773,11 +2807,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      try {
-        await loadAllData({ force: true });
-      } catch (refetchErr) {
-        console.warn('Refetch after update invoice failed:', refetchErr);
-      }
+      await refreshInvoicesAndCatalogAfterMutation();
     } catch (err: any) {
       if ((isBrowserOffline() || isNetworkFailureError(err)) && isOfflineScopeAuthenticated()) {
         await queueOfflineInvoiceUpdate();

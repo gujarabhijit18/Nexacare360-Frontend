@@ -1068,6 +1068,18 @@ export declare const getTodayAppointmentsApi: (params?: {
   data?: any;
 }>;
 
+export declare const downloadTodayAppointmentsApi: (params?: {
+  format?: 'excel' | 'pdf' | string;
+  patient_id?: number | string;
+  doctor_id?: number | string;
+  department_id?: number | string;
+  status?: string | null;
+  admission_status?: string | null;
+}) => Promise<{
+  blob: Blob;
+  filename: string;
+}>;
+
 export declare const getUpcomingAppointmentsApi: (params?: {
   limit?: number;
 }) => Promise<{
@@ -1463,6 +1475,11 @@ export declare const downloadPrescriptionApi: (
   id: number | string,
   options?: { hospitalId?: number | string }
 ) => Promise<PrescriptionDownloadResult>;
+
+export declare const sanitizePharmacyInvoicePayload: (
+  payload: Record<string, any>,
+  isUpdate?: boolean
+) => CreatePharmacyInvoicePayload | UpdatePharmacyInvoicePayload;
 
 export declare const createInvoiceApi: (
   payload: CreatePharmacyInvoicePayload
@@ -3570,12 +3587,42 @@ export declare const deleteNurseMedicationLogApi: (
 
 export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any[]>>;
 
+export interface NurseMedicationLogDetail {
+  id: number;
+  prescription_id: number;
+  nurse_id?: number | null;
+  nurse_name?: string | null;
+  status: string;
+  time_of_day_slot?: string | null;
+  notes?: string | null;
+  timestamp: string;
+  created_at: string;
+  cancellation_reason?: string | null;
+  cancelled_by?: number | null;
+  cancelled_by_name?: string | null;
+  cancelled_at?: string | null;
+  medicine_name?: string | null;
+  dosage?: string | null;
+  frequency?: string | null;
+  patient_id?: number | null;
+  patient_name?: string | null;
+  doctor_id?: number | null;
+  doctor_name?: string | null;
+  meal_timing?: string | null;
+  special_instructions?: string | null;
+}
+
 export declare const listNurseMedicationLogsApi: (params?: {
   prescription_id?: number | string;
   patient_id?: number | string;
   nurse_id?: number | string;
   status?: string;
-}) => Promise<ApiResponse<any[]>>;
+  search?: string;
+}) => Promise<ApiResponse<NurseMedicationLogDetail[]>>;
+
+export declare const getNurseMedicationLogByIdApi: (
+  logId: number | string
+) => Promise<ApiResponse<NurseMedicationLogDetail>>;
 
 export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;

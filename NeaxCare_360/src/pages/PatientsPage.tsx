@@ -1399,7 +1399,7 @@ export function PatientsPage() {
           const pid = appointmentPatientId(appt);
           const candidate =
             appt?.admission_status ||
-            (appt?.allocated_bed_id ? 'Admitted' : appt?.admission_recommended ? 'Pending' : '');
+            (appt?.allocated_bed_id ? 'Admitted' : '');
           recordCandidate(pid, candidate);
         });
       }
@@ -3292,6 +3292,13 @@ export function PatientsPage() {
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
   const isNurseView = isNurseRoleUser(currentUser, activeRole);
 
+  const selectedPatientAdmissionStatus = selectedPatient
+    ? resolvePatientAdmissionStatus(
+        selectedPatient,
+        isNurseView ? nurseAdmissionStatusMap : undefined
+      )
+    : '';
+
   const countSourcePatients = useMemo(() => {
     const source = getPatientsCountSource(
       allPatientsForCountRef.current.length > 0 ? allPatientsForCountRef.current : allPatientsForCount,
@@ -4197,6 +4204,13 @@ export function PatientsPage() {
                           {selectedPatient.condition_status}
                         </Badge>
                       )}
+                      {selectedPatientAdmissionStatus && (
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(selectedPatientAdmissionStatus)}`}
+                        >
+                          {selectedPatientAdmissionStatus}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -4259,6 +4273,16 @@ export function PatientsPage() {
                   <DetailViewField label={t('patientsPage.drawer.fields.medicalHistory')} value={selectedPatient.medical_history} fullWidth />
                   <DetailViewField label={t('patientsPage.drawer.fields.chronicDisease')} value={selectedPatient.chronic_disease} fullWidth />
                   <DetailViewField label={t('patientsPage.drawer.fields.conditionStatus')} value={selectedPatient.condition_status} />
+                  <DetailViewField
+                    label={t('patientsPage.drawer.fields.admissionStatus', 'Admission Status')}
+                    value={
+                      <span
+                        className={`inline-flex mt-0.5 items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(selectedPatientAdmissionStatus)}`}
+                      >
+                        {selectedPatientAdmissionStatus || 'Not Admitted'}
+                      </span>
+                    }
+                  />
                 </DetailViewGrid>
 
                 {hasActiveBedAllocation(selectedPatient) && (

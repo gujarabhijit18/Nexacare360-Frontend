@@ -718,10 +718,15 @@ export function NurseDashboard() {
       );
     };
 
+    const isCompletedAppointment = (a: any) => {
+      const status = String(a?.appointment_status ?? a?.status ?? '').trim().toLowerCase();
+      return status === 'completed';
+    };
+
     const mergeAndSortAppointments = (primary: any[], secondary: any[]) => {
       const map = new Map<string, any>();
       [...secondary, ...primary].forEach((a: any, idx: number) => {
-        if (!a) return;
+        if (!a || !isCompletedAppointment(a)) return;
         const key = getAppointmentOptionKey(a) || `idx-${idx}`;
         map.set(key, a);
       });
@@ -1104,26 +1109,26 @@ export function NurseDashboard() {
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white/[0.02] border border-white/5 p-4 rounded-2xl backdrop-blur-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white/[0.02] border border-white/5 p-4 rounded-2xl backdrop-blur-sm min-w-0">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+          <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shrink-0">
             <Activity size={20} />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">{nt.dashboard.stationTitle}</h1>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 className="text-xl md:text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight break-words">{nt.dashboard.stationTitle}</h1>
               {loading && (
-                <span className="flex items-center text-[11px] text-cyan-600 dark:text-cyan-400 gap-1 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/20">
+                <span className="inline-flex items-center text-[11px] text-cyan-600 dark:text-cyan-400 gap-1 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/20 whitespace-nowrap shrink-0">
                   <Loader2 size={11} className="animate-spin" /> {nt.common.syncing}
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-300 mt-0.5">
-              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span> · <span className="text-[11px] text-neutral-400">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+            <p className="text-xs text-neutral-500 dark:text-neutral-300 mt-0.5 break-words leading-relaxed">
+              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span> · <span className="text-[11px] text-neutral-400 whitespace-nowrap">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
           <RefreshButton
             onClick={() => fetchAllDashboardData(true)}
             loading={refreshing || loading}
@@ -1133,7 +1138,7 @@ export function NurseDashboard() {
             variant="destructive"
             size="sm"
             disabled={isSendingEmergencyAlert}
-            className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer transition-all active:scale-95 disabled:opacity-70"
+            className="shadow-lg shadow-rose-950/30 gap-1.5 font-bold cursor-pointer transition-all active:scale-95 disabled:opacity-70 whitespace-nowrap"
             onClick={handleOpenCodeBlueModal}
             title="Select Patient & Broadcast Emergency Code Blue Alert"
           >
@@ -1148,7 +1153,7 @@ export function NurseDashboard() {
       </div>
 
       {/* 8 Metric KPI Cards Grid */}
-      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-8 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+      <BentoGrid className="!grid !grid-cols-2 sm:!grid-cols-4 2xl:!grid-cols-8 !gap-2.5 sm:!gap-3 min-w-0">
         <BentoCell>
           <StatCard
             title={nt.dashboard.assignedPatients}
@@ -1245,35 +1250,35 @@ export function NurseDashboard() {
       </BentoGrid>
 
       {/* CLINICAL INPATIENT TABLES SECTION WITH INLINE VIEW SELECTOR (Populated from GET /api/v1/nurse/dashboard) */}
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
         {/* Section Header & Inline View Switcher */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white dark:bg-white/[0.02] border border-neutral-200/80 dark:border-white/5 p-3.5 rounded-2xl shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-col gap-3 bg-white dark:bg-white/[0.02] border border-neutral-200/80 dark:border-white/5 p-3.5 rounded-2xl shadow-xs min-w-0 overflow-hidden">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 shrink-0">
               <ClipboardCheck size={18} />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h2 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight break-words">
                   {nt.dashboard.tablesSectionTitle || 'Clinical Inpatient Workspace Tables'}
                 </h2>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 font-bold">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 font-bold whitespace-nowrap shrink-0">
                   {nt.dashboard.tablesBadge || 'Live API Data'}
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug mt-0.5">
                 {nt.dashboard.tablesSubtitle || 'Assigned patients, upcoming medications, station activities, and shift roster'}
               </p>
             </div>
           </div>
 
           {/* Inline Tab Controls */}
-          <div className="flex flex-nowrap items-center gap-1 p-1 bg-neutral-100/90 dark:bg-neutral-900/90 rounded-xl border border-neutral-200/80 dark:border-white/10 text-xs shadow-2xs shrink-0 overflow-x-auto max-w-full">
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-neutral-100/90 dark:bg-neutral-900/90 rounded-xl border border-neutral-200/80 dark:border-white/10 text-xs shadow-2xs w-full min-w-0">
             <button
               type="button"
               onClick={() => setTableView('all')}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
                 tableView === 'all'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
@@ -1286,7 +1291,7 @@ export function NurseDashboard() {
               type="button"
               onClick={() => setTableView('patients')}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
                 tableView === 'patients'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
@@ -1296,7 +1301,7 @@ export function NurseDashboard() {
               <span>{nt.dashboard.tabAssignedInpatients || 'Assigned Patients'}</span>
               <span
                 className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold shrink-0',
                   tableView === 'patients'
                     ? 'bg-white text-blue-700 shadow-2xs'
                     : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
@@ -1309,7 +1314,7 @@ export function NurseDashboard() {
               type="button"
               onClick={() => setTableView('medications')}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
                 tableView === 'medications'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
@@ -1319,7 +1324,7 @@ export function NurseDashboard() {
               <span>{nt.dashboard.tabUpcomingMeds || 'Upcoming Medications'}</span>
               <span
                 className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold shrink-0',
                   tableView === 'medications'
                     ? 'bg-white text-blue-700 shadow-2xs'
                     : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
@@ -1332,7 +1337,7 @@ export function NurseDashboard() {
               type="button"
               onClick={() => setTableView('activities')}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
                 tableView === 'activities'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
@@ -1342,7 +1347,7 @@ export function NurseDashboard() {
               <span>{nt.dashboard.tabRecentActivities || 'Recent Activities'}</span>
               <span
                 className={cn(
-                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold shrink-0',
                   tableView === 'activities'
                     ? 'bg-white text-blue-700 shadow-2xs'
                     : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
@@ -1355,7 +1360,7 @@ export function NurseDashboard() {
               type="button"
               onClick={() => setTableView('census')}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
                 tableView === 'census'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
@@ -1370,42 +1375,48 @@ export function NurseDashboard() {
         {/* INLINE ROW 1: Assigned Patients Status & Upcoming Medications */}
         {(tableView === 'all' || tableView === 'patients' || tableView === 'medications') && (
           <div className={cn(
-            'grid gap-4 items-stretch',
+            'grid gap-4 items-stretch min-w-0',
             tableView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
           )}>
             {/* Table 1: Assigned Patients List (from dashboardData.assigned_patients_list) */}
             {(tableView === 'all' || tableView === 'patients') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500 dark:text-blue-400 border border-blue-500/20 shrink-0">
-                        <Users size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.assignedPatientsStatus || 'Assigned Patients Status'}
-                          </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
-                            {filteredDisplayPatients.length} {nt.dashboard.active || 'Active'}
-                          </span>
+              <div className="flex flex-col justify-between h-full min-w-0 bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
+                <div className="min-w-0">
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-col gap-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500 dark:text-blue-400 border border-blue-500/20 shrink-0">
+                          <Users size={15} />
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                          {nt.dashboard.assignedPatientsSubtitle || 'Inpatients assigned to current nurse station'}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white break-words">
+                              {nt.dashboard.assignedPatientsStatus || 'Assigned Patients Status'}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 whitespace-nowrap shrink-0">
+                              {filteredDisplayPatients.length} {nt.dashboard.active || 'Active'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug">
+                            {nt.dashboard.assignedPatientsSubtitle || 'Inpatients assigned to current nurse station'}
+                          </p>
+                        </div>
                       </div>
+
+                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer whitespace-nowrap shrink-0" onClick={() => goTo('patients')}>
+                        {nt.dashboard.btnPatients || 'Patients'}
+                      </Button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <div className="relative">
+                    <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
+                      <div className="relative flex-1 min-w-[130px] max-w-full sm:max-w-[200px]">
                         <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
                         <input
                           type="text"
                           value={patientSearch}
                           onChange={(e) => setPatientSearch(e.target.value)}
                           placeholder={nt.dashboard.searchPatientPlaceholder || 'Search patient...'}
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
+                          className="w-full pl-7 pr-6 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
                         />
                         {patientSearch && (
                           <button
@@ -1421,22 +1432,22 @@ export function NurseDashboard() {
                       <select
                         value={patientGenderFilter}
                         onChange={(e) => setPatientGenderFilter(e.target.value)}
-                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer min-w-0 max-w-full"
                         title="Filter by Gender"
                       >
-                        <option value="all">All Genders</option>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                        <option value="Other">Other</option>
+                        <option value="all">{nt.common.allGenders}</option>
+                        <option value="Male">{nt.common.male}</option>
+                        <option value="Female">{nt.common.female}</option>
+                        <option value="Other">{nt.common.other}</option>
                       </select>
 
                       <select
                         value={patientBloodGroupFilter}
                         onChange={(e) => setPatientBloodGroupFilter(e.target.value)}
-                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                        className="h-7 px-2 py-0.5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-blue-500 cursor-pointer min-w-0 max-w-full"
                         title="Filter by Blood Group"
                       >
-                        <option value="all">All Blood Groups</option>
+                        <option value="all">{nt.common.allBloodGroups}</option>
                         <option value="A+">A+</option>
                         <option value="A-">A-</option>
                         <option value="B+">B+</option>
@@ -1446,10 +1457,6 @@ export function NurseDashboard() {
                         <option value="O+">O+</option>
                         <option value="O-">O-</option>
                       </select>
-
-                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('patients')}>
-                        {nt.dashboard.btnPatients || 'Patients'}
-                      </Button>
                     </div>
                   </div>
 
@@ -1541,9 +1548,9 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.clickPatientFocus || 'Click a patient row to focus telemetry'}</span>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-100">
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-neutral-600 dark:text-neutral-300 min-w-0">
+                  <span className="min-w-0 break-words">{nt.dashboard.clickPatientFocus || 'Click a patient row to focus telemetry'}</span>
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-100 min-w-0 break-words">
                     {nt.dashboard.selected || 'Selected:'} {patient?.name || nt.common.none || 'None'}
                   </span>
                 </div>
@@ -1552,37 +1559,43 @@ export function NurseDashboard() {
 
             {/* Table 2: Upcoming Medications Schedule (from dashboardData.upcoming_medications) */}
             {(tableView === 'all' || tableView === 'medications') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                        <Pill size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.upcomingMedsTitle || 'Upcoming Medications'}
-                          </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                            {filteredUpcomingMeds.length} {nt.dashboard.due || 'Scheduled'}
-                          </span>
+              <div className="flex flex-col justify-between h-full min-w-0 bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
+                <div className="min-w-0">
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-col gap-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                          <Pill size={15} />
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                          {nt.dashboard.upcomingMedsSubtitle || 'Scheduled inpatient medication administrations'}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white break-words">
+                              {nt.dashboard.upcomingMedsTitle || 'Upcoming Medications'}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 whitespace-nowrap shrink-0">
+                              {filteredUpcomingMeds.length} {nt.dashboard.due || 'Scheduled'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug">
+                            {nt.dashboard.upcomingMedsSubtitle || 'Scheduled inpatient medication administrations'}
+                          </p>
+                        </div>
                       </div>
+
+                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer whitespace-nowrap shrink-0" onClick={() => goTo('nurse-medications')}>
+                        {nt.dashboard.btnSchedule || 'Schedule'}
+                      </Button>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="relative">
+                    <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
+                      <div className="relative flex-1 min-w-[140px] max-w-full sm:max-w-[240px]">
                         <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
                         <input
                           type="text"
                           value={medSearch}
                           onChange={(e) => setMedSearch(e.target.value)}
                           placeholder={nt.dashboard.searchMedsSmallPlaceholder || 'Search medication...'}
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-amber-500 transition-all"
+                          className="w-full pl-7 pr-6 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-amber-500 transition-all"
                         />
                         {medSearch && (
                           <button
@@ -1594,9 +1607,6 @@ export function NurseDashboard() {
                           </button>
                         )}
                       </div>
-                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-medications')}>
-                        {nt.dashboard.btnSchedule || 'Schedule'}
-                      </Button>
                     </div>
                   </div>
 
@@ -1670,9 +1680,9 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.verifyDoseHint || 'Verify dosage before administration'}</span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-neutral-600 dark:text-neutral-300 min-w-0">
+                  <span className="min-w-0 break-words">{nt.dashboard.verifyDoseHint || 'Verify dosage before administration'}</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400 min-w-0 break-words">
                     {nt.dashboard.nextDue || 'Next Due:'} {upcomingMeds[0]?.scheduled_time || nt.common.none || 'None'}
                   </span>
                 </div>
@@ -1684,42 +1694,48 @@ export function NurseDashboard() {
         {/* INLINE ROW 2: Recent Station Activity & Shift / Bed Census */}
         {(tableView === 'all' || tableView === 'activities' || tableView === 'census') && (
           <div className={cn(
-            'grid gap-4 items-stretch',
+            'grid gap-4 items-stretch min-w-0',
             tableView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
           )}>
             {/* Table 3: Recent Station Activity (from dashboardData.recent_activities) */}
             {(tableView === 'all' || tableView === 'activities') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-500 dark:text-purple-400 border border-purple-500/20 shrink-0">
-                        <History size={15} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            {nt.dashboard.recentActivityTitle || 'Recent Station Activities'}
-                          </h3>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
-                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" /> {filteredRecentActivities.length} {nt.dashboard.liveAudit || 'Logs'}
-                          </span>
+              <div className="flex flex-col justify-between h-full min-w-0 bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
+                <div className="min-w-0">
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-col gap-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-500 dark:text-purple-400 border border-purple-500/20 shrink-0">
+                          <History size={15} />
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                          {nt.dashboard.recentActivitySubtitle || 'Real-time clinical actions and station audit logs'}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white break-words">
+                              {nt.dashboard.recentActivityTitle || 'Recent Station Activities'}
+                            </h3>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 whitespace-nowrap shrink-0">
+                              <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" /> {filteredRecentActivities.length} {nt.dashboard.liveAudit || 'Logs'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug">
+                            {nt.dashboard.recentActivitySubtitle || 'Real-time clinical actions and station audit logs'}
+                          </p>
+                        </div>
                       </div>
+
+                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer whitespace-nowrap shrink-0" onClick={() => goTo('nurse-tasks')}>
+                        {nt.dashboard.btnAuditStream || 'Tasks'}
+                      </Button>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="relative">
+                    <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
+                      <div className="relative flex-1 min-w-[140px] max-w-full sm:max-w-[240px]">
                         <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
                         <input
                           type="text"
                           value={activitySearch}
                           onChange={(e) => setActivitySearch(e.target.value)}
                           placeholder={nt.dashboard.searchLogsPlaceholder || 'Search logs...'}
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 transition-all"
+                          className="w-full pl-7 pr-6 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 transition-all"
                         />
                         {activitySearch && (
                           <button
@@ -1731,9 +1747,6 @@ export function NurseDashboard() {
                           </button>
                         )}
                       </div>
-                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
-                        {nt.dashboard.btnAuditStream || 'Tasks'}
-                      </Button>
                     </div>
                   </div>
 
@@ -1789,9 +1802,9 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.continuousSync || 'Synced with nurse station activity feed'}</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-neutral-600 dark:text-neutral-300 min-w-0">
+                  <span className="min-w-0 break-words">{nt.dashboard.continuousSync || 'Synced with nurse station activity feed'}</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 whitespace-nowrap shrink-0">
                     <CheckCircle2 size={12} /> {nt.dashboard.logSynced || 'Live Synced'}
                   </span>
                 </div>
@@ -1800,46 +1813,46 @@ export function NurseDashboard() {
 
             {/* Table 4: Shift Handoff & Bed Census (from dashboardData.shift_details & bed counts) */}
             {(tableView === 'all' || tableView === 'census') && (
-              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
-                <div>
-                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-col justify-between h-full min-w-0 bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
+                <div className="min-w-0">
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 border border-cyan-500/20 shrink-0">
                         <Clock size={15} />
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white break-words">
                             {nt.dashboard.shiftHandoffTitle || 'Shift Details & Bed Census'}
                           </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap shrink-0">
                             {activeShiftItem?.status || nt.dashboard.activeOnDuty || 'Active'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug">
                           {nt.dashboard.shiftHandoffSubtitle || 'Current nurse shift schedule and inpatient bed occupancy'}
                         </p>
                       </div>
                     </div>
 
-                    <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer shrink-0" onClick={() => goTo('nurse-shifts')}>
+                    <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer whitespace-nowrap shrink-0" onClick={() => goTo('nurse-shifts')}>
                       {nt.dashboard.btnShiftSchedule || 'Shift Schedule'}
                     </Button>
                   </div>
 
                   {/* Shift Roster Inline Info Strip */}
-                  <div className="px-4 py-2 bg-neutral-100/60 dark:bg-white/[0.04] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.dashboard.dutyNurse || 'Duty Nurse:'}</span>
-                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[120px]">{currentUser?.name || 'Nurse'}</span>
+                  <div className="px-4 py-2 bg-neutral-100/60 dark:bg-white/[0.04] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold shrink-0">{nt.dashboard.dutyNurse || 'Duty Nurse:'}</span>
+                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[160px]">{currentUser?.name || 'Nurse'}</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.dashboard.shift || 'Shift:'}</span>
-                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[180px]">{shiftText}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold shrink-0">{nt.dashboard.shift || 'Shift:'}</span>
+                      <span className="text-neutral-900 dark:text-white font-semibold break-words min-w-0">{shiftText}</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">Date:</span>
-                      <span className="text-blue-600 dark:text-cyan-400 font-mono font-semibold">
+                      <span className="text-blue-600 dark:text-cyan-400 font-mono font-semibold whitespace-nowrap">
                         {activeShiftItem?.shift_date || new Date().toISOString().slice(0, 10)}
                       </span>
                     </div>
@@ -1858,24 +1871,26 @@ export function NurseDashboard() {
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
                         {shiftDetailsList.map((s: any, idx: number) => (
                           <tr key={`shift-row-${s.id || idx}`} className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                            <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                              <Calendar size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
-                              <div>
-                                <div className="font-semibold text-neutral-900 dark:text-white">
-                                  Shift: {s.shift_name || 'Assigned Shift'}
-                                </div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400">
-                                  {s.notes || `Nurse ID #${s.nurse_id || nurseId}`}
+                            <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Calendar size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-neutral-900 dark:text-white break-words">
+                                    Shift: {s.shift_name || 'Assigned Shift'}
+                                  </div>
+                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">
+                                    {s.notes || `Nurse ID #${s.nurse_id || nurseId}`}
+                                  </div>
                                 </div>
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400">
+                            <td className="px-3 py-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
                               {s.start_time || '—'} - {s.end_time || '—'}
                             </td>
-                            <td className="px-3 py-2 text-center font-mono text-[11px] text-neutral-600 dark:text-neutral-300">
+                            <td className="px-3 py-2 text-center font-mono text-[11px] text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
                               {s.shift_date || '—'}
                             </td>
-                            <td className="px-3 py-2 text-right">
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
                               <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-semibold">
                                 {s.status || 'Scheduled'}
                               </span>
@@ -1883,11 +1898,13 @@ export function NurseDashboard() {
                           </tr>
                         ))}
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.occupiedInpatientBeds || 'Occupied Inpatient Beds'}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.occupiedBedsSubtitle || 'Currently allocated inpatient beds'}</div>
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">{nt.dashboard.occupiedInpatientBeds || 'Occupied Inpatient Beds'}</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.occupiedBedsSubtitle || 'Currently allocated inpatient beds'}</div>
+                              </div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">{occupiedBedsCount}</td>
@@ -1899,16 +1916,18 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right">
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">{nt.dashboard.activeCare || 'Occupied'}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.availableBedsSanitized || 'Available Sanitized Beds'}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.availableBedsSubtitle || 'Ready for new patient admission'}</div>
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">{nt.dashboard.availableBedsSanitized || 'Available Sanitized Beds'}</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.availableBedsSubtitle || 'Ready for new patient admission'}</div>
+                              </div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">{availableBedsCount}</td>
@@ -1920,16 +1939,18 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right">
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">{nt.dashboard.ready || 'Ready'}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
-                            <AlertTriangle size={14} className="text-rose-500 dark:text-rose-400 shrink-0" />
-                            <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.criticalIcuBeds || 'Critical Patients'}</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.criticalIcuBedsSubtitle || 'Patients requiring high-acuity monitoring'}</div>
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <AlertTriangle size={14} className="text-rose-500 dark:text-rose-400 shrink-0" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">{nt.dashboard.criticalIcuBeds || 'Critical Patients'}</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.criticalIcuBedsSubtitle || 'Patients requiring high-acuity monitoring'}</div>
+                              </div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400">{criticalCount}</td>
@@ -1941,7 +1962,7 @@ export function NurseDashboard() {
                               <span className="font-mono text-[10px] font-semibold">{Math.round((criticalCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-right">
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold">{nt.dashboard.priorityTriage || 'Priority'}</span>
                           </td>
                         </tr>
@@ -1949,9 +1970,9 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
-                  <span>{nt.dashboard.capacity || 'Total Capacity:'} <strong className="text-neutral-900 dark:text-white">{occupiedBedsCount + availableBedsCount} {nt.dashboard.beds || 'Beds'}</strong></span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{availableBedsCount} {nt.dashboard.availableForAdmission || 'Available'}</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-neutral-600 dark:text-neutral-300 min-w-0">
+                  <span className="min-w-0 break-words">{nt.dashboard.capacity || 'Total Capacity:'} <strong className="text-neutral-900 dark:text-white">{occupiedBedsCount + availableBedsCount} {nt.dashboard.beds || 'Beds'}</strong></span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">{availableBedsCount} {nt.dashboard.availableForAdmission || 'Available'}</span>
                 </div>
               </div>
             )}
@@ -1974,16 +1995,16 @@ export function NurseDashboard() {
           {/* Modal Dialog */}
           <div className="relative w-full max-w-lg my-auto bg-white dark:bg-slate-900 border-2 border-rose-500/80 dark:border-rose-600/80 rounded-2xl shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2 p-4 sm:p-5 border-b border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 min-w-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="h-10 w-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-md shrink-0">
                   <ShieldAlert size={22} className="animate-pulse" />
                 </div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-extrabold text-sm sm:text-base text-rose-950 dark:text-rose-100">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                  <h3 className="font-extrabold text-sm sm:text-base text-rose-950 dark:text-rose-100 break-words">
                     Emergency Code Blue Confirmation
                   </h3>
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white">
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-600 text-white whitespace-nowrap shrink-0">
                     STAT
                   </span>
                 </div>
@@ -2015,7 +2036,7 @@ export function NurseDashboard() {
                   }}
                   className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2.5 text-xs sm:text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-semibold cursor-pointer"
                 >
-                  <option value="">-- Select Patient First (Required) --</option>
+                  <option value="">{nt.dashboard.selectPatientFirstRequired}</option>
                   {displayPatients.map(p => (
                     <option key={`${p.id}-${p.dbId}`} value={String(p.id)}>
                       {p.name} (ID: #{p.dbId}) — {p.room} {p.doctor && p.doctor !== '—' ? `• ${p.doctor}` : ''}
@@ -2046,11 +2067,11 @@ export function NurseDashboard() {
                   className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-300 dark:border-slate-700 px-3 py-2.5 text-xs sm:text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {!selectedCodeBluePatient ? (
-                    <option value="">-- Select Patient First --</option>
+                    <option value="">{nt.dashboard.selectPatientFirst}</option>
                   ) : loadingCodeBlueAppointments && codeBluePatientAppointments.length === 0 ? (
-                    <option value="">Loading appointments...</option>
+                    <option value="">{nt.dashboard.loadingAppointments}</option>
                   ) : codeBluePatientAppointments.length === 0 ? (
-                    <option value="">-- No appointments found for this patient --</option>
+                    <option value="">{nt.dashboard.noCompletedAppointments}</option>
                   ) : (
                     codeBluePatientAppointments.map((appt, idx) => {
                       const key = getAppointmentOptionKey(appt);
@@ -2066,35 +2087,35 @@ export function NurseDashboard() {
 
               {/* Selected Patient & Target Physician Card */}
               {selectedCodeBluePatient && (
-                <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 space-y-2 text-xs">
-                  <div className="flex items-center justify-between border-b border-rose-200/60 dark:border-rose-900/50 pb-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
-                      <User size={13} /> Selected Patient Details
+                <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 space-y-2 text-xs min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200/60 dark:border-rose-900/50 pb-2 min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300 flex items-center gap-1.5 min-w-0">
+                      <User size={13} className="shrink-0" /> Selected Patient Details
                     </span>
-                    <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white">
+                    <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded bg-rose-600 text-white whitespace-nowrap shrink-0">
                       Patient ID: #{selectedCodeBluePatient.dbId}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-                    <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 min-w-0">
+                    <div className="min-w-0">
                       <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">Patient Name</span>
-                      <strong className="text-neutral-900 dark:text-white text-xs sm:text-sm">
+                      <strong className="text-neutral-900 dark:text-white text-xs sm:text-sm break-words block">
                         {selectedCodeBluePatient.name}
                       </strong>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">Ward / Bed Location</span>
-                      <strong className="text-neutral-900 dark:text-white">
+                      <strong className="text-neutral-900 dark:text-white break-words block">
                         {selectedCodeBluePatient.room}
                       </strong>
                     </div>
                     {selectedCodeBlueAppointment && (
-                      <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-neutral-600 dark:text-slate-300 flex items-center gap-1.5">
+                      <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                        <span className="text-[11px] text-neutral-600 dark:text-slate-300 flex items-center gap-1.5 shrink-0">
                           <Calendar size={13} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
                           Selected Appointment:
                         </span>
-                        <strong className="text-neutral-900 dark:text-white font-semibold text-right">
+                        <strong className="text-neutral-900 dark:text-white font-semibold sm:text-right break-words min-w-0">
                           {selectedCodeBlueAppointmentLabel}
                           {(selectedCodeBlueAppointment.appointment_date || selectedCodeBlueAppointment.date)
                             ? ` (${[
@@ -2107,17 +2128,17 @@ export function NurseDashboard() {
                         </strong>
                       </div>
                     )}
-                    <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-neutral-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <div className="sm:col-span-2 pt-1 border-t border-rose-200/40 dark:border-rose-900/40 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                      <span className="text-[11px] text-neutral-600 dark:text-slate-300 flex items-center gap-1.5 shrink-0">
                         <Stethoscope size={13} className="text-rose-600 dark:text-rose-400 shrink-0" />
                         Target Physician / Doctor:
                       </span>
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                        <strong className="text-rose-700 dark:text-rose-300 font-bold">
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end min-w-0">
+                        <strong className="text-rose-700 dark:text-rose-300 font-bold break-words">
                           {resolvedCodeBlueDoctor}
                         </strong>
                         {isDoctorFromSelectedAppointment && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 whitespace-nowrap shrink-0">
                             From Appointment
                           </span>
                         )}
@@ -2161,21 +2182,21 @@ export function NurseDashboard() {
               </div>
 
               {/* Modal Footer Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-neutral-200 dark:border-slate-800">
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2.5 border-t border-neutral-200 dark:border-slate-800">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={isSendingEmergencyAlert}
                   onClick={handleCloseCodeBlueModal}
-                  className="h-9 px-4 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="h-9 px-4 text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
                 >
-                  Cancel
+                  {nt.common.cancel}
                 </Button>
                 <Button
                   type="submit"
                   variant="destructive"
                   disabled={!selectedCodeBluePatient || isSendingEmergencyAlert}
-                  className="h-9 px-4 text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="h-9 px-4 text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSendingEmergencyAlert ? (
                     <Loader2 size={14} className="animate-spin" />
@@ -2184,8 +2205,8 @@ export function NurseDashboard() {
                   )}
                   <span>
                     {isSendingEmergencyAlert
-                      ? 'Broadcasting Code Blue...'
-                      : 'Confirm & Broadcast Code Blue'}
+                      ? nt.dashboard.broadcastingCodeBlue
+                      : nt.dashboard.confirmBroadcastCodeBlue}
                   </span>
                 </Button>
               </div>

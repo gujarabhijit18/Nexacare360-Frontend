@@ -11,14 +11,18 @@
     "preview": "vite preview",
     "test:reception-billing": "node --test scripts/test-reception-billing.mjs",
     "test:reception-tokens": "node --test scripts/test-reception-token-status.mjs",
-    "test:reception": "node --test scripts/test-reception-billing.mjs scripts/test-reception-token-status.mjs",
+    "test:reception-tracking": "node --test scripts/test-reception-visit-tracking.mjs",
+    "test:reception": "node --test scripts/test-reception-billing.mjs scripts/test-reception-token-status.mjs scripts/test-reception-visit-tracking.mjs",
     "test:pharmacy-invoice": "node --test scripts/test-pharmacy-invoice-payload.mjs",
     "test:stock-transaction": "node --test scripts/test-stock-transaction-payload.mjs",
     "test:pharmacy-sales-report": "node --test scripts/test-pharmacy-sales-report.mjs",
     "test:pharmacy-inventory-mix": "node --test scripts/test-pharmacy-inventory-mix.mjs",
     "test:nurse-identity": "node --test scripts/test-nurse-identity.mjs",
     "test:nurse-tasks": "node --test scripts/test-nurse-tasks.mjs",
-    "test:nurse-lab-status": "node --test scripts/test-nurse-lab-status.mjs"
+    "test:nurse-lab-status": "node --test scripts/test-nurse-lab-status.mjs",
+    "test:nurse-medication-logs": "node --test scripts/test-nurse-medication-logs.mjs",
+    "test:nurse-attendance": "node --test scripts/test-nurse-attendance.mjs",
+    "test:nurse-vitals-date": "node --test scripts/test-nurse-vitals-date.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.11",

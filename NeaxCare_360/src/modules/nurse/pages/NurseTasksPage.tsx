@@ -109,6 +109,7 @@ export function NurseTasksPage() {
   const historyFetchIdRef = useRef(0);
   const lastDailyQueryKeyRef = useRef<string>('');
   const lastHistoryQueryKeyRef = useRef<string>('');
+  const pastDueFromDailyRef = useRef<NurseTask[]>([]);
 
   // Match logged-in nurse record strictly from backend identity rules
   const loggedInNurseRecord = useMemo(() => {
@@ -489,16 +490,18 @@ export function NurseTasksPage() {
     []
   );
 
-  // Shared status-cased fetch helper to avoid duplicating status fallback logic
+  // Shared status-cased + paginated fetch helper so all pages up to 10 are loaded
   const fetchTaskEndpointWithStatusFallback = useCallback(
     async (
       fetcher: (params: Record<string, any>) => Promise<any>,
       baseParams: Record<string, any>,
       statusFilter: string
     ) => {
+      let resolvedStatusParam: string | undefined =
+        statusFilter !== 'All' ? statusFilter : undefined;
       const initialRes = await fetcher({
         ...baseParams,
-        status: statusFilter !== 'All' ? statusFilter : undefined,
+        status: resolvedStatusParam,
       });
       const initialParsed = extractTaskResponse(initialRes);
       let activeDataObj = initialParsed.dataObj;
@@ -514,6 +517,7 @@ export function NurseTasksPage() {
           if (lowerParsed.fetchedItems.length > 0) {
             activeDataObj = lowerParsed.dataObj;
             activeItems = lowerParsed.fetchedItems;
+            resolvedStatusParam = statusFilter.toLowerCase();
           } else {
             const targetCountKey =
               statusFilter === 'Completed'
@@ -528,10 +532,45 @@ export function NurseTasksPage() {
               if (allParsed.fetchedItems.length > 0) {
                 activeDataObj = allParsed.dataObj;
                 activeItems = allParsed.fetchedItems;
+                resolvedStatusParam = undefined;
               }
             }
           }
         } catch (_) {}
+      }
+
+      const totalCount = Number(activeDataObj?.total ?? activeDataObj?.total_tasks ?? 0);
+      const perPage = Math.max(1, Number(activeDataObj?.size ?? (activeItems.length || 20)) || 20);
+      const computedPages = Math.max(
+        1,
+        Number(activeDataObj?.pages || (totalCount > 0 ? Math.ceil(totalCount / perPage) : 1)) || 1
+      );
+      const maxPages = Math.min(computedPages, 10);
+
+      if (maxPages > 1 && activeItems.length > 0) {
+        const extraResults = await Promise.allSettled(
+          Array.from({ length: maxPages - 1 }, (_, i) =>
+            fetcher({
+              ...baseParams,
+              page: i + 2,
+              status: resolvedStatusParam,
+            })
+          )
+        );
+        const combined = [...activeItems];
+        extraResults.forEach((entry) => {
+          if (entry.status === 'fulfilled' && entry.value) {
+            combined.push(...extractTaskResponse(entry.value).fetchedItems);
+          }
+        });
+        const seenIds = new Set<string>();
+        activeItems = combined.filter((item: any) => {
+          const idKey = item?.id !== undefined && item?.id !== null ? String(item.id) : '';
+          if (!idKey) return true;
+          if (seenIds.has(idKey)) return false;
+          seenIds.add(idKey);
+          return true;
+        });
       }
 
       return { activeDataObj, activeItems };
@@ -594,6 +633,7 @@ export function NurseTasksPage() {
 
         // Carry any past-due tasks filtered out from daily response into Tasks History cache as well
         const pastDueTasks = mapped.filter((t) => isTaskDueDateOver(t.dueDate, todayIso));
+        pastDueFromDailyRef.current = pastDueTasks;
         if (pastDueTasks.length > 0) {
           setHistoryTasks((prev) => mergeTasksForHistory(prev, pastDueTasks));
         }
@@ -707,7 +747,13 @@ export function NurseTasksPage() {
           mapApiTaskToNurseTask(item, idx, currentPatients)
         );
 
-        setHistoryTasks(mappedHistory);
+        const shouldMergePastDue =
+          filter === 'All' && priorityFilter === 'All' && pastDueFromDailyRef.current.length > 0;
+        setHistoryTasks(
+          shouldMergePastDue
+            ? mergeTasksForHistory(mappedHistory, pastDueFromDailyRef.current)
+            : mappedHistory
+        );
         setIsLiveApi(true);
         if (isManual && activeTab === 'history') {
           toast.success(
@@ -1024,14 +1070,19 @@ export function NurseTasksPage() {
     };
 
     const normalizedDateFilter = extractIsoDateOnly(dateFilter);
+    const q = search.trim().toLowerCase();
 
     const filtered = activeRawTasks.filter(t => {
       const matchSearch =
-        (t.patientName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.type || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.room || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.priority || '').toLowerCase().includes(search.toLowerCase()) ||
-        (t.notes && t.notes.toLowerCase().includes(search.toLowerCase()));
+        !q ||
+        (t.patientName || '').toLowerCase().includes(q) ||
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.type || '').toLowerCase().includes(q) ||
+        (t.room || '').toLowerCase().includes(q) ||
+        (t.priority || '').toLowerCase().includes(q) ||
+        (t.status || '').toLowerCase().includes(q) ||
+        (t.dueDate || '').toLowerCase().includes(q) ||
+        Boolean(t.notes && t.notes.toLowerCase().includes(q));
 
       const matchStatus =
         filter === 'All' ||
@@ -1163,7 +1214,7 @@ export function NurseTasksPage() {
           )}
         >
           <ClipboardList size={14} className="shrink-0" />
-          <span>Daily Tasks</span>
+          <span>{nt.tasks.tabDailyTasks}</span>
           <span
             className={cn(
               'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
@@ -1187,7 +1238,7 @@ export function NurseTasksPage() {
           )}
         >
           <History size={14} className="shrink-0" />
-          <span>Tasks History</span>
+          <span>{nt.tasks.tabTasksHistory}</span>
           <span
             className={cn(
               'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
@@ -1231,7 +1282,7 @@ export function NurseTasksPage() {
             className="h-7 text-xs border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/40 shrink-0 cursor-pointer"
             onClick={handleManualRefresh}
           >
-            Retry
+            {nt.common.retry}
           </Button>
         </div>
       )}
@@ -1339,9 +1390,14 @@ export function NurseTasksPage() {
           searchValue={search}
           onSearchChange={setSearch}
           placeholder="Search patient, task type, room, priority, or notes..."
-          filterLabel="Status"
+          filterLabel={nt.common.status}
           filterValue={filter}
-          filterOptions={['All', 'Pending', 'Completed', 'Delayed']}
+          filterOptions={[
+            { value: 'All', label: nt.common.all },
+            { value: 'Pending', label: nt.common.pending },
+            { value: 'Completed', label: nt.common.completed },
+            { value: 'Delayed', label: nt.tasks.statusDelayed },
+          ]}
           onFilterChange={setFilter}
         >
           {/* Advance Filter Icon Toggle Button */}
@@ -1357,7 +1413,7 @@ export function NurseTasksPage() {
             )}
           >
             <SlidersHorizontal size={15} className="shrink-0" />
-            <span>Advance Filter</span>
+            <span>{nt.tasks.btnAdvanceFilter}</span>
             {activeAdvanceFilterCount > 0 && (
               <span
                 className={cn(
@@ -1379,7 +1435,7 @@ export function NurseTasksPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 dark:border-white/10 pb-2.5 min-w-0">
               <div className="flex items-center gap-2 text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider min-w-0">
                 <SlidersHorizontal size={14} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                <span className="truncate">Advance Task Filters</span>
+                <span className="truncate">{nt.tasks.advanceTaskFilters}</span>
               </div>
               <button
                 type="button"
@@ -1392,7 +1448,7 @@ export function NurseTasksPage() {
                 className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <RotateCcw size={12} className="shrink-0" />
-                <span>Reset Defaults</span>
+                <span>{nt.tasks.btnResetDefaults}</span>
               </button>
             </div>
 
@@ -1405,7 +1461,7 @@ export function NurseTasksPage() {
                     className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap"
                   >
                     <Calendar size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                    <span>Date Filter</span>
+                    <span>{nt.tasks.dateFilter}</span>
                   </label>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -1418,7 +1474,7 @@ export function NurseTasksPage() {
                           : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
                       )}
                     >
-                      Today
+                      {nt.common.today}
                     </button>
                     <button
                       type="button"
@@ -1430,7 +1486,7 @@ export function NurseTasksPage() {
                           : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-white'
                       )}
                     >
-                      All Dates
+                      {nt.common.allDates}
                     </button>
                   </div>
                 </div>
@@ -1447,17 +1503,17 @@ export function NurseTasksPage() {
               <div className="space-y-1.5 min-w-0">
                 <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
                   <Flag size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                  <span>Priority</span>
+                  <span>{nt.tasks.priorityLabel}</span>
                 </label>
                 <select
                   value={priorityFilter}
                   onChange={e => setPriorityFilter(e.target.value as 'All' | 'High' | 'Medium' | 'Low')}
                   className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
                 >
-                  <option value="All">All Priorities</option>
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
+                  <option value="All">{nt.common.allPriorities}</option>
+                  <option value="High">{nt.common.high}</option>
+                  <option value="Medium">{nt.common.medium}</option>
+                  <option value="Low">{nt.common.low}</option>
                 </select>
               </div>
 
@@ -1465,7 +1521,7 @@ export function NurseTasksPage() {
               <div className="space-y-1.5 min-w-0">
                 <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
                   <ArrowUpDown size={12} className="text-primary-600 dark:text-primary-400 shrink-0" />
-                  <span>Sort By</span>
+                  <span>{nt.tasks.sortByLabel}</span>
                 </label>
                 <select
                   value={`${sortBy}-${sortOrder}`}
@@ -1479,14 +1535,14 @@ export function NurseTasksPage() {
                   }}
                   className="w-full min-w-0 max-w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-slate-900 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
                 >
-                  <option value="priority-desc">Priority (Desc)</option>
-                  <option value="priority-asc">Priority (Asc)</option>
-                  <option value="due_date-desc">Scheduled Date (Desc)</option>
-                  <option value="due_date-asc">Scheduled Date (Asc)</option>
-                  <option value="created_at-desc">Created Time (Desc)</option>
-                  <option value="created_at-asc">Created Time (Asc)</option>
-                  <option value="status-desc">Status (Desc)</option>
-                  <option value="status-asc">Status (Asc)</option>
+                  <option value="priority-desc">{nt.tasks.sortPriorityDesc}</option>
+                  <option value="priority-asc">{nt.tasks.sortPriorityAsc}</option>
+                  <option value="due_date-desc">{nt.tasks.sortDueDateDesc}</option>
+                  <option value="due_date-asc">{nt.tasks.sortDueDateAsc}</option>
+                  <option value="created_at-desc">{nt.tasks.sortCreatedDesc}</option>
+                  <option value="created_at-asc">{nt.tasks.sortCreatedAsc}</option>
+                  <option value="status-desc">{nt.tasks.sortStatusDesc}</option>
+                  <option value="status-asc">{nt.tasks.sortStatusAsc}</option>
                 </select>
               </div>
             </div>
@@ -1495,21 +1551,32 @@ export function NurseTasksPage() {
 
         {/* Category Pills */}
         <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
-          <span className="text-neutral-500 shrink-0 font-medium whitespace-nowrap">Filter Type:</span>
-          {['All', ...TASK_TYPES].map(type => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => setTypeFilter(type)}
-              className={`px-3 py-1 rounded-full transition-all border shrink-0 whitespace-nowrap text-xs cursor-pointer ${
-                typeFilter === type
-                  ? 'bg-primary-600 text-white border-primary-600 shadow-xs font-semibold'
-                  : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white font-medium'
-              }`}
-            >
-              {type}
-            </button>
-          ))}
+          <span className="text-neutral-500 shrink-0 font-medium whitespace-nowrap">{nt.tasks.filterTypeLabel}</span>
+          {['All', ...TASK_TYPES].map(type => {
+            const typeLabelMap: Record<string, string> = {
+              All: nt.common.all,
+              Dressing: nt.tasks.typeDressing,
+              'Lab Sample Collection': nt.tasks.typeLabSample,
+              'Vitals Check': nt.tasks.typeVitalsCheck,
+              Medication: nt.tasks.typeMedication,
+              'Monitor Patient': nt.tasks.typeMonitorPatient,
+              'Monitor IV': nt.tasks.typeMonitorIv,
+            };
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setTypeFilter(type)}
+                className={`px-3 py-1 rounded-full transition-all border shrink-0 whitespace-nowrap text-xs cursor-pointer ${
+                  typeFilter === type
+                    ? 'bg-primary-600 text-white border-primary-600 shadow-xs font-semibold'
+                    : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white font-medium'
+                }`}
+              >
+                {typeLabelMap[type] || type}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1557,7 +1624,7 @@ export function NurseTasksPage() {
                       setDateFilter('');
                     }}
                   >
-                    Clear Filters
+                    {nt.common.clearFilters}
                   </Button>
                 </div>
               )}
@@ -1739,12 +1806,12 @@ export function NurseTasksPage() {
                         ) : (
                           <CheckCircle2 size={13} className="shrink-0" />
                         )}
-                        <span>Complete</span>
+                        <span>{nt.tasks.btnComplete}</span>
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                         <CheckCircle2 size={12} className="shrink-0" />
-                        <span>Completed</span>
+                        <span>{nt.common.completed}</span>
                       </span>
                     )}
                   </div>
@@ -1781,7 +1848,7 @@ export function NurseTasksPage() {
                   ) : (
                     <CheckCircle2 size={12} className="mr-1" />
                   )}
-                  Complete
+                  {nt.tasks.btnComplete}
                 </Button>
               )}
               <SheetCloseButton />

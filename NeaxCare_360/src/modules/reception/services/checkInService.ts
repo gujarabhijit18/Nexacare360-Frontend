@@ -1,4 +1,5 @@
-import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getAppointmentByIdApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
+import { normalizeVisitTrackingDetail, cleanVisitNotes } from './visitTrackingRules';
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
@@ -330,6 +331,23 @@ function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
       appointmentTime: rawTime,
       appointmentDate: rawDate,
       visitStatus,
+      checkInTime: item.check_in_time || item.checked_in_at || undefined,
+      checkOutTime: item.check_out_time || item.checked_out_at || undefined,
+      queueToken: item.queue_token || item.token_number || undefined,
+      queueStatus: item.queue_status || undefined,
+      departmentName: item.department_name || item.department?.name || undefined,
+      appointmentType: item.appointment_type || item.visit_type || undefined,
+      symptoms: item.symptoms || undefined,
+      reason: item.reason || undefined,
+      notes: cleanVisitNotes(notes) || undefined,
+      admissionStatus: item.admission_status || undefined,
+      admissionNumber: item.admission_number || undefined,
+      admissionRecommended: item.admission_recommended !== undefined ? Boolean(item.admission_recommended) : undefined,
+      recommendedWard: item.recommended_ward || undefined,
+      allocatedBedName: item.allocated_bed_name || undefined,
+      createdAt: item.created_at || item.createdAt || undefined,
+      updatedAt: item.updated_at || item.updatedAt || undefined,
+      rawStatus: item.status || item.appointment_status || undefined,
     };
   });
 }
@@ -812,8 +830,12 @@ export async function advanceVisitStatus(
     if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, newStatus);
     if (extra?.doctorId) payload.doctor_id = extra.doctorId;
     try {
-      await checkInAppointmentApi(targetId, payload);
+      const ciRes: any = await checkInAppointmentApi(targetId, payload);
+      const ciData = ciRes?.data?.data ?? ciRes?.data ?? ciRes;
+      updated.checkInTime =
+        ciData?.check_in_time || ciData?.checked_in_at || updated.checkInTime || new Date().toISOString();
     } catch {
+      updated.checkInTime = updated.checkInTime || new Date().toISOString();
       try {
         await updateAppointmentApi(targetId, {
           notes: appendVisitStatusToNotes(extra?.notes ?? '', newStatus),
@@ -838,7 +860,10 @@ export async function advanceVisitStatus(
     if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, 'Checked Out');
 
     try {
-      await checkOutAppointmentApi(targetId, payload);
+      const coRes: any = await checkOutAppointmentApi(targetId, payload);
+      const coData = coRes?.data?.data ?? coRes?.data ?? coRes;
+      updated.checkOutTime =
+        coData?.check_out_time || coData?.checked_out_at || updated.checkOutTime || new Date().toISOString();
       apiSuccess = true;
     } catch (err) {
       apiError = err;
@@ -848,6 +873,7 @@ export async function advanceVisitStatus(
           notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Checked Out'),
           appointment_status: 'Checked-Out',
         } as any);
+        updated.checkOutTime = updated.checkOutTime || new Date().toISOString();
         apiSuccess = true;
       } catch (fallbackErr) {
         apiError = fallbackErr || err;
@@ -901,5 +927,21 @@ export async function advanceVisitStatus(
   );
 
   return updated;
+}
+
+/**
+ * Fetches live appointment/visit tracking details via GET /api/v1/appointments/{id}.
+ */
+export async function fetchVisitTrackingDetail(visit: VisitAppointment): Promise<VisitAppointment> {
+  const cleanId = String(visit.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+  const targetId = cleanId || visit.appointmentId;
+  if (!targetId) return normalizeVisitTrackingDetail(visit);
+
+  try {
+    const res = await getAppointmentByIdApi(targetId);
+    return normalizeVisitTrackingDetail(visit, res);
+  } catch {
+    return normalizeVisitTrackingDetail(visit);
+  }
 }
 
