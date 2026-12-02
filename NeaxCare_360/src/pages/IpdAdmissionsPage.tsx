@@ -165,6 +165,56 @@ function unwrapApiList(res: unknown): any[] {
   return [];
 }
 
+function isIpdAppointmentItem(item: Record<string, any>): boolean {
+  const type = String(
+    item.appointment_type || item.type || item.appointmentType || item.visit_type || ''
+  )
+    .toUpperCase()
+    .trim();
+  return type.includes('IPD') || type.includes('INPATIENT');
+}
+
+function dedupeAppointmentsById(items: any[]): any[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const id = String(item?.id ?? item?.appointment_id ?? '');
+    if (!id) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+async function fetchPagedAppointments(extraParams: Record<string, unknown> = {}): Promise<any[]> {
+  const pageSize = 1000;
+  const firstRes = await listAppointmentsApi({ page: 1, size: pageSize, ...extraParams });
+  let items = unwrapApiList(firstRes);
+  const data: any = (firstRes as any)?.data ?? firstRes;
+  const totalPages = Number(data?.pages) || 1;
+  if (totalPages > 1 && totalPages <= 50) {
+    const rest = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, i) =>
+        listAppointmentsApi({ page: i + 2, size: pageSize, ...extraParams })
+          .then(unwrapApiList)
+          .catch(() => [])
+      )
+    );
+    for (const pageItems of rest) items = items.concat(pageItems);
+  }
+  return items;
+}
+
+async function fetchAllIpdAppointments(): Promise<any[]> {
+  const ipdParams = { appointment_type: 'IPD' };
+  const queried = await fetchPagedAppointments(ipdParams);
+  const ipdFromQuery = queried.filter(isIpdAppointmentItem);
+  if (ipdFromQuery.length > 0) return dedupeAppointmentsById(ipdFromQuery);
+  if (queried.length > 0) return dedupeAppointmentsById(queried);
+
+  const allItems = await fetchPagedAppointments();
+  return dedupeAppointmentsById(allItems.filter(isIpdAppointmentItem));
+}
+
 function collectFloorBeds(floors: any[]): Array<{ floor: any; room: any; bed: any }> {
   return floors.flatMap((floor: any) =>
     (floor.rooms || floor.room_list || []).flatMap((room: any) =>
@@ -1146,6 +1196,7 @@ function mapPendingAdmissionToRecord(
   return {
     admissionId: String(mergedItem.id || patientId || displayName),
     admissionNumber: mergedItem.admission_number || undefined,
+    patientId: patientId || undefined,
     bloodGroup: mergedItem.patient?.blood_group || mergedItem.blood_group || bed.patient?.blood_group,
     patientName: displayName,
     uhid: patientCode || '',
@@ -1408,9 +1459,6 @@ export function IpdAdmissionsPage() {
         return;
       }
 
-      const appointmentsRes = await listAppointmentsApi({ page: 1, size: 1000 });
-      const appointmentItems: any[] = unwrapApiList(appointmentsRes);
-
       let pendingList: any[] = [];
       try {
         const pendingRes = await getPendingAdmissionsApi();
@@ -1418,6 +1466,10 @@ export function IpdAdmissionsPage() {
       } catch {
         pendingList = [];
       }
+
+      const appointmentItems: any[] = isNurseView
+        ? unwrapApiList(await listAppointmentsApi({ page: 1, size: 1000 }))
+        : await fetchAllIpdAppointments();
 
       const { doctorsById: hydratedDoctorsById, appointmentDetailsById } = await hydrateDoctorLookups(
         appointmentItems,
@@ -1446,6 +1498,42 @@ export function IpdAdmissionsPage() {
         doctorsById
       );
 
+      const mergePendingIntoAppointment = (item: Record<string, any>, bed?: any) => {
+        const patientId = patientIdFromRecord(item) || (bed ? bedPatientFields(bed).patientId : '');
+        const apptId = String(item.id ?? item.appointment_id ?? bed?.appointment_id ?? bed?.admission_id ?? '').trim();
+        const pending =
+          (patientId ? pendingByPatientId[patientId] : undefined) ||
+          (apptId ? pendingByAppointmentId[apptId] : undefined);
+        if (!pending) return item;
+        return {
+          ...pending,
+          ...item,
+          doctor: item.doctor || pending.doctor,
+          diagnosis: item.diagnosis || pending.diagnosis,
+          admission_reason: item.admission_reason || pending.admission_reason,
+          doctor_id: item.doctor_id ?? pending.doctor?.id ?? pending.doctor_id,
+        };
+      };
+
+      if (!isNurseView) {
+        const adminRecords = mergedAppointments.map((item) => {
+          const mergedItem = mergePendingIntoAppointment(item);
+          const match = findOccupiedBedForPending(mergedItem, floors);
+          const record = mapPendingAdmissionToRecord(
+            mergedItem,
+            match,
+            doctorsById,
+            patientDoctorLookups
+          );
+          return {
+            ...record,
+            patientId: record.patientId || patientIdFromRecord(mergedItem) || undefined,
+          };
+        });
+        setAdmissions(adminRecords);
+        return;
+      }
+
       const occupiedBeds = collectFloorBeds(floors).filter(({ bed }) => isAllocatedOccupiedBed(bed));
       const seenPatients = new Set<string>();
       const uniqueOccupied = occupiedBeds.filter(({ bed }) => {
@@ -1460,20 +1548,7 @@ export function IpdAdmissionsPage() {
         const { patientId, patientName } = bedPatientFields(bed);
         const matches = findAppointmentsForBed(bed, mergedAppointments);
         let mergedItem = mergeAppointmentRecords(matches);
-        const bedApptId = String(bed.appointment_id ?? bed.admission_id ?? '').trim();
-        const pending =
-          (patientId ? pendingByPatientId[patientId] : undefined) ||
-          (bedApptId ? pendingByAppointmentId[bedApptId] : undefined);
-        if (pending) {
-          mergedItem = {
-            ...pending,
-            ...mergedItem,
-            doctor: mergedItem.doctor || pending.doctor,
-            diagnosis: mergedItem.diagnosis || pending.diagnosis,
-            admission_reason: mergedItem.admission_reason || pending.admission_reason,
-            doctor_id: mergedItem.doctor_id ?? pending.doctor?.id ?? pending.doctor_id,
-          };
-        }
+        mergedItem = mergePendingIntoAppointment(mergedItem, bed);
         const fromAppointment = extractAppointmentBed(mergedItem);
         const triageLevel = Number(mergedItem.triage_level);
         const triageConfig = triageLevel >= 1 && triageLevel <= 5
@@ -1529,19 +1604,18 @@ export function IpdAdmissionsPage() {
         };
       });
 
-      const finalRecords =
-        isNurseView && assignedKeys
-          ? recordsFromBeds.filter((rec) => {
-              const pid = String(rec.patientId || '').trim();
-              const code = String(rec.uhid || '').trim().toLowerCase();
-              const nameKey = normalizePersonNameKey(rec.patientName);
-              return Boolean(
-                (pid && assignedKeys.ids.has(pid)) ||
-                (code && assignedKeys.codes.has(code)) ||
-                (nameKey && assignedKeys.names.has(nameKey))
-              );
-            })
-          : recordsFromBeds;
+      const finalRecords = assignedKeys
+        ? recordsFromBeds.filter((rec) => {
+            const pid = String(rec.patientId || '').trim();
+            const code = String(rec.uhid || '').trim().toLowerCase();
+            const nameKey = normalizePersonNameKey(rec.patientName);
+            return Boolean(
+              (pid && assignedKeys.ids.has(pid)) ||
+              (code && assignedKeys.codes.has(code)) ||
+              (nameKey && assignedKeys.names.has(nameKey))
+            );
+          })
+        : recordsFromBeds;
 
       setAdmissions(finalRecords);
     } catch (err: any) {
@@ -1881,7 +1955,7 @@ export function IpdAdmissionsPage() {
                 ? t('ipdAdmissionsPage.subtitleDoctor', 'Patients allocated to you for IPD admission')
                 : isNurseView
                   ? t('ipdAdmissionsPage.subtitleNurse', 'Assigned admitted IPD patients with allocated beds')
-                  : t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')
+                  : t('ipdAdmissionsPage.subtitle', 'All IPD admission appointments')
             }
           />
         </div>
@@ -1936,7 +2010,7 @@ export function IpdAdmissionsPage() {
             ? t('ipdAdmissionsPage.loadingDoctor', 'Loading allocated IPD admission patients...')
             : isNurseView
               ? t('ipdAdmissionsPage.loadingNurse', 'Loading your assigned IPD admitted patients...')
-              : t('ipdAdmissionsPage.loading', 'Loading IPD admissions with allocated beds...')}
+              : t('ipdAdmissionsPage.loading', 'Loading IPD admission appointments...')}
         </div>
       )}
 
@@ -1947,7 +2021,11 @@ export function IpdAdmissionsPage() {
             value={admissions.length}
             icon={Users}
             color="cyan"
-            hint={t('ipdAdmissionsPage.kpi.activeBeds', 'Active Beds')}
+            hint={
+              isDoctorView || isNurseView
+                ? t('ipdAdmissionsPage.kpi.activeBeds', 'Active Beds')
+                : t('ipdAdmissionsPage.kpi.ipdAppointments', 'IPD appointments')
+            }
             className="h-full"
           />
         </BentoCell>
