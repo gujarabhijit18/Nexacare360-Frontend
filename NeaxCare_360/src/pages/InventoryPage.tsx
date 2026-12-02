@@ -35,7 +35,6 @@ import {
   ChevronDown,
   Loader2,
   Bell,
-  Layers,
   ShieldAlert,
   Download,
   Upload
@@ -2917,7 +2916,6 @@ export const InventoryPage: React.FC = () => {
       lowStock: effectiveLowStock,
       expiredCount: apiExpired !== undefined ? apiExpired : 0,
       totalValue: apiTotalVal !== undefined ? apiTotalVal : 0,
-      registeredItems: apiTotalItems !== undefined ? apiTotalItems : (items.length > 0 ? total : 0),
       stockAlerts: effectiveStockAlerts,
       activeWarehouses: apiActiveWh !== undefined ? apiActiveWh : (warehouses.length > 0 ? warehouses.length : lookupWarehouses.length),
       inactiveWarehouses: apiInactiveWh !== undefined ? apiInactiveWh : 0,
@@ -3000,13 +2998,6 @@ export const InventoryPage: React.FC = () => {
           value={`₹${formattedInventoryValue}`}
           icon={IndianRupee}
           color="emerald"
-          className="h-full"
-        />
-        <StatCard
-          title={t('inventoryPage.kpi.registeredItems', 'Registered Items')}
-          value={inventorySummaryMetrics.registeredItems}
-          icon={Layers}
-          color="purple"
           className="h-full"
         />
         <StatCard
