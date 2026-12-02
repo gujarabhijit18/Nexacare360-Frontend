@@ -77,6 +77,9 @@ import {
     replaceOfflineTransactions,
     readOfflineTransactions,
     deleteOfflineTransaction,
+    saveOfflineTransactionHistories,
+    replaceOfflineTransactionHistories,
+    readOfflineTransactionHistories,
     saveOfflineBills,
     replaceOfflineBills,
     readOfflineBills,
@@ -89,17 +92,22 @@ import {
     isOfflineVerifiedMode,
     createTempTransactionId,
     isTempTransactionId,
+    createTempHistoryId,
+    isTempHistoryId,
+    OFFLINE_PAGE_IDS,
+    saveOfflinePageSnapshot,
+    readOfflinePageSnapshot,
 } from '@/offline';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+import {
+    useApiQuery,
+    PageLoadingState,
+    TableLoadingSkeleton,
+    InlineRefreshing,
+    QueryErrorState,
+    EmptyDataState
 } from '@/shared/performance';
 
 
@@ -200,6 +208,9 @@ interface AuditLogEntry {
     updatedAt?: string;
     rawEventType?: string;
     rawStatus?: string;
+    _offlineSyncStatus?: 'pending' | 'failed';
+    _offlineSyncError?: string;
+    _requiresReconciliation?: boolean;
 }
 
 const formatCurrency = (amount: number) =>
@@ -527,6 +538,8 @@ export const TransactionHistoryPage: React.FC = () => {
     const [historySourceId, setHistorySourceId] = useState('');
     const [historyEventDate, setHistoryEventDate] = useState(new Date().toISOString().substring(0, 16));
     const [submittingCreateHistory, setSubmittingCreateHistory] = useState(false);
+    const [availableHistoryTransactions, setAvailableHistoryTransactions] = useState<TransactionItem[]>([]);
+    const [loadingHistoryTransactions, setLoadingHistoryTransactions] = useState(false);
     const [historyFormErrors, setHistoryFormErrors] = useState<{
         historyEventType?: string;
         historyReferenceNo?: string;
@@ -551,14 +564,138 @@ export const TransactionHistoryPage: React.FC = () => {
         setHistoryFormErrors({});
     };
 
+    const fetchAvailableHistoryTransactions = useCallback(async () => {
+        if (!hasApiAccessToken() && !isOfflineScopeAuthenticated()) {
+            setAvailableHistoryTransactions([]);
+            return;
+        }
+        setLoadingHistoryTransactions(true);
+        try {
+            const fetchAllPages = async (
+                fetcher: (params: Record<string, any>) => Promise<any>,
+                extraParams: Record<string, any> = {}
+            ): Promise<any[]> => {
+                const firstRes: any = await fetcher({ ...extraParams, page: 1, size: 200, sort_by: 'created_at', sort_order: 'desc' });
+                const firstData = firstRes?.data ?? firstRes;
+                const firstItems = Array.isArray(firstData) ? firstData : (firstData?.items || firstData?.data || []);
+                const totalPages = Number(firstData?.pages ?? firstData?.total_pages ?? 1);
+                if (totalPages <= 1) return firstItems;
+
+                const rest = await Promise.all(
+                    Array.from({ length: Math.min(totalPages, 50) - 1 }, (_, i) =>
+                        fetcher({ ...extraParams, page: i + 2, size: 200, sort_by: 'created_at', sort_order: 'desc' })
+                            .then((res: any) => {
+                                const d = res?.data ?? res;
+                                return Array.isArray(d) ? d : (d?.items || d?.data || []);
+                            })
+                            .catch(() => [])
+                    )
+                );
+                return [firstItems, ...rest].flat();
+            };
+
+            let allTxns: any[] = [];
+            let allHistories: any[] = [];
+
+            if (shouldUseOfflineTransactions()) {
+                const [cachedTxns, cachedHistories, queuedItems] = await Promise.all([
+                    readOfflineTransactions(),
+                    readOfflineTransactionHistories(),
+                    isOfflineScopeAuthenticated() ? readScopeSyncQueue() : Promise.resolve([]),
+                ]);
+                const queuedTxns = queuedItems
+                    .filter((q) => q.entity === 'transactions' && q.action === 'create')
+                    .map((q) => ({ ...(q.payload || {}), id: q.localId, _localId: q.localId }));
+                const queuedHistories = queuedItems
+                    .filter((q) => q.entity === 'transaction_histories' && q.action === 'create')
+                    .map((q) => q.payload || {});
+                allTxns = [...queuedTxns, ...cachedTxns];
+                allHistories = [...cachedHistories, ...queuedHistories];
+            } else {
+                const [txnsRes, histRes, queuedItems] = await Promise.allSettled([
+                    fetchAllPages(listTransactionsApi),
+                    fetchAllPages(listTransactionHistoriesApi),
+                    isOfflineScopeAuthenticated() ? readScopeSyncQueue() : Promise.resolve([]),
+                ]);
+                allTxns = txnsRes.status === 'fulfilled' ? txnsRes.value : await readOfflineTransactions();
+                const serverHistories = histRes.status === 'fulfilled' ? histRes.value : await readOfflineTransactionHistories();
+                const queuedHistories = queuedItems.status === 'fulfilled'
+                    ? queuedItems.value
+                        .filter((q) => q.entity === 'transaction_histories' && q.action === 'create')
+                        .map((q) => q.payload || {})
+                    : [];
+                allHistories = [...serverHistories, ...queuedHistories];
+            }
+
+            const usedTxnIds = new Set<string>();
+            const usedRefs = new Set<string>();
+            for (const h of allHistories) {
+                if (h?.transaction_id != null && h.transaction_id !== '') {
+                    usedTxnIds.add(String(h.transaction_id).trim().toLowerCase());
+                }
+                if (h?.reference_no != null && h.reference_no !== '') {
+                    usedRefs.add(String(h.reference_no).trim().toLowerCase());
+                }
+            }
+
+            const seenTxnIds = new Set<string>();
+            const eligible = allTxns.filter((txn: any) => {
+                if (!txn || txn.id == null) return false;
+                const idKey = String(txn.id).trim().toLowerCase();
+                if (seenTxnIds.has(idKey)) return false;
+                seenTxnIds.add(idKey);
+
+                const refKey = txn.transaction_ref ? String(txn.transaction_ref).trim().toLowerCase() : '';
+                const prefixedIdKey = `txn-${idKey}`;
+                if (usedTxnIds.has(idKey) || usedRefs.has(idKey) || usedRefs.has(prefixedIdKey)) {
+                    return false;
+                }
+                if (refKey && (usedRefs.has(refKey) || usedTxnIds.has(refKey))) {
+                    return false;
+                }
+                return true;
+            });
+
+            setAvailableHistoryTransactions(eligible);
+        } catch (err) {
+            console.error('Failed to fetch available transactions for history:', err);
+        } finally {
+            setLoadingHistoryTransactions(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (showCreateHistoryModal) {
+            void fetchAvailableHistoryTransactions();
+        }
+    }, [showCreateHistoryModal, fetchAvailableHistoryTransactions]);
+
     const handleReferenceNoChange = async (val: string) => {
         setHistoryReferenceNo(val);
         if (historyFormErrors.historyReferenceNo) {
             setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
         }
+        if (!val.trim()) return;
+
+        const matchedLocal = availableHistoryTransactions.find(
+            (t) => String(t.id) === val || (t.transaction_ref && String(t.transaction_ref) === val)
+        );
+        if (matchedLocal) {
+            if (matchedLocal.amount !== undefined && matchedLocal.amount !== null) {
+                setHistoryAmount(String(matchedLocal.amount));
+            }
+            if (matchedLocal.status) {
+                const rawStatus = String(matchedLocal.status).toLowerCase();
+                const validStatus = ['completed', 'pending', 'refunded', 'rejected', 'approved', 'under_review'].includes(rawStatus)
+                    ? rawStatus
+                    : 'completed';
+                setHistoryStatus(validStatus);
+            }
+        }
+
         const cleaned = val.replace(/\D/g, '');
-        const numId = Number(cleaned || val.trim());
-        if (!isNaN(numId) && numId > 0) {
+        const numId = matchedLocal?.id ? Number(matchedLocal.id) : Number(cleaned || val.trim());
+        if (!shouldUseOfflineTransactions() && !isNaN(numId) && numId > 0) {
             try {
                 const res = await getTransactionByIdApi(numId);
                 if (res?.success && res?.data) {
@@ -1201,33 +1338,72 @@ export const TransactionHistoryPage: React.FC = () => {
             return;
         }
 
+        const selectedTxn = availableHistoryTransactions.find((t) => String(t.id) === historyReferenceNo.trim());
+        const parsedTxnId = selectedTxn
+            ? (Number(selectedTxn.id) || selectedTxn.id)
+            : historyReferenceNo.trim()
+                ? (Number(historyReferenceNo.replace(/\D/g, '')) || historyReferenceNo.trim())
+                : undefined;
+
+        const payload = {
+            event_type: historyEventType.trim() || 'Payment Received',
+            transaction_id: parsedTxnId,
+            reference_no: selectedTxn?.transaction_ref || historyReferenceNo.trim() || undefined,
+            description: historyDescription.trim(),
+            amount: Number(historyAmount) || 0,
+            status: historyStatus.trim() || 'completed',
+            source_module: historySourceModule.trim() || undefined,
+            source_id: historySourceId.trim() ? Number(historySourceId.trim()) : undefined,
+            event_date: historyEventDate || new Date().toISOString(),
+        };
+
+        const queueOfflineHistoryCreate = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                showToast('Offline session not authenticated. Please log in online first.', 'error');
+                return;
+            }
+            const localId = createTempHistoryId();
+            const optimisticRecord = {
+                ...payload,
+                id: localId,
+                _localId: localId,
+                created_at: new Date().toISOString(),
+            };
+            await saveOfflineTransactionHistories([optimisticRecord]);
+            await enqueueOfflineMutation({
+                entity: 'transaction_histories',
+                action: 'create',
+                apiKind: 'createTransactionHistory',
+                localId,
+                payload: payload as Record<string, unknown>,
+            });
+            showToast('Saved offline — will sync automatically when online', 'success');
+            setShowCreateHistoryModal(false);
+            resetHistoryForm();
+            void fetchTransactionHistories();
+            void fetchAvailableHistoryTransactions();
+        };
+
+        if (shouldUseOfflineTransactions()) {
+            await queueOfflineHistoryCreate();
+            return;
+        }
+
         setSubmittingCreateHistory(true);
         setHistoryFormErrors({});
 
         try {
-            const parsedTxnId = historyReferenceNo.trim()
-                ? (Number(historyReferenceNo.replace(/\D/g, '')) || historyReferenceNo.trim())
-                : undefined;
-
-            const payload = {
-                event_type: historyEventType.trim() || 'Payment Received',
-                transaction_id: parsedTxnId,
-                reference_no: historyReferenceNo.trim() || undefined,
-                description: historyDescription.trim(),
-                amount: Number(historyAmount) || 0,
-                status: historyStatus.trim() || 'completed',
-                source_module: historySourceModule.trim() || undefined,
-                source_id: historySourceId.trim() ? Number(historySourceId.trim()) : undefined,
-                event_date: historyEventDate || new Date().toISOString(),
-            };
-
             const res = await createTransactionHistoryApi(payload);
             if (res?.success) {
                 showToast(res?.message || 'Transaction history entry created successfully', 'success');
+                if (res?.data && res.data.id != null) {
+                    await saveOfflineTransactionHistories([res.data as unknown as Record<string, unknown>]).catch(() => undefined);
+                }
                 setShowCreateHistoryModal(false);
                 resetHistoryForm();
                 fetchTransactionHistories();
                 fetchSummary();
+                void fetchAvailableHistoryTransactions();
             } else {
                 const apiErr = extractApiError(res);
                 setHistoryFormErrors((prev) => ({
@@ -1238,14 +1414,18 @@ export const TransactionHistoryPage: React.FC = () => {
                 showToast(apiErr.message || 'Failed to create transaction history entry', 'error');
             }
         } catch (err: any) {
-            console.error('Failed to create transaction history entry:', err);
-            const apiErr = extractApiError(err);
-            setHistoryFormErrors((prev) => ({
-                ...prev,
-                apiError: apiErr.message,
-                ...(apiErr.fieldErrors || {}),
-            }));
-            showApiError(err, apiErr.message || 'An error occurred while creating transaction history entry');
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await queueOfflineHistoryCreate();
+            } else {
+                console.error('Failed to create transaction history entry:', err);
+                const apiErr = extractApiError(err);
+                setHistoryFormErrors((prev) => ({
+                    ...prev,
+                    apiError: apiErr.message,
+                    ...(apiErr.fieldErrors || {}),
+                }));
+                showApiError(err, apiErr.message || 'An error occurred while creating transaction history entry');
+            }
         } finally {
             setSubmittingCreateHistory(false);
         }
@@ -1564,31 +1744,172 @@ export const TransactionHistoryPage: React.FC = () => {
     }, [txnItems]);
 
     // ── Fetch Transaction History Audit Logs ─────────────────────────────
-    const fetchSummary = async () => {
+    const fetchSummary = useCallback(async () => {
+        const loadCachedSummary = () => {
+            if (!isOfflineScopeAuthenticated()) return;
+            const snap = readOfflinePageSnapshot<typeof summary>(OFFLINE_PAGE_IDS.transactionHistorySummary);
+            if (snap?.data) {
+                setSummary(snap.data);
+            }
+        };
+
+        if (shouldUseOfflineTransactions()) {
+            loadCachedSummary();
+            return;
+        }
+
         setLoadingSummary(true);
         try {
             const res = await getTransactionHistorySummaryApi();
             if (res?.success && res?.data) {
                 const data = res.data;
-                setSummary({
+                const nextSummary = {
                     total_income: Number(data.total_income) || 0,
                     total_expense: Number(data.total_expense) || 0,
                     net_cash_flow: Number(data.net_cash_flow) || 0,
                     total_refunds: Number(data.total_refunds) || 0,
                     total_receivables: Number(data.total_receivables) || 0,
                     event_counts: data.event_counts || {},
-                });
+                };
+                setSummary(nextSummary);
+                saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.transactionHistorySummary, nextSummary);
+            } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+                loadCachedSummary();
             }
         } catch (err) {
-            console.error('Failed to fetch transaction history summary:', err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                loadCachedSummary();
+            } else {
+                console.error('Failed to fetch transaction history summary:', err);
+            }
         } finally {
             setLoadingSummary(false);
         }
-    };
+    }, []);
+
+    const mapRawHistoryToFrontend = useCallback((item: any): AuditLogEntry => {
+        const rawId = item._localId ?? item.id;
+        return {
+            id: String(rawId),
+            eventType: normalizeEventType(item.event_type),
+            reference: item.reference_no || String(rawId),
+            description: item.description || '—',
+            amount: Number(item.amount) || 0,
+            status: normalizeStatus(item.status),
+            date: item.event_date || item.created_at || new Date().toISOString(),
+            actor: 'System',
+            meta: item.source_module ? `Module: ${item.source_module}` : '—',
+            relatedTo: item.source_module ? `${item.source_module}` : '—',
+            sourceId: item.source_id ? Number(item.source_id) : undefined,
+            sourceModule: item.source_module || undefined,
+            createdAt: item.created_at || undefined,
+            updatedAt: item.updated_at || undefined,
+            rawEventType: item.event_type,
+            rawStatus: item.status,
+            _offlineSyncStatus: item._offlineSyncStatus,
+            _offlineSyncError: item._offlineSyncError,
+            _requiresReconciliation: item._requiresReconciliation,
+        };
+    }, []);
+
+    const mergeHistoryWithQueue = useCallback(async (serverItems: any[]) => {
+        if (!isOfflineScopeAuthenticated()) return serverItems;
+        const queue = await readScopeSyncQueue();
+        const historyQueue = queue.filter((q) => q.entity === 'transaction_histories');
+
+        const statusById = new Map<string, { status: 'pending' | 'failed'; error?: string; requiresReconciliation?: boolean }>();
+        historyQueue.forEach((q) => {
+            if (q.action === 'create') {
+                statusById.set(String(q.localId), {
+                    status: q.status === 'failed' ? 'failed' : 'pending',
+                    error: q.error,
+                    requiresReconciliation: q.requiresReconciliation,
+                });
+            }
+        });
+
+        const merged = serverItems.map((item) => {
+            const key = String(item._localId ?? item.id);
+            const syncMeta = statusById.get(key);
+            return syncMeta
+                ? {
+                    ...item,
+                    _offlineSyncStatus: syncMeta.status,
+                    _offlineSyncError: syncMeta.error,
+                    _requiresReconciliation: syncMeta.requiresReconciliation,
+                }
+                : item;
+        });
+
+        const existingIds = new Set(merged.map((item) => String(item._localId ?? item.id)));
+        const localPending = historyQueue
+            .filter((q) => q.action === 'create' && !existingIds.has(String(q.localId)))
+            .map((q) => ({
+                ...(q.payload || {}),
+                id: q.localId,
+                _localId: q.localId,
+                created_at: new Date(q.createdAt).toISOString(),
+                _offlineSyncStatus: (q.status === 'failed' ? 'failed' : 'pending') as 'pending' | 'failed',
+                _offlineSyncError: q.error,
+                _requiresReconciliation: q.requiresReconciliation,
+            }));
+
+        return [...localPending, ...merged];
+    }, []);
+
+    const filterCachedHistoryEntries = useCallback((entries: AuditLogEntry[]) => {
+        const q = searchQuery.trim().toLowerCase();
+        return entries
+            .filter((e) => {
+                if (
+                    q &&
+                    !e.description.toLowerCase().includes(q) &&
+                    !e.reference.toLowerCase().includes(q) &&
+                    !(e.relatedTo && e.relatedTo.toLowerCase().includes(q))
+                ) {
+                    return false;
+                }
+                if (typeFilter !== 'All' && e.eventType !== typeFilter) return false;
+                if (statusFilter !== 'All' && e.status !== statusFilter) return false;
+                const entryDate = String(e.date || '').slice(0, 10);
+                if (startDate && (!entryDate || entryDate < startDate)) return false;
+                if (endDate && (!entryDate || entryDate > endDate)) return false;
+                return true;
+            })
+            .sort((a, b) => new Date(b.createdAt || b.date || 0).getTime() - new Date(a.createdAt || a.date || 0).getTime());
+    }, [searchQuery, typeFilter, statusFilter, startDate, endDate]);
 
     const fetchTransactionHistories = useCallback(async () => {
+        const loadOfflineHistories = async () => {
+            if (!isOfflineScopeAuthenticated()) {
+                setHistoryEntries([]);
+                setTotalHistoryItems(0);
+                setTotalHistoryPages(1);
+                return;
+            }
+            const cached = await readOfflineTransactionHistories();
+            const merged = await mergeHistoryWithQueue(cached);
+            const mapped = merged.map(mapRawHistoryToFrontend);
+            const filtered = filterCachedHistoryEntries(mapped);
+
+            const totalCount = filtered.length;
+            const size = historyPageSize || PAGE_SIZE;
+            const totalPages = Math.max(1, Math.ceil(totalCount / size));
+            const safePage = Math.min(Math.max(1, page), totalPages);
+            const start = (safePage - 1) * size;
+
+            setHistoryEntries(filtered.slice(start, start + size));
+            setTotalHistoryItems(totalCount);
+            setTotalHistoryPages(totalPages);
+        };
+
         setLoadingHistory(true);
         try {
+            if (shouldUseOfflineTransactions()) {
+                await loadOfflineHistories();
+                return;
+            }
+
             const res = await listTransactionHistoriesApi({
                 page: page,
                 size: PAGE_SIZE,
@@ -1598,83 +1919,101 @@ export const TransactionHistoryPage: React.FC = () => {
             if (res?.success && res?.data) {
                 const data = res.data;
                 const items = data.items || [];
-                const mapped = items.map((item: any) => {
-                    return {
-                        id: String(item.id),
-                        eventType: normalizeEventType(item.event_type),
-                        reference: item.reference_no || String(item.id),
-                        description: item.description || '—',
-                        amount: Number(item.amount) || 0,
-                        status: normalizeStatus(item.status),
-                        date: item.event_date || item.created_at || new Date().toISOString(),
-                        actor: 'System',
-                        meta: item.source_module ? `Module: ${item.source_module}` : '—',
-                        relatedTo: item.source_module ? `${item.source_module}` : '—',
-                        sourceId: item.source_id ? Number(item.source_id) : undefined,
-                        sourceModule: item.source_module || undefined,
-                        createdAt: item.created_at || undefined,
-                        updatedAt: item.updated_at || undefined,
-                        rawEventType: item.event_type,
-                        rawStatus: item.status,
-                    };
-                });
+                if (isBrowserOffline() && items.length === 0 && (data.total ?? 0) === 0 && isOfflineScopeAuthenticated()) {
+                    await loadOfflineHistories();
+                    return;
+                }
+                if (page === 1 && (data.total ?? items.length) <= items.length && items.length > 0) {
+                    await replaceOfflineTransactionHistories(items as unknown as Record<string, unknown>[]).catch(() => undefined);
+                } else if (items.length > 0) {
+                    await saveOfflineTransactionHistories(items as unknown as Record<string, unknown>[]).catch(() => undefined);
+                }
+
+                const merged = await mergeHistoryWithQueue(items);
+                const mapped = merged.map(mapRawHistoryToFrontend);
                 setHistoryEntries(mapped);
                 setTotalHistoryItems(data.total || 0);
                 setTotalHistoryPages(data.pages || 1);
                 if (data.size || (data as any).page_size) {
                     setHistoryPageSize(data.size || (data as any).page_size);
                 }
+            } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+                await loadOfflineHistories();
             }
         } catch (err) {
-            console.error('Failed to fetch transaction histories:', err);
+            if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+                await loadOfflineHistories();
+            } else {
+                console.error('Failed to fetch transaction histories:', err);
+            }
         } finally {
             setLoadingHistory(false);
         }
-    }, [page]);
+    }, [page, historyPageSize, mapRawHistoryToFrontend, mergeHistoryWithQueue, filterCachedHistoryEntries]);
 
     useEffect(() => {
         fetchSummary();
-    }, []);
+    }, [fetchSummary]);
 
     useEffect(() => {
         fetchTransactionHistories();
     }, [fetchTransactionHistories]);
 
+    useEffect(() => {
+        let wasOffline = isBrowserOffline();
+        const unsubNet = subscribeNetworkStatus((status) => {
+            if (status === 'offline') {
+                wasOffline = true;
+            } else if (status === 'online' && wasOffline) {
+                wasOffline = false;
+                if (activeTab === 'history') {
+                    void fetchSummary();
+                    void fetchTransactionHistories();
+                }
+            }
+        });
+        const unsubSync = subscribeOfflineSyncResult((event) => {
+            if (event.entity === 'transaction_histories') {
+                if (!event.success && event.error) {
+                    showToast(event.error, 'error');
+                }
+                void fetchSummary();
+                void fetchTransactionHistories();
+            }
+        });
+        return () => {
+            unsubNet();
+            unsubSync();
+        };
+    }, [activeTab, fetchSummary, fetchTransactionHistories]);
+
     const handleViewDetail = async (entry: AuditLogEntry) => {
         setSelectedEntry(entry);
+        if (shouldUseOfflineTransactions() || isTempHistoryId(entry.id)) {
+            return;
+        }
         setLoadingDetail(true);
         try {
             const res = await getAuditHistoryByIdApi(entry.id);
             if (res?.success && res?.data) {
                 const item = res.data;
-                setSelectedEntry({
-                    id: String(item.id),
-                    eventType: normalizeEventType(item.event_type),
-                    reference: item.reference_no || String(item.id),
-                    description: item.description || '—',
-                    amount: Number(item.amount) || 0,
-                    status: normalizeStatus(item.status),
-                    date: item.event_date || item.created_at || new Date().toISOString(),
-                    actor: 'System',
-                    meta: item.source_module ? `Module: ${item.source_module}` : '—',
-                    relatedTo: item.source_module ? `${item.source_module}` : '—',
-                    sourceId: item.source_id ? Number(item.source_id) : undefined,
-                    sourceModule: item.source_module || undefined,
-                    createdAt: item.created_at || undefined,
-                    updatedAt: item.updated_at || undefined,
-                    rawEventType: item.event_type,
-                    rawStatus: item.status,
-                });
+                setSelectedEntry(mapRawHistoryToFrontend(item));
             }
         } catch (err) {
-            console.error('Failed to fetch transaction detail by ID:', err);
-            showApiError(err, 'Failed to load transaction details.');
+            if (!isOfflineOrNetworkFailure(err)) {
+                console.error('Failed to fetch transaction detail by ID:', err);
+                showApiError(err, 'Failed to load transaction details.');
+            }
         } finally {
             setLoadingDetail(false);
         }
     };
 
     const handleDeleteTransaction = async (txnId: number, auditId: string) => {
+        if (shouldUseOfflineTransactions()) {
+            showToast('Deleting a financial transaction requires an internet connection.', 'error');
+            return;
+        }
         if (!window.confirm('Are you sure you want to delete this transaction?')) {
             return;
         }
@@ -1743,6 +2082,9 @@ export const TransactionHistoryPage: React.FC = () => {
             }
             await fetchTransactions();
         } else {
+            if (!isBrowserOffline() && hasApiAccessToken()) {
+                await drainOfflineSyncQueue();
+            }
             await Promise.all([fetchSummary(), fetchTransactionHistories()]);
         }
         showToast('Data refreshed', 'success');
@@ -2996,11 +3338,52 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     {formatCurrency(entry.amount)}
                                                 </td>
                                                 <td className="py-3 px-3">
-                                                    <span
-                                                        className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider whitespace-nowrap ${STATUS_COLORS[entry.status]}`}
-                                                    >
-                                                        {entry.status}
-                                                    </span>
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span
+                                                            className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider whitespace-nowrap ${STATUS_COLORS[entry.status]}`}
+                                                        >
+                                                            {entry.status}
+                                                        </span>
+                                                        {entry._requiresReconciliation ? (
+                                                            <span
+                                                                title={entry._offlineSyncError || 'Uncertain server response; manual reconciliation required'}
+                                                                className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                            >
+                                                                Needs Reconciliation
+                                                            </span>
+                                                        ) : (
+                                                            <>
+                                                                {entry._offlineSyncStatus === 'pending' && (
+                                                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
+                                                                        Pending Sync
+                                                                    </span>
+                                                                )}
+                                                                {entry._offlineSyncStatus === 'failed' && (
+                                                                    <span
+                                                                        title={entry._offlineSyncError || 'Synchronization failed'}
+                                                                        className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                                                    >
+                                                                        Sync Failed
+                                                                    </span>
+                                                                )}
+                                                                {entry._offlineSyncStatus === 'failed' && !shouldUseOfflineTransactions() && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={async () => {
+                                                                            const retried = await retryFailedOfflineEntity('transaction_histories', entry.id);
+                                                                            if (!retried) {
+                                                                                showToast('Unable to retry sync right now.', 'error');
+                                                                            }
+                                                                        }}
+                                                                        title={entry._offlineSyncError || 'Retry synchronization'}
+                                                                        className="inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 cursor-pointer"
+                                                                    >
+                                                                        Retry
+                                                                    </button>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="py-3 px-3 text-right whitespace-nowrap">
                                                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -3116,19 +3499,33 @@ export const TransactionHistoryPage: React.FC = () => {
                                         <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Transaction ID / Reference No
                                         </label>
-                                        <input
+                                        <select
                                             id="create-history-transaction-id"
-                                            type="text"
                                             value={historyReferenceNo}
                                             onChange={(e) => handleReferenceNoChange(e.target.value)}
-                                            placeholder="e.g. 101 or TXN-101"
+                                            disabled={loadingHistoryTransactions}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
                                                 ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
                                                 : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
-                                        />
+                                        >
+                                            <option value="">
+                                                {loadingHistoryTransactions
+                                                    ? 'Loading transactions...'
+                                                    : availableHistoryTransactions.length === 0
+                                                        ? 'No transactions without history available'
+                                                        : 'Select Transaction ID'}
+                                            </option>
+                                            {availableHistoryTransactions.map((txn) => (
+                                                <option key={txn.id} value={String(txn.id)}>
+                                                    {txn.transaction_ref || `TXN-${txn.id}`}
+                                                    {txn.amount != null ? ` — ₹${Number(txn.amount).toLocaleString('en-IN')}` : ''}
+                                                    {txn.status ? ` (${txn.status})` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
                                         <p className="text-[11px] text-neutral-400 mt-1">
-                                            Entering a valid Transaction ID auto-fetches Amount &amp; Status.
+                                            Selecting a Transaction ID auto-fetches Amount &amp; Status.
                                         </p>
                                         {historyFormErrors.historyReferenceNo && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
