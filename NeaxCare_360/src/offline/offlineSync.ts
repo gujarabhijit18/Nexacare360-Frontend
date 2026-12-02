@@ -13,6 +13,7 @@ import {
   deleteOfflinePatient,
   deleteOfflinePrescription,
   deleteOfflineTransaction,
+  deleteOfflineTransactionHistory,
   deleteSyncQueueItem,
   putSyncQueueItem,
   readOfflineExpenses,
@@ -26,6 +27,7 @@ import {
   saveOfflineExpenseVendors,
   saveOfflineExpenses,
   saveOfflineTransactions,
+  saveOfflineTransactionHistories,
   saveOfflineLabOrders,
   saveOfflineMedicalRecordFile,
   saveOfflineMedicalRecords,
@@ -43,6 +45,7 @@ import {
   isTempMedicalRecordId,
   isTempPrescriptionId,
   isTempTransactionId,
+  isTempHistoryId,
   isTempVendorId,
   payloadToFormData,
 } from './offlineIds';
@@ -994,6 +997,76 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       }
       await deleteOfflineTransaction(item.localId);
       await deleteOfflineTransaction(targetId);
+      return;
+    }
+  }
+
+  if (item.entity === 'transaction_histories') {
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempHistoryId(targetId)) {
+        await deleteOfflineTransactionHistory(item.localId);
+        return;
+      }
+
+      let resolvedTransactionId = payload.transaction_id;
+      if (resolvedTransactionId != null && isTempTransactionId(String(resolvedTransactionId))) {
+        const mappedTxnId = await resolveOfflineServerId('transactions', String(resolvedTransactionId));
+        if (isTempTransactionId(mappedTxnId)) {
+          throw new Error('Linked transaction is waiting for initial creation sync');
+        }
+        resolvedTransactionId = Number(mappedTxnId) || mappedTxnId;
+      }
+
+      const apiPayload: Record<string, unknown> = {
+        event_type: String(payload.event_type || 'Payment Received'),
+        ...(resolvedTransactionId !== undefined && resolvedTransactionId !== null && resolvedTransactionId !== ''
+          ? { transaction_id: resolvedTransactionId }
+          : {}),
+        ...(payload.reference_no ? { reference_no: String(payload.reference_no) } : {}),
+        description: String(payload.description || ''),
+        amount: Number(payload.amount) || 0,
+        status: String(payload.status || 'completed'),
+        ...(payload.source_module ? { source_module: String(payload.source_module) } : {}),
+        ...(payload.source_id !== undefined && payload.source_id !== null && payload.source_id !== ''
+          ? { source_id: Number(payload.source_id) }
+          : {}),
+        event_date: String(payload.event_date || new Date().toISOString()),
+      };
+
+      let res: any;
+      try {
+        res = await api.createTransactionHistoryApi(apiPayload as any);
+      } catch (err: any) {
+        const status = err?.response?.status ?? err?.status;
+        if (typeof status === 'number' && status >= 400 && status < 500) {
+          throw err;
+        }
+        const uncertainErr = new Error(
+          err?.message || 'Transaction history create outcome is uncertain; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to create transaction history entry on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempHistoryId(serverId)) {
+        const uncertainErr = new Error(
+          'Server did not return a valid history ID; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      item.serverId = serverId;
+      item.requiresReconciliation = false;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('transaction_histories', item.localId, serverId);
+      await deleteOfflineTransactionHistory(item.localId);
+      const created = res?.data || { ...apiPayload, id: Number(serverId) || serverId };
+      await saveOfflineTransactionHistories([{ ...created, id: Number(serverId) || created.id }]);
       return;
     }
   }

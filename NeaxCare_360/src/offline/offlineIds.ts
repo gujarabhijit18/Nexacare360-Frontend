@@ -40,6 +40,10 @@ export function isTempTransactionId(id: string | number | null | undefined): boo
   return String(id || '').startsWith('tmp_txn_');
 }
 
+export function isTempHistoryId(id: string | number | null | undefined): boolean {
+  return String(id || '').startsWith('tmp_hist_');
+}
+
 export function createTempPatientId(): number {
   return -Date.now();
 }
@@ -74,6 +78,10 @@ export function createTempVendorId(): string {
 
 export function createTempTransactionId(): string {
   return `tmp_txn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createTempHistoryId(): string {
+  return `tmp_hist_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function isTempDischargeId(id: string | number | null | undefined): boolean {
