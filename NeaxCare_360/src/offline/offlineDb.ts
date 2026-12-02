@@ -879,6 +879,18 @@ export const replaceOfflineBills = (records: Record<string, unknown>[]) =>
 export const readOfflineBills = () =>
   readScopedEntityRecords<Record<string, any>>('bills');
 
+export async function deleteOfflineBill(recordId: string | number): Promise<void> {
+  const scope = getOfflineDataScope();
+  if (!isOfflineScopeAuthenticated(scope)) return;
+  try {
+    const db = await getOfflineDb();
+    if (!db) return;
+    await db.delete('bills', makeOfflineRecordKey(scope.key, recordId));
+  } catch (err) {
+    console.warn('Failed to delete cached bill:', err);
+  }
+}
+
 export async function deleteOfflineTransaction(recordId: string | number): Promise<void> {
   const scope = getOfflineDataScope();
   if (!isOfflineScopeAuthenticated(scope)) return;

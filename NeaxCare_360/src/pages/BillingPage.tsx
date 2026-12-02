@@ -92,7 +92,33 @@ import {
   getPatientByIdApi,
   getApiErrorMessage,
   listAppointmentsApi,
+  hasApiAccessToken,
 } from '@/api/api';
+import {
+  isBrowserOffline,
+  isNetworkFailureError,
+  subscribeNetworkStatus,
+} from '@/utils/networkConnectivity';
+import {
+  saveOfflineBills,
+  replaceOfflineBills,
+  readOfflineBills,
+  deleteOfflineBill,
+  readOfflinePatients,
+  readOfflineAppointments,
+  readScopeSyncQueue,
+  enqueueOfflineMutation,
+  drainOfflineSyncQueue,
+  retryFailedOfflineEntity,
+  subscribeOfflineSyncResult,
+  isOfflineScopeAuthenticated,
+  isOfflineVerifiedMode,
+  createTempBillId,
+  isTempBillId,
+  OFFLINE_PAGE_IDS,
+  saveOfflinePageSnapshot,
+  readOfflinePageSnapshot,
+} from '@/offline';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -131,6 +157,10 @@ interface BillItem {
 
 interface Bill {
   id: string | number;
+  _localId?: string;
+  _offlineSyncStatus?: 'pending' | 'failed';
+  _offlineSyncError?: string;
+  _requiresReconciliation?: boolean;
   bill_number?: string;
   billNumber?: string;
   bill_id?: string;
@@ -782,21 +812,54 @@ export const BillingPage: React.FC = () => {
   };
 
   // Fetch Patients List for Create dropdown dynamically aggregating registered patients, completed appointments, and past bills
+  const isOfflineOrNetworkFailure = (err?: unknown): boolean =>
+    isBrowserOffline() || isNetworkFailureError(err);
+
+  const shouldUseOfflineBilling = (): boolean =>
+    isOfflineScopeAuthenticated() &&
+    (isBrowserOffline() || isOfflineVerifiedMode() || !hasApiAccessToken());
+
   const fetchPatients = async () => {
     setLoadingPatients(true);
     try {
-      const [patientsRes, apptsRes, billsRes] = await Promise.all([
-        listPatientsApi({ page: 1, size: 1000 }).catch(() => null),
-        listAppointmentsApi({ page: 1, size: 1000 }).catch(() => null),
-        listBillsApi({ page: 1, size: 1000 }).catch(() => null),
-      ]);
+      let patientsData: any[] = [];
+      let apptsData: any[] = [];
+      let billsData: any[] = [];
 
-      const rawPatients = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
-      const patientsData = Array.isArray(rawPatients)
-        ? rawPatients.filter((p: any) => !p.is_deleted && !p.deleted && String(p.status || '').toLowerCase() !== 'deleted')
-        : [];
-      const apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
-      const billsData = billsRes?.data?.items ?? (billsRes as any)?.items ?? (Array.isArray(billsRes?.data) ? billsRes.data : (Array.isArray(billsRes) ? billsRes : []));
+      if (shouldUseOfflineBilling()) {
+        const [cachedPatients, cachedAppts, cachedBills] = await Promise.all([
+          readOfflinePatients(),
+          readOfflineAppointments(),
+          readOfflineBills(),
+        ]);
+        patientsData = cachedPatients.filter((p: any) => !p.is_deleted && !p.deleted && String(p.status || '').toLowerCase() !== 'deleted');
+        apptsData = cachedAppts;
+        billsData = cachedBills;
+      } else {
+        const [patientsRes, apptsRes, billsRes] = await Promise.all([
+          listPatientsApi({ page: 1, size: 1000 }).catch(() => null),
+          listAppointmentsApi({ page: 1, size: 1000 }).catch(() => null),
+          listBillsApi({ page: 1, size: 1000 }).catch(() => null),
+        ]);
+
+        const rawPatients = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
+        patientsData = Array.isArray(rawPatients)
+          ? rawPatients.filter((p: any) => !p.is_deleted && !p.deleted && String(p.status || '').toLowerCase() !== 'deleted')
+          : [];
+        apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
+        billsData = billsRes?.data?.items ?? (billsRes as any)?.items ?? (Array.isArray(billsRes?.data) ? billsRes.data : (Array.isArray(billsRes) ? billsRes : []));
+
+        if (patientsData.length === 0 && apptsData.length === 0 && billsData.length === 0 && isBrowserOffline() && isOfflineScopeAuthenticated()) {
+          const [cachedPatients, cachedAppts, cachedBills] = await Promise.all([
+            readOfflinePatients(),
+            readOfflineAppointments(),
+            readOfflineBills(),
+          ]);
+          patientsData = cachedPatients;
+          apptsData = cachedAppts;
+          billsData = cachedBills;
+        }
+      }
 
       const combinedBills = [...(Array.isArray(billsData) ? billsData : []), ...(Array.isArray(bills) ? bills : [])];
 
@@ -944,16 +1007,152 @@ export const BillingPage: React.FC = () => {
 
   // Fetch Revenue Summary
   const fetchRevenueSummary = useCallback(async () => {
+    const loadCachedSummary = () => {
+      if (!isOfflineScopeAuthenticated()) return;
+      const snap = readOfflinePageSnapshot<{ revenueSummary?: any }>(OFFLINE_PAGE_IDS.billingDashboard);
+      if (snap?.data?.revenueSummary) {
+        setRevenueSummary(snap.data.revenueSummary);
+      }
+    };
+
+    if (shouldUseOfflineBilling()) {
+      loadCachedSummary();
+      return;
+    }
+
     setLoadingSummary(true);
     try {
       const res = await getRevenueSummaryApi();
-      setRevenueSummary(res?.data ?? res);
+      const summaryData = res?.data ?? res;
+      setRevenueSummary(summaryData);
+      if (summaryData) {
+        const existingSnap = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingDashboard)?.data || {};
+        saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingDashboard, { ...existingSnap, revenueSummary: summaryData });
+      }
     } catch (err) {
-      console.error('Error fetching revenue summary:', err);
+      if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+        loadCachedSummary();
+      } else {
+        console.error('Error fetching revenue summary:', err);
+      }
     } finally {
       setLoadingSummary(false);
     }
   }, []);
+
+  const mergeBillsWithQueue = useCallback(async (serverBills: any[]) => {
+    if (!isOfflineScopeAuthenticated()) return serverBills;
+    const queue = await readScopeSyncQueue();
+    const billQueue = queue.filter((q) => q.entity === 'bills');
+
+    const deletedIds = new Set(
+      billQueue.filter((q) => q.action === 'delete').map((q) => String(q.localId))
+    );
+
+    const statusById = new Map<string, { status: 'pending' | 'failed'; error?: string; requiresReconciliation?: boolean }>();
+    const updatesById = new Map<string, Record<string, unknown>>();
+
+    billQueue.forEach((q) => {
+      const idKey = String(q.localId);
+      if (q.action === 'create' || q.action === 'update') {
+        statusById.set(idKey, {
+          status: q.status === 'failed' ? 'failed' : 'pending',
+          error: q.error,
+          requiresReconciliation: q.requiresReconciliation,
+        });
+      }
+      if (q.action === 'update' && q.payload) {
+        updatesById.set(idKey, q.payload);
+      }
+    });
+
+    const merged = serverBills
+      .filter((b) => !deletedIds.has(String(b._localId ?? b.id)))
+      .map((b) => {
+        const key = String(b._localId ?? b.id);
+        const upd = updatesById.get(key);
+        const syncMeta = statusById.get(key);
+        return {
+          ...b,
+          ...(upd || {}),
+          ...(syncMeta
+            ? {
+                _offlineSyncStatus: syncMeta.status,
+                _offlineSyncError: syncMeta.error,
+                _requiresReconciliation: syncMeta.requiresReconciliation,
+              }
+            : {}),
+        };
+      });
+
+    const existingIds = new Set(merged.map((b) => String(b._localId ?? b.id)));
+    const localPending = billQueue
+      .filter((q) => q.action === 'create' && !existingIds.has(String(q.localId)) && !deletedIds.has(String(q.localId)))
+      .map((q) => {
+        const p = q.payload || {};
+        return {
+          ...p,
+          id: q.localId,
+          _localId: q.localId,
+          bill_number: (p.bill_number as string) || q.localId,
+          created_at: (p.created_at as string) || new Date(q.createdAt).toISOString(),
+          _offlineSyncStatus: (q.status === 'failed' ? 'failed' : 'pending') as 'pending' | 'failed',
+          _offlineSyncError: q.error,
+          _requiresReconciliation: q.requiresReconciliation,
+        };
+      });
+
+    return [...localPending, ...merged];
+  }, []);
+
+  const filterAndPaginateCachedBills = useCallback((allBills: any[]) => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = allBills.filter((b) => {
+      if (q) {
+        const billNum = String(b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? b.id ?? '').toLowerCase();
+        const patName = String(b.patient_name ?? b.patientName ?? b.patient?.name ?? '').toLowerCase();
+        if (!billNum.includes(q) && !patName.includes(q)) return false;
+      }
+      if (statusFilter !== 'All') {
+        const st = String(b.status ?? b.payment_status ?? b.paymentStatus ?? 'Pending').toLowerCase();
+        if (st !== statusFilter.toLowerCase()) return false;
+      }
+      if (billTypeFilter !== 'All') {
+        const itemType = String(b.bill_type ?? b.billType ?? b.items?.[0]?.item_type ?? b.items?.[0]?.itemType ?? '').toLowerCase();
+        if (itemType !== billTypeFilter.toLowerCase()) return false;
+      }
+      if (startDate || endDate) {
+        const rawDate = String(
+          dateFilterType === 'due_date'
+            ? (b.due_date ?? b.dueDate ?? '')
+            : (b.created_at ?? b.createdAt ?? '')
+        ).slice(0, 10);
+        if (startDate && (!rawDate || rawDate < startDate)) return false;
+        if (endDate && (!rawDate || rawDate > endDate)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      const dir = sortOrder === 'asc' ? 1 : -1;
+      if (sortBy === 'total_amount') {
+        return ((Number(a.total_amount ?? a.totalAmount ?? 0)) - (Number(b.total_amount ?? b.totalAmount ?? 0))) * dir;
+      }
+      const dateA = new Date(a[sortBy] ?? a.created_at ?? a.createdAt ?? 0).getTime();
+      const dateB = new Date(b[sortBy] ?? b.created_at ?? b.createdAt ?? 0).getTime();
+      return (dateA - dateB) * dir;
+    });
+
+    const totalCount = filtered.length;
+    const pages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const safePage = Math.min(Math.max(1, page), pages);
+    const start = (safePage - 1) * pageSize;
+    return {
+      items: filtered.slice(start, start + pageSize),
+      totalCount,
+      pages,
+    };
+  }, [searchQuery, statusFilter, billTypeFilter, startDate, endDate, dateFilterType, sortBy, sortOrder, page, pageSize]);
 
   // Fetch Bills List
   const fetchBills = useCallback(async () => {
@@ -964,10 +1163,31 @@ export const BillingPage: React.FC = () => {
       return;
     }
 
+    const loadOfflineBills = async () => {
+      if (!isOfflineScopeAuthenticated()) {
+        setBills([]);
+        setTotalBills(0);
+        setTotalPages(1);
+        return;
+      }
+      const cached = await readOfflineBills();
+      const merged = await mergeBillsWithQueue(cached);
+      const { items, totalCount, pages } = filterAndPaginateCachedBills(merged);
+      setBills(items);
+      setTotalBills(totalCount);
+      setTotalPages(pages);
+      setErrorBills(null);
+    };
+
     setDateRangeError(null);
     setLoadingBills(true);
     setErrorBills(null);
     try {
+      if (shouldUseOfflineBilling()) {
+        await loadOfflineBills();
+        return;
+      }
+
       const params: any = {
         page,
         size: pageSize,
@@ -1001,39 +1221,72 @@ export const BillingPage: React.FC = () => {
       const res = await listBillsApi(params);
       const data = res?.data ?? res;
       if (data && Array.isArray(data.items)) {
-        setBills(data.items);
-        setTotalBills(data.total ?? data.items.length);
-        setTotalPages(data.pages ?? Math.ceil((data.total ?? data.items.length) / pageSize));
+        const isUnfilteredFirstPage =
+          !searchQuery.trim() &&
+          statusFilter === 'All' &&
+          billTypeFilter === 'All' &&
+          !startDate &&
+          !endDate &&
+          page === 1 &&
+          (data.total ?? data.items.length) <= data.items.length;
+
+        if (isUnfilteredFirstPage && data.items.length > 0) {
+          await replaceOfflineBills(data.items).catch(() => undefined);
+        } else if (data.items.length > 0) {
+          await saveOfflineBills(data.items).catch(() => undefined);
+        }
+
+        const merged = await mergeBillsWithQueue(data.items);
+        setBills(merged);
+        setTotalBills(data.total ?? merged.length);
+        setTotalPages(data.pages ?? Math.ceil((data.total ?? merged.length) / pageSize));
       } else if (Array.isArray(data)) {
-        setBills(data);
-        setTotalBills(data.length);
-        setTotalPages(Math.ceil(data.length / pageSize));
+        if (data.length > 0) {
+          await saveOfflineBills(data).catch(() => undefined);
+        }
+        const merged = await mergeBillsWithQueue(data);
+        setBills(merged);
+        setTotalBills(merged.length);
+        setTotalPages(Math.ceil(merged.length / pageSize));
+      } else if (isBrowserOffline() && isOfflineScopeAuthenticated()) {
+        await loadOfflineBills();
       } else {
         setBills([]);
         setTotalBills(0);
         setTotalPages(1);
       }
     } catch (err) {
-      setErrorBills(getApiErrorMessage(err));
+      if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+        await loadOfflineBills();
+      } else {
+        setErrorBills(getApiErrorMessage(err));
+      }
     } finally {
       setLoadingBills(false);
     }
-  }, [page, pageSize, searchQuery, statusFilter, billTypeFilter, startDate, endDate, dateFilterType, sortBy, sortOrder]);
+  }, [page, pageSize, searchQuery, statusFilter, billTypeFilter, startDate, endDate, dateFilterType, sortBy, sortOrder, mergeBillsWithQueue, filterAndPaginateCachedBills]);
 
   // Fetch Selected Bill Detail
   const fetchBillDetail = useCallback(async (billId: string) => {
+    const localBill = bills.find(b => {
+      const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
+      return String(bNum) === String(billId);
+    }) || pendingPayments.find(b => {
+      const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
+      return String(bNum) === String(billId);
+    });
+
+    const internalId = localBill ? localBill.id : billId;
+
+    if (shouldUseOfflineBilling() || isTempBillId(internalId) || isTempBillId(billId)) {
+      if (localBill) {
+        setSelectedBillDetail(localBill);
+      }
+      return;
+    }
+
     setLoadingDetail(true);
     try {
-      const localBill = bills.find(b => {
-        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
-        return String(bNum) === String(billId);
-      }) || pendingPayments.find(b => {
-        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
-        return String(bNum) === String(billId);
-      });
-
-      const internalId = localBill ? localBill.id : billId;
-
       let res: any;
       if (String(billId).startsWith('PHR-') || String(billId).startsWith('REC-')) {
         const { getInvoiceByIdApi } = await import('@/api/api');
@@ -1067,8 +1320,12 @@ export const BillingPage: React.FC = () => {
         setSelectedBillDetail(localBill);
       }
     } catch (err) {
-      showApiError(err, 'Error loading bill details.');
-      setSelectedBillId(null);
+      if (isOfflineOrNetworkFailure(err) && localBill) {
+        setSelectedBillDetail(localBill);
+      } else {
+        showApiError(err, 'Error loading bill details.');
+        setSelectedBillId(null);
+      }
     } finally {
       setLoadingDetail(false);
     }
@@ -1076,6 +1333,33 @@ export const BillingPage: React.FC = () => {
 
   // Fetch Reports Data based on active filter or tab
   const fetchReports = useCallback(async () => {
+    const loadCachedReports = () => {
+      if (!isOfflineScopeAuthenticated()) return;
+      const dashSnap = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingDashboard)?.data;
+      const repSnap = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingReports)?.data;
+      if (dashSnap) {
+        if (dashSnap.dailyReport) setDailyReport(dashSnap.dailyReport);
+        if (dashSnap.monthlyReport) setMonthlyReport(dashSnap.monthlyReport);
+        if (dashSnap.yearlyReport) setYearlyReport(dashSnap.yearlyReport);
+      }
+      if (repSnap) {
+        if (repSnap.dailyReport) setDailyReport(repSnap.dailyReport);
+        if (repSnap.monthlyReport) setMonthlyReport(repSnap.monthlyReport);
+        if (repSnap.yearlyReport) setYearlyReport(repSnap.yearlyReport);
+        if (Array.isArray(repSnap.pendingPayments)) {
+          setPendingPayments(repSnap.pendingPayments);
+          setPendingTotalItems(repSnap.pendingTotalItems ?? repSnap.pendingPayments.length);
+          setPendingPageSize(repSnap.pendingPageSize ?? 10);
+          setPendingTotalPages(repSnap.pendingTotalPages ?? 1);
+        }
+      }
+    };
+
+    if (shouldUseOfflineBilling()) {
+      loadCachedReports();
+      return;
+    }
+
     setLoadingReports(true);
     try {
       if (activeTab === 'dashboard') {
@@ -1085,8 +1369,11 @@ export const BillingPage: React.FC = () => {
             const data = dailyRes?.data ?? dailyRes;
             const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
             setDailyReport(inner);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingDashboard)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingDashboard, { ...existing, dailyReport: inner });
           } catch (e) {
-            console.warn('Daily report fetch error:', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Daily report fetch error:', e);
           }
         } else if (dashboardTimeFilter === 'monthly') {
           try {
@@ -1094,8 +1381,11 @@ export const BillingPage: React.FC = () => {
             const data = monthlyRes?.data ?? monthlyRes;
             const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
             setMonthlyReport(inner);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingDashboard)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingDashboard, { ...existing, monthlyReport: inner });
           } catch (e) {
-            console.warn('Monthly report fetch error (falling back to summary):', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Monthly report fetch error (falling back to summary):', e);
           }
         } else if (dashboardTimeFilter === 'yearly') {
           try {
@@ -1103,8 +1393,11 @@ export const BillingPage: React.FC = () => {
             const data = yearlyRes?.data ?? yearlyRes;
             const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
             setYearlyReport(inner);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingDashboard)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingDashboard, { ...existing, yearlyReport: inner });
           } catch (e) {
-            console.warn('Yearly report fetch error (falling back to summary):', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Yearly report fetch error (falling back to summary):', e);
           }
         }
       } else {
@@ -1124,17 +1417,24 @@ export const BillingPage: React.FC = () => {
             const data = dailyRes?.data ?? dailyRes;
             const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
             setDailyReport(inner);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingReports)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingReports, { ...existing, dailyReport: inner });
           } catch (e) {
-            console.warn('Daily report fetch error:', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Daily report fetch error:', e);
           }
         }
 
         if (reportsTab === 'monthly') {
           try {
             const res = await getMonthlyReportApi({ month: monthlyMonth, year: monthlyYear });
-            setMonthlyReport(res?.data ?? res);
+            const monthlyData = res?.data ?? res;
+            setMonthlyReport(monthlyData);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingReports)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingReports, { ...existing, monthlyReport: monthlyData });
           } catch (e) {
-            console.warn('Monthly report fetch error:', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Monthly report fetch error:', e);
           }
         } else if (reportsTab === 'yearly') {
           try {
@@ -1142,8 +1442,11 @@ export const BillingPage: React.FC = () => {
             const data = res?.data ?? res;
             const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
             setYearlyReport(inner);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingReports)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingReports, { ...existing, yearlyReport: inner });
           } catch (e) {
-            console.warn('Yearly report fetch error:', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Yearly report fetch error:', e);
           }
         } else if (reportsTab === 'pending') {
           try {
@@ -1167,13 +1470,23 @@ export const BillingPage: React.FC = () => {
             setPendingTotalItems(total);
             setPendingPageSize(size);
             setPendingTotalPages(pages || 1);
+            const existing = readOfflinePageSnapshot<Record<string, any>>(OFFLINE_PAGE_IDS.billingReports)?.data || {};
+            saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.billingReports, {
+              ...existing,
+              pendingPayments: items,
+              pendingTotalItems: total,
+              pendingPageSize: size,
+              pendingTotalPages: pages || 1,
+            });
           } catch (e) {
-            console.warn('Pending payments fetch error:', e);
+            if (isOfflineOrNetworkFailure(e)) loadCachedReports();
+            else console.warn('Pending payments fetch error:', e);
           }
         }
       }
     } catch (err) {
-      console.error('Error fetching reports:', err);
+      if (isOfflineOrNetworkFailure(err)) loadCachedReports();
+      else console.error('Error fetching reports:', err);
     } finally {
       setLoadingReports(false);
     }
@@ -1262,6 +1575,35 @@ export const BillingPage: React.FC = () => {
   useEffect(() => {
     fetchReports();
   }, [fetchReports]);
+
+  useEffect(() => {
+    let wasOffline = isBrowserOffline();
+    const unsubNet = subscribeNetworkStatus((status) => {
+      if (status === 'offline') {
+        wasOffline = true;
+      } else if (status === 'online' && wasOffline) {
+        wasOffline = false;
+        void fetchRevenueSummary();
+        void fetchBills();
+        void fetchReports();
+        void fetchPatients();
+      }
+    });
+    const unsubSync = subscribeOfflineSyncResult((event) => {
+      if (event.entity === 'bills') {
+        if (!event.success && event.error) {
+          triggerToast(event.error, 'error');
+        }
+        void fetchBills();
+        void fetchRevenueSummary();
+        void fetchReports();
+      }
+    });
+    return () => {
+      unsubNet();
+      unsubSync();
+    };
+  }, [fetchBills, fetchRevenueSummary, fetchReports]);
 
   // Sync edit modal fields when bill detail is loaded
   const syncEditFormFromDetail = useCallback((bill: Bill | null) => {
@@ -1850,12 +2192,57 @@ export const BillingPage: React.FC = () => {
         })),
       };
 
+      const queueOfflineBillCreate = async () => {
+        if (!isOfflineScopeAuthenticated()) {
+          triggerToast('Offline session not authenticated. Please log in online first.', 'error');
+          return;
+        }
+        const localId = createTempBillId();
+        const gstAmt = newBillItems.reduce(
+          (sum, item) => sum + Number(item.quantity) * Number(item.unit_price) * (Number(item.gst_rate ?? newBillGstRate ?? 0) / 100),
+          0
+        );
+        const totalAmt = Math.max(0, subtotal - discountAmount + gstAmt);
+        const optimisticBill = {
+          ...payload,
+          id: localId,
+          _localId: localId,
+          bill_number: localId,
+          patient_name: selectedPatientObj?.name || '',
+          total_amount: totalAmt,
+          paid_amount: 0,
+          balance_amount: totalAmt,
+          status: 'Pending',
+          payment_status: 'Pending',
+        };
+        await saveOfflineBills([optimisticBill]);
+        await enqueueOfflineMutation({
+          entity: 'bills',
+          action: 'create',
+          apiKind: 'createBill',
+          localId,
+          payload,
+        });
+        triggerToast('Bill saved offline — will sync automatically when online', 'success');
+        setShowCreateModal(false);
+        resetAndRefresh();
+      };
+
+      if (shouldUseOfflineBilling()) {
+        await queueOfflineBillCreate();
+        return;
+      }
+
       try {
         await createBillApi(payload);
         triggerToast('Bill generated successfully!', 'success');
         setShowCreateModal(false);
         resetAndRefresh();
       } catch (firstErr: any) {
+        if (isOfflineOrNetworkFailure(firstErr) && isOfflineScopeAuthenticated()) {
+          await queueOfflineBillCreate();
+          return;
+        }
         const errMsg = getApiErrorMessage(firstErr);
 
         if ((/completed/i.test(errMsg) || /appointment/i.test(errMsg)) && finalApptId) {
@@ -1941,34 +2328,37 @@ export const BillingPage: React.FC = () => {
       };
 
       const internalId = selectedBillDetail!.id;
+      const isPharmacyBill = String(selectedBillId).startsWith('PHR-');
 
-      if (String(selectedBillId).startsWith('PHR-')) {
-        const { updatePharmacyInvoiceApi } = await import('@/api/api');
-        const pharmacyStatus = String(editStatus).toLowerCase() === 'paid' ? 'paid' : String(editStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
-        const pharmacyPayload = {
-          ...payload,
-          status: pharmacyStatus,
-          payment_status: pharmacyStatus,
-          items: items.map((item: any) => ({
-            medicine_id: item.medicine_id || 0,
-            quantity: Number(item.quantity),
-            unit_price: Number(item.unit_price)
-          }))
-        };
-        await updatePharmacyInvoiceApi(internalId, pharmacyPayload);
-      } else {
-        await updateBillApi(internalId, payload);
-      }
+      const applyLocalEditState = () => {
+        setBills((prev) =>
+          prev.map((b) => {
+            const bNum = String(b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? b.id ?? '');
+            const target = String(selectedBillId);
+            const targetId = String(internalId);
+            if (bNum === target || bNum === targetId || String(b.id) === targetId) {
+              return {
+                ...b,
+                status: editStatus,
+                payment_status: editStatus,
+                paymentStatus: editStatus,
+                billing_status: editStatus,
+                billingStatus: editStatus,
+                due_date: editDueDate,
+                dueDate: editDueDate,
+                notes: editNotes,
+                discount_percent: discountPercent,
+                gst_rate: Number(editGstRate),
+              };
+            }
+            return b;
+          })
+        );
 
-      // Optimistically update local bills list & selectedBillDetail
-      setBills((prev) =>
-        prev.map((b) => {
-          const bNum = String(b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? b.id ?? '');
-          const target = String(selectedBillId);
-          const targetId = String(internalId);
-          if (bNum === target || bNum === targetId || String(b.id) === targetId) {
-            return {
-              ...b,
+        setSelectedBillDetail((prev) =>
+          prev
+            ? {
+              ...prev,
               status: editStatus,
               payment_status: editStatus,
               paymentStatus: editStatus,
@@ -1979,29 +2369,82 @@ export const BillingPage: React.FC = () => {
               notes: editNotes,
               discount_percent: discountPercent,
               gst_rate: Number(editGstRate),
-            };
-          }
-          return b;
-        })
-      );
+            }
+            : prev
+        );
+      };
 
-      setSelectedBillDetail((prev) =>
-        prev
+      const queueOfflineBillEdit = async () => {
+        if (!isOfflineScopeAuthenticated()) {
+          triggerToast('Offline session not authenticated. Please log in online first.', 'error');
+          return;
+        }
+        const pharmacyStatus = String(editStatus).toLowerCase() === 'paid' ? 'paid' : String(editStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+        const queuedPayload = isPharmacyBill
           ? {
-            ...prev,
-            status: editStatus,
-            payment_status: editStatus,
-            paymentStatus: editStatus,
-            billing_status: editStatus,
-            billingStatus: editStatus,
-            due_date: editDueDate,
-            dueDate: editDueDate,
-            notes: editNotes,
-            discount_percent: discountPercent,
-            gst_rate: Number(editGstRate),
-          }
-          : prev
-      );
+              ...payload,
+              status: pharmacyStatus,
+              payment_status: pharmacyStatus,
+              items: items.map((item: any) => ({
+                medicine_id: item.medicine_id || 0,
+                quantity: Number(item.quantity),
+                unit_price: Number(item.unit_price),
+              })),
+            }
+          : payload;
+
+        const updatedLocal = {
+          ...selectedBillDetail,
+          ...queuedPayload,
+          id: internalId,
+        };
+        await saveOfflineBills([updatedLocal as Record<string, unknown>]);
+        await enqueueOfflineMutation({
+          entity: 'bills',
+          action: 'update',
+          apiKind: isPharmacyBill ? 'updatePharmacyInvoice' : 'updateBill',
+          localId: String(internalId),
+          payload: queuedPayload as Record<string, unknown>,
+        });
+        applyLocalEditState();
+        triggerToast('Bill update saved offline — will sync when online', 'success');
+        setShowEditModal(false);
+        void fetchBills();
+      };
+
+      if (shouldUseOfflineBilling() || isTempBillId(internalId)) {
+        await queueOfflineBillEdit();
+        return;
+      }
+
+      try {
+        if (isPharmacyBill) {
+          const { updatePharmacyInvoiceApi } = await import('@/api/api');
+          const pharmacyStatus = String(editStatus).toLowerCase() === 'paid' ? 'paid' : String(editStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+          const pharmacyPayload = {
+            ...payload,
+            status: pharmacyStatus,
+            payment_status: pharmacyStatus,
+            items: items.map((item: any) => ({
+              medicine_id: item.medicine_id || 0,
+              quantity: Number(item.quantity),
+              unit_price: Number(item.unit_price)
+            }))
+          };
+          await updatePharmacyInvoiceApi(internalId, pharmacyPayload);
+        } else {
+          await updateBillApi(internalId, payload);
+        }
+      } catch (editErr) {
+        if (isOfflineOrNetworkFailure(editErr) && isOfflineScopeAuthenticated()) {
+          await queueOfflineBillEdit();
+          return;
+        }
+        throw editErr;
+      }
+
+      // Optimistically update local bills list & selectedBillDetail
+      applyLocalEditState();
 
       triggerToast('Invoice updated successfully!', 'success');
       setShowEditModal(false);
@@ -2024,6 +2467,10 @@ export const BillingPage: React.FC = () => {
   const handleCollectPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBillDetail || !selectedBillId) return;
+    if (shouldUseOfflineBilling()) {
+      triggerToast('Collecting payment requires an internet connection.', 'error');
+      return;
+    }
     const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
     const statusRaw = String(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? selectedBillDetail.billing_status ?? selectedBillDetail.billingStatus ?? '').trim().toLowerCase();
     const isRefunded = statusRaw === 'refunded' || statusRaw === 'fully refunded' || Boolean(selectedBillDetail.is_refunded ?? selectedBillDetail.isRefunded);
@@ -2087,6 +2534,10 @@ export const BillingPage: React.FC = () => {
   const handleProcessRefund = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBillDetail || !selectedBillId) return;
+    if (shouldUseOfflineBilling()) {
+      triggerToast('Processing a refund requires an internet connection.', 'error');
+      return;
+    }
     const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
     const statusRaw = String(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? selectedBillDetail.billing_status ?? selectedBillDetail.billingStatus ?? '').trim().toLowerCase();
     const isRefunded = statusRaw === 'refunded' || statusRaw === 'fully refunded' || Boolean(selectedBillDetail.is_refunded ?? selectedBillDetail.isRefunded);
@@ -2151,17 +2602,43 @@ export const BillingPage: React.FC = () => {
   const handleDeleteBill = async () => {
     if (!selectedBillId || !selectedBillDetail) return;
 
+    const internalId = selectedBillDetail.id;
+    const isPharmacyBill = String(selectedBillId).startsWith('PHR-');
+
+    const queueOfflineBillDelete = async () => {
+      if (!isOfflineScopeAuthenticated()) {
+        triggerToast('Offline session not authenticated. Please log in online first.', 'error');
+        return;
+      }
+      await deleteOfflineBill(internalId);
+      await enqueueOfflineMutation({
+        entity: 'bills',
+        action: 'delete',
+        apiKind: isPharmacyBill ? 'deletePharmacyInvoice' : 'deleteBill',
+        localId: String(internalId),
+      });
+      setBills((prev) => prev.filter((b) => String(b._localId ?? b.id) !== String(internalId)));
+      triggerToast('Bill deleted offline — will sync when online', 'success');
+      setShowDeleteConfirm(false);
+      setSelectedBillId(null);
+      void fetchBills();
+    };
+
     setSubmittingDelete(true);
     try {
-      const internalId = selectedBillDetail.id;
+      if (shouldUseOfflineBilling() || isTempBillId(internalId)) {
+        await queueOfflineBillDelete();
+        return;
+      }
 
-      if (String(selectedBillId).startsWith('PHR-')) {
+      if (isPharmacyBill) {
         const { deletePharmacyInvoiceApi } = await import('@/api/api');
         await deletePharmacyInvoiceApi(internalId);
       } else {
         await deleteBillApi(internalId);
       }
 
+      await deleteOfflineBill(internalId).catch(() => undefined);
       triggerToast('Bill deleted successfully', 'success');
       setShowDeleteConfirm(false);
       setSelectedBillId(null);
@@ -2171,7 +2648,11 @@ export const BillingPage: React.FC = () => {
       fetchRevenueSummary();
       fetchReports();
     } catch (err) {
-      showApiError(err, 'Failed to delete bill.');
+      if (isOfflineOrNetworkFailure(err) && isOfflineScopeAuthenticated()) {
+        await queueOfflineBillDelete();
+      } else {
+        showApiError(err, 'Failed to delete bill.');
+      }
     } finally {
       setSubmittingDelete(false);
     }
@@ -2179,6 +2660,10 @@ export const BillingPage: React.FC = () => {
 
   // Download Invoice PDF
   const handleDownloadInvoice = async (billId: string) => {
+    if (shouldUseOfflineBilling() || isTempBillId(billId)) {
+      triggerToast('Downloading invoice PDF requires an internet connection.', 'error');
+      return;
+    }
     setDownloadingInvoiceId(billId);
     try {
       const localBill = bills.find(b => {
@@ -2225,6 +2710,10 @@ export const BillingPage: React.FC = () => {
   };
 
   const handleDownloadBillingBulkTemplate = useCallback(async () => {
+    if (shouldUseOfflineBilling()) {
+      triggerToast('Downloading bulk template requires an internet connection.', 'error');
+      return;
+    }
     if (downloadingBillingTemplate) return;
     setDownloadingBillingTemplate(true);
     try {
@@ -2250,6 +2739,10 @@ export const BillingPage: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (shouldUseOfflineBilling()) {
+      triggerToast('Bulk upload requires an internet connection.', 'error');
+      return;
+    }
 
     setUploadingBillingBulk(true);
     try {
@@ -2308,6 +2801,10 @@ export const BillingPage: React.FC = () => {
   }, [fetchBills, fetchRevenueSummary, triggerToast]);
 
   const handleExportBillings = useCallback(async (format: 'excel' | 'pdf' = 'excel') => {
+    if (shouldUseOfflineBilling()) {
+      triggerToast('Exporting billings requires an internet connection.', 'error');
+      return;
+    }
     if (exportingBillings) return;
     setExportingBillings(true);
     try {
@@ -2509,12 +3006,15 @@ export const BillingPage: React.FC = () => {
           <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
             <RefreshButton
               onRefresh={async () => {
+                if (!isBrowserOffline() && hasApiAccessToken()) {
+                  await drainOfflineSyncQueue();
+                }
                 await Promise.all([
                   fetchRevenueSummary(),
                   fetchBills(),
                   fetchReports(),
                 ]);
-                triggerToast('Data refreshed from APIs', 'success');
+                triggerToast(shouldUseOfflineBilling() ? 'Refreshed from offline cache' : 'Data refreshed from APIs', 'success');
               }}
               loading={loadingBills || loadingSummary || loadingReports}
             />
@@ -3234,6 +3734,48 @@ export const BillingPage: React.FC = () => {
                                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
                                       {getTranslatedStatus(status)}
                                     </span>
+                                    {bill._requiresReconciliation ? (
+                                      <span
+                                        title={bill._offlineSyncError || 'Uncertain server response; manual reconciliation required'}
+                                        className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                      >
+                                        Needs Reconciliation
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {bill._offlineSyncStatus === 'pending' && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
+                                            Pending Sync
+                                          </span>
+                                        )}
+                                        {bill._offlineSyncStatus === 'failed' && (
+                                          <div className="flex items-center gap-1 flex-wrap">
+                                            <span
+                                              title={bill._offlineSyncError || 'Synchronization failed'}
+                                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-rose-50 text-rose-700 border-rose-200"
+                                            >
+                                              Sync Failed
+                                            </span>
+                                            {!shouldUseOfflineBilling() && (
+                                              <button
+                                                type="button"
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  const retried = await retryFailedOfflineEntity('bills', bill.id);
+                                                  if (!retried) {
+                                                    triggerToast('Unable to retry sync right now.', 'error');
+                                                  }
+                                                }}
+                                                title={bill._offlineSyncError || 'Retry synchronization'}
+                                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 cursor-pointer"
+                                              >
+                                                Retry
+                                              </button>
+                                            )}
+                                          </div>
+                                        )}
+                                      </>
+                                    )}
                                     {Boolean(
                                       bill.sent_to_billing ??
                                       bill.sentToBilling ??

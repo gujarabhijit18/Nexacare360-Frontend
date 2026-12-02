@@ -3,6 +3,7 @@ import { getOfflineDataScope, isOfflineScopeAuthenticated } from './offlineScope
 import {
   countPendingSyncItems,
   deleteOfflineAppointment,
+  deleteOfflineBill,
   deleteOfflineDischarge,
   deleteOfflineExpense,
   deleteOfflineExpenseCategory,
@@ -22,6 +23,7 @@ import {
   rememberOfflineIdMap,
   resolveOfflineServerId,
   saveOfflineAppointments,
+  saveOfflineBills,
   saveOfflineDischarges,
   saveOfflineExpenseCategories,
   saveOfflineExpenseVendors,
@@ -46,6 +48,7 @@ import {
   isTempPrescriptionId,
   isTempTransactionId,
   isTempHistoryId,
+  isTempBillId,
   isTempVendorId,
   payloadToFormData,
 } from './offlineIds';
@@ -1067,6 +1070,99 @@ async function executeQueueItem(item: OfflineSyncQueueItem): Promise<void> {
       await deleteOfflineTransactionHistory(item.localId);
       const created = res?.data || { ...apiPayload, id: Number(serverId) || serverId };
       await saveOfflineTransactionHistories([{ ...created, id: Number(serverId) || created.id }]);
+      return;
+    }
+  }
+
+  if (item.entity === 'bills') {
+    if (item.action === 'create') {
+      if (targetId !== item.localId && !isTempBillId(targetId)) {
+        await deleteOfflineBill(item.localId);
+        return;
+      }
+
+      let res: any;
+      try {
+        try {
+          res = await api.createBillApi(payload as any);
+        } catch (firstErr: any) {
+          const msg = String(firstErr?.response?.data?.detail || firstErr?.response?.data?.message || firstErr?.message || '');
+          if ((/completed/i.test(msg) || /appointment/i.test(msg)) && payload.appointment_id) {
+            const fallbackPayload: Record<string, unknown> = {
+              ...payload,
+              appointment_id: null,
+              appointmentId: null,
+            };
+            res = await api.createBillApi(fallbackPayload as any);
+          } else {
+            throw firstErr;
+          }
+        }
+      } catch (err: any) {
+        const status = err?.response?.status ?? err?.status;
+        if (typeof status === 'number' && status >= 400 && status < 500) {
+          throw err;
+        }
+        const uncertainErr = new Error(
+          err?.message || 'Bill create outcome is uncertain; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to create bill on server');
+      }
+      const serverId = extractRecordId(res);
+      if (!serverId || isTempBillId(serverId)) {
+        const uncertainErr = new Error(
+          'Server did not return a valid bill ID; manual reconciliation required before retry'
+        ) as Error & { requiresReconciliation?: boolean };
+        uncertainErr.requiresReconciliation = true;
+        throw uncertainErr;
+      }
+
+      item.serverId = serverId;
+      item.requiresReconciliation = false;
+      await putSyncQueueItem(item);
+      await rememberOfflineIdMap('bills', item.localId, serverId);
+      await deleteOfflineBill(item.localId);
+      const created = res?.data || { ...payload, id: Number(serverId) || serverId };
+      await saveOfflineBills([{ ...created, id: Number(serverId) || created.id }]);
+      return;
+    }
+
+    if (item.action === 'update') {
+      if (isTempBillId(targetId)) {
+        throw new Error('Bill is waiting for initial creation sync');
+      }
+      const res: any =
+        item.apiKind === 'updatePharmacyInvoice'
+          ? await api.updatePharmacyInvoiceApi(targetId, payload as any)
+          : await api.updateBillApi(targetId, payload as any);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to update bill on server');
+      }
+      const updated = res?.data || { ...payload, id: Number(targetId) || targetId };
+      await saveOfflineBills([{ ...updated, id: Number(targetId) || updated.id }]);
+      return;
+    }
+
+    if (item.action === 'delete') {
+      if (isTempBillId(targetId)) {
+        await deleteOfflineBill(item.localId);
+        await deleteOfflineBill(targetId);
+        return;
+      }
+      const res: any =
+        item.apiKind === 'deletePharmacyInvoice'
+          ? await api.deletePharmacyInvoiceApi(targetId)
+          : await api.deleteBillApi(targetId);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to delete bill on server');
+      }
+      await deleteOfflineBill(item.localId);
+      await deleteOfflineBill(targetId);
       return;
     }
   }
