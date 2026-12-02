@@ -162,7 +162,10 @@ interface AddedMedicine {
   frequency: string;
   duration_days: number;
   quantity: number;
+  batch_number?: string;
   instructions: string;
+  meal_timing?: string;
+  time_of_day?: string;
 }
 
 interface EditMedicineItem {
@@ -173,7 +176,10 @@ interface EditMedicineItem {
   frequency: string;
   duration_days: number | string;
   quantity: number | string;
+  batch_number?: string;
   instructions: string;
+  meal_timing?: string;
+  time_of_day?: string;
 }
 
 const FREQUENCY_OPTIONS = [
@@ -385,10 +391,14 @@ export function PrescriptionManagementPage() {
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedMedicineId, setSelectedMedicineId] = useState('');
   const [frequency, setFrequency] = useState('');
   const [durationDays, setDurationDays] = useState('');
   const [quantity, setQuantity] = useState('');
+  const [batchNumber, setBatchNumber] = useState('');
+  const [mealTiming, setMealTiming] = useState('');
+  const [timeOfDay, setTimeOfDay] = useState('');
   const [itemInstructions, setItemInstructions] = useState('');
   const [addedMedicines, setAddedMedicines] = useState<AddedMedicine[]>([]);
   const [showMedicineForm, setShowMedicineForm] = useState(true);
@@ -1338,10 +1348,14 @@ export function PrescriptionManagementPage() {
     setSelectedPatientId('');
     setSelectedDoctorId('');
     setSelectedAppointmentId('');
+    setStartDate(new Date().toISOString().split('T')[0]);
     setSelectedMedicineId('');
     setFrequency('');
     setDurationDays('');
     setQuantity('');
+    setBatchNumber('');
+    setMealTiming('');
+    setTimeOfDay('');
     setItemInstructions('');
     setAddedMedicines([]);
     setEditMedicines([]);
@@ -1389,6 +1403,12 @@ export function PrescriptionManagementPage() {
     setFormErrors({});
 
     const rawItem = rawPrescriptions.find(item => item.prescription_number === p.id || `PRSC-${item.id}` === p.id);
+    const resolvedStartDate =
+      (rawItem?.start_date ? String(rawItem.start_date).split('T')[0] : '') ||
+      (rawItem?.created_at ? String(rawItem.created_at).split('T')[0] : '') ||
+      new Date().toISOString().split('T')[0];
+    setStartDate(resolvedStartDate);
+
     if (rawItem && Array.isArray(rawItem.items) && rawItem.items.length > 0) {
       const itemsList: EditMedicineItem[] = rawItem.items.map((it: any) => {
         const medId = it.medicine_id ?? it.medicineId ?? '';
@@ -1401,7 +1421,10 @@ export function PrescriptionManagementPage() {
           frequency: it.frequency || 'Twice a day',
           duration_days: it.duration_days ?? it.durationDays ?? 5,
           quantity: it.quantity ?? 10,
+          batch_number: it.batch_number || it.batchNumber || '',
           instructions: it.instructions || '',
+          meal_timing: it.meal_timing || it.mealTiming || '',
+          time_of_day: it.time_of_day || it.timeOfDay || '',
         };
       });
       setEditMedicines(itemsList);
@@ -1424,7 +1447,10 @@ export function PrescriptionManagementPage() {
           frequency: 'Twice a day',
           duration_days: durNum,
           quantity: 10,
+          batch_number: matched?.batch_number || matched?.batchNumber || '',
           instructions: '',
+          meal_timing: '',
+          time_of_day: '',
         };
       });
       setEditMedicines(fallbackList);
@@ -1443,7 +1469,10 @@ export function PrescriptionManagementPage() {
         frequency: '',
         duration_days: '',
         quantity: '',
+        batch_number: '',
         instructions: '',
+        meal_timing: '',
+        time_of_day: '',
       },
     ]);
   };
@@ -1462,10 +1491,12 @@ export function PrescriptionManagementPage() {
         if (i === index) {
           if (field === 'medicine_id') {
             const found = medicinesList.find(m => String(m.id) === String(value));
+            const defaultBatch = found?.batch_number || found?.batchNumber;
             return {
               ...item,
               medicine_id: value,
               medicine_name: found?.name || found?.medicine_name || item.medicine_name,
+              ...(defaultBatch ? { batch_number: String(defaultBatch) } : {}),
             };
           }
           return { ...item, [field]: value };
@@ -1509,6 +1540,7 @@ export function PrescriptionManagementPage() {
       if (!selectedPatientId) errors.selectedPatientId = 'Patient is required.';
       if (!selectedDoctorId) errors.selectedDoctorId = 'Doctor is required.';
       if (!selectedAppointmentId) errors.selectedAppointmentId = 'Appointment is required.';
+      if (!startDate) errors.startDate = 'Start date is required.';
 
       // If there are no added medicines, current inputs must be valid.
       if (addedMedicines.length === 0) {
@@ -1525,6 +1557,9 @@ export function PrescriptionManagementPage() {
     } else {
       if (!patientName.trim()) {
         errors.patientName = 'Patient name is required.';
+      }
+      if (!startDate) {
+        errors.startDate = 'Start date is required.';
       }
       if (editMedicines.length === 0) {
         errors.editMedicines = 'At least one medicine is required.';
@@ -1581,7 +1616,10 @@ export function PrescriptionManagementPage() {
       frequency: frequency.trim(),
       duration_days: parseInt(durationDays, 10),
       quantity: parseInt(quantity, 10),
-      instructions: itemInstructions.trim()
+      batch_number: batchNumber.trim(),
+      instructions: itemInstructions.trim(),
+      meal_timing: mealTiming.trim(),
+      time_of_day: timeOfDay.trim(),
     };
 
     const updatedAdded = [...addedMedicines, newMed];
@@ -1594,6 +1632,9 @@ export function PrescriptionManagementPage() {
     setFrequency('');
     setDurationDays('');
     setQuantity('');
+    setBatchNumber('');
+    setMealTiming('');
+    setTimeOfDay('');
     setItemInstructions('');
 
     // Clear errors for medicine fields
@@ -1624,24 +1665,39 @@ export function PrescriptionManagementPage() {
           frequency: frequency.trim(),
           duration_days: parseInt(durationDays, 10),
           quantity: parseInt(quantity, 10),
-          instructions: itemInstructions.trim()
+          batch_number: batchNumber.trim(),
+          instructions: itemInstructions.trim(),
+          meal_timing: mealTiming.trim(),
+          time_of_day: timeOfDay.trim(),
         });
       }
 
       setSubmitting(true);
-      const payload = {
+      const rawHospitalId =
+        (currentUser as any)?.hospital_id ??
+        localStorage.getItem('hospital_id') ??
+        localStorage.getItem('hospitalId');
+      const parsedHospitalId = rawHospitalId ? parseInt(String(rawHospitalId), 10) : NaN;
+      const hospitalId = Number.isInteger(parsedHospitalId) && parsedHospitalId > 0 ? parsedHospitalId : undefined;
+
+      const payload: any = {
         patient_id: parseInt(selectedPatientId, 10),
         doctor_id: parseInt(selectedDoctorId, 10),
         appointment_id: parseInt(selectedAppointmentId, 10),
+        start_date: startDate,
         instructions: notes.trim(),
+        ...(hospitalId ? { hospital_id: hospitalId } : {}),
         items: finalMedicines.map(med => ({
           medicine_id: med.medicine_id,
           dosage: med.dosage,
           frequency: med.frequency,
           duration_days: med.duration_days,
           quantity: med.quantity,
-          instructions: med.instructions
-        }))
+          batch_number: med.batch_number || '',
+          instructions: med.instructions,
+          meal_timing: med.meal_timing || '',
+          time_of_day: med.time_of_day || '',
+        })),
       };
 
       const saveCreatedOffline = async () => {
@@ -1654,6 +1710,8 @@ export function PrescriptionManagementPage() {
           patient_id: payload.patient_id,
           doctor_id: payload.doctor_id,
           appointment_id: payload.appointment_id,
+          start_date: payload.start_date,
+          ...(hospitalId ? { hospital_id: hospitalId } : {}),
           instructions: payload.instructions,
           status: 'Pending Sync',
           _offlineSyncStatus: 'pending',
@@ -1665,7 +1723,10 @@ export function PrescriptionManagementPage() {
             frequency: med.frequency,
             duration_days: med.duration_days,
             quantity: med.quantity,
+            batch_number: med.batch_number || '',
             instructions: med.instructions,
+            meal_timing: med.meal_timing || '',
+            time_of_day: med.time_of_day || '',
           })),
         };
         await saveOfflinePrescriptions([offlineRecord]);
@@ -1740,11 +1801,21 @@ export function PrescriptionManagementPage() {
         if (rawItem) {
           const dbId = rawItem.id;
 
-          const payload = {
+          const rawHospitalId =
+            rawItem.hospital_id ??
+            (currentUser as any)?.hospital_id ??
+            localStorage.getItem('hospital_id') ??
+            localStorage.getItem('hospitalId');
+          const parsedHospitalId = rawHospitalId ? parseInt(String(rawHospitalId), 10) : NaN;
+          const hospitalId = Number.isInteger(parsedHospitalId) && parsedHospitalId > 0 ? parsedHospitalId : undefined;
+
+          const payload: any = {
             patient_id: rawItem.patient_id,
             doctor_id: rawItem.doctor_id,
             appointment_id: rawItem.appointment_id,
+            start_date: startDate,
             instructions: notes.trim(),
+            ...(hospitalId ? { hospital_id: hospitalId } : {}),
             items: editMedicines.map(med => {
               let medId = Number(med.medicine_id);
               if (!medId) {
@@ -1760,7 +1831,10 @@ export function PrescriptionManagementPage() {
                 frequency: (med.frequency || 'Twice a day').trim(),
                 duration_days: parseInt(String(med.duration_days), 10) || 5,
                 quantity: parseInt(String(med.quantity), 10) || 10,
+                batch_number: (med.batch_number || '').trim(),
                 instructions: (med.instructions || '').trim(),
+                meal_timing: (med.meal_timing || '').trim(),
+                time_of_day: (med.time_of_day || '').trim(),
               };
             })
           };
@@ -1770,7 +1844,7 @@ export function PrescriptionManagementPage() {
             const updatedRecord: any = {
               ...rawItem,
               ...payload,
-              items: payload.items.map((it, idx) => ({
+              items: payload.items.map((it: any, idx: number) => ({
                 ...it,
                 medicine_name: editMedicines[idx]?.medicine_name || medicinesMap[String(it.medicine_id)] || `Medicine #${it.medicine_id}`,
               })),
@@ -2274,26 +2348,49 @@ export function PrescriptionManagementPage() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                      Appointment <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      value={selectedAppointmentId}
-                      onChange={(e) => setSelectedAppointmentId(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
-                      required
-                    >
-                      <option value="">Select Appointment</option>
-                      {filteredAppointments.map((a: any) => (
-                        <option key={a.id} value={a.id}>
-                          Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                    {formErrors.selectedAppointmentId && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedAppointmentId}</p>
-                    )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                        Appointment <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        value={selectedAppointmentId}
+                        onChange={(e) => setSelectedAppointmentId(e.target.value)}
+                        className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                        required
+                      >
+                        <option value="">Select Appointment</option>
+                        {filteredAppointments.map((a: any) => (
+                          <option key={a.id} value={a.id}>
+                            Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {formErrors.selectedAppointmentId && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedAppointmentId}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                        Start Date <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => {
+                          setStartDate(e.target.value);
+                          if (formErrors.startDate) {
+                            setFormErrors((prev) => ({ ...prev, startDate: '' }));
+                          }
+                        }}
+                        className={`bg-neutral-50 dark:bg-[#0b0f19] text-neutral-800 dark:text-white ${formErrors.startDate ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                        required
+                      />
+                      {formErrors.startDate && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.startDate}</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="border-t border-neutral-100 dark:border-white/5 pt-3 mt-3">
@@ -2315,6 +2412,15 @@ export function PrescriptionManagementPage() {
                                 Freq: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.frequency}</span> |
                                 Qty: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.quantity}</span> |
                                 Days: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.duration_days}</span>
+                                {med.batch_number && (
+                                  <> | Batch: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.batch_number}</span></>
+                                )}
+                                {med.meal_timing && (
+                                  <> | Meal: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.meal_timing}</span></>
+                                )}
+                                {med.time_of_day && (
+                                  <> | Time: <span className="font-medium text-neutral-700 dark:text-neutral-300">{med.time_of_day}</span></>
+                                )}
                               </p>
                               {med.instructions && (
                                 <p className="text-[10px] text-neutral-400 dark:text-neutral-500 italic mt-0.5">
@@ -2347,6 +2453,11 @@ export function PrescriptionManagementPage() {
                             value={selectedMedicineId}
                             onChange={(val) => {
                               setSelectedMedicineId(val);
+                              const matchedMed = medicinesList.find((m: any) => String(m.id) === String(val));
+                              const defaultBatch = matchedMed?.batch_number || matchedMed?.batchNumber || '';
+                              if (defaultBatch) {
+                                setBatchNumber(String(defaultBatch));
+                              }
                               if (formErrors.selectedMedicineId) {
                                 setFormErrors((prev) => ({ ...prev, selectedMedicineId: '' }));
                               }
@@ -2452,6 +2563,57 @@ export function PrescriptionManagementPage() {
                         </div>
                       </div>
 
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Batch Number
+                          </label>
+                          <Input
+                            value={batchNumber}
+                            onChange={(e) => setBatchNumber(e.target.value)}
+                            className="bg-neutral-50 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
+                            placeholder="e.g. BATCH-001"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Meal Timing
+                          </label>
+                          <select
+                            value={mealTiming}
+                            onChange={(e) => setMealTiming(e.target.value)}
+                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                          >
+                            <option value="">Select Meal Timing</option>
+                            <option value="Before Meal">Before Meal</option>
+                            <option value="After Meal">After Meal</option>
+                            <option value="With Meal">With Meal</option>
+                            <option value="Empty Stomach">Empty Stomach</option>
+                            <option value="Anytime">Anytime</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                            Time of Day
+                          </label>
+                          <select
+                            value={timeOfDay}
+                            onChange={(e) => setTimeOfDay(e.target.value)}
+                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                          >
+                            <option value="">Select Time of Day</option>
+                            <option value="Morning">Morning</option>
+                            <option value="Afternoon">Afternoon</option>
+                            <option value="Evening">Evening</option>
+                            <option value="Night">Night</option>
+                            <option value="Morning & Night">Morning &amp; Night</option>
+                            <option value="Morning, Afternoon & Night">Morning, Afternoon &amp; Night</option>
+                          </select>
+                        </div>
+                      </div>
+
                       <div>
                         <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                           Medicine Instructions
@@ -2490,17 +2652,40 @@ export function PrescriptionManagementPage() {
                 </>
               ) : (
                 <>
-                  <div>
-                    <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
-                      Patient Name <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      value={patientName}
-                      className="bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-300 font-semibold cursor-not-allowed"
-                      placeholder="e.g. John Doe"
-                      disabled
-                      readOnly
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                        Patient Name <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        value={patientName}
+                        className="bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-300 font-semibold cursor-not-allowed"
+                        placeholder="e.g. John Doe"
+                        disabled
+                        readOnly
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                        Start Date <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => {
+                          setStartDate(e.target.value);
+                          if (formErrors.startDate) {
+                            setFormErrors((prev) => ({ ...prev, startDate: '' }));
+                          }
+                        }}
+                        className={`bg-white dark:bg-[#0b0f19] text-neutral-800 dark:text-white ${formErrors.startDate ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                        required
+                      />
+                      {formErrors.startDate && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.startDate}</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="border-t border-neutral-100 pt-3 mt-3">
@@ -2663,6 +2848,68 @@ export function PrescriptionManagementPage() {
                               className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs"
                               placeholder="e.g. 10"
                             />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
+                              Batch Number
+                            </label>
+                            <Input
+                              value={med.batch_number || ''}
+                              onChange={(e) => handleEditMedicineChange(idx, 'batch_number', e.target.value)}
+                              className="bg-white dark:bg-[#0b0f19] border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-9 text-xs"
+                              placeholder="e.g. BATCH-001"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
+                              Meal Timing
+                            </label>
+                            {(() => {
+                              const mealOptions = ['Before Meal', 'After Meal', 'With Meal', 'Empty Stomach', 'Anytime'];
+                              const curMeal = (med.meal_timing || '').trim();
+                              const hasCustomMeal = Boolean(curMeal) && !mealOptions.some(opt => opt.toLowerCase() === curMeal.toLowerCase());
+                              return (
+                                <select
+                                  value={med.meal_timing || ''}
+                                  onChange={(e) => handleEditMedicineChange(idx, 'meal_timing', e.target.value)}
+                                  className="w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                                >
+                                  <option value="">Select Meal Timing</option>
+                                  {hasCustomMeal && <option value={med.meal_timing}>{med.meal_timing}</option>}
+                                  {mealOptions.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              );
+                            })()}
+                          </div>
+
+                          <div>
+                            <label className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px] block mb-1">
+                              Time of Day
+                            </label>
+                            {(() => {
+                              const timeOptions = ['Morning', 'Afternoon', 'Evening', 'Night', 'Morning & Night', 'Morning, Afternoon & Night'];
+                              const curTime = (med.time_of_day || '').trim();
+                              const hasCustomTime = Boolean(curTime) && !timeOptions.some(opt => opt.toLowerCase() === curTime.toLowerCase());
+                              return (
+                                <select
+                                  value={med.time_of_day || ''}
+                                  onChange={(e) => handleEditMedicineChange(idx, 'time_of_day', e.target.value)}
+                                  className="w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
+                                >
+                                  <option value="">Select Time of Day</option>
+                                  {hasCustomTime && <option value={med.time_of_day}>{med.time_of_day}</option>}
+                                  {timeOptions.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              );
+                            })()}
                           </div>
                         </div>
 
