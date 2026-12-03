@@ -26,7 +26,7 @@ import {
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import type { LabTest, LabOrder } from '@/api/api';
-import { mapApiAppointmentToFrontend, buildAppointmentNameLookups } from '@/data/appointments';
+import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -101,72 +101,60 @@ function statusClass(status: string) {
   return 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400';
 }
 
-function normalizeDoctorName(name?: string | null): string {
-  return String(name || '')
-    .replace(/^dr\.?\s+/i, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
 function formatListedDoctorName(doc: any): string {
-  const fromParts = `${doc?.first_name || ''} ${doc?.last_name || ''}`.trim();
-  const name = fromParts || doc?.name || doc?.full_name || '';
+  if (!doc) return '';
+  const user = doc.user || {};
+  const fromParts = `${doc.first_name || user.first_name || ''} ${doc.last_name || user.last_name || ''}`.trim();
+  const name = fromParts || doc.name || doc.full_name || user.name || user.full_name || '';
   if (!name) return '';
   return name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
 }
 
-function collectListedDoctorIds(doc: any): string[] {
-  return [doc?.id, doc?.doctor_id, doc?.user_id]
-    .map((value) => (value != null ? String(value).trim() : ''))
-    .filter((value) => value && value !== 'undefined' && value !== 'null');
+function unwrapDoctorList(res: any): any[] {
+  const data = res?.data ?? res;
+  const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+  return items.filter(Boolean);
 }
 
-function collectAppointmentDoctorIds(appt: any): string[] {
-  if (!appt) return [];
-  const nested = appt.doctor || {};
-  return [
-    appt.doctorId,
-    appt.doctor_id,
-    nested.id,
-    nested.doctor_id,
-    nested.user_id,
-  ]
-    .map((value) => (value != null ? String(value).trim() : ''))
-    .filter((value) => value && value !== 'undefined' && value !== 'null');
+function liveDoctorId(value: unknown): string {
+  const id = String(value ?? '').trim();
+  if (!id || id === 'undefined' || id === 'null') return '';
+  if (/^doc-/i.test(id) || /^d-\d+$/i.test(id)) return '';
+  return id;
 }
 
-function resolveDoctorFromAppointment(appt: any, doctors: any[]): { id: string; name: string } {
+function resolveDoctorFromAppointment(
+  appt: any,
+  doctors: any[],
+  orders: LabOrder[] = []
+): { id: string; name: string } {
   if (!appt) return { id: '', name: '' };
 
-  const nested = appt.doctor || {};
-  const appointmentName =
-    appt.doctorName ||
-    appt.doctor_name ||
-    formatListedDoctorName(nested) ||
-    '';
-  const candidateIds = collectAppointmentDoctorIds(appt);
-  const numericCandidateIds = candidateIds.filter((id) => /^\d+$/.test(id));
-  const normalizedName = normalizeDoctorName(appointmentName);
-  const matchDoctor = (predicate: (doc: any) => boolean) => (doctors || []).find(predicate);
+  const doctorId = liveDoctorId(appt.doctor_id ?? appt.doctorId);
+  const found = doctorId
+    ? (doctors || []).find((doc) =>
+        String(doc?.id ?? '') === doctorId || String(doc?.doctor_id ?? '') === doctorId
+      )
+    : undefined;
 
-  const found =
-    matchDoctor((doc) => collectListedDoctorIds(doc).some((id) => candidateIds.includes(id))) ||
-    matchDoctor((doc) =>
-      collectListedDoctorIds(doc).some((id) => numericCandidateIds.includes(id) || numericCandidateIds.includes(id.replace(/\D/g, '')))
-    ) ||
-    (normalizedName
-      ? matchDoctor((doc) => normalizeDoctorName(formatListedDoctorName(doc)) === normalizedName)
-      : undefined);
+  const apptId = String(appt.id || appt.appointment_id || '').trim();
+  const linked = apptId
+    ? orders.find((order) => String(order?.appointment_id || '') === apptId && order?.doctor_name)
+    : undefined;
 
-  if (found) {
-    const id = String(found.id ?? found.doctor_id ?? '').trim();
-    return { id, name: formatListedDoctorName(found) || appointmentName };
-  }
+  const liveName = formatListedDoctorName(found);
+  const orderName = String(linked?.doctor_name || '').trim();
+  const apiName = String(appt.doctor_name || '').trim();
+  const rawName = liveName || orderName || apiName;
+  const name = rawName
+    ? (rawName.toLowerCase().startsWith('dr.') ? rawName : `Dr. ${rawName}`)
+    : '';
 
   return {
-    id: numericCandidateIds[0] || '',
-    name: appointmentName,
+    id: found
+      ? String(found.id ?? found.doctor_id ?? '').trim()
+      : (linked?.doctor_id != null ? String(linked.doctor_id) : doctorId),
+    name,
   };
 }
 
@@ -257,9 +245,8 @@ export function LabTestOrderManagementPage() {
       if (!hasApiAccessToken()) return;
       try {
         const res = await listDoctorsApi({ page: 1, size: 1000 });
-        if (res?.success && res?.data?.items) {
-          setDoctorsList(res.data.items);
-        }
+        const items = unwrapDoctorList(res);
+        if (items.length) setDoctorsList(items);
       } catch (err) {
         console.error('Failed to fetch doctors:', err);
       }
@@ -410,12 +397,18 @@ export function LabTestOrderManagementPage() {
           rawList.push(...rawToday);
         }
 
-        const lookups = buildAppointmentNameLookups([], doctorsList);
         const map = new Map<string, any>();
         rawList.forEach((item: any) => {
           if (item) {
-            const mapped = mapApiAppointmentToFrontend(item, lookups);
-            map.set(String(mapped.id || item.id), mapped);
+            const mapped = mapApiAppointmentToFrontend(item);
+            const resolved = resolveDoctorFromAppointment(item, doctorsList);
+            map.set(String(mapped.id || item.id), {
+              ...mapped,
+              doctor_id: item.doctor_id,
+              doctor_name: item.doctor_name,
+              doctorId: resolved.id || (item.doctor_id != null ? String(item.doctor_id) : ''),
+              doctorName: resolved.name,
+            });
           }
         });
         setAppointmentsList(Array.from(map.values()));
@@ -557,14 +550,14 @@ export function LabTestOrderManagementPage() {
       const idMatch = selectedPatient ? String(appt.patientId || (appt as any).patient_id || '') === String(selectedPatient.id) : false;
       return nameMatch || idMatch;
     }).map(appt => {
-      const resolved = resolveDoctorFromAppointment(appt, doctorsList);
+      const resolved = resolveDoctorFromAppointment(appt, doctorsList, apiOrders);
       return {
         ...appt,
         doctorId: resolved.id || appt.doctorId,
-        doctorName: resolved.name || appt.doctorName,
+        doctorName: resolved.name,
       };
     });
-  }, [todayCompletedAppts, appointmentsList, appointments, prescriptionPatientName, patients, doctorsList]);
+  }, [todayCompletedAppts, appointmentsList, appointments, prescriptionPatientName, patients, doctorsList, apiOrders]);
 
   useEffect(() => {
     const fetchLabTests = async () => {
@@ -629,10 +622,10 @@ export function LabTestOrderManagementPage() {
       return;
     }
     const appt = patientAppointments.find((item) => String(item.id) === String(apptId));
-    const resolved = resolveDoctorFromAppointment(appt, doctorsList);
+    const resolved = resolveDoctorFromAppointment(appt, doctorsList, apiOrders);
     setSelectedDoctorId(resolved.id);
     setPrescriptionDoctorName(resolved.name);
-  }, [patientAppointments, doctorsList]);
+  }, [patientAppointments, doctorsList, apiOrders]);
 
   useEffect(() => {
     if (!showCreateModal) return;
