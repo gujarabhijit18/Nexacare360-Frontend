@@ -25,6 +25,11 @@ import {
   enterLabResultApi,
   updateLabResultApi
 } from '@/api/api';
+import {
+  resolveLivePatientName,
+  resolveLiveTestName,
+  resolveLiveOrderNumber,
+} from '../services/labLiveMappers';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
@@ -74,32 +79,12 @@ function mapApiOrderStatus(raw?: string): string {
   return s ? 'Pending' : '';
 }
 
-function isPlaceholderName(name?: string): boolean {
-  if (!name) return true;
-  const trimmed = name.trim();
-  return /^Patient\s*#/i.test(trimmed) || trimmed.includes('#');
-}
-
 function resolveApiPatientName(item: any): string {
-  const nested = item?.patient;
-  const nestedName = nested
-    ? `${nested.first_name || ''} ${nested.last_name || ''}`.trim() || nested.name || nested.patient_name || ''
-    : '';
-  for (const name of [item?.patient_name, nestedName]) {
-    if (name && !isPlaceholderName(String(name))) return String(name).trim();
-  }
-  return '';
+  return resolveLivePatientName(item);
 }
 
 function resolveApiTestName(item: any, tests: any[]): string {
-  const matched = (tests || []).find((t) =>
-    t && (
-      Number(t.id) === Number(item?.lab_test_id) ||
-      Number(t.id) === Number(item?.lab_test?.id) ||
-      (item?.test_name && String(t.test_name).toLowerCase() === String(item.test_name).toLowerCase())
-    )
-  );
-  return item?.test_name || item?.lab_test?.test_name || matched?.test_name || '';
+  return resolveLiveTestName(item, tests);
 }
 
 export function LabTestProcessingPage() {
@@ -885,7 +870,7 @@ export function LabTestProcessingPage() {
       const dbId = toPositiveIntId(item.id);
       return {
         ...item,
-        id: item.order_number || (dbId ? String(dbId) : ''),
+        id: resolveLiveOrderNumber(item) || (dbId ? String(dbId) : ''),
         dbId: dbId ?? undefined,
         patientId: item.patient_id != null ? String(item.patient_id) : '',
         patientName: resolveApiPatientName(item),

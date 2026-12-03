@@ -12,6 +12,12 @@ import { useApp } from '@/context/AppContext';
 import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, listDoctorsApi, createPatientApi, hasApiAccessToken, collectSampleApi, listLabSamplesApi, enterLabResultApi, listLabResultsApi, createLabReportApi, listLabReportsApi, approveLabReportApi, downloadLabReportApi, listLabPendingTestsApi, listLabCompletedTestsApi, listLabCriticalAlertsApi, createLabTestApi, getLabSampleByIdApi, updateLabSampleApi, deleteLabSampleApi, getLabResultByIdApi, updateLabResultApi, getLabReportByIdApi, listDepartmentsApi, getLabDashboardApi } from '@/api/api';
 import type { LabDashboardData } from '@/api/api';
 import {
+  resolveLivePatientName,
+  resolveLiveDoctorName,
+  resolveLiveTestName,
+  resolveLiveOrderNumber,
+} from '../services/labLiveMappers';
+import {
   useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
@@ -22,61 +28,33 @@ import {
 
 
 const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsList: any[], fallbackDoctorName?: string, testsList: any[] = []): TestOrder => {
-  const patient = patientsList ? patientsList.find(p => String(p.id) === String(apiOrder.patient_id) || String(p.dbId) === String(apiOrder.patient_id)) : null;
+  const patientName =
+    resolveLivePatientName(apiOrder, patientsList) ||
+    (apiOrder?.patient_id != null ? `Patient #${apiOrder.patient_id}` : '');
 
-  let patientName = '';
-  if (patient) {
-    const fName = patient.first_name || '';
-    const lName = patient.last_name || '';
-    patientName = `${fName} ${lName}`.trim() || patient.name || patient.patient_name || '';
-  }
+  const doctorName =
+    resolveLiveDoctorName(apiOrder, doctorsList) ||
+    fallbackDoctorName ||
+    '';
 
-  if (!patientName || /^Patient\s*#\d+/i.test(patientName)) {
-    if (apiOrder.patient) {
-      const fName = apiOrder.patient.first_name || '';
-      const lName = apiOrder.patient.last_name || '';
-      patientName = `${fName} ${lName}`.trim() || apiOrder.patient.name || '';
-    }
-  }
+  const priorityRaw = String(apiOrder.priority || '').toLowerCase();
+  const priority = priorityRaw === 'critical' || priorityRaw === 'stat' ? 'Critical' : priorityRaw === 'urgent' || priorityRaw === 'high' ? 'Urgent' : 'Normal';
 
-  if (!patientName || /^Patient\s*#\d+/i.test(patientName)) {
-    if (apiOrder.patient_name && !/^Patient\s*#\d+/i.test(apiOrder.patient_name)) {
-      patientName = apiOrder.patient_name;
-    }
-  }
-
-  if (!patientName) {
-    patientName = `Patient #${apiOrder.patient_id}`;
-  }
-
-  const doctor = doctorsList ? doctorsList.find(d => String(d.id) === String(apiOrder.doctor_id)) : null;
-  let doctorName = fallbackDoctorName || 'Unknown Doctor';
-  if (doctor) {
-    const fName = doctor.first_name || '';
-    const lName = doctor.last_name || '';
-    doctorName = `Dr. ${fName} ${lName}`.trim() || doctor.name || doctorName;
-  } else if (apiOrder.doctor_id) {
-    doctorName = fallbackDoctorName || `Doctor #${apiOrder.doctor_id}`;
-  }
-
-  const priorityRaw = String(apiOrder.priority).toLowerCase();
-  const priority = priorityRaw === 'critical' ? 'Critical' : priorityRaw === 'urgent' ? 'Urgent' : 'Normal';
-
-  const statusRaw = String(apiOrder.status).toLowerCase();
+  const statusRaw = String(apiOrder.status || '').toLowerCase().replace(/\s+/g, '_');
   const status =
-    statusRaw === 'approved' ? 'Approved' :
-      statusRaw === 'completed' ? 'Completed' :
-        (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
+    statusRaw.includes('approved') ? 'Approved' :
+      statusRaw.includes('completed') ? 'Completed' :
+        (statusRaw.includes('processing') || statusRaw.includes('in_progress') || statusRaw.includes('collected') || statusRaw.includes('sent_to_lab')) ? 'In Progress' :
           'Pending';
 
   return {
-    id: apiOrder.order_number || String(apiOrder.id),
+    id: resolveLiveOrderNumber(apiOrder) || String(apiOrder.id),
     dbId: apiOrder.id,
-    patientId: String(apiOrder.patient_id),
+    patientId: String(apiOrder.patient_id ?? ''),
     patientName,
     doctorName,
     doctorId: apiOrder.doctor_id ? String(apiOrder.doctor_id) : undefined,
-    testType: apiOrder.lab_test?.test_name || apiOrder.test_name || testsList.find((t) => Number(t?.id) === Number(apiOrder.lab_test_id))?.test_name || '',
+    testType: resolveLiveTestName(apiOrder, testsList),
     orderDate: String(apiOrder.ordered_at || apiOrder.created_at || new Date().toISOString()).split('T')[0],
     priority,
     notes: apiOrder.notes || '',
@@ -85,15 +63,15 @@ const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsLis
 };
 
 const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]): Sample => {
+  const nestedOrder = apiSample.test_order || apiSample.order;
   const matchedOrder = testOrdersList.find(o => Number(o.dbId) === Number(apiSample.test_order_id));
 
-  let orderId = `ORD-${apiSample.test_order_id}`;
-  let patientName = `Patient #${apiSample.test_order_id}`;
-
-  if (matchedOrder) {
-    orderId = matchedOrder.id;
-    patientName = matchedOrder.patientName;
-  }
+  let orderId = resolveLiveOrderNumber(nestedOrder, apiSample.test_order_id) || (matchedOrder?.id ?? `ORD-${apiSample.test_order_id}`);
+  let patientName =
+    resolveLivePatientName(apiSample) ||
+    resolveLivePatientName(nestedOrder) ||
+    matchedOrder?.patientName ||
+    '';
 
   const todayStr = new Date().toISOString().split('T')[0];
   let colDate = todayStr;
@@ -138,7 +116,7 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
   }
 
   if (!collectedBy) {
-    collectedBy = apiSample.collected_by ? `Technician #${apiSample.collected_by}` : 'System Migrated';
+    collectedBy = resolveLivePatientName({ patient_name: apiSample.collected_by_name }) || apiSample.collected_by_name || '';
   }
   if (!quantity) quantity = apiSample.volume || '5 mL';
 
@@ -197,11 +175,11 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
 const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]): TestResult => {
   const matchedOrder = testOrdersList.find(o => Number(o.dbId) === Number(apiResult.test_order_id));
 
-  let orderId = `ORD-${apiResult.test_order_id}`;
-  let testName = apiResult.parameter_name || 'Lab Test';
+  let orderId = resolveLiveOrderNumber(apiResult.test_order || matchedOrder, apiResult.test_order_id);
+  let testName = resolveLiveTestName(apiResult, []) || apiResult.parameter_name || matchedOrder?.testType || '';
 
   if (matchedOrder) {
-    orderId = matchedOrder.id;
+    orderId = matchedOrder.id || orderId;
     testName = matchedOrder.testType || testName;
   }
 
@@ -222,7 +200,7 @@ const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]):
     normalRange: apiResult.normal_range || '',
     abnormalFlag,
     remarks: '',
-    processedBy: apiResult.entered_by ? `Technician #${apiResult.entered_by}` : 'System Migrated',
+    processedBy: apiResult.entered_by_name || '',
     processedDate,
     attachments: [],
     status: 'Completed',
@@ -238,25 +216,34 @@ const mapApiLabReportToFrontend = (
 ): Report => {
   const matchedOrder = testOrdersList.find(o => Number(o.dbId) === Number(apiReport.test_order_id));
 
-  let orderId = `ORD-${apiReport.test_order_id}`;
-  let patientId = '';
-  let patientName = 'Unknown Patient';
-  let patientAge = 35;
-  let patientGender = 'Male';
+  let orderId = resolveLiveOrderNumber(apiReport.test_order || matchedOrder, apiReport.test_order_id);
+  let patientId = String(apiReport.patient_id ?? matchedOrder?.patientId ?? '');
+  let patientName =
+    resolveLivePatientName(apiReport, patientsList) ||
+    matchedOrder?.patientName ||
+    '';
+  let patientAge = 0;
+  let patientGender = '';
   let patientContact = '';
-  let doctorName = 'Unknown Doctor';
-  let testName = 'Lab Test';
+  let doctorName =
+    resolveLiveDoctorName(apiReport, doctorsList) ||
+    matchedOrder?.doctorName ||
+    '';
+  let testName =
+    resolveLiveTestName(apiReport, []) ||
+    matchedOrder?.testType ||
+    '';
 
   if (matchedOrder) {
-    orderId = matchedOrder.id;
-    patientId = matchedOrder.patientId;
-    patientName = matchedOrder.patientName;
-    testName = matchedOrder.testType;
+    orderId = matchedOrder.id || orderId;
+    patientId = patientId || matchedOrder.patientId;
+    patientName = patientName || matchedOrder.patientName;
+    testName = testName || matchedOrder.testType;
 
     const patient = patientsList.find(p => String(p.id) === String(patientId));
     if (patient) {
-      patientContact = patient.phone || '';
-      patientGender = patient.gender || 'Male';
+      patientContact = patient.phone || patient.contact || '';
+      patientGender = patient.gender || '';
       if (patient.dob) {
         const birthYear = new Date(patient.dob).getFullYear();
         if (!isNaN(birthYear)) {
@@ -266,21 +253,6 @@ const mapApiLabReportToFrontend = (
         patientAge = Number(patient.age);
       }
     }
-  }
-
-  const docId = apiReport.doctor_id || (matchedOrder ? matchedOrder.doctorId || (matchedOrder as any).doctor_id : undefined);
-
-  if (docId && doctorsList && doctorsList.length > 0) {
-    const doctorObj = doctorsList.find(d => String(d.id) === String(docId));
-    if (doctorObj) {
-      const fName = doctorObj.first_name || '';
-      const lName = doctorObj.last_name || '';
-      doctorName = `Dr. ${fName} ${lName}`.trim() || doctorObj.name || doctorName;
-    } else {
-      doctorName = `Doctor #${docId}`;
-    }
-  } else if (matchedOrder && matchedOrder.doctorName) {
-    doctorName = matchedOrder.doctorName;
   }
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -293,16 +265,9 @@ const mapApiLabReportToFrontend = (
   else if (rawStatus === 'approved') status = 'Approved';
   else if (rawStatus === 'rejected') status = 'Rejected';
 
-  let approvedByStr = undefined;
-  if (apiReport.approved_by) {
-    const approverDoc = doctorsList ? doctorsList.find(d => String(d.id) === String(apiReport.approved_by)) : null;
-    if (approverDoc) {
-      const fName = approverDoc.first_name || '';
-      const lName = approverDoc.last_name || '';
-      approvedByStr = `Dr. ${fName} ${lName}`.trim() || approverDoc.name;
-    } else {
-      approvedByStr = `Doctor #${apiReport.approved_by}`;
-    }
+  let approvedByStr = apiReport.approved_by_name || undefined;
+  if (!approvedByStr && apiReport.approved_by) {
+    approvedByStr = resolveLiveDoctorName({ doctor_id: apiReport.approved_by }, doctorsList) || undefined;
   }
   const approvalDateStr = apiReport.approved_at ? apiReport.approved_at.split('T')[0] : undefined;
 
@@ -351,7 +316,7 @@ const mapApiLabReportToFrontend = (
     patientGender,
     patientContact,
     doctorName,
-    doctorSpecialization: 'General Practice',
+    doctorSpecialization: apiReport.doctor_specialization || '',
     testName,
     testType: testName,
     resultSummary: apiReport.summary || 'Results recorded.',

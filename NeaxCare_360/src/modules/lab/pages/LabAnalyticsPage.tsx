@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/useToast';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import api, { hasApiAccessToken, listLabOrdersApi, type LabOrder } from '@/api/api';
+import { resolveLiveOrderNumber, resolveLivePatientName, resolveLiveTestName, resolveLiveDoctorName } from '../services/labLiveMappers';
 import {
   ResponsiveContainer,
   BarChart,
@@ -352,15 +353,10 @@ export function LabAnalyticsPage() {
 
   const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
     return availableOrders.map((order) => {
-      const orderNum = order.order_number || t('labAnalyticsPage.ocr.orderNum', { id: order.id });
-      const patient = order.patient_name
-        || (order.patient_id ? `${t('labAnalyticsPage.ocr.patientFallback')} #${order.patient_id}` : t('labAnalyticsPage.ocr.patientFallback'));
-      const testName =
-        order.test_name ||
-        (order as any).lab_test?.name ||
-        (order as any).lab_test?.test_name ||
-        (order.lab_test_id ? `Test #${order.lab_test_id}` : t('labAnalyticsPage.ocr.diagnosticTest'));
-      const doctor = order.doctor_name ? `Dr. ${order.doctor_name}` : '';
+      const orderNum = resolveLiveOrderNumber(order) || t('labAnalyticsPage.ocr.orderNum', { id: order.id });
+      const patient = resolveLivePatientName(order) || t('labAnalyticsPage.ocr.patientFallback');
+      const testName = resolveLiveTestName(order) || t('labAnalyticsPage.ocr.diagnosticTest');
+      const doctor = resolveLiveDoctorName(order);
       const status = order.status ? order.status.replace(/_/g, ' ').toUpperCase() : '';
       const orderDate = order.ordered_at || (order as any).created_at;
       const formattedDate = orderDate ? new Date(orderDate).toLocaleDateString() : '';
