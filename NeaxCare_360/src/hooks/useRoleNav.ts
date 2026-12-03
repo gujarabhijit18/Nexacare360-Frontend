@@ -112,6 +112,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'lab-samples',
     'lab-processing',
     'lab-report-approval',
+    'lab-result-sharing',
     'lab-analytics',
     // 'radiology-reports',
     'notifications',

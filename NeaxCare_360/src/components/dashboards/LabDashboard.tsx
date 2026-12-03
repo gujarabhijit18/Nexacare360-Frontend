@@ -9,6 +9,7 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { StatCard } from '@/components/cards/StatCard';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import api, { getLabDashboardApi } from '@/api/api';
+import { resolveLivePatientName, resolveLiveTestName, resolveLiveOrderNumber } from '@/modules/lab/services/labLiveMappers';
 import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 
@@ -489,9 +490,9 @@ export function LabDashboard() {
               <tbody>
                 {data?.recent_test_orders?.map((order: any) => (
                   <tr key={order.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors text-sm">
-                    <td className="py-3 px-4 text-white font-medium">{order.order_number}</td>
-                    <td className="py-3 px-4 text-neutral-300">{order.patient_name}</td>
-                    <td className="py-3 px-4 text-neutral-400">{order.test_name}</td>
+                    <td className="py-3 px-4 text-white font-medium">{resolveLiveOrderNumber(order) || order.order_number || '—'}</td>
+                    <td className="py-3 px-4 text-neutral-300">{resolveLivePatientName(order) || '—'}</td>
+                    <td className="py-3 px-4 text-neutral-400">{resolveLiveTestName(order) || '—'}</td>
                     <td className="py-3 px-4 capitalize">
                       <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold border ${statusClass(order.status)}`}>
                         {formatStatus(order.status)}

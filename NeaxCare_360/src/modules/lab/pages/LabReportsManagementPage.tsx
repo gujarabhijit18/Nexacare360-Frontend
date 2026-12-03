@@ -26,6 +26,12 @@ import { Pagination } from '@/components/ui/Pagination';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import { useApp } from '@/context/AppContext';
 import { useLab } from '../context/LabContext';
+import {
+  resolveLivePatientName,
+  resolveLiveTestName,
+  resolveLiveOrderNumber,
+  resolveLiveDoctorName,
+} from '../services/labLiveMappers';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -253,17 +259,10 @@ export function LabReportsManagementPage() {
   }, [ordersRaw]);
 
   const orderMap = useMemo(() => {
-    const map = new Map<number, { order_number?: string; patient_name?: string; test_name?: string }>();
+    const map = new Map<number, { order_number?: string; patient_name?: string; test_name?: string; doctor_name?: string }>();
 
-    const extractPatient = (order: any): string => {
-      if (!order) return '';
-      return order.patientName || order.patient_name || (order.patient ? (`${order.patient.first_name || ''} ${order.patient.last_name || ''}`.trim() || order.patient.name) : '') || '';
-    };
-
-    const extractTest = (order: any): string => {
-      if (!order) return '';
-      return order.testType || order.test_name || order.lab_test?.test_name || order.test_type || '';
-    };
+    const extractPatient = (order: any): string => resolveLivePatientName(order);
+    const extractTest = (order: any): string => resolveLiveTestName(order);
 
     // 1. From LabContext testOrders
     if (Array.isArray(testOrders)) {
@@ -271,9 +270,10 @@ export function LabReportsManagementPage() {
         const dbId = Number(order.dbId ?? (typeof order.id === 'string' && order.id.startsWith('ORD-') ? order.id.replace('ORD-', '') : order.id));
         if (!isNaN(dbId) && dbId > 0) {
           map.set(dbId, {
-            order_number: order.id ? (String(order.id).startsWith('ORD-') ? String(order.id) : `ORD-${order.id}`) : `ORD-${dbId}`,
+            order_number: resolveLiveOrderNumber(order, dbId),
             patient_name: extractPatient(order),
             test_name: extractTest(order),
+            doctor_name: resolveLiveDoctorName(order),
           });
         }
       }
@@ -285,9 +285,10 @@ export function LabReportsManagementPage() {
         const idNum = Number(order.id);
         const existing = map.get(idNum) || {};
         map.set(idNum, {
-          order_number: order.order_number || existing.order_number || `ORD-${order.id}`,
+          order_number: resolveLiveOrderNumber(order) || existing.order_number,
           patient_name: extractPatient(order) || existing.patient_name,
           test_name: extractTest(order) || existing.test_name,
+          doctor_name: resolveLiveDoctorName(order) || existing.doctor_name,
         });
       }
     }
@@ -296,9 +297,10 @@ export function LabReportsManagementPage() {
     for (const [id, order] of fetchedOrders.entries()) {
       const existing = map.get(id) || {};
       map.set(id, {
-        order_number: order.order_number || existing.order_number || `ORD-${id}`,
+        order_number: resolveLiveOrderNumber(order, id) || existing.order_number,
         patient_name: extractPatient(order) || existing.patient_name,
         test_name: extractTest(order) || existing.test_name,
+        doctor_name: resolveLiveDoctorName(order) || existing.doctor_name,
       });
     }
 
@@ -308,8 +310,8 @@ export function LabReportsManagementPage() {
   const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
     return availableOrders.map(order => ({
       value: String(order.id),
-      label: `${order.order_number || `#${order.id}`} — ${order.patient_name || `Patient #${order.patient_id}`}`,
-      subLabel: order.test_name || `Test #${order.lab_test_id}`
+      label: `${resolveLiveOrderNumber(order) || `#${order.id}`} — ${resolveLivePatientName(order) || '—'}`,
+      subLabel: resolveLiveTestName(order) || '—'
     }));
   }, [availableOrders]);
 
@@ -351,8 +353,8 @@ export function LabReportsManagementPage() {
     return reports.filter((r) => {
       const matchedOrder = r.test_order_id ? orderMap.get(Number(r.test_order_id)) : undefined;
       const orderNum = (matchedOrder?.order_number || (r.test_order_id ? `ord-${r.test_order_id}` : '')).toLowerCase();
-      const patient = (r.patient_name || matchedOrder?.patient_name || '').toLowerCase();
-      const test = (r.test_name || matchedOrder?.test_name || '').toLowerCase();
+      const patient = (resolveLivePatientName(r) || matchedOrder?.patient_name || '').toLowerCase();
+      const test = (resolveLiveTestName(r) || matchedOrder?.test_name || '').toLowerCase();
       const rptNum = (r.report_number || '').toLowerCase();
       const status = (r.status || '').toLowerCase();
       const summary = (r.summary || '').toLowerCase();
@@ -624,9 +626,9 @@ export function LabReportsManagementPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-white/5 text-sm text-neutral-700 dark:text-neutral-300">
                   {filteredReports.map((row, i) => {
                     const matchedOrder = row.test_order_id ? orderMap.get(Number(row.test_order_id)) : undefined;
-                    const orderNumber = matchedOrder?.order_number || (row.test_order_id ? `ORD-${row.test_order_id}` : '—');
-                    const patientName = row.patient_name || matchedOrder?.patient_name || '';
-                    const testType = row.test_name || matchedOrder?.test_name || '';
+                    const orderNumber = resolveLiveOrderNumber(row) || matchedOrder?.order_number || (row.test_order_id ? `ORD-${row.test_order_id}` : '—');
+                    const patientName = resolveLivePatientName(row) || matchedOrder?.patient_name || '';
+                    const testType = resolveLiveTestName(row) || matchedOrder?.test_name || '';
 
                     return (
                       <tr
@@ -735,10 +737,10 @@ export function LabReportsManagementPage() {
                 <div className="flex justify-between items-start gap-3">
                   <div className="min-w-0">
                     <h2 className="text-base font-bold text-neutral-900 dark:text-white truncate">
-                      {selectedReport.patient_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.patient_name : null) || (selectedReport.patient_id ? `Patient #${selectedReport.patient_id}` : <span className="text-neutral-400 font-normal text-sm">{t('labReportsManagementPage.details.patientNotAvailable', 'Patient not available')}</span>)}
+                      {resolveLivePatientName(selectedReport) || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.patient_name : null) || <span className="text-neutral-400 font-normal text-sm">{t('labReportsManagementPage.details.patientNotAvailable', 'Patient not available')}</span>}
                     </h2>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 truncate">
-                      {selectedReport.test_name || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.test_name : null) || selectedReport.summary || <span className="text-neutral-400">{t('labReportsManagementPage.details.testNotAvailable', 'Test not available')}</span>}
+                      {resolveLiveTestName(selectedReport) || (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.test_name : null) || selectedReport.summary || <span className="text-neutral-400">{t('labReportsManagementPage.details.testNotAvailable', 'Test not available')}</span>}
                     </p>
                   </div>
                   <div className="shrink-0"><StatusBadge status={selectedReport.status} /></div>
@@ -753,6 +755,14 @@ export function LabReportsManagementPage() {
                       selectedReport.test_order_id
                         ? (orderMap.get(Number(selectedReport.test_order_id))?.order_number || `ORD-${selectedReport.test_order_id}`)
                         : '—'
+                    }
+                  />
+                  <DetailField
+                    label={t('labReportsManagementPage.details.doctor', 'Doctor')}
+                    value={
+                      resolveLiveDoctorName(selectedReport) ||
+                      (selectedReport.test_order_id ? orderMap.get(Number(selectedReport.test_order_id))?.doctor_name : '') ||
+                      ''
                     }
                   />
                   <DetailField label={t('labReportsManagementPage.details.generatedAt', 'Generated At')} value={formatDateTime(selectedReport.generated_at)} />
