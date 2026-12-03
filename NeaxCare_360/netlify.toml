@@ -14,6 +14,19 @@
   status = 200
   force = true
 
+# Serve uploaded profile/media files from the API instead of the SPA fallback.
+[[redirects]]
+  from = "/uploads/*"
+  to = "https://api-testing.nexacare360.com/uploads/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/app/uploads/*"
+  to = "https://api-testing.nexacare360.com/uploads/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

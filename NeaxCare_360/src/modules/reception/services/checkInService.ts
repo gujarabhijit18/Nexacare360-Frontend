@@ -689,103 +689,6 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
   return [];
 }
 
-export function isAppointmentBeforeScheduledTime(dateStr?: string, timeStr?: string): boolean {
-  if (!dateStr || !dateStr.trim()) return false;
-
-  const now = new Date();
-  const cleanDate = dateStr.trim();
-  const cleanTime = (timeStr || '').trim();
-
-  let scheduledDate: Date | null = null;
-
-  if (cleanDate.includes('T')) {
-    try {
-      const d = new Date(cleanDate);
-      if (!isNaN(d.getTime())) {
-        scheduledDate = d;
-      }
-    } catch { }
-  }
-
-  if (!scheduledDate) {
-    let year = now.getFullYear();
-    let month = now.getMonth();
-    let day = now.getDate();
-    let hasDate = false;
-
-    const ymdMatch = cleanDate.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if (ymdMatch) {
-      year = parseInt(ymdMatch[1], 10);
-      month = parseInt(ymdMatch[2], 10) - 1;
-      day = parseInt(ymdMatch[3], 10);
-      hasDate = true;
-    } else {
-      const dmyMatch = cleanDate.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-      if (dmyMatch) {
-        day = parseInt(dmyMatch[1], 10);
-        month = parseInt(dmyMatch[2], 10) - 1;
-        year = parseInt(dmyMatch[3], 10);
-        hasDate = true;
-      } else {
-        const textMonthMatch = cleanDate.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
-        if (textMonthMatch) {
-          day = parseInt(textMonthMatch[1], 10);
-          const rawMonth = textMonthMatch[2].toLowerCase().substring(0, 3);
-          year = parseInt(textMonthMatch[3], 10);
-          const monthsMap: Record<string, number> = {
-            jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-            jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
-          };
-          if (rawMonth in monthsMap) {
-            month = monthsMap[rawMonth];
-            hasDate = true;
-          }
-        }
-      }
-    }
-
-    if (!hasDate) {
-      const d = new Date(cleanDate);
-      if (!isNaN(d.getTime())) {
-        year = d.getFullYear();
-        month = d.getMonth();
-        day = d.getDate();
-        hasDate = true;
-      }
-    }
-
-    if (!hasDate) return false;
-
-    let hours = 0;
-    let minutes = 0;
-    let hasTime = false;
-
-    if (cleanTime) {
-      const timeMatch = cleanTime.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i);
-      if (timeMatch) {
-        let h = parseInt(timeMatch[1], 10);
-        const m = parseInt(timeMatch[2], 10);
-        const ampm = (timeMatch[3] || '').toUpperCase();
-        if (ampm === 'PM' && h < 12) h += 12;
-        if (ampm === 'AM' && h === 12) h = 0;
-        hours = h;
-        minutes = m;
-        hasTime = true;
-      }
-    }
-
-    if (hasTime) {
-      scheduledDate = new Date(year, month, day, hours, minutes);
-    } else {
-      scheduledDate = new Date(year, month, day);
-    }
-  }
-
-  if (!scheduledDate || isNaN(scheduledDate.getTime())) return false;
-
-  return now.getTime() < scheduledDate.getTime();
-}
-
 const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {
   Confirmed: 'Checked In',
   Scheduled: 'Checked In',
@@ -803,12 +706,6 @@ export async function advanceVisitStatus(
   newStatus: VisitStatus,
   extra?: { doctorId?: string; doctorName?: string; notes?: string }
 ): Promise<VisitAppointment> {
-  if (newStatus === 'Checked Out') {
-    if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
-      throw new Error(`Appointment cannot complete before scheduled time (${visit.appointmentTime || 'scheduled time'}).`);
-    }
-  }
-
   const updated: VisitAppointment = {
     ...visit,
     visitStatus: newStatus,
