@@ -3754,6 +3754,20 @@ export const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
   return sanitized;
 };
 
+const getPharmacyInvoiceHeaders = (extraHeaders = {}) => {
+  const headers = { ...extraHeaders };
+  if (typeof window !== "undefined" && window?.localStorage) {
+    const rawHospitalId =
+      window.localStorage.getItem("hospital_id") ||
+      window.localStorage.getItem("hospitalId");
+    const parsedHospitalId = rawHospitalId ? Number(rawHospitalId) : NaN;
+    if (Number.isInteger(parsedHospitalId) && parsedHospitalId > 0) {
+      headers["X-Hospital-Id"] = String(parsedHospitalId);
+    }
+  }
+  return headers;
+};
+
 // PHARMACY - INVOICES
 export const createInvoiceApi = async (payload) =>
   handlePharmacyRequest(async () => {
@@ -3765,13 +3779,16 @@ export const createInvoiceApi = async (payload) =>
       };
     }
 
+    const headers = getPharmacyInvoiceHeaders();
+    const requestConfig = Object.keys(headers).length > 0 ? { headers } : undefined;
+
     try {
-      const res = await api.post("/pharmacy/invoices", cleanPayload);
+      const res = await api.post("/pharmacy/invoices", cleanPayload, requestConfig);
       invalidatePharmacyInvoiceRelatedCaches();
       return res;
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
-        const res = await api.post("/pharmacy/invoices/", cleanPayload);
+        const res = await api.post("/pharmacy/invoices/", cleanPayload, requestConfig);
         invalidatePharmacyInvoiceRelatedCaches();
         return res;
       }
@@ -3802,7 +3819,7 @@ export const listInvoicesApi = async (params = {}) =>
       try {
         const res = await api.get(ep, {
           params: safeParams,
-          headers: { "Cache-Control": "no-cache" },
+          headers: getPharmacyInvoiceHeaders({ "Cache-Control": "no-cache" }),
         });
         if (res && res.data) {
           const raw = res.data?.data ?? res.data;
@@ -3867,22 +3884,24 @@ export const updateInvoiceApi = async (id, payload) =>
   handlePharmacyRequest(async () => {
     const cleanId = String(id || '').replace(/\D/g, '') || id;
     const cleanPayload = sanitizePharmacyInvoicePayload(payload, true);
+    const headers = getPharmacyInvoiceHeaders();
+    const requestConfig = Object.keys(headers).length > 0 ? { headers } : undefined;
 
     // If ID is a local timestamp ID, create on backend instead of sending invalid PUT
     if (cleanId && Number(cleanId) > 100000000) {
       const createCleanPayload = sanitizePharmacyInvoicePayload(payload, false);
-      const res = await api.post("/pharmacy/invoices", createCleanPayload);
+      const res = await api.post("/pharmacy/invoices", createCleanPayload, requestConfig);
       invalidatePharmacyInvoiceRelatedCaches();
       return res;
     }
 
     try {
-      const res = await api.put(`/pharmacy/invoices/${cleanId}`, cleanPayload);
+      const res = await api.put(`/pharmacy/invoices/${cleanId}`, cleanPayload, requestConfig);
       invalidatePharmacyInvoiceRelatedCaches();
       return res;
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
-        const res = await api.put(`/pharmacy/invoices/${cleanId}/`, cleanPayload);
+        const res = await api.put(`/pharmacy/invoices/${cleanId}/`, cleanPayload, requestConfig);
         invalidatePharmacyInvoiceRelatedCaches();
         return res;
       }
@@ -5217,14 +5236,11 @@ export const getPharmacyDashboardSummaryApi = async (params = {}) =>
     const periodMap = {
       today: 'today',
       '7_days': '7_days',
-      '30_days': '30_days',
-      month_to_date: 'month_to_date',
       month: 'month',
-      '3_month': '3_month',
       overall: 'overall',
       custom: 'custom',
     };
-    const filterVal = periodMap[rawFilter] || rawFilter;
+    const filterVal = periodMap[rawFilter] || 'overall';
     const cleanParams = {
       filter: filterVal,
       ...(filterVal === 'custom' && params.start_date ? { start_date: String(params.start_date).trim() } : {}),
@@ -5832,6 +5848,12 @@ export const listPatientVitalsApi = async (patientId, params = {}) =>
     const rawBloodGroup = params.blood_group ?? params.bloodGroup;
     const bloodGroupVal = rawBloodGroup !== undefined && rawBloodGroup !== null ? String(rawBloodGroup).trim() : "";
     if (bloodGroupVal && bloodGroupVal.toLowerCase() !== "all") cleanParams.blood_group = bloodGroupVal;
+    const rawSearch = params.search ?? params.q;
+    const searchVal = rawSearch !== undefined && rawSearch !== null ? String(rawSearch).trim() : "";
+    if (searchVal) cleanParams.search = searchVal;
+    const rawStatus = params.status;
+    const statusVal = rawStatus !== undefined && rawStatus !== null ? String(rawStatus).trim() : "";
+    if (statusVal && statusVal.toLowerCase() !== "all") cleanParams.status = statusVal;
     return await api.get(`/nurses/patients/${pId}/vitals`, {
       params: cleanParams,
       headers: { "Cache-Control": "no-cache" },

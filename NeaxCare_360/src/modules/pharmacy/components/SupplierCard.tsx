@@ -12,15 +12,15 @@ interface SupplierCardProps {
 
 export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: SupplierCardProps) {
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow">
+    <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow">
       <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="p-2 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 shrink-0">
+            <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-500/20 shrink-0">
               <Truck size={16} />
             </div>
             <div className="min-w-0">
-              <h4 className="text-sm font-bold text-neutral-900 truncate">{supplier.name}</h4>
+              <h4 className="text-sm font-bold text-neutral-900 dark:text-white break-words">{supplier.name}</h4>
               <p className="text-[10px] text-neutral-400 font-mono">ID: #{supplier.id}</p>
             </div>
           </div>
@@ -41,16 +41,16 @@ export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: Sup
           )}
         </div>
         {supplier.contactPerson && (
-          <p className="text-xs text-neutral-600">
-            <span className="font-semibold text-neutral-500">Contact:</span> {supplier.contactPerson}
+          <p className="text-xs text-neutral-600 dark:text-slate-300">
+            <span className="font-semibold text-neutral-500 dark:text-slate-400">Contact:</span> {supplier.contactPerson}
           </p>
         )}
-        <div className="flex items-center justify-between text-xs text-neutral-600">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600 dark:text-slate-300">
           <span>{supplier.contact || '—'}</span>
-          <span className="text-purple-600 truncate max-w-[150px]">{supplier.email || '—'}</span>
+          <span className="text-purple-600 dark:text-purple-400 break-all">{supplier.email || '—'}</span>
         </div>
         {supplier.gstNumber && (
-          <p className="text-[11px] text-neutral-500 font-mono bg-neutral-50 px-2 py-1 rounded-lg border border-neutral-100">
+          <p className="text-[11px] text-neutral-500 dark:text-slate-300 font-mono bg-neutral-50 dark:bg-slate-800 px-2 py-1 rounded-lg border border-neutral-100 dark:border-slate-700 break-all">
             GST: {supplier.gstNumber}
           </p>
         )}

@@ -23,10 +23,12 @@ import {
   FileSpreadsheet,
   FileText,
   TrendingDown,
+  X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { StatCard } from '@/components/cards/StatCard';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -63,11 +65,28 @@ import {
 } from '@/shared/performance';
 
 
+const toFiniteNumber = (val: any): number | null => {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'null' || lower === 'undefined' || lower === 'n/a' || lower === 'na') {
+      return null;
+    }
+  }
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+};
+
+const round2 = (val: number): number => Math.round(val * 100) / 100;
+
 export function PharmacyReportsPage() {
   const { t } = useTranslation();
   const {
     medicines,
     invoices,
+    purchases = [],
     salesReport,
     fetchSalesReport,
     lowStockAlerts,
@@ -77,7 +96,6 @@ export function PharmacyReportsPage() {
     fetchLowStockAlerts,
     loading: contextLoading,
     loadAllData,
-    expiryCount: contextExpiryCount,
   } = usePharmacy() as any;
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [selectedReportType, setSelectedReportType] = useState<'sales' | 'inventory' | 'expiry' | 'profit_loss'>('sales');
@@ -101,7 +119,21 @@ export function PharmacyReportsPage() {
   const [expiryStatusFilter, setExpiryStatusFilter] = useState<'all' | 'expired' | 'expiring_soon'>('all');
 
   const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel'>('pdf');
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
+
+  useOverlayScrollLock(downloadModalOpen);
+
+  useEffect(() => {
+    if (!downloadModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !downloading) {
+        setDownloadModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [downloadModalOpen, downloading]);
 
   // Category & Profit/Loss chart view toggles
   const [categoryChartType, setCategoryChartType] = useState<'bar' | 'pie'>('bar');
@@ -203,6 +235,8 @@ export function PharmacyReportsPage() {
             data.net_flow !== undefined ||
             data.invoice_count !== undefined);
         setProfitLossApiData(hasPlFields ? data : null);
+      } else {
+        setProfitLossApiData(null);
       }
 
       // If context invoices are empty, load directly from backend listInvoicesApi
@@ -446,7 +480,7 @@ export function PharmacyReportsPage() {
         salesApiData.amount ??
         0
       );
-      apiCount = Number(
+      const rawInvoiceCount =
         salesApiData.total_invoices ??
         salesApiData.totalInvoices ??
         salesApiData.invoice_count ??
@@ -455,8 +489,11 @@ export function PharmacyReportsPage() {
         salesApiData.order_count ??
         salesApiData.total_orders ??
         salesApiData.count ??
-        0
-      );
+        (Array.isArray(salesApiData.items) &&
+        salesApiData.items.some((it: any) => it.invoice_number || it.invoice_date)
+          ? salesApiData.items.length
+          : 0);
+      apiCount = Number(rawInvoiceCount ?? 0);
 
       // Note: Swagger PharmacySalesResponse.items are PharmacySalesItemResponse (invoice rows), NOT top medicines.
       // Only treat an array as top_medicines if it explicitly came from a top_medicines field OR lacks invoice_number.
@@ -537,25 +574,51 @@ export function PharmacyReportsPage() {
 
   // Direct Swagger PharmacySalesResponse.items (PharmacySalesItemResponse[])
   const salesInvoiceRows = useMemo(() => {
-    if (Array.isArray(salesApiData?.items) && salesApiData.items.some((it: any) => it.invoice_number || it.invoice_date)) {
-      return salesApiData.items.map((it: any) => ({
-        id: it.id,
-        invoice_number: it.invoice_number || `INV-${it.id}`,
-        invoice_date: it.invoice_date || '',
-        patient_id: it.patient_id ?? null,
-        patient_name: it.patient_name || 'Walk-in Patient',
-        payment_mode: it.payment_mode || '—',
-        subtotal: Number(it.subtotal ?? 0),
-        discount_amount: Number(it.discount_amount ?? 0),
-        tax_amount: Number(it.tax_amount ?? 0),
-        total_amount: Number(it.total_amount ?? it.total_sales ?? 0),
-        total_sales: Number(it.total_sales ?? it.total_amount ?? 0),
-        paid_amount: Number(it.paid_amount ?? 0),
-        status: it.status || 'paid',
+    if (Array.isArray(salesApiData?.items)) {
+      if (salesApiData.items.some((it: any) => it.invoice_number || it.invoice_date)) {
+        return salesApiData.items.map((it: any) => ({
+          id: it.id,
+          invoice_number: it.invoice_number || `INV-${it.id}`,
+          invoice_date: it.invoice_date || '',
+          patient_id: it.patient_id ?? null,
+          patient_name: it.patient_name || 'Walk-in Patient',
+          payment_mode: it.payment_mode || '—',
+          subtotal: Number(it.subtotal ?? 0),
+          discount_amount: Number(it.discount_amount ?? 0),
+          tax_amount: Number(it.tax_amount ?? 0),
+          total_amount: Number(it.total_amount ?? it.total_sales ?? 0),
+          total_sales: Number(it.total_sales ?? it.total_amount ?? 0),
+          paid_amount: Number(it.paid_amount ?? 0),
+          status: it.status || 'paid',
+        }));
+      }
+      if (salesApiData.items.length === 0) {
+        return [];
+      }
+    }
+    const fallbackInvoices = invoices && invoices.length > 0 ? invoices : localInvoices;
+    if (Array.isArray(fallbackInvoices) && fallbackInvoices.length > 0) {
+      return fallbackInvoices.map((inv: any, idx: number) => ({
+        id: inv.dbId ?? inv.id ?? idx + 1,
+        invoice_number:
+          inv.invoice_number ||
+          inv.invoiceNumber ||
+          (String(inv.id || '').startsWith('INV-') ? String(inv.id) : `INV-${inv.id ?? idx + 1}`),
+        invoice_date: inv.invoice_date || inv.date || inv.created_at || '',
+        patient_id: inv.patient_id ?? inv.patientId ?? null,
+        patient_name: inv.patient_name || inv.patientName || 'Walk-in Patient',
+        payment_mode: inv.payment_mode || inv.paymentMethod || '—',
+        subtotal: Number(inv.subtotal ?? inv.totalAmount ?? inv.total_amount ?? 0),
+        discount_amount: Number(inv.discount_amount ?? inv.discount ?? 0),
+        tax_amount: Number(inv.tax_amount ?? inv.tax ?? 0),
+        total_amount: Number(inv.total_amount ?? inv.totalAmount ?? inv.total_sales ?? 0),
+        total_sales: Number(inv.total_sales ?? inv.total_amount ?? inv.totalAmount ?? 0),
+        paid_amount: Number(inv.paid_amount ?? inv.paidAmount ?? inv.total_amount ?? inv.totalAmount ?? 0),
+        status: inv.status || inv.paymentStatus || 'paid',
       }));
     }
     return [];
-  }, [salesApiData]);
+  }, [salesApiData, invoices, localInvoices]);
 
   // Swagger average_invoice_value with fallback calculation
   const avgOrderValue = useMemo(() => {
@@ -783,7 +846,7 @@ export function PharmacyReportsPage() {
 
   // Direct Swagger PharmacyInventoryResponse.items (PharmacyInventoryItemResponse[])
   const inventoryItemsRows = useMemo(() => {
-    if (Array.isArray(inventoryApiData?.items) && inventoryApiData.items.length > 0) {
+    if (inventoryApiData && Array.isArray(inventoryApiData.items)) {
       return inventoryApiData.items.map((it: any, idx: number) => ({
         id: it.id ?? idx + 1,
         name: it.name || 'Unnamed Medicine',
@@ -799,8 +862,24 @@ export function PharmacyReportsPage() {
         status: it.status || 'In Stock',
       }));
     }
+    if (Array.isArray(medicines) && medicines.length > 0) {
+      return medicines.map((m: any, idx: number) => ({
+        id: m.dbId ?? m.id ?? idx + 1,
+        name: m.name || 'Unnamed Medicine',
+        generic_name: m.genericName || m.generic_name || '',
+        sku: m.sku || m.barcode || '—',
+        batch_number: m.batchNumber || m.batch_number || '—',
+        category: m.category || 'General',
+        unit: m.unit || 'units',
+        unit_price: Number(m.price ?? m.unit_price ?? 0),
+        stock_quantity: Number(m.quantity ?? m.stock_quantity ?? 0),
+        reorder_level: Number(m.reorderLevel ?? m.reorder_level ?? 0),
+        expiry_date: m.expiryDate || m.expiry_date || '—',
+        status: m.status || 'In Stock',
+      }));
+    }
     return [];
-  }, [inventoryApiData]);
+  }, [inventoryApiData, medicines]);
 
   // Category Analytics from Backend APIs (PharmacyInventoryResponse.items > category_breakdown > Live Medicines)
   const sortedCategories = useMemo(() => {
@@ -884,32 +963,46 @@ export function PharmacyReportsPage() {
     }));
   }, [sortedCategories]);
 
-  const resolvedLowStockCount = useMemo(
-    () =>
-      resolveBackendLowStockCount({
-        lowStockApiTotal: lowStockApiSynced ? contextLowStockCount : null,
-        contextLowStockCount,
-        contextLowStockSynced: lowStockApiSynced,
-        dashboardSummary: inventoryApiData,
-        inventoryOverview,
-        lowStockAlerts,
-        medicines,
-        isApiMode: ApiModule.hasApiAccessToken(),
-      }),
-    [
-      lowStockApiSynced,
+  const resolvedLowStockCount = useMemo(() => {
+    const apiInventoryLowStock = toFiniteNumber(
+      inventoryApiData?.low_stock_medicines ??
+        inventoryApiData?.lowStockMedicines ??
+        inventoryApiData?.low_stock_count
+    );
+    if (apiInventoryLowStock !== null && apiInventoryLowStock >= 0) {
+      return apiInventoryLowStock;
+    }
+    return resolveBackendLowStockCount({
+      lowStockApiTotal: lowStockApiSynced ? contextLowStockCount : null,
       contextLowStockCount,
-      inventoryApiData,
+      contextLowStockSynced: lowStockApiSynced,
+      dashboardSummary: inventoryApiData,
       inventoryOverview,
       lowStockAlerts,
       medicines,
-    ]
-  );
+      isApiMode: ApiModule.hasApiAccessToken(),
+    });
+  }, [
+    lowStockApiSynced,
+    contextLowStockCount,
+    inventoryApiData,
+    inventoryOverview,
+    lowStockAlerts,
+    medicines,
+  ]);
 
   // Inventory Status Distribution (Swagger PharmacyInventoryResponse > Items > Medicines)
   const liveInventoryReport = useMemo(() => {
     if (inventoryApiData?.status_distribution && Array.isArray(inventoryApiData.status_distribution) && inventoryApiData.status_distribution.length > 0) {
       return inventoryApiData.status_distribution;
+    }
+    if (inventoryApiData && inventoryApiData.total_medicines !== undefined) {
+      return [
+        { name: 'Active', count: Number(inventoryApiData.active_medicines ?? 0) },
+        { name: 'Low Stock', count: resolvedLowStockCount },
+        { name: 'Out of Stock', count: Number(inventoryApiData.out_of_stock_medicines ?? 0) },
+        { name: 'Inactive', count: Number(inventoryApiData.inactive_medicines ?? 0) },
+      ];
     }
     if (inventoryItemsRows.length > 0) {
       const counts: Record<string, number> = {};
@@ -926,14 +1019,6 @@ export function PharmacyReportsPage() {
         counts[label] = (counts[label] || 0) + 1;
       });
       return Object.entries(counts).map(([name, count]) => ({ name, count }));
-    }
-    if (inventoryApiData && inventoryApiData.total_medicines !== undefined) {
-      return [
-        { name: 'Active', count: Number(inventoryApiData.active_medicines ?? 0) },
-        { name: 'Low Stock', count: resolvedLowStockCount },
-        { name: 'Out of Stock', count: Number(inventoryApiData.out_of_stock_medicines ?? 0) },
-        { name: 'Inactive', count: Number(inventoryApiData.inactive_medicines ?? 0) },
-      ];
     }
     if (medicines.length === 0) return [];
     const counts: Record<string, number> = {
@@ -1052,7 +1137,7 @@ export function PharmacyReportsPage() {
     let combinedItems: any[] = [];
 
     // 1. Primary source: Swagger GET /api/v1/reports/pharmacy/expiry -> PharmacyExpiryResponse.items
-    if (Array.isArray(expiryApiData?.items) && expiryApiData.items.length > 0) {
+    if (expiryApiData && Array.isArray(expiryApiData.items)) {
       combinedItems = expiryApiData.items.map(normalizeExpiryItem);
     } else if (Array.isArray(expiryApiData?.expired_items) && expiryApiData.expired_items.length > 0) {
       combinedItems = expiryApiData.expired_items.map(normalizeExpiryItem);
@@ -1115,11 +1200,25 @@ export function PharmacyReportsPage() {
   // Expiry Metrics Calculation
   const expiryMetrics = useMemo(() => {
     const totalMeds = Number(expiryApiData?.total_medicines ?? inventoryCounts.totalMedicines ?? medicines.length);
+    const apiExpiredMeds = toFiniteNumber(expiryApiData?.expired_medicines);
+    const expiredOnlyFromAlerts =
+      Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0
+        ? expiryAlertsList.filter((item: any) => {
+            const d = toFiniteNumber(item?.days_until_expiry);
+            const st = String(item?.status || '').trim().toLowerCase();
+            return (d !== null && d <= 0) || st === 'expired';
+          }).length
+        : undefined;
+    const expiredMedsFromMeds = medicines.filter((m: any) => {
+      if (String(m.status || '').trim().toLowerCase() === 'expired') return true;
+      if (!m.expiryDate) return false;
+      const t = new Date(m.expiryDate).getTime();
+      return !isNaN(t) && Math.ceil((t - Date.now()) / (1000 * 60 * 60 * 24)) <= 0;
+    }).length;
     const expiredMeds = Number(
-      expiryApiData?.expired_medicines ??
-      (Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0 ? expiryAlertsList.length : undefined) ??
-      (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0 ? contextExpiryCount : undefined) ??
-      medicines.filter((m: any) => m.status === 'Expired').length
+      (apiExpiredMeds !== null && apiExpiredMeds >= 0 ? apiExpiredMeds : undefined) ??
+        expiredOnlyFromAlerts ??
+        expiredMedsFromMeds
     );
     const expiring30 = Number(
       expiryApiData?.expiring_30_days ??
@@ -1160,7 +1259,7 @@ export function PharmacyReportsPage() {
       expiring90,
       wastageLoss: liveWastage,
     };
-  }, [expiryApiData, inventoryCounts.totalMedicines, expiryAlertsList, contextExpiryCount, medicines, liveExpiryRows]);
+  }, [expiryApiData, inventoryCounts.totalMedicines, expiryAlertsList, medicines, liveExpiryRows]);
 
   const expiryRiskChartData = useMemo(() => {
     const safeCount = Math.max(0, expiryMetrics.totalMeds - (expiryMetrics.expiredMeds + expiryMetrics.expiring30 + expiryMetrics.expiring60 + expiryMetrics.expiring90));
@@ -1184,33 +1283,201 @@ export function PharmacyReportsPage() {
   const formatInr = (val: number) =>
     `Rs. ${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  // Profit & Loss calculation (Swagger PharmacyProfitLossResponse > Calculated)
+  // Profit & Loss calculation (Swagger PharmacyProfitLossResponse > PO-costed COGS > Calculated)
   const dynamicSales = invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0);
-  const totalSalesVal = Number(profitLossApiData?.total_sales ?? profitLossApiData?.totalSales ?? activeReport.total_sales ?? dynamicSales);
-  const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? profitLossApiData?.procurement_purchases ?? profitLossApiData?.procurementPurchases ?? 0);
-  const procurementPurchasesVal = Number(profitLossApiData?.procurement_purchases ?? profitLossApiData?.procurementPurchases ?? totalCostVal);
-  const netFlowVal = Number(profitLossApiData?.net_flow ?? profitLossApiData?.netFlow ?? (totalSalesVal - procurementPurchasesVal));
-  const costedSalesVal = Number(profitLossApiData?.costed_sales ?? profitLossApiData?.costedSales ?? 0);
-  const uncostedSalesVal = Number(profitLossApiData?.uncosted_sales ?? profitLossApiData?.uncostedSales ?? 0);
-  const cogsVal = profitLossApiData?.cogs !== undefined && profitLossApiData?.cogs !== null ? Number(profitLossApiData.cogs) : null;
-  const plInvoiceCount = Number(profitLossApiData?.invoice_count ?? profitLossApiData?.invoiceCount ?? activeReport.invoice_count ?? 0);
-  const plMedicineCount = Number(profitLossApiData?.medicine_count ?? profitLossApiData?.medicineCount ?? inventoryCounts.activeMedicines ?? 0);
+  const contextPurchasesTotal = useMemo(() => {
+    return (purchases || []).reduce((sum: number, po: any) => {
+      const status = String(po?.deliveryStatus || po?.status || '').toLowerCase();
+      if (status.includes('cancel') || status.includes('reject')) return sum;
+      return sum + Number(po?.totalAmount || 0);
+    }, 0);
+  }, [purchases]);
+
+  const totalSalesVal =
+    toFiniteNumber(profitLossApiData?.total_sales ?? profitLossApiData?.totalSales) ??
+    toFiniteNumber(activeReport.total_sales) ??
+    dynamicSales;
+  const totalCostVal =
+    toFiniteNumber(
+      profitLossApiData?.total_cost ??
+        profitLossApiData?.totalCost ??
+        profitLossApiData?.procurement_purchases ??
+        profitLossApiData?.procurementPurchases
+    ) ?? round2(contextPurchasesTotal);
+  const procurementPurchasesVal =
+    toFiniteNumber(profitLossApiData?.procurement_purchases ?? profitLossApiData?.procurementPurchases) ?? totalCostVal;
+  const netFlowVal =
+    toFiniteNumber(profitLossApiData?.net_flow ?? profitLossApiData?.netFlow) ??
+    round2(totalSalesVal - procurementPurchasesVal);
+  const apiCostedSalesVal =
+    toFiniteNumber(profitLossApiData?.costed_sales ?? profitLossApiData?.costedSales) ?? 0;
+  const apiUncostedSalesVal =
+    toFiniteNumber(profitLossApiData?.uncosted_sales ?? profitLossApiData?.uncostedSales) ??
+    Math.max(0, round2(totalSalesVal - apiCostedSalesVal));
+  const apiCogsVal = toFiniteNumber(profitLossApiData?.cogs ?? profitLossApiData?.COGS);
+  const apiGrossProfitVal = toFiniteNumber(profitLossApiData?.gross_profit ?? profitLossApiData?.grossProfit);
+  const apiNetProfitVal = toFiniteNumber(profitLossApiData?.net_profit ?? profitLossApiData?.netProfit);
+  const toPercentNumber = (val: any): number | null => {
+    if (typeof val === 'string') {
+      const cleaned = val.trim().replace(/%$/, '').trim();
+      return toFiniteNumber(cleaned);
+    }
+    return toFiniteNumber(val);
+  };
+  const apiGrossMarginVal = toPercentNumber(
+    profitLossApiData?.gross_margin_percentage ??
+      profitLossApiData?.grossMarginPercentage ??
+      profitLossApiData?.gross_margin ??
+      profitLossApiData?.grossMargin ??
+      profitLossApiData?.net_margin_percentage ??
+      profitLossApiData?.netMarginPercentage
+  );
+  const plInvoiceCount =
+    toFiniteNumber(profitLossApiData?.invoice_count ?? profitLossApiData?.invoiceCount) ??
+    toFiniteNumber(activeReport.invoice_count) ??
+    0;
+  const plMedicineCount =
+    toFiniteNumber(profitLossApiData?.medicine_count ?? profitLossApiData?.medicineCount) ??
+    toFiniteNumber(inventoryCounts.activeMedicines) ??
+    0;
   const liveWastageVal = expiryMetrics.wastageLoss;
 
-  const hasExplicitGrossProfit = profitLossApiData?.gross_profit !== undefined && profitLossApiData?.gross_profit !== null;
-  const netProfit = hasExplicitGrossProfit
-    ? Number(profitLossApiData.gross_profit)
-    : Number(profitLossApiData?.grossProfit ?? profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? netFlowVal);
+  // Estimate COGS from purchase orders only when backend returns cogs: null and gross_profit: null
+  const estimatedCogsResult = useMemo(() => {
+    if (apiCogsVal !== null || apiGrossProfitVal !== null) {
+      return { cogs: 0, costedSales: 0, matchedCount: 0 };
+    }
+    const soldMeds = Array.isArray(activeReport.top_medicines) ? activeReport.top_medicines : [];
+    const poList = Array.isArray(purchases) ? purchases : [];
+    if (soldMeds.length === 0 || poList.length === 0) {
+      return { cogs: 0, costedSales: 0, matchedCount: 0 };
+    }
 
-  const rawMargin =
-    profitLossApiData?.gross_margin_percentage ??
-    profitLossApiData?.grossMarginPercentage ??
-    profitLossApiData?.net_margin_percentage ??
-    null;
-  const netMarginStr =
-    rawMargin !== null && rawMargin !== undefined
-      ? `${Number(rawMargin).toFixed(2)}%`
-      : (totalSalesVal > 0 ? `${((netProfit / totalSalesVal) * 100).toFixed(1)}%` : '0.0%');
+    const deliveredOrReceived = poList.filter((po: any) => {
+      const st = String(po?.deliveryStatus || po?.status || '').toLowerCase();
+      return st.includes('deliver') || st.includes('receiv');
+    });
+    const nonCancelled = poList.filter((po: any) => {
+      const st = String(po?.deliveryStatus || po?.status || '').toLowerCase();
+      return !st.includes('cancel') && !st.includes('reject');
+    });
+    const sourcePOs = deliveredOrReceived.length > 0 ? deliveredOrReceived : nonCancelled;
+
+    const byId = new Map<string, { totalCost: number; totalQty: number }>();
+    const byName = new Map<string, { totalCost: number; totalQty: number }>();
+
+    sourcePOs.forEach((po: any) => {
+      const itemsArr = Array.isArray(po?.items) ? po.items : [];
+      itemsArr.forEach((it: any) => {
+        const price = toFiniteNumber(it?.price ?? it?.unit_price ?? it?.unitPrice);
+        const qty = toFiniteNumber(it?.quantity ?? it?.qty) ?? 1;
+        if (price === null || price <= 0 || qty <= 0) return;
+
+        const medId = String(it?.medicineId ?? it?.medicine_id ?? '').trim();
+        if (medId) {
+          const prev = byId.get(medId) || { totalCost: 0, totalQty: 0 };
+          byId.set(medId, { totalCost: prev.totalCost + price * qty, totalQty: prev.totalQty + qty });
+        }
+        const medName = String(it?.medicineName ?? it?.medicine_name ?? it?.name ?? '').trim().toLowerCase();
+        if (medName) {
+          const prev = byName.get(medName) || { totalCost: 0, totalQty: 0 };
+          byName.set(medName, { totalCost: prev.totalCost + price * qty, totalQty: prev.totalQty + qty });
+        }
+      });
+    });
+
+    let estCogs = 0;
+    let estCostedSales = 0;
+    let matchedCount = 0;
+
+    soldMeds.forEach((sold: any) => {
+      const soldQty = toFiniteNumber(sold?.quantity_sold ?? sold?.quantity) ?? 0;
+      const soldRev = toFiniteNumber(sold?.total_revenue ?? sold?.revenue) ?? 0;
+      if (soldQty <= 0 && soldRev <= 0) return;
+
+      const sId = String(sold?.medicine_id ?? sold?.id ?? '').trim();
+      const sName = String(sold?.medicine_name ?? sold?.name ?? '').trim().toLowerCase();
+      const costEntry = (sId ? byId.get(sId) : undefined) || (sName ? byName.get(sName) : undefined);
+      if (costEntry && costEntry.totalQty > 0) {
+        const avgUnitCost = costEntry.totalCost / costEntry.totalQty;
+        estCogs += avgUnitCost * soldQty;
+        estCostedSales += soldRev;
+        matchedCount += 1;
+      }
+    });
+
+    return {
+      cogs: round2(estCogs),
+      costedSales: round2(estCostedSales),
+      matchedCount,
+    };
+  }, [apiCogsVal, apiGrossProfitVal, activeReport.top_medicines, purchases]);
+
+  const cogsSource: 'api' | 'estimated_po' | 'none' =
+    apiCogsVal !== null ? 'api' : estimatedCogsResult.matchedCount > 0 ? 'estimated_po' : 'none';
+  const cogsVal: number | null =
+    apiCogsVal !== null ? apiCogsVal : cogsSource === 'estimated_po' ? estimatedCogsResult.cogs : null;
+
+  const hasApiCostedBreakdown = apiCogsVal !== null || apiGrossProfitVal !== null || apiCostedSalesVal > 0;
+  const costedSalesVal = hasApiCostedBreakdown
+    ? apiCostedSalesVal
+    : cogsSource === 'estimated_po'
+    ? estimatedCogsResult.costedSales
+    : apiCostedSalesVal;
+  const uncostedSalesVal = hasApiCostedBreakdown
+    ? apiUncostedSalesVal
+    : Math.max(0, round2(totalSalesVal - costedSalesVal));
+
+  let grossProfitSource: 'api' | 'computed_cogs' | 'estimated_po' | 'api_net' | 'net_flow' = 'net_flow';
+  let netProfit: number = round2(netFlowVal);
+
+  if (apiGrossProfitVal !== null) {
+    grossProfitSource = 'api';
+    netProfit = apiGrossProfitVal;
+  } else if (apiCogsVal !== null) {
+    grossProfitSource = 'computed_cogs';
+    netProfit = round2(apiCostedSalesVal - apiCogsVal);
+  } else if (cogsSource === 'estimated_po') {
+    grossProfitSource = 'estimated_po';
+    netProfit = round2(estimatedCogsResult.costedSales - estimatedCogsResult.cogs);
+  } else if (apiNetProfitVal !== null) {
+    grossProfitSource = 'api_net';
+    netProfit = apiNetProfitVal;
+  }
+
+  const grossProfitHint =
+    grossProfitSource === 'api' || grossProfitSource === 'computed_cogs'
+      ? 'Costed Sales minus COGS'
+      : grossProfitSource === 'estimated_po'
+      ? 'Estimated from purchase unit costs'
+      : 'Sales minus procurement cost (COGS untracked)';
+
+  let grossMarginSource: 'api' | 'costed' | 'estimated_po' | 'net_flow' | 'zero' = 'zero';
+  let grossMarginVal = 0;
+
+  if (apiGrossMarginVal !== null) {
+    grossMarginSource = 'api';
+    grossMarginVal = round2(apiGrossMarginVal);
+  } else if (['api', 'computed_cogs', 'estimated_po'].includes(grossProfitSource) && costedSalesVal > 0) {
+    grossMarginSource = grossProfitSource === 'estimated_po' ? 'estimated_po' : 'costed';
+    grossMarginVal = round2((netProfit / costedSalesVal) * 100);
+  } else if (totalSalesVal > 0) {
+    grossMarginSource = 'net_flow';
+    grossMarginVal = round2((netProfit / totalSalesVal) * 100);
+  }
+
+  const grossMarginHint =
+    grossMarginSource === 'api' || grossMarginSource === 'costed'
+      ? cogsVal !== null
+        ? `COGS: ${formatInr(cogsVal)}`
+        : 'Reported from tracked COGS'
+      : grossMarginSource === 'estimated_po'
+      ? `Estimated from PO costs (COGS: ${formatInr(cogsVal ?? 0)})`
+      : grossMarginSource === 'net_flow'
+      ? 'Estimated from Sales & Purchases'
+      : 'No sales recorded for period';
+
+  const netMarginStr = `${grossMarginVal.toFixed(2)}%`;
 
   // Profit & Loss Bar Chart Data (Sales, Costed/Uncosted, COGS, Purchases, Net Flow & Gross Profit)
   const profitLossBarData = useMemo(() => {
@@ -1308,7 +1575,7 @@ export function PharmacyReportsPage() {
       const todayStr = new Date().toLocaleDateString();
       const dateRangeStr = `${startDate || 'All Time'} to ${endDate || 'All Time'}`;
 
-      if (downloadFormat === 'pdf') {
+      if (activeFormat === 'pdf') {
         const title = selectedReportType === 'sales' ? 'Sales Report'
           : selectedReportType === 'inventory' ? 'Inventory Report'
             : selectedReportType === 'expiry' ? 'Expiry Report'
@@ -1503,7 +1770,7 @@ export function PharmacyReportsPage() {
           `);
           printWindow.document.close();
         }
-      } else if (downloadFormat === 'excel') {
+      } else if (activeFormat === 'excel') {
         let excelTables = '';
 
         if (selectedReportType === 'sales') {
@@ -1763,9 +2030,10 @@ export function PharmacyReportsPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 dark:text-slate-100"
       fullWidth
       padding="none"
+      noOverflow
     >
       <PageHeader
         title={t('pharmacyReports.title', 'Reports & Analytics')}
@@ -1804,7 +2072,7 @@ export function PharmacyReportsPage() {
             </div>
 
             {/* Custom Date Range Picker */}
-            <div className="flex items-center gap-2 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700/80 transition-colors px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-slate-700 shadow-2xs">
+            <div className="flex flex-wrap max-w-full items-center gap-2 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700/80 transition-colors px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-slate-700 shadow-2xs">
               <Calendar size={13} className="text-neutral-400 dark:text-slate-400 shrink-0" />
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-slate-400 tracking-wider shrink-0">From</span>
@@ -1841,24 +2109,11 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          {/* Right: Export Format & Download Action */}
+          {/* Right: Download Action */}
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-            <div className="flex items-center gap-2 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700/80 transition-colors px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-slate-700 shadow-2xs">
-              <FileText size={13} className="text-neutral-400 dark:text-slate-400 shrink-0" />
-              <span className="text-[10px] uppercase font-bold text-neutral-500 dark:text-slate-400 tracking-wider shrink-0">Format</span>
-              <select
-                value={downloadFormat}
-                onChange={(e) => setDownloadFormat(e.target.value as any)}
-                className="bg-transparent text-xs text-neutral-800 dark:text-slate-100 font-bold outline-none cursor-pointer"
-              >
-                <option value="pdf" className="dark:bg-slate-900 dark:text-slate-100">PDF (.pdf)</option>
-                <option value="excel" className="dark:bg-slate-900 dark:text-slate-100">Excel (.xlsx)</option>
-              </select>
-            </div>
-
             <button
               type="button"
-              onClick={() => handleDownloadReport()}
+              onClick={() => setDownloadModalOpen(true)}
               disabled={downloading}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-700 hover:via-indigo-700 hover:to-indigo-800 text-white text-xs font-bold shadow-md shadow-indigo-500/20 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 disabled:opacity-50"
             >
@@ -1874,21 +2129,28 @@ export function PharmacyReportsPage() {
       </div>
 
       {/* Modern Segmented Report Navigation Tabs */}
-      <div className="bg-neutral-100 dark:bg-slate-900/90 p-1.5 rounded-2xl border border-neutral-200 dark:border-slate-700/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div
+        role="tablist"
+        aria-label="Pharmacy report categories"
+        className="bg-neutral-100 dark:bg-slate-900/90 p-1.5 rounded-2xl border border-neutral-200 dark:border-slate-700/80 grid grid-cols-1 min-[420px]:grid-cols-2 lg:flex lg:flex-wrap items-stretch lg:items-center gap-1.5 w-full min-w-0"
+      >
         {reportTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = selectedReportType === tab.key;
           return (
             <button
               key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setSelectedReportType(tab.key as any)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${isActive
+              className={`flex items-center justify-center lg:justify-start gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer min-w-0 text-center lg:text-left leading-snug ${isActive
                   ? 'bg-white dark:bg-indigo-600/25 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-neutral-200 dark:ring-indigo-500/40'
                   : 'text-neutral-600 dark:text-slate-300 hover:text-neutral-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800'
                 }`}
             >
-              <Icon size={15} className={isActive ? 'text-indigo-600 dark:text-indigo-300' : 'text-neutral-500 dark:text-slate-400'} />
-              <span>{tab.label}</span>
+              <Icon size={15} className={`shrink-0 ${isActive ? 'text-indigo-600 dark:text-indigo-300' : 'text-neutral-500 dark:text-slate-400'}`} />
+              <span className="break-words">{tab.label}</span>
             </button>
           );
         })}
@@ -1901,42 +2163,69 @@ export function PharmacyReportsPage() {
         </div>
       )}
 
+      {apiError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-2.5 text-xs text-rose-800 dark:text-rose-200 shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle size={15} className="text-rose-600 dark:text-rose-400 shrink-0" />
+            <span className="font-semibold break-words">{apiError}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => fetchAllPharmacyReports(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors"
+            >
+              <RefreshCw size={12} />
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => setApiError(null)}
+              aria-label="Dismiss error"
+              className="p-1 rounded-lg text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 cursor-pointer transition-colors"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ========================================================================= */}
       {/* 1. SALES REPORT TAB */}
       {/* ========================================================================= */}
       {selectedReportType === 'sales' && (
-        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
-            <div>
+        <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 dark:border-slate-800 pb-4 flex-wrap min-w-0">
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <TrendingUp size={18} className="text-indigo-600" />
-                <h3 className="text-base font-bold text-neutral-900">Sales Report Summary</h3>
+                <TrendingUp size={18} className="text-indigo-600 shrink-0" />
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white break-words">Sales Report Summary</h3>
               </div>
-              <p className="text-xs text-neutral-500 mt-0.5">
+              <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5 break-words">
                 Real-time report period:{' '}
-                <span className="font-semibold text-indigo-600 capitalize">{activeReport.period || selectedPeriod}</span>
+                <span className="font-semibold text-indigo-600 dark:text-indigo-400 capitalize">{activeReport.period || selectedPeriod}</span>
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="sales-period-select" className="text-xs text-neutral-600 font-semibold">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <label htmlFor="sales-period-select" className="text-xs text-neutral-600 dark:text-slate-300 font-semibold">
                 Report Period:
               </label>
               <select
                 id="sales-period-select"
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+                className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-neutral-800 dark:text-slate-100 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
               >
-                <option value="all">All</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
+                <option value="all" className="dark:bg-slate-900 dark:text-slate-100">All</option>
+                <option value="daily" className="dark:bg-slate-900 dark:text-slate-100">Daily</option>
+                <option value="weekly" className="dark:bg-slate-900 dark:text-slate-100">Weekly</option>
+                <option value="monthly" className="dark:bg-slate-900 dark:text-slate-100">Monthly</option>
+                <option value="yearly" className="dark:bg-slate-900 dark:text-slate-100">Yearly</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <StatCard
               title={`Total Sales (${selectedPeriod === 'all' ? 'All Time' : selectedPeriod})`}
               value={`Rs. ${Number(activeReport.total_sales ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
@@ -1983,7 +2272,7 @@ export function PharmacyReportsPage() {
               unit="Rs."
               valueLabel="Revenue (Rs.)"
               headerAction={
-                <div className="flex items-center rounded-lg bg-neutral-100 p-0.5 text-[11px] font-medium text-neutral-600">
+                <div className="flex flex-wrap items-center rounded-lg bg-neutral-100 dark:bg-slate-800 p-0.5 text-[11px] font-medium text-neutral-600 dark:text-slate-300">
                   {(['daily', 'weekly', 'monthly', 'yearly', 'all'] as const).map((periodKey) => (
                     <button
                       key={periodKey}
@@ -1991,8 +2280,8 @@ export function PharmacyReportsPage() {
                       onClick={() => setSelectedPeriod(periodKey)}
                       className={`px-2 py-0.5 rounded-md transition-all cursor-pointer capitalize ${
                         selectedPeriod === periodKey
-                          ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                          : 'hover:text-neutral-900'
+                          ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                          : 'hover:text-neutral-900 dark:hover:text-white'
                       }`}
                     >
                       {periodKey}
@@ -2020,14 +2309,14 @@ export function PharmacyReportsPage() {
               unit={topSellingMetric === 'revenue' ? 'Rs.' : 'units'}
               valueLabel={topSellingMetric === 'revenue' ? 'Revenue (Rs.)' : 'Quantity Sold'}
               headerAction={
-                <div className="flex items-center gap-1 bg-neutral-100 p-0.5 rounded-lg text-[11px] font-semibold text-neutral-600">
+                <div className="flex flex-wrap items-center gap-1 bg-neutral-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px] font-semibold text-neutral-600 dark:text-slate-300">
                   <button
                     type="button"
                     onClick={() => setTopSellingMetric('revenue')}
                     className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                       topSellingMetric === 'revenue'
-                        ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                        : 'hover:text-neutral-900'
+                        ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                        : 'hover:text-neutral-900 dark:hover:text-white'
                     }`}
                   >
                     Revenue
@@ -2037,8 +2326,8 @@ export function PharmacyReportsPage() {
                     onClick={() => setTopSellingMetric('quantity')}
                     className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                       topSellingMetric === 'quantity'
-                        ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                        : 'hover:text-neutral-900'
+                        ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                        : 'hover:text-neutral-900 dark:hover:text-white'
                     }`}
                   >
                     Quantity
@@ -2049,94 +2338,92 @@ export function PharmacyReportsPage() {
           </div>
 
           {/* Sales Invoices Breakdown Table (from GET /api/v1/reports/pharmacy/sales) */}
-          {salesInvoiceRows.length > 0 && (
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Receipt size={16} className="text-indigo-600" />
-                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">
-                    Sales Invoices Breakdown ({salesInvoiceRows.length})
-                  </h4>
-                </div>
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Receipt size={16} className="text-indigo-600 shrink-0" />
+                <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                  Sales Invoices Breakdown ({salesInvoiceRows.length})
+                </h4>
               </div>
-              <DataTable
-                rows={salesInvoiceRows}
-                columns={[
-                  {
-                    key: 'invoice_number',
-                    header: 'Invoice #',
-                    render: (row: any) => (
-                      <span className="font-mono text-xs font-bold text-indigo-700">{row.invoice_number}</span>
-                    ),
-                  },
-                  {
-                    key: 'invoice_date',
-                    header: 'Invoice Date',
-                    render: (row: any) => (
-                      <span className="font-mono text-xs text-neutral-700">
-                        {row.invoice_date ? new Date(row.invoice_date).toLocaleDateString('en-IN') : '—'}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'patient_name',
-                    header: 'Patient',
-                    render: (row: any) => (
-                      <span className="font-semibold text-neutral-900">{row.patient_name || 'Walk-in Patient'}</span>
-                    ),
-                  },
-                  {
-                    key: 'payment_mode',
-                    header: 'Payment Mode',
-                    render: (row: any) => (
-                      <span className="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 text-neutral-700 capitalize">
-                        {row.payment_mode || '—'}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'subtotal',
-                    header: 'Subtotal',
-                    render: (row: any) => (
-                      <span className="font-mono text-xs text-neutral-700">
-                        Rs. {Number(row.subtotal ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'total_amount',
-                    header: 'Total Amount',
-                    render: (row: any) => (
-                      <span className="font-mono text-xs font-bold text-emerald-700">
-                        Rs. {Number(row.total_amount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'paid_amount',
-                    header: 'Paid',
-                    render: (row: any) => (
-                      <span className="font-mono text-xs text-neutral-800">
-                        Rs. {Number(row.paid_amount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'status',
-                    header: 'Status',
-                    render: (row: any) => <StatusBadge status={row.status || 'paid'} />,
-                  },
-                ]}
-                emptyText="No sales invoices recorded for this period."
-              />
             </div>
-          )}
+            <DataTable
+              rows={salesInvoiceRows}
+              columns={[
+                {
+                  key: 'invoice_number',
+                  header: 'Invoice #',
+                  render: (row: any) => (
+                    <span className="font-mono text-xs font-bold text-indigo-700 dark:text-indigo-400 whitespace-nowrap">{row.invoice_number}</span>
+                  ),
+                },
+                {
+                  key: 'invoice_date',
+                  header: 'Invoice Date',
+                  render: (row: any) => (
+                    <span className="font-mono text-xs text-neutral-700 dark:text-slate-300 whitespace-nowrap">
+                      {row.invoice_date ? new Date(row.invoice_date).toLocaleDateString('en-IN') : '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'patient_name',
+                  header: 'Patient',
+                  render: (row: any) => (
+                    <span className="font-semibold text-neutral-900 dark:text-white break-words">{row.patient_name || 'Walk-in Patient'}</span>
+                  ),
+                },
+                {
+                  key: 'payment_mode',
+                  header: 'Payment Mode',
+                  render: (row: any) => (
+                    <span className="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-200 capitalize whitespace-nowrap">
+                      {row.payment_mode || '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'subtotal',
+                  header: 'Subtotal',
+                  render: (row: any) => (
+                    <span className="font-mono text-xs text-neutral-700 dark:text-slate-300 whitespace-nowrap">
+                      Rs. {Number(row.subtotal ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'total_amount',
+                  header: 'Total Amount',
+                  render: (row: any) => (
+                    <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      Rs. {Number(row.total_amount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'paid_amount',
+                  header: 'Paid',
+                  render: (row: any) => (
+                    <span className="font-mono text-xs text-neutral-800 dark:text-slate-200 whitespace-nowrap">
+                      Rs. {Number(row.paid_amount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  render: (row: any) => <StatusBadge status={row.status || 'paid'} />,
+                },
+              ]}
+              emptyText="No sales invoices recorded for this period."
+            />
+          </div>
 
           {/* Top Selling Medicines Table */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center gap-2">
-              <Award size={16} className="text-amber-500" />
-              <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Selling Medicines</h4>
+              <Award size={16} className="text-amber-500 shrink-0" />
+              <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Top Selling Medicines</h4>
             </div>
             <DataTable
               rows={activeReport.top_medicines || []}
@@ -2145,21 +2432,21 @@ export function PharmacyReportsPage() {
                   key: 'medicine_name',
                   header: 'Medicine Name',
                   render: (row: any) => (
-                    <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unknown'}</span>
+                    <span className="font-semibold text-neutral-900 dark:text-white break-words">{row.medicine_name || row.name || 'Unknown'}</span>
                   ),
                 },
                 {
                   key: 'quantity_sold',
                   header: 'Quantity Sold',
                   render: (row: any) => (
-                    <span className="font-mono text-neutral-800 font-semibold">{row.quantity_sold ?? row.quantity ?? 0} units</span>
+                    <span className="font-mono text-neutral-800 dark:text-slate-200 font-semibold whitespace-nowrap">{row.quantity_sold ?? row.quantity ?? 0} units</span>
                   ),
                 },
                 {
                   key: 'total_revenue',
                   header: 'Total Revenue',
                   render: (row: any) => (
-                    <span className="text-emerald-700 font-bold font-mono">
+                    <span className="text-emerald-700 dark:text-emerald-400 font-bold font-mono whitespace-nowrap">
                       Rs. {Number(row.total_revenue ?? row.revenue ?? 0).toLocaleString()}
                     </span>
                   ),
@@ -2175,58 +2462,58 @@ export function PharmacyReportsPage() {
       {/* 2. INVENTORY REPORT TAB */}
       {/* ========================================================================= */}
       {selectedReportType === 'inventory' && (
-        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
-            <div>
+        <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 dark:border-slate-800 pb-4 flex-wrap min-w-0">
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Package size={18} className="text-indigo-600" />
-                <h3 className="text-base font-bold text-neutral-900">Inventory Intelligence & Category Analytics</h3>
+                <Package size={18} className="text-indigo-600 shrink-0" />
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white break-words">Inventory Intelligence & Category Analytics</h3>
               </div>
-              <p className="text-xs text-neutral-500 mt-0.5">Real-time stock monitoring & status breakdown</p>
+              <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5 break-words">Real-time stock monitoring & status breakdown</p>
             </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="inv-period-select" className="text-xs text-neutral-600 font-semibold">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <label htmlFor="inv-period-select" className="text-xs text-neutral-600 dark:text-slate-300 font-semibold">
                 Period:
               </label>
               <select
                 id="inv-period-select"
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+                className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-neutral-800 dark:text-slate-100 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
               >
-                <option value="all">All</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
+                <option value="all" className="dark:bg-slate-900 dark:text-slate-100">All</option>
+                <option value="daily" className="dark:bg-slate-900 dark:text-slate-100">Daily</option>
+                <option value="weekly" className="dark:bg-slate-900 dark:text-slate-100">Weekly</option>
+                <option value="monthly" className="dark:bg-slate-900 dark:text-slate-100">Monthly</option>
+                <option value="yearly" className="dark:bg-slate-900 dark:text-slate-100">Yearly</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <div className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800/80 p-3.5">
-              <p className="text-[10px] uppercase text-neutral-500 dark:text-slate-400 font-bold tracking-wider">Total Medicines</p>
-              <h4 className="text-xl text-neutral-900 dark:text-slate-100 font-extrabold mt-1 font-mono">{inventoryCounts.totalMedicines}</h4>
+              <p className="text-[10px] uppercase text-neutral-500 dark:text-slate-400 font-bold tracking-wider break-words">Total Medicines</p>
+              <h4 className="text-xl text-neutral-900 dark:text-slate-100 font-extrabold mt-1 font-mono break-words">{inventoryCounts.totalMedicines}</h4>
             </div>
             <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 p-3.5">
-              <p className="text-[10px] uppercase text-emerald-700 dark:text-emerald-400 font-bold tracking-wider">Active / In Stock</p>
-              <h4 className="text-xl text-emerald-900 dark:text-emerald-200 font-extrabold mt-1 font-mono">{inventoryCounts.activeMedicines}</h4>
+              <p className="text-[10px] uppercase text-emerald-700 dark:text-emerald-400 font-bold tracking-wider break-words">Active / In Stock</p>
+              <h4 className="text-xl text-emerald-900 dark:text-emerald-200 font-extrabold mt-1 font-mono break-words">{inventoryCounts.activeMedicines}</h4>
             </div>
             <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 p-3.5">
-              <p className="text-[10px] uppercase text-amber-700 dark:text-amber-400 font-bold tracking-wider">Low Stock Alert</p>
-              <h4 className="text-xl text-amber-900 dark:text-amber-200 font-extrabold mt-1 font-mono">{inventoryCounts.lowStockMedicines}</h4>
+              <p className="text-[10px] uppercase text-amber-700 dark:text-amber-400 font-bold tracking-wider break-words">Low Stock Alert</p>
+              <h4 className="text-xl text-amber-900 dark:text-amber-200 font-extrabold mt-1 font-mono break-words">{inventoryCounts.lowStockMedicines}</h4>
             </div>
             <div className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 p-3.5">
-              <p className="text-[10px] uppercase text-rose-700 dark:text-rose-400 font-bold tracking-wider">Out of Stock</p>
-              <h4 className="text-xl text-rose-900 dark:text-rose-200 font-extrabold mt-1 font-mono">{inventoryCounts.outOfStockMedicines}</h4>
+              <p className="text-[10px] uppercase text-rose-700 dark:text-rose-400 font-bold tracking-wider break-words">Out of Stock</p>
+              <h4 className="text-xl text-rose-900 dark:text-rose-200 font-extrabold mt-1 font-mono break-words">{inventoryCounts.outOfStockMedicines}</h4>
             </div>
             <div className="rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 p-3.5">
-              <p className="text-[10px] uppercase text-indigo-700 dark:text-indigo-400 font-bold tracking-wider">Total Stock Qty</p>
-              <h4 className="text-xl text-indigo-900 dark:text-indigo-200 font-extrabold mt-1 font-mono">{inventoryCounts.totalStockQuantity.toLocaleString()}</h4>
+              <p className="text-[10px] uppercase text-indigo-700 dark:text-indigo-400 font-bold tracking-wider break-words">Total Stock Qty</p>
+              <h4 className="text-xl text-indigo-900 dark:text-indigo-200 font-extrabold mt-1 font-mono break-words">{inventoryCounts.totalStockQuantity.toLocaleString()}</h4>
             </div>
             <div className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-100 dark:bg-slate-800/80 p-3.5">
-              <p className="text-[10px] uppercase text-neutral-600 dark:text-slate-400 font-bold tracking-wider">Inactive Items</p>
-              <h4 className="text-xl text-neutral-800 dark:text-slate-200 font-extrabold mt-1 font-mono">{inventoryCounts.inactiveMedicines}</h4>
+              <p className="text-[10px] uppercase text-neutral-600 dark:text-slate-400 font-bold tracking-wider break-words">Inactive Items</p>
+              <h4 className="text-xl text-neutral-800 dark:text-slate-200 font-extrabold mt-1 font-mono break-words">{inventoryCounts.inactiveMedicines}</h4>
             </div>
           </div>
 
@@ -2246,16 +2533,16 @@ export function PharmacyReportsPage() {
               unit="units"
               valueLabel="Stock Units"
               headerAction={
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {categoryChartType === 'bar' && (
-                    <div className="flex items-center rounded-lg bg-neutral-100 p-0.5 text-[11px] font-medium text-neutral-600">
+                    <div className="flex flex-wrap items-center rounded-lg bg-neutral-100 dark:bg-slate-800 p-0.5 text-[11px] font-medium text-neutral-600 dark:text-slate-300">
                       <button
                         type="button"
                         onClick={() => setCategoryLimit('8')}
                         className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                           categoryLimit === '8'
-                            ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                            : 'hover:text-neutral-900'
+                            ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                            : 'hover:text-neutral-900 dark:hover:text-white'
                         }`}
                       >
                         Top 8
@@ -2265,8 +2552,8 @@ export function PharmacyReportsPage() {
                         onClick={() => setCategoryLimit('15')}
                         className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                           categoryLimit === '15'
-                            ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                            : 'hover:text-neutral-900'
+                            ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                            : 'hover:text-neutral-900 dark:hover:text-white'
                         }`}
                       >
                         Top 15
@@ -2276,27 +2563,27 @@ export function PharmacyReportsPage() {
                         onClick={() => setCategoryLimit('all')}
                         className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                           categoryLimit === 'all'
-                            ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                            : 'hover:text-neutral-900'
+                            ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                            : 'hover:text-neutral-900 dark:hover:text-white'
                         }`}
                       >
                         All
                       </button>
                     </div>
                   )}
-                  <div className="flex items-center rounded-lg bg-neutral-100 p-0.5 text-neutral-600">
+                  <div className="flex items-center rounded-lg bg-neutral-100 dark:bg-slate-800 p-0.5 text-neutral-600 dark:text-slate-300">
                     <button
                       type="button"
                       title="Bar Chart View"
                       onClick={() => setCategoryChartType('bar')}
                       className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 text-[11px] ${
                         categoryChartType === 'bar'
-                          ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                          : 'hover:text-neutral-900'
+                          ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                          : 'hover:text-neutral-900 dark:hover:text-white'
                       }`}
                     >
                       <BarChart3 size={13} />
-                      <span className="hidden sm:inline">Bar</span>
+                      <span>Bar</span>
                     </button>
                     <button
                       type="button"
@@ -2304,12 +2591,12 @@ export function PharmacyReportsPage() {
                       onClick={() => setCategoryChartType('pie')}
                       className={`px-2 py-0.5 rounded-md transition-all cursor-pointer flex items-center gap-1 text-[11px] ${
                         categoryChartType === 'pie'
-                          ? 'bg-white shadow-2xs font-bold text-indigo-700'
-                          : 'hover:text-neutral-900'
+                          ? 'bg-white dark:bg-slate-900 shadow-2xs font-bold text-indigo-700 dark:text-indigo-300'
+                          : 'hover:text-neutral-900 dark:hover:text-white'
                       }`}
                     >
                       <PieChart size={13} />
-                      <span className="hidden sm:inline">Pie</span>
+                      <span>Pie</span>
                     </button>
                   </div>
                 </div>
@@ -2327,92 +2614,90 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="space-y-3 pt-2">
-            <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Category Breakdown Table</h4>
+            <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Category Breakdown Table</h4>
             <DataTable
               rows={liveCategoryReport}
               columns={[
-                { key: 'name', header: 'Category Name', render: (r: any) => <span className="font-semibold text-neutral-900">{r.name}</span> },
-                { key: 'count', header: 'Medicines', render: (r: any) => <span className="font-mono text-neutral-700">{r.count ?? 0}</span> },
-                { key: 'value', header: 'Quantity / Units', render: (r: any) => <span className="font-mono text-neutral-800 font-bold">{r.value} units</span> },
+                { key: 'name', header: 'Category Name', render: (r: any) => <span className="font-semibold text-neutral-900 dark:text-white">{r.name}</span> },
+                { key: 'count', header: 'Medicines', render: (r: any) => <span className="font-mono text-neutral-700 dark:text-slate-300">{r.count ?? 0}</span> },
+                { key: 'value', header: 'Quantity / Units', render: (r: any) => <span className="font-mono text-neutral-800 dark:text-slate-200 font-bold">{r.value} units</span> },
               ]}
               emptyText="No category breakdown data available."
             />
           </div>
 
-          {inventoryItemsRows.length > 0 && (
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-2">
-                <Package size={16} className="text-indigo-600" />
-                <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">
-                  Inventory Stock Details ({inventoryItemsRows.length})
-                </h4>
-              </div>
-              <DataTable
-                rows={inventoryItemsRows}
-                columns={[
-                  {
-                    key: 'name',
-                    header: 'Medicine',
-                    render: (r: any) => (
-                      <div className="space-y-0.5">
-                        <span className="font-semibold text-neutral-900 block">{r.name}</span>
-                        {r.generic_name && <span className="text-[11px] text-neutral-500 block">{r.generic_name}</span>}
-                      </div>
-                    ),
-                  },
-                  {
-                    key: 'sku',
-                    header: 'SKU / Batch',
-                    render: (r: any) => (
-                      <div className="space-y-0.5 font-mono text-xs">
-                        <span className="text-neutral-800 block">{r.sku}</span>
-                        <span className="text-[10px] text-neutral-400 block">Batch: {r.batch_number}</span>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: 'category',
-                    header: 'Category',
-                    render: (r: any) => <span className="text-xs font-medium text-neutral-700">{r.category}</span>,
-                  },
-                  {
-                    key: 'unit_price',
-                    header: 'Unit Price',
-                    render: (r: any) => (
-                      <span className="font-mono text-xs text-neutral-800">
-                        Rs. {Number(r.unit_price ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'stock_quantity',
-                    header: 'Stock Qty',
-                    render: (r: any) => (
-                      <span className="font-mono text-xs font-bold text-neutral-900">
-                        {r.stock_quantity} {r.unit}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'reorder_level',
-                    header: 'Reorder Level',
-                    render: (r: any) => <span className="font-mono text-xs text-neutral-600">{r.reorder_level}</span>,
-                  },
-                  {
-                    key: 'expiry_date',
-                    header: 'Expiry Date',
-                    render: (r: any) => <span className="font-mono text-xs text-neutral-700">{r.expiry_date}</span>,
-                  },
-                  {
-                    key: 'status',
-                    header: 'Status',
-                    render: (r: any) => <StatusBadge status={r.status || 'In Stock'} />,
-                  },
-                ]}
-                emptyText="No inventory items returned from backend."
-              />
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Package size={16} className="text-indigo-600 shrink-0" />
+              <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                Inventory Stock Details ({inventoryItemsRows.length})
+              </h4>
             </div>
-          )}
+            <DataTable
+              rows={inventoryItemsRows}
+              columns={[
+                {
+                  key: 'name',
+                  header: 'Medicine',
+                  render: (r: any) => (
+                    <div className="space-y-0.5">
+                      <span className="font-semibold text-neutral-900 dark:text-white block break-words">{r.name}</span>
+                      {r.generic_name && <span className="text-[11px] text-neutral-500 dark:text-slate-400 block">{r.generic_name}</span>}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'sku',
+                  header: 'SKU / Batch',
+                  render: (r: any) => (
+                    <div className="space-y-0.5 font-mono text-xs">
+                      <span className="text-neutral-800 dark:text-slate-200 block">{r.sku}</span>
+                      <span className="text-[10px] text-neutral-400 dark:text-slate-400 block">Batch: {r.batch_number}</span>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'category',
+                  header: 'Category',
+                  render: (r: any) => <span className="text-xs font-medium text-neutral-700 dark:text-slate-300">{r.category}</span>,
+                },
+                {
+                  key: 'unit_price',
+                  header: 'Unit Price',
+                  render: (r: any) => (
+                    <span className="font-mono text-xs text-neutral-800 dark:text-slate-200 whitespace-nowrap">
+                      Rs. {Number(r.unit_price ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'stock_quantity',
+                  header: 'Stock Qty',
+                  render: (r: any) => (
+                    <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white whitespace-nowrap">
+                      {r.stock_quantity} {r.unit}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'reorder_level',
+                  header: 'Reorder Level',
+                  render: (r: any) => <span className="font-mono text-xs text-neutral-600 dark:text-slate-300">{r.reorder_level}</span>,
+                },
+                {
+                  key: 'expiry_date',
+                  header: 'Expiry Date',
+                  render: (r: any) => <span className="font-mono text-xs text-neutral-700 dark:text-slate-300 whitespace-nowrap">{r.expiry_date}</span>,
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  render: (r: any) => <StatusBadge status={r.status || 'In Stock'} />,
+                },
+              ]}
+              emptyText="No inventory items returned from backend."
+            />
+          </div>
         </div>
       )}
 
@@ -2420,16 +2705,16 @@ export function PharmacyReportsPage() {
       {/* 3. EXPIRY REPORT TAB */}
       {/* ========================================================================= */}
       {selectedReportType === 'expiry' && (
-        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
+        <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-6">
           {/* Expiry Header Bar with Title and Subtitle */}
-          <div className="border-b border-neutral-100 pb-4">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
+          <div className="border-b border-neutral-100 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-800/60 shrink-0">
                 <Clock size={18} />
               </div>
-              <div>
-                <h3 className="text-base font-bold text-neutral-900">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
-                <p className="text-xs text-neutral-500 mt-0.5">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white break-words">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
+                <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5 break-words">
                   Real-time shelf-life tracking, FEFO batch prioritization, and backend expiry alerts integration
                 </p>
               </div>
@@ -2438,20 +2723,20 @@ export function PharmacyReportsPage() {
 
           {/* Quick Search & Status Filter for Expiry Report */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-neutral-50 dark:bg-slate-800/80 p-3 rounded-2xl border border-neutral-200 dark:border-slate-700">
-            <div className="relative flex-1 max-w-md">
+            <div className="relative w-full sm:flex-1 sm:max-w-md min-w-0">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
               <input
                 type="text"
                 value={expirySearchQuery}
                 onChange={(e) => setExpirySearchQuery(e.target.value)}
                 placeholder="Search medicine, SKU, batch..."
-                className="w-full rounded-xl border border-neutral-200 bg-white pl-8 pr-3 py-1.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
+                className="w-full rounded-xl border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-8 pr-7 py-1.5 text-xs text-neutral-800 dark:text-slate-100 placeholder:text-neutral-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
               />
               {expirySearchQuery && (
                 <button
                   type="button"
                   onClick={() => setExpirySearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-neutral-400 hover:text-neutral-600 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-neutral-400 hover:text-neutral-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   ×
                 </button>
@@ -2462,84 +2747,84 @@ export function PharmacyReportsPage() {
               <select
                 value={expiryDaysFilter}
                 onChange={(e) => setExpiryDaysFilter(e.target.value as any)}
-                className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer shrink-0"
+                className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-neutral-800 dark:text-slate-100 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer shrink-0"
               >
-                <option value="all">All Windows</option>
-                <option value="expired">Expired Only</option>
-                <option value="30">≤ 30 Days</option>
-                <option value="60">≤ 60 Days</option>
-                <option value="90">≤ 90 Days</option>
-                <option value="180">≤ 180 Days</option>
+                <option value="all" className="dark:bg-slate-900 dark:text-slate-100">All Windows</option>
+                <option value="expired" className="dark:bg-slate-900 dark:text-slate-100">Expired Only</option>
+                <option value="30" className="dark:bg-slate-900 dark:text-slate-100">≤ 30 Days</option>
+                <option value="60" className="dark:bg-slate-900 dark:text-slate-100">≤ 60 Days</option>
+                <option value="90" className="dark:bg-slate-900 dark:text-slate-100">≤ 90 Days</option>
+                <option value="180" className="dark:bg-slate-900 dark:text-slate-100">≤ 180 Days</option>
               </select>
 
               <select
                 value={expiryStatusFilter}
                 onChange={(e) => setExpiryStatusFilter(e.target.value as any)}
-                className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer shrink-0"
+                className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-neutral-800 dark:text-slate-100 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer shrink-0"
               >
-                <option value="all">All Statuses</option>
-                <option value="expired">Expired Only</option>
-                <option value="expiring_soon">Expiring Soon</option>
+                <option value="all" className="dark:bg-slate-900 dark:text-slate-100">All Statuses</option>
+                <option value="expired" className="dark:bg-slate-900 dark:text-slate-100">Expired Only</option>
+                <option value="expiring_soon" className="dark:bg-slate-900 dark:text-slate-100">Expiring Soon</option>
               </select>
             </div>
           </div>
 
           {/* 6 Summary Metric KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <div className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800/80 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-neutral-500 dark:text-slate-400">
-                <p className="text-[10px] uppercase font-bold tracking-wider">Total Medicines</p>
-                <Package size={14} />
+              <div className="flex items-center justify-between gap-2 text-neutral-500 dark:text-slate-400">
+                <p className="text-[10px] uppercase font-bold tracking-wider break-words">Total Medicines</p>
+                <Package size={14} className="shrink-0" />
               </div>
-              <h4 className="text-xl text-neutral-900 dark:text-slate-100 font-extrabold mt-1 font-mono">{expiryMetrics.totalMeds}</h4>
-              <p className="text-[10px] text-neutral-400 mt-0.5">Cataloged items</p>
+              <h4 className="text-xl text-neutral-900 dark:text-slate-100 font-extrabold mt-1 font-mono break-words">{expiryMetrics.totalMeds}</h4>
+              <p className="text-[10px] text-neutral-400 mt-0.5 break-words">Cataloged items</p>
             </div>
 
             <div className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-rose-700 dark:text-rose-400">
-                <p className="text-[10px] uppercase font-bold tracking-wider">Expired Stock</p>
-                <AlertTriangle size={14} />
+              <div className="flex items-center justify-between gap-2 text-rose-700 dark:text-rose-400">
+                <p className="text-[10px] uppercase font-bold tracking-wider break-words">Expired Stock</p>
+                <AlertTriangle size={14} className="shrink-0" />
               </div>
-              <h4 className="text-xl text-rose-900 dark:text-rose-200 font-extrabold mt-1 font-mono">{expiryMetrics.expiredMeds}</h4>
-              <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">Needs immediate disposal</p>
+              <h4 className="text-xl text-rose-900 dark:text-rose-200 font-extrabold mt-1 font-mono break-words">{expiryMetrics.expiredMeds}</h4>
+              <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium mt-0.5 break-words">Needs immediate disposal</p>
             </div>
 
             <div className="rounded-xl border border-orange-200 dark:border-orange-800/60 bg-orange-50 dark:bg-orange-950/40 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-orange-700 dark:text-orange-400">
-                <p className="text-[10px] uppercase font-bold tracking-wider">≤ 30 Days (Urgent)</p>
-                <Clock size={14} />
+              <div className="flex items-center justify-between gap-2 text-orange-700 dark:text-orange-400">
+                <p className="text-[10px] uppercase font-bold tracking-wider break-words">≤ 30 Days (Urgent)</p>
+                <Clock size={14} className="shrink-0" />
               </div>
-              <h4 className="text-xl text-orange-900 dark:text-orange-200 font-extrabold mt-1 font-mono">{expiryMetrics.expiring30}</h4>
-              <p className="text-[10px] text-orange-600 dark:text-orange-400 font-medium mt-0.5">FEFO priority dispatch</p>
+              <h4 className="text-xl text-orange-900 dark:text-orange-200 font-extrabold mt-1 font-mono break-words">{expiryMetrics.expiring30}</h4>
+              <p className="text-[10px] text-orange-600 dark:text-orange-400 font-medium mt-0.5 break-words">FEFO priority dispatch</p>
             </div>
 
             <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-amber-700 dark:text-amber-400">
-                <p className="text-[10px] uppercase font-bold tracking-wider">31–60 Days</p>
-                <AlertCircle size={14} />
+              <div className="flex items-center justify-between gap-2 text-amber-700 dark:text-amber-400">
+                <p className="text-[10px] uppercase font-bold tracking-wider break-words">31–60 Days</p>
+                <AlertCircle size={14} className="shrink-0" />
               </div>
-              <h4 className="text-xl text-amber-900 dark:text-amber-200 font-extrabold mt-1 font-mono">{expiryMetrics.expiring60}</h4>
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium mt-0.5">Near expiry watch</p>
+              <h4 className="text-xl text-amber-900 dark:text-amber-200 font-extrabold mt-1 font-mono break-words">{expiryMetrics.expiring60}</h4>
+              <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium mt-0.5 break-words">Near expiry watch</p>
             </div>
 
             <div className="rounded-xl border border-sky-200 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/40 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-sky-700 dark:text-sky-400">
-                <p className="text-[10px] uppercase font-bold tracking-wider">61–90 Days</p>
-                <Layers size={14} />
+              <div className="flex items-center justify-between gap-2 text-sky-700 dark:text-sky-400">
+                <p className="text-[10px] uppercase font-bold tracking-wider break-words">61–90 Days</p>
+                <Layers size={14} className="shrink-0" />
               </div>
-              <h4 className="text-xl text-sky-900 dark:text-sky-200 font-extrabold mt-1 font-mono">{expiryMetrics.expiring90}</h4>
-              <p className="text-[10px] text-sky-600 dark:text-sky-400 font-medium mt-0.5">Medium-term buffer</p>
+              <h4 className="text-xl text-sky-900 dark:text-sky-200 font-extrabold mt-1 font-mono break-words">{expiryMetrics.expiring90}</h4>
+              <p className="text-[10px] text-sky-600 dark:text-sky-400 font-medium mt-0.5 break-words">Medium-term buffer</p>
             </div>
 
             <div className="rounded-xl border border-purple-200 dark:border-purple-800/60 bg-purple-50 dark:bg-purple-950/40 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-purple-700 dark:text-purple-400">
-                <p className="text-[10px] uppercase font-bold tracking-wider">Wastage Loss</p>
-                <DollarSign size={14} />
+              <div className="flex items-center justify-between gap-2 text-purple-700 dark:text-purple-400">
+                <p className="text-[10px] uppercase font-bold tracking-wider break-words">Wastage Loss</p>
+                <DollarSign size={14} className="shrink-0" />
               </div>
-              <h4 className="text-xl text-purple-900 dark:text-purple-200 font-extrabold mt-1 font-mono">
+              <h4 className="text-xl text-purple-900 dark:text-purple-200 font-extrabold mt-1 font-mono break-words">
                 Rs. {expiryMetrics.wastageLoss.toLocaleString()}
               </h4>
-              <p className="text-[10px] text-purple-600 dark:text-purple-400 font-medium mt-0.5">Expired batch value</p>
+              <p className="text-[10px] text-purple-600 dark:text-purple-400 font-medium mt-0.5 break-words">Expired batch value</p>
             </div>
           </div>
 
@@ -2563,15 +2848,15 @@ export function PharmacyReportsPage() {
 
           {/* Detailed Expiry Items Table */}
           <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldAlert size={16} className="text-rose-600" />
-                <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">
+                <ShieldAlert size={16} className="text-rose-600 shrink-0" />
+                <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
                   Monitored Expiry Pipeline Items ({liveExpiryRows.length})
                 </h4>
               </div>
-              <div className="text-[11px] text-neutral-500 font-medium">
-                Active Threshold: <span className="font-bold text-rose-600">{expiryDaysFilter === 'all' ? 'All (365 Days)' : (expiryDaysFilter === 'expired' ? 'Expired Only' : `≤ ${expiryDaysFilter} Days`)}</span>
+              <div className="text-[11px] text-neutral-500 dark:text-slate-400 font-medium">
+                Active Threshold: <span className="font-bold text-rose-600 dark:text-rose-400">{expiryDaysFilter === 'all' ? 'All (365 Days)' : (expiryDaysFilter === 'expired' ? 'Expired Only' : `≤ ${expiryDaysFilter} Days`)}</span>
               </div>
             </div>
 
@@ -2584,8 +2869,8 @@ export function PharmacyReportsPage() {
                   className: 'min-w-[220px]',
                   render: (row: any) => (
                     <div className="space-y-0.5">
-                      <span className="font-bold text-neutral-900 block">{row.name || row.medicine_name || `Medicine #${row.medicine_id || row.id}`}</span>
-                      <span className="font-mono text-[10px] text-neutral-400 block">ID: {row.medicine_id || row.id}</span>
+                      <span className="font-bold text-neutral-900 dark:text-white block break-words">{row.name || row.medicine_name || `Medicine #${row.medicine_id || row.id}`}</span>
+                      <span className="font-mono text-[10px] text-neutral-400 dark:text-slate-400 block">ID: {row.medicine_id || row.id}</span>
                     </div>
                   ),
                 },
@@ -2595,8 +2880,8 @@ export function PharmacyReportsPage() {
                   className: 'w-36',
                   render: (row: any) => (
                     <div className="space-y-0.5">
-                      <span className="font-mono text-xs font-semibold text-neutral-700 block">{row.sku || '—'}</span>
-                      <span className="font-mono text-[10px] text-neutral-400 block">Batch: {row.batchNumber || row.batch_number || '—'}</span>
+                      <span className="font-mono text-xs font-semibold text-neutral-700 dark:text-slate-200 block">{row.sku || '—'}</span>
+                      <span className="font-mono text-[10px] text-neutral-400 dark:text-slate-400 block">Batch: {row.batchNumber || row.batch_number || '—'}</span>
                     </div>
                   ),
                 },
@@ -2606,8 +2891,8 @@ export function PharmacyReportsPage() {
                   className: 'w-32',
                   render: (row: any) => (
                     <div className="flex items-center gap-1.5">
-                      <Calendar size={12} className="text-neutral-400" />
-                      <span className="font-mono text-xs font-semibold text-neutral-800">{row.expiryDate || row.expiry_date || '—'}</span>
+                      <Calendar size={12} className="text-neutral-400 shrink-0" />
+                      <span className="font-mono text-xs font-semibold text-neutral-800 dark:text-slate-200 whitespace-nowrap">{row.expiryDate || row.expiry_date || '—'}</span>
                     </div>
                   ),
                 },
@@ -2655,7 +2940,7 @@ export function PharmacyReportsPage() {
                   header: 'Stock Qty',
                   className: 'w-24',
                   render: (row: any) => (
-                    <span className="font-mono text-xs font-bold text-neutral-800">
+                    <span className="font-mono text-xs font-bold text-neutral-800 dark:text-slate-200 whitespace-nowrap">
                       {row.quantity ?? row.stock_quantity ?? row.qty ?? 0} units
                     </span>
                   ),
@@ -2669,7 +2954,7 @@ export function PharmacyReportsPage() {
                     const qty = Number(row.quantity ?? row.stock_quantity ?? row.qty ?? 0);
                     const totalLoss = price * qty;
                     return (
-                      <span className="font-mono text-xs font-bold text-rose-700">
+                      <span className="font-mono text-xs font-bold text-rose-700 dark:text-rose-400 whitespace-nowrap">
                         Rs. {totalLoss.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     );
@@ -2709,35 +2994,35 @@ export function PharmacyReportsPage() {
       {/* 4. PROFIT & LOSS REPORT TAB */}
       {/* ========================================================================= */}
       {selectedReportType === 'profit_loss' && (
-        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
-            <div>
+        <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 dark:border-slate-800 pb-4 flex-wrap min-w-0">
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <DollarSign size={18} className="text-emerald-600" />
-                <h3 className="text-base font-bold text-neutral-900">Profit & Loss Intelligence</h3>
+                <DollarSign size={18} className="text-emerald-600 shrink-0" />
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white break-words">Profit & Loss Intelligence</h3>
               </div>
-              <p className="text-xs text-neutral-500 mt-0.5">Revenue, wastage losses, net operating profit & margins</p>
+              <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5 break-words">Revenue, wastage losses, net operating profit & margins</p>
             </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="pl-period-select" className="text-xs text-neutral-600 font-semibold">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <label htmlFor="pl-period-select" className="text-xs text-neutral-600 dark:text-slate-300 font-semibold">
                 Period:
               </label>
               <select
                 id="pl-period-select"
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+                className="rounded-xl border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-neutral-800 dark:text-slate-100 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
               >
-                <option value="all">All</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
+                <option value="all" className="dark:bg-slate-900 dark:text-slate-100">All</option>
+                <option value="daily" className="dark:bg-slate-900 dark:text-slate-100">Daily</option>
+                <option value="weekly" className="dark:bg-slate-900 dark:text-slate-100">Weekly</option>
+                <option value="monthly" className="dark:bg-slate-900 dark:text-slate-100">Monthly</option>
+                <option value="yearly" className="dark:bg-slate-900 dark:text-slate-100">Yearly</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard
               title="Net Cash Flow"
               value={formatInr(netFlowVal)}
@@ -2765,7 +3050,7 @@ export function PharmacyReportsPage() {
             <StatCard
               title="Gross Profit"
               value={formatInr(netProfit)}
-              hint="Costed Sales minus COGS"
+              hint={grossProfitHint}
               icon={DollarSign}
               color={netProfit >= 0 ? 'teal' : 'rose'}
               className="h-full"
@@ -2789,7 +3074,7 @@ export function PharmacyReportsPage() {
             <StatCard
               title="Cost of Goods Sold (COGS)"
               value={cogsVal !== null ? formatInr(cogsVal) : 'N/A'}
-              hint="Cost of costed items sold"
+              hint={cogsSource === 'estimated_po' ? 'Estimated from purchase orders' : 'Cost of costed items sold'}
               icon={Package}
               color="orange"
               className="h-full"
@@ -2797,9 +3082,9 @@ export function PharmacyReportsPage() {
             <StatCard
               title="Gross Margin %"
               value={netMarginStr}
-              hint={cogsVal !== null ? `COGS: ${formatInr(cogsVal)}` : 'Profit margin percentage'}
+              hint={grossMarginHint}
               icon={TrendingUp}
-              color="purple"
+              color={grossMarginVal < 0 ? 'rose' : 'purple'}
               className="h-full"
             />
           </div>
@@ -2827,7 +3112,7 @@ export function PharmacyReportsPage() {
 
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Financial Statement Summary</h4>
+              <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">Financial Statement Summary</h4>
               {profitLossApiData?.generated_at && (
                 <span className="text-[11px] font-mono text-neutral-400">
                   Generated: {new Date(profitLossApiData.generated_at).toLocaleString('en-IN')}
@@ -2843,24 +3128,37 @@ export function PharmacyReportsPage() {
                 { metric: 'Costed Sales Revenue', value: formatInr(costedSalesVal), tone: 'neutral' },
                 { metric: 'Uncosted Sales Revenue', value: formatInr(uncostedSalesVal), tone: 'neutral' },
                 { metric: 'Cost of Goods Sold (COGS)', value: cogsVal !== null ? formatInr(cogsVal) : 'N/A', tone: 'neutral' },
-                { metric: hasExplicitGrossProfit ? 'Gross Profit (Costed Sales - COGS)' : 'Estimated Net Profit / Flow', value: formatInr(netProfit), tone: netProfit >= 0 ? 'positive' : 'negative' },
-                { metric: 'Gross Margin %', value: netMarginStr, tone: 'neutral' },
+                {
+                  metric:
+                    grossProfitSource === 'api' || grossProfitSource === 'computed_cogs'
+                      ? 'Gross Profit (Costed Sales - COGS)'
+                      : grossProfitSource === 'estimated_po'
+                      ? 'Estimated Gross Profit (PO Cost Basis)'
+                      : 'Estimated Gross Profit (Sales - Purchases)',
+                  value: formatInr(netProfit),
+                  tone: netProfit >= 0 ? 'positive' : 'negative',
+                },
+                {
+                  metric: 'Gross Margin %',
+                  value: netMarginStr,
+                  tone: grossMarginVal < 0 ? 'negative' : grossMarginVal > 0 ? 'positive' : 'neutral',
+                },
                 { metric: 'Total Invoices Processed', value: String(plInvoiceCount), tone: 'neutral' },
                 { metric: 'Active Medicines Count', value: String(plMedicineCount), tone: 'neutral' },
               ]}
               columns={[
-                { key: 'metric', header: 'Financial Metric', render: (r: any) => <span className="font-semibold text-neutral-900">{r.metric}</span> },
+                { key: 'metric', header: 'Financial Metric', render: (r: any) => <span className="font-semibold text-neutral-900 dark:text-white">{r.metric}</span> },
                 {
                   key: 'value',
                   header: 'Amount / Valuation',
                   render: (r: any) => (
                     <span
-                      className={`font-mono font-extrabold ${
+                      className={`font-mono font-extrabold whitespace-nowrap ${
                         r.tone === 'negative'
-                          ? 'text-rose-600'
+                          ? 'text-rose-600 dark:text-rose-400'
                           : r.tone === 'positive'
-                          ? 'text-emerald-700'
-                          : 'text-indigo-700'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-indigo-700 dark:text-indigo-400'
                       }`}
                     >
                       {r.value}
@@ -2870,6 +3168,132 @@ export function PharmacyReportsPage() {
               ]}
               emptyText="No financial metrics available."
             />
+          </div>
+        </div>
+      )}
+
+      {downloadModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pharmacy-report-download-title"
+        >
+          <div
+            className="fixed inset-0 bg-neutral-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity"
+            onClick={() => {
+              if (!downloading) setDownloadModalOpen(false);
+            }}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="pharmacy-report-download-title"
+                  className="text-sm font-bold text-neutral-900 dark:text-white"
+                >
+                  {t('pharmacyReports.actions.downloadReport', 'Download Report')}
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5">
+                  {reportTabs.find((rt) => rt.key === selectedReportType)?.label || 'Report'} • {selectedPeriod.charAt(0).toUpperCase() + selectedPeriod.slice(1)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => setDownloadModalOpen(false)}
+                className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-slate-200 hover:bg-neutral-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                aria-label="Close download modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-slate-400">
+                Select Format
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => setDownloadFormat('pdf')}
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                    downloadFormat === 'pdf'
+                      ? 'border-rose-500 bg-rose-50/70 dark:bg-rose-500/10 ring-2 ring-rose-500/20'
+                      : 'border-neutral-200 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-500/40 bg-neutral-50/60 dark:bg-slate-800/60'
+                  }`}
+                >
+                  <div className="p-2 rounded-lg bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 shrink-0">
+                    <FileText size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-neutral-900 dark:text-white">PDF</span>
+                      {downloadFormat === 'pdf' && (
+                        <CheckCircle2 size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400 mt-0.5">
+                      Printable .pdf document
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => setDownloadFormat('excel')}
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                    downloadFormat === 'excel'
+                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10 ring-2 ring-emerald-500/20'
+                      : 'border-neutral-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-500/40 bg-neutral-50/60 dark:bg-slate-800/60'
+                  }`}
+                >
+                  <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <FileSpreadsheet size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-neutral-900 dark:text-white">Excel</span>
+                      {downloadFormat === 'excel' && (
+                        <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-500 dark:text-slate-400 mt-0.5">
+                      Spreadsheet (.xlsx / .csv)
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-neutral-100 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => setDownloadModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-neutral-200 dark:border-slate-700 text-xs font-bold text-neutral-700 dark:text-slate-300 hover:bg-neutral-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {t('common.cancel', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={async () => {
+                  await handleDownloadReport(downloadFormat);
+                  setDownloadModalOpen(false);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-700 hover:via-indigo-700 hover:to-indigo-800 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {downloading ? <RefreshCw size={13} className="animate-spin" /> : <Download size={13} />}
+                <span>
+                  {downloading
+                    ? t('pharmacyReports.actions.downloading', 'Downloading...')
+                    : `Download ${downloadFormat === 'pdf' ? 'PDF' : 'Excel'}`}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

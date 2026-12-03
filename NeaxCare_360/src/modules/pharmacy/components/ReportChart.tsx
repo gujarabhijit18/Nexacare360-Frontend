@@ -68,29 +68,30 @@ export function ReportChart({
   const hasData = Array.isArray(data) && data.length > 0;
 
   return (
-    <div className="h-84 w-full rounded-2xl border border-neutral-200 bg-white p-4 shadow-2xs flex flex-col justify-between">
-      <div className="flex items-center justify-between mb-2 min-h-[28px]">
-        <p className="text-sm font-bold text-neutral-900">{title}</p>
-        {headerAction && <div className="flex items-center gap-1.5">{headerAction}</div>}
+    <div className="min-h-[370px] w-full min-w-0 rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xs flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 min-h-[28px] min-w-0">
+        <p className="text-sm font-bold text-neutral-900 dark:text-white min-w-0 break-words leading-snug">{title}</p>
+        {headerAction && <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">{headerAction}</div>}
       </div>
 
       {!hasData ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-neutral-400">
-          <div className="p-3 rounded-2xl bg-neutral-50 border border-neutral-100 mb-2 text-neutral-400">
+          <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-slate-800 border border-neutral-100 dark:border-slate-700 mb-2 text-neutral-400">
             <BarChart3 size={28} className="stroke-[1.6]" />
           </div>
-          <p className="text-xs font-bold text-neutral-700">No chart data available</p>
+          <p className="text-xs font-bold text-neutral-700 dark:text-slate-200">No chart data available</p>
           <p className="text-[11px] text-neutral-400 mt-0.5 max-w-[200px]">
             No sales or medicine records found for the selected period
           </p>
         </div>
       ) : (
-        <ResponsiveContainer width="100%" height="90%" minWidth={0}>
+        <div className="w-full h-[295px] min-w-0 flex-1">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           {type === 'line' ? (
-            <LineChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: 8 }}>
+            <LineChart data={data} margin={{ top: 8, right: 16, left: 12, bottom: 12 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
               <XAxis dataKey={xKey} tick={{ fill: '#64748b', fontSize: 11 }} />
-              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
+              <YAxis width={76} tick={{ fill: '#64748b', fontSize: 11 }} />
               <Tooltip
                 contentStyle={{
                   backgroundColor: '#ffffff',
@@ -111,7 +112,7 @@ export function ReportChart({
               />
             </LineChart>
           ) : type === 'bar' ? (
-            <BarChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: isMultiItem ? 25 : 8 }}>
+            <BarChart data={data} margin={{ top: 8, right: 16, left: 12, bottom: isMultiItem ? 32 : 12 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
               <XAxis
                 dataKey={xKey}
@@ -119,9 +120,9 @@ export function ReportChart({
                 interval={0}
                 angle={isMultiItem ? -25 : 0}
                 textAnchor={isMultiItem ? 'end' : 'middle'}
-                height={isMultiItem ? 45 : 30}
+                height={isMultiItem ? 64 : 34}
               />
-              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
+              <YAxis width={76} tick={{ fill: '#64748b', fontSize: 11 }} />
               <Tooltip
                 content={({ active, payload }) => {
                   if (active && payload && payload.length) {
@@ -189,9 +190,9 @@ export function ReportChart({
               nameKey={pieNameKey}
               dataKey={pieValueKey}
               cx="50%"
-              cy="45%"
-              innerRadius={50}
-              outerRadius={80}
+              cy="40%"
+              innerRadius={44}
+              outerRadius={72}
               paddingAngle={2}
               label={({ percent }) => (percent && percent > 0.06 ? `${(percent * 100).toFixed(0)}%` : '')}
               labelLine={false}
@@ -210,13 +211,14 @@ export function ReportChart({
               wrapperStyle={{
                 fontSize: '11px',
                 paddingTop: '8px',
-                maxHeight: '48px',
+                maxHeight: '100px',
                 overflowY: 'auto',
               }}
             />
           </PieChart>
         )}
       </ResponsiveContainer>
+      </div>
       )}
     </div>
   );

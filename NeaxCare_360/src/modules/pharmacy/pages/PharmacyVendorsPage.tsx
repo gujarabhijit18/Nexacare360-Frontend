@@ -777,31 +777,31 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
   return (
     <Wrapper {...wrapperProps}>
       {/* Top Banner / Actions Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 hidden sm:block">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-neutral-200 dark:border-slate-800 shadow-2xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-500/20 hidden sm:block shrink-0">
             <Store size={20} />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-neutral-800">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-neutral-800 dark:text-white break-words">
               {t('pharmacyInventory.vendors.title', 'Authorized Vendors Directory')}
             </h3>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-neutral-500 dark:text-slate-400 break-words">
               {t('pharmacyInventory.vendors.subtitle', 'Manage commercial vendor accounts, service providers, GST records and contract profiles')}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* View Toggle */}
-          <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200">
+          <div className="flex bg-neutral-100 dark:bg-slate-800 p-1 rounded-xl border border-neutral-200 dark:border-slate-700">
             <button
               type="button"
               onClick={() => setViewType('list')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 viewType === 'list'
                   ? 'bg-purple-600 text-white shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
+                  : 'text-neutral-600 dark:text-slate-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700'
               }`}
             >
               <List size={14} />
@@ -813,7 +813,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 viewType === 'grid'
                   ? 'bg-purple-600 text-white shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
+                  : 'text-neutral-600 dark:text-slate-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700'
               }`}
             >
               <LayoutGrid size={14} />
@@ -837,7 +837,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
       </div>
 
       {/* KPI Stats Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           title={t('pharmacyInventory.vendors.totalVendors', 'Total Vendors')}
           value={stats.total}
@@ -1047,11 +1047,11 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
         </div>
       ) : viewType === 'list' ? (
         /* TABLE VIEW */
-        <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-neutral-200 dark:border-slate-800 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/80 text-neutral-500 font-bold uppercase tracking-wider text-[10px]">
+                <tr className="border-b border-neutral-200 dark:border-slate-800 bg-neutral-50/80 dark:bg-slate-950 text-neutral-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                   <th className="py-3.5 px-4">Vendor</th>
                   <th className="py-3.5 px-4">Type & Service</th>
                   <th className="py-3.5 px-4">Contact Person</th>
@@ -1063,24 +1063,24 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                   <th className="py-3.5 px-4 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-100 font-medium text-neutral-700">
+              <tbody className="divide-y divide-neutral-100 dark:divide-slate-800 font-medium text-neutral-700 dark:text-slate-200">
                 {filteredVendors.map((vendor) => {
                   const isActive = vendor.status === 'Active' || vendor.is_active;
                   return (
                     <tr
                       key={vendor.id}
-                      className="hover:bg-purple-50/30 transition-colors group"
+                      className="hover:bg-purple-50/30 dark:hover:bg-slate-800/60 transition-colors group"
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 font-bold flex items-center justify-center shrink-0 text-xs">
+                          <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 font-bold flex items-center justify-center shrink-0 text-xs">
                             {vendor.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-bold text-neutral-900 group-hover:text-purple-700 transition-colors">
+                            <div className="font-bold text-neutral-900 dark:text-white group-hover:text-purple-700 dark:group-hover:text-purple-400 transition-colors break-words">
                               {vendor.name}
                             </div>
-                            <div className="text-[10px] text-neutral-400">
+                            <div className="text-[10px] text-neutral-400 dark:text-slate-400">
                               ID: #{vendor.id}
                             </div>
                           </div>
@@ -1100,13 +1100,13 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                           >
                             {(vendor.vendor_type || 'inventory').toUpperCase()}
                           </span>
-                          <div className="text-[11px] text-neutral-500 font-medium">
+                          <div className="text-[11px] text-neutral-500 dark:text-slate-400 font-medium">
                             {vendor.service_type || 'General'}
                           </div>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 text-neutral-800 font-semibold">
+                      <td className="py-3.5 px-4 text-neutral-800 dark:text-slate-200 font-semibold">
                         {vendor.contact_person || '-'}
                       </td>
 
@@ -1114,7 +1114,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                         {vendor.phone ? (
                           <a
                             href={`tel:${vendor.phone}`}
-                            className="text-neutral-700 hover:text-purple-600 font-medium transition-colors"
+                            className="text-neutral-700 dark:text-slate-200 hover:text-purple-600 font-medium transition-colors whitespace-nowrap"
                           >
                             {vendor.phone}
                           </a>
@@ -1127,7 +1127,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                         {vendor.email ? (
                           <a
                             href={`mailto:${vendor.email}`}
-                            className="text-purple-600 hover:underline font-medium"
+                            className="text-purple-600 dark:text-purple-400 hover:underline font-medium break-all"
                           >
                             {vendor.email}
                           </a>
@@ -1136,12 +1136,12 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 max-w-[180px]">
-                        <ExpandableText text={vendor.address || '-'} maxLength={25} />
+                      <td className="py-3.5 px-4 min-w-[180px] max-w-[260px]">
+                        <span className="text-xs text-neutral-700 dark:text-slate-300 break-words whitespace-normal block">{vendor.address || '-'}</span>
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-200">
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-200 border border-neutral-200 dark:border-slate-700 whitespace-nowrap">
                           {vendor.gst_number || '-'}
                         </span>
                       </td>
@@ -1221,19 +1221,19 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
             return (
               <div
                 key={vendor.id}
-                className="bg-white rounded-2xl border border-neutral-200 p-5 shadow-2xs hover:shadow-md hover:border-purple-200 transition-all flex flex-col justify-between group"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-neutral-200 dark:border-slate-800 p-5 shadow-2xs hover:shadow-md hover:border-purple-200 dark:hover:border-purple-500/30 transition-all flex flex-col justify-between group"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 font-bold flex items-center justify-center text-sm">
+                      <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 font-bold flex items-center justify-center text-sm shrink-0">
                         {vendor.name.charAt(0).toUpperCase()}
                       </div>
-                      <div>
-                        <h4 className="font-bold text-sm text-neutral-900 group-hover:text-purple-700 transition-colors">
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-sm text-neutral-900 dark:text-white group-hover:text-purple-700 dark:group-hover:text-purple-400 transition-colors break-words">
                           {vendor.name}
                         </h4>
-                        <span className="text-[10px] text-neutral-400">
+                        <span className="text-[10px] text-neutral-400 dark:text-slate-400">
                           ID: #{vendor.id}
                         </span>
                       </div>
@@ -1241,7 +1241,7 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                     <button
                       type="button"
                       onClick={() => handleToggleStatus(vendor)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-all ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-all shrink-0 ${
                         isActive
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-neutral-100 text-neutral-600'
@@ -1256,35 +1256,35 @@ export function PharmacyVendorsPage({ embedded = false, onVendorsChange }: Pharm
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
                         {vendor.vendor_type || 'inventory'}
                       </span>
-                      <span className="text-xs text-neutral-600 font-medium">
+                      <span className="text-xs text-neutral-600 dark:text-slate-300 font-medium">
                         {vendor.service_type || 'General'}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-neutral-600">
+                    <div className="flex items-center gap-2 text-xs text-neutral-600 dark:text-slate-300">
                       <Briefcase size={13} className="text-neutral-400 shrink-0" />
                       <span>{vendor.contact_person || 'Contact Person N/A'}</span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-neutral-600">
+                    <div className="flex items-center gap-2 text-xs text-neutral-600 dark:text-slate-300">
                       <Phone size={13} className="text-neutral-400 shrink-0" />
                       <span>{vendor.phone || '-'}</span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-neutral-600">
-                      <Mail size={13} className="text-neutral-400 shrink-0" />
-                      <span className="truncate">{vendor.email || '-'}</span>
+                    <div className="flex items-start gap-2 text-xs text-neutral-600 dark:text-slate-300">
+                      <Mail size={13} className="text-neutral-400 shrink-0 mt-0.5" />
+                      <span className="break-all">{vendor.email || '-'}</span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-neutral-600">
-                      <MapPin size={13} className="text-neutral-400 shrink-0" />
-                      <span className="truncate">{vendor.address || '-'}</span>
+                    <div className="flex items-start gap-2 text-xs text-neutral-600 dark:text-slate-300">
+                      <MapPin size={13} className="text-neutral-400 shrink-0 mt-0.5" />
+                      <span className="break-words">{vendor.address || '-'}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-neutral-100 flex items-center justify-between">
-                  <span className="font-mono text-[10px] text-neutral-500 bg-neutral-50 px-2 py-1 rounded border border-neutral-200">
+                <div className="pt-3 border-t border-neutral-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] text-neutral-500 dark:text-slate-300 bg-neutral-50 dark:bg-slate-800 px-2 py-1 rounded border border-neutral-200 dark:border-slate-700 break-all">
                     GST: {vendor.gst_number || '-'}
                   </span>
 

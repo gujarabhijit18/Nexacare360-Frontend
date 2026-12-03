@@ -80,6 +80,7 @@ export interface VitalRecord {
   temperatureF: number;
   temperature: number;
   temperatureUnit?: string;
+  status?: string;
   notes: string;
   recordedAt: string;
   gender?: string | null;
@@ -123,16 +124,27 @@ export function NurseVitalsPage() {
   const [fetchingViewVital, setFetchingViewVital] = useState<boolean>(false);
   const viewVitalReqIdRef = useRef<number>(0);
   const loadSeqRef = useRef<number>(0);
+  const vitalsSeqRef = useRef<number>(0);
 
   // Search & Filters for Patients (Record Table)
   const [patientSearch, setPatientSearch] = useState('');
   const [patientGenderFilter, setPatientGenderFilter] = useState<string>('All');
   const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('All');
 
-  // Search & Filters for Recorded Vitals Log Table
+  // Search & Filters for Recorded Vitals Log Table and shared API status/search
   const [vitalsSearch, setVitalsSearch] = useState('');
-  const [vitalsFilter, setVitalsFilter] = useState<'All' | 'Critical' | 'Normal'>('All');
+  const [vitalStatusFilter, setVitalStatusFilter] = useState<'All' | 'Normal' | 'Abnormal'>('All');
+  const activeSearchInput = tab === 'record' ? patientSearch : vitalsSearch;
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [todayDateKey, setTodayDateKey] = useState<string>(() => getLocalDateKey());
+
+  useEffect(() => {
+    const trimmed = activeSearchInput.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [activeSearchInput]);
 
   // Automatically roll daily vitals view over at midnight
   useEffect(() => {
@@ -437,9 +449,27 @@ export function NurseVitalsPage() {
     return patients.find(matchFn) || allPatients.find(matchFn);
   }, [patients, allPatients]);
 
+  // Determine whether a vital record is abnormal via clinical thresholds or backend status
+  const isVitalRecordAbnormal = useCallback((v: VitalRecord): boolean => {
+    const apiStatus = String(v.status || '').trim().toLowerCase();
+    const clinicalAbnormal =
+      checkVitalsAbnormal({
+        heartRate: v.heartRate,
+        bloodPressure: v.bloodPressure,
+        oxygenLevel: v.oxygenLevel,
+        temperature: v.temperatureF,
+      }).length > 0;
+    if (apiStatus === 'abnormal' || apiStatus === 'critical') return true;
+    return clinicalAbnormal;
+  }, []);
+
   // Fetch vitals across loaded patients using Swagger GET /api/v1/nurses/patients/{patient_id}/vitals
   const fetchAllVitals = useCallback(
-    async (patientList: PatientOption[], filterParams?: { gender?: string; blood_group?: string }) => {
+    async (
+      patientList: PatientOption[],
+      filterParams?: { gender?: string; blood_group?: string; search?: string; status?: string }
+    ) => {
+      const vitalsReqId = ++vitalsSeqRef.current;
       if (!patientList || patientList.length === 0) {
         setVitalsList([]);
         setLoadingVitals(false);
@@ -455,6 +485,8 @@ export function NurseVitalsPage() {
           size: 50,
           ...(filterParams?.gender ? { gender: filterParams.gender } : {}),
           ...(filterParams?.blood_group ? { blood_group: filterParams.blood_group } : {}),
+          ...(filterParams?.search ? { search: filterParams.search } : {}),
+          ...(filterParams?.status && filterParams.status !== 'All' ? { status: filterParams.status } : {}),
         };
         const results = await Promise.allSettled(
           targets.map(p => {
@@ -462,6 +494,7 @@ export function NurseVitalsPage() {
             return listPatientVitalsApi(pid, vitalsParams);
           })
         );
+        if (vitalsReqId !== vitalsSeqRef.current) return;
 
         const allRecords: VitalRecord[] = [];
         results.forEach((res, i) => {
@@ -494,6 +527,7 @@ export function NurseVitalsPage() {
                 temperatureC: tempC,
                 temperatureF: tempF,
                 temperature: tempC,
+                status: r.status || r.vital_status || '',
                 notes: r.notes || '',
                 recordedAt: rawTs,
               });
@@ -503,11 +537,15 @@ export function NurseVitalsPage() {
 
         // Sort newest records first
         allRecords.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
-        setVitalsList(allRecords);
+        if (vitalsReqId === vitalsSeqRef.current) {
+          setVitalsList(allRecords);
+        }
       } catch (err) {
         console.warn('Error fetching all vitals:', err);
       } finally {
-        setLoadingVitals(false);
+        if (vitalsReqId === vitalsSeqRef.current) {
+          setLoadingVitals(false);
+        }
       }
     },
     [resolvedNurseId, formatDateWithYear, formatTimeDisplay]
@@ -590,12 +628,6 @@ export function NurseVitalsPage() {
       if (mappedList.length > 0) {
         setSelectedPatientId(prev => (prev && mappedList.some(c => c.id === prev) ? prev : mappedList[0].id));
       }
-
-      // Fetch live vitals for filtered patients with matching Swagger filter params
-      await fetchAllVitals(mappedList, {
-        gender: nurseQueryParams.gender,
-        blood_group: nurseQueryParams.blood_group,
-      });
     } catch (err) {
       console.warn('Failed to load patients for vitals:', err);
     } finally {
@@ -603,11 +635,25 @@ export function NurseVitalsPage() {
         setLoadingPatients(false);
       }
     }
-  }, [activeNurseId, patientGenderFilter, patientBloodGroupFilter, fetchAllVitals, cleanPatientDisplayName]);
+  }, [activeNurseId, patientGenderFilter, patientBloodGroupFilter, cleanPatientDisplayName]);
 
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
+
+  // Re-fetch patient vitals whenever patients, API filters, debounced search, or status filter changes
+  useEffect(() => {
+    if (patients.length === 0) {
+      setVitalsList([]);
+      return;
+    }
+    void fetchAllVitals(patients, {
+      gender: patientGenderFilter !== 'All' ? patientGenderFilter : undefined,
+      blood_group: patientBloodGroupFilter !== 'All' ? patientBloodGroupFilter : undefined,
+      search: debouncedSearch || undefined,
+      status: vitalStatusFilter !== 'All' ? vitalStatusFilter : undefined,
+    });
+  }, [patients, patientGenderFilter, patientBloodGroupFilter, debouncedSearch, vitalStatusFilter, fetchAllVitals]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -628,15 +674,19 @@ export function NurseVitalsPage() {
 
   // Filtered Patients for the Record Vitals Table
   const filteredPatients = useMemo(() => {
+    const q = patientSearch.toLowerCase().trim();
+    const matchingVitalPatientIds = new Set(vitalsList.map(v => Number(v.patientId)));
+
     return patients.filter(p => {
-      const q = patientSearch.toLowerCase().trim();
+      const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
       const matchSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
         p.patientCode.toLowerCase().includes(q) ||
         p.status.toLowerCase().includes(q) ||
         (p.gender && p.gender.toLowerCase().includes(q)) ||
-        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
+        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q)) ||
+        matchingVitalPatientIds.has(p.dbId);
 
       const matchGender =
         patientGenderFilter === 'All' ||
@@ -646,9 +696,16 @@ export function NurseVitalsPage() {
         patientBloodGroupFilter === 'All' ||
         (p.bloodGroup && p.bloodGroup.toLowerCase() === patientBloodGroupFilter.toLowerCase());
 
-      return matchSearch && matchGender && matchBloodGroup;
+      const matchStatus = (() => {
+        if (vitalStatusFilter === 'All') return true;
+        if (!latest) return false;
+        const isAbnormal = isVitalRecordAbnormal(latest);
+        return vitalStatusFilter === 'Abnormal' ? isAbnormal : !isAbnormal;
+      })();
+
+      return matchSearch && matchGender && matchBloodGroup && matchStatus;
     });
-  }, [patients, patientSearch, patientGenderFilter, patientBloodGroupFilter]);
+  }, [patients, vitalsList, latestVitalsMap, patientSearch, patientGenderFilter, patientBloodGroupFilter, vitalStatusFilter, isVitalRecordAbnormal]);
 
   const kpiPatients = allPatients.length > 0 ? allPatients : patients;
   const modalPatientsList = allPatients.length > 0 ? allPatients : patients;
@@ -661,6 +718,8 @@ export function NurseVitalsPage() {
       const patCode = pat?.patientCode || '';
       const patRoom = pat?.room || '';
       const nurseName = resolveNurseName(v.nurseId, v.nurseName);
+      const isAbnormal = isVitalRecordAbnormal(v);
+      const statusLabel = isAbnormal ? 'abnormal critical' : 'normal';
 
       const q = vitalsSearch.toLowerCase().trim();
       const matchSearch =
@@ -671,24 +730,20 @@ export function NurseVitalsPage() {
         nurseName.toLowerCase().includes(q) ||
         v.notes.toLowerCase().includes(q) ||
         v.bloodPressure.toLowerCase().includes(q) ||
+        String(v.heartRate).includes(q) ||
+        String(v.oxygenLevel).includes(q) ||
+        String(v.temperatureC).includes(q) ||
+        statusLabel.includes(q) ||
         String(v.id).includes(q);
 
-      const abnormal = checkVitalsAbnormal({
-        heartRate: v.heartRate,
-        bloodPressure: v.bloodPressure,
-        oxygenLevel: v.oxygenLevel,
-        temperature: v.temperatureF,
-      });
-      const isCritical = abnormal.length > 0;
-
       const matchFilter =
-        vitalsFilter === 'All' ||
-        (vitalsFilter === 'Critical' && isCritical) ||
-        (vitalsFilter === 'Normal' && !isCritical);
+        vitalStatusFilter === 'All' ||
+        (vitalStatusFilter === 'Abnormal' && isAbnormal) ||
+        (vitalStatusFilter === 'Normal' && !isAbnormal);
 
       return matchSearch && matchFilter;
     });
-  }, [vitalsList, vitalsSearch, vitalsFilter, resolvePatient, resolveNurseName]);
+  }, [vitalsList, vitalsSearch, vitalStatusFilter, resolvePatient, resolveNurseName, isVitalRecordAbnormal]);
 
   // Quick preset helper
   const applyPreset = (type: 'zero' | 'normal' | 'fever' | 'tachy' | 'lowSpo2') => {
@@ -868,7 +923,12 @@ export function NurseVitalsPage() {
 
       // Immediately refetch latest vitals from Swagger API
       try {
-        const pVitalsRes = await listPatientVitalsApi(cleanPatientId, { page: 1, size: 50 });
+        const pVitalsRes = await listPatientVitalsApi(cleanPatientId, {
+          page: 1,
+          size: 50,
+          ...(debouncedSearch ? { search: debouncedSearch } : {}),
+          ...(vitalStatusFilter !== 'All' ? { status: vitalStatusFilter } : {}),
+        });
         const pRaw: any = (pVitalsRes as any)?.data?.data ?? (pVitalsRes as any)?.data ?? pVitalsRes;
         const pItems: any[] = Array.isArray(pRaw?.items)
           ? pRaw.items
@@ -897,6 +957,7 @@ export function NurseVitalsPage() {
               temperatureC: tempC,
               temperatureF: tempF,
               temperature: tempC,
+              status: r.status || r.vital_status || '',
               notes: r.notes || '',
               recordedAt: rawTs,
             };
@@ -1354,7 +1415,7 @@ export function NurseVitalsPage() {
             <div className="relative flex-1 max-w-md">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
               <Input
-                placeholder="Search patient by name, status, gender, or blood group..."
+                placeholder="Search by patient, BP, nurse, notes, or status..."
                 value={patientSearch}
                 onChange={e => setPatientSearch(e.target.value)}
                 className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
@@ -1363,6 +1424,19 @@ export function NurseVitalsPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">{nt.common.filter}</span>
+
+              {/* Vital Status Filter */}
+              <select
+                value={vitalStatusFilter}
+                onChange={(e) => setVitalStatusFilter(e.target.value as 'All' | 'Normal' | 'Abnormal')}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Vital Status"
+                aria-label="Filter by Vital Status"
+              >
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Normal">{nt.vitals.statusNormal}</option>
+                <option value="Abnormal">{nt.vitals.statusAbnormal}</option>
+              </select>
 
               {/* Gender Filter */}
               <select
@@ -1397,11 +1471,12 @@ export function NurseVitalsPage() {
                 <option value="O-">O-</option>
               </select>
 
-              {(patientSearch || patientGenderFilter !== 'All' || patientBloodGroupFilter !== 'All') && (
+              {(patientSearch || vitalStatusFilter !== 'All' || patientGenderFilter !== 'All' || patientBloodGroupFilter !== 'All') && (
                 <button
                   type="button"
                   onClick={() => {
                     setPatientSearch('');
+                    setVitalStatusFilter('All');
                     setPatientGenderFilter('All');
                     setPatientBloodGroupFilter('All');
                   }}
@@ -1651,7 +1726,7 @@ export function NurseVitalsPage() {
             <div className="relative flex-1 max-w-md">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
               <Input
-                placeholder="Search recorded vitals by patient, nurse, notes, or BP..."
+                placeholder="Search vitals by notes, blood pressure, nurse, status..."
                 value={vitalsSearch}
                 onChange={e => setVitalsSearch(e.target.value)}
                 className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
@@ -1660,42 +1735,30 @@ export function NurseVitalsPage() {
 
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">{nt.common.status}:</span>
-              <button
-                type="button"
-                onClick={() => setVitalsFilter('All')}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
-                  vitalsFilter === 'All'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                )}
+              <select
+                value={vitalStatusFilter}
+                onChange={(e) => setVitalStatusFilter(e.target.value as 'All' | 'Normal' | 'Abnormal')}
+                className="h-8 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 dark:bg-slate-800 text-xs text-neutral-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter by Vital Status"
+                aria-label="Filter by Vital Status"
               >
-                {nt.common.all} ({vitalsList.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setVitalsFilter('Normal')}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
-                  vitalsFilter === 'Normal'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                )}
-              >
-                {nt.vitals.statusNormal}
-              </button>
-              <button
-                type="button"
-                onClick={() => setVitalsFilter('Critical')}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
-                  vitalsFilter === 'Critical'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
-                )}
-              >
-                {nt.vitals.statusCriticalWatchlist}
-              </button>
+                <option value="All">{nt.common.allStatus}</option>
+                <option value="Normal">{nt.vitals.statusNormal}</option>
+                <option value="Abnormal">{nt.vitals.statusAbnormal}</option>
+              </select>
+
+              {(vitalsSearch || vitalStatusFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVitalsSearch('');
+                    setVitalStatusFilter('All');
+                  }}
+                  className="h-8 px-2.5 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-100 dark:bg-slate-800 text-xs font-semibold text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                >
+                  {nt.common.reset}
+                </button>
+              )}
             </div>
           </div>
 
@@ -1784,16 +1847,10 @@ export function NurseVitalsPage() {
                   key: 'status',
                   header: nt.vitals.thStatus,
                   render: r => {
-                    const abnormal = checkVitalsAbnormal({
-                      heartRate: r.heartRate,
-                      bloodPressure: r.bloodPressure,
-                      oxygenLevel: r.oxygenLevel,
-                      temperature: r.temperatureF,
-                    });
-                    return abnormal.length > 0 ? (
-                      <StatusBadge status="Critical" />
+                    return isVitalRecordAbnormal(r) ? (
+                      <StatusBadge status="Critical" label={nt.vitals.statusAbnormal} />
                     ) : (
-                      <StatusBadge status="Completed" label="Normal" />
+                      <StatusBadge status="Completed" label={nt.vitals.statusNormal} />
                     );
                   },
                 },

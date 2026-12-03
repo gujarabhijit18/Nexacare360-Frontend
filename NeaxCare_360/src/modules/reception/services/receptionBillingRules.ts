@@ -28,6 +28,135 @@ export function getLocalTodayDateStr(referenceDate: Date = new Date()): string {
   return `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}-${String(referenceDate.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Parse a backend timestamp or YYYY-MM-DD date string into a valid local Date.
+ * Naive ISO datetimes without an offset are treated as UTC (matching parseApiDate),
+ * while bare YYYY-MM-DD dates stay anchored to local midnight.
+ */
+export function parseBillTimestamp(raw?: unknown): Date | null {
+  if (raw == null || raw === '') return null;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+  let str = String(raw).trim();
+  if (!str) return null;
+
+  const ymdOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (ymdOnly) {
+    const d = new Date(Number(ymdOnly[1]), Number(ymdOnly[2]) - 1, Number(ymdOnly[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
+    str += 'Z';
+  }
+  const parsed = new Date(str);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Resolve a bill's canonical local YYYY-MM-DD date string so the table Bill Date
+ * column, table date filter, and KPI summary cards evaluate dates identically.
+ */
+export function getReceptionBillLocalDateStr(bill: Record<string, unknown> | null | undefined): string {
+  if (!bill || typeof bill !== 'object') return '';
+  const raw =
+    bill.createdAt ??
+    bill.created_at ??
+    bill.billDate ??
+    bill.bill_date ??
+    bill.date;
+  if (raw == null || raw === '') return '';
+
+  const parsed = parseBillTimestamp(raw);
+  if (parsed) {
+    return getLocalTodayDateStr(parsed);
+  }
+  const str = String(raw).trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(str) ? str.substring(0, 10) : '';
+}
+
+/**
+ * Shared reception bill date-range matcher used by both UI table filtering and KPI stats.
+ */
+export function matchesReceptionDateFilter(
+  bill: Record<string, unknown>,
+  dateFilter: string,
+  startDate?: string,
+  endDate?: string,
+  referenceDate: Date = new Date()
+): boolean {
+  const norm = String(dateFilter ?? 'All').toLowerCase().trim();
+  if (!norm || norm === 'all') return true;
+
+  const billLocalDate = getReceptionBillLocalDateStr(bill);
+  if (!billLocalDate) {
+    if ((norm === 'custom' || norm === 'custom range') && !startDate && !endDate) {
+      return true;
+    }
+    return false;
+  }
+
+  const todayStr = getLocalTodayDateStr(referenceDate);
+
+  if (norm === 'today') {
+    return billLocalDate === todayStr;
+  }
+
+  if (norm === 'yesterday') {
+    const y = new Date(referenceDate);
+    y.setDate(y.getDate() - 1);
+    return billLocalDate === getLocalTodayDateStr(y);
+  }
+
+  if (norm === 'last 1 month' || norm === 'last 30 days' || norm === '30 days') {
+    const start = new Date(referenceDate);
+    start.setDate(start.getDate() - 30);
+    return billLocalDate >= getLocalTodayDateStr(start) && billLocalDate <= todayStr;
+  }
+
+  if (norm === 'last 3 months' || norm === '90 days') {
+    const start = new Date(referenceDate);
+    start.setDate(start.getDate() - 90);
+    return billLocalDate >= getLocalTodayDateStr(start) && billLocalDate <= todayStr;
+  }
+
+  if (norm === 'quarterly' || norm === 'quarter') {
+    const qMonth = Math.floor(referenceDate.getMonth() / 3) * 3;
+    const qStart = new Date(referenceDate.getFullYear(), qMonth, 1);
+    const qEnd = new Date(referenceDate.getFullYear(), qMonth + 3, 0);
+    return billLocalDate >= getLocalTodayDateStr(qStart) && billLocalDate <= getLocalTodayDateStr(qEnd);
+  }
+
+  if (norm === 'yearly' || norm === 'year') {
+    const yStart = new Date(referenceDate.getFullYear(), 0, 1);
+    const yEnd = new Date(referenceDate.getFullYear(), 11, 31);
+    return billLocalDate >= getLocalTodayDateStr(yStart) && billLocalDate <= getLocalTodayDateStr(yEnd);
+  }
+
+  if (norm === 'this week') {
+    const startOfWeek = new Date(referenceDate);
+    const day = startOfWeek.getDay();
+    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
+    startOfWeek.setDate(diff);
+    const endOfWeek = new Date(startOfWeek);
+    endOfWeek.setDate(endOfWeek.getDate() + 6);
+    return billLocalDate >= getLocalTodayDateStr(startOfWeek) && billLocalDate <= getLocalTodayDateStr(endOfWeek);
+  }
+
+  if (norm === 'this month') {
+    const mStart = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1);
+    const mEnd = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 0);
+    return billLocalDate >= getLocalTodayDateStr(mStart) && billLocalDate <= getLocalTodayDateStr(mEnd);
+  }
+
+  if (norm === 'custom' || norm === 'custom range') {
+    if (startDate && billLocalDate < startDate) return false;
+    if (endDate && billLocalDate > endDate) return false;
+    return true;
+  }
+
+  return true;
+}
+
 export function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
   const s = String(raw ?? 'Pending').toLowerCase().trim();
   if (s === 'paid' || s === 'completed' || s === 'success' || s === 'checked out' || s === 'checked-out') return 'Paid';
