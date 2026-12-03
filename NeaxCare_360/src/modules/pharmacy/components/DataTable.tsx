@@ -67,11 +67,13 @@ export function DataTable<T>({
 
   const cellPy = dense ? 'py-3' : 'py-3.5';
   const cellPx = cellPadding;
+  const minWidthClass =
+    columns.length <= 3 ? 'min-w-full' : columns.length <= 5 ? 'min-w-[520px]' : 'min-w-[720px]';
 
   return (
-    <div className="rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+    <div className="w-full min-w-0 rounded-2xl border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
       <div className="overflow-x-auto min-w-0 table-scroll-safe">
-        <table className={`w-full min-w-[720px] text-left text-xs text-neutral-800 dark:text-slate-100 table-auto ${tableLayout === 'fixed' ? 'table-fixed' : ''}`}>
+        <table className={`w-full ${minWidthClass} text-left text-xs text-neutral-800 dark:text-slate-100 table-auto ${tableLayout === 'fixed' ? 'table-fixed' : ''}`}>
           <thead className="sticky top-0 bg-neutral-50 dark:bg-slate-950 border-b border-neutral-200 dark:border-slate-800 z-10">
             <tr className="text-[11px] uppercase tracking-wider text-neutral-500 dark:text-slate-400 font-bold">
               {columns.map((column) => (

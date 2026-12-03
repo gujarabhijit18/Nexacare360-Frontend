@@ -43,21 +43,26 @@ function StatCardComponent({
 }: StatCardProps) {
   const finalColor = color || accent || 'indigo';
   const styles = colorMap[finalColor] || colorMap.indigo;
+  const valueStr = String(value ?? '');
+  const valueSizeClass =
+    valueStr.length > 12
+      ? 'text-sm sm:text-base'
+      : valueStr.length > 8
+      ? 'text-base sm:text-[17px]'
+      : 'text-xl sm:text-2xl';
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-[#0b0f19]/70 p-4 shadow-sm border-l-[4px] hover:shadow-md transition-shadow min-w-0 ${styles.border} ${className || ''}`}
+      className={`rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-[#0b0f19]/70 p-4 shadow-sm border-l-[4px] hover:shadow-md transition-shadow min-w-0 ${styles.border} ${className || ''}`}
       {...props}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2">
           <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${styles.bg} ${styles.text} ${styles.darkBg} ${styles.darkText}`}>
             <Icon size={18} strokeWidth={2.5} />
           </div>
           <span
-            className={`min-w-0 text-right font-bold text-neutral-900 dark:text-white leading-tight break-words ${
-              typeof value === 'string' && value.length > 8 ? 'text-base sm:text-[17px]' : 'text-xl sm:text-2xl'
-            }`}
+            className={`flex-1 min-w-0 text-right font-bold text-neutral-900 dark:text-white leading-tight break-words tabular-nums ${valueSizeClass}`}
           >
             {value}
           </span>
@@ -65,7 +70,7 @@ function StatCardComponent({
         <div className="flex flex-col min-w-0">
           <span className="text-xs sm:text-[13px] font-semibold text-neutral-600 dark:text-neutral-300 break-words leading-snug">{title}</span>
           {hint && hint.trim().toLowerCase() !== title.trim().toLowerCase() && (
-            <span className="mt-0.5 truncate text-[11px] text-neutral-500 dark:text-neutral-400">{hint}</span>
+            <span className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400 break-words leading-snug">{hint}</span>
           )}
         </div>
       </div>

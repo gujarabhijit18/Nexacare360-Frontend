@@ -4,7 +4,7 @@ import '../i18n';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt, Truck, CheckCircle2, XCircle, ShoppingCart, Edit2, Eye } from 'lucide-react';
+import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt, Truck, CheckCircle2, XCircle, Edit2, Eye } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -617,7 +617,7 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
           // Table
           autoTable(doc, {
             startY: 35,
-            head: [['#', 'Supplier Name', 'Contact Person', 'Phone', 'Email', 'GST Number', 'Address', 'Total Orders', 'Status']],
+            head: [['#', 'Supplier Name', 'Contact Person', 'Phone', 'Email', 'GST Number', 'Address', 'Status']],
             body: suppliers.map((s, idx) => [
               idx + 1,
               s.name || '-',
@@ -626,7 +626,6 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
               s.email || '-',
               s.gstNumber || '-',
               s.address || '-',
-              s.totalOrders || 0,
               s.status || 'Active',
             ]),
             theme: 'striped',
@@ -652,9 +651,8 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
               3: { cellWidth: 28 },
               4: { cellWidth: 38 },
               5: { cellWidth: 30 },
-              6: { cellWidth: 50 },
-              7: { cellWidth: 20, halign: 'center' },
-              8: { cellWidth: 18, halign: 'center' },
+              6: { cellWidth: 66 },
+              7: { cellWidth: 22, halign: 'center' },
             },
             margin: { left: 14, right: 14 },
             didDrawPage: (data) => {
@@ -693,7 +691,7 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
 
         if (!workbook) {
           const exportData = [
-            ['Supplier Name', 'Contact Person', 'Contact Phone', 'Email', 'Address', 'GST Number', 'Total Orders', 'Status'],
+            ['Supplier Name', 'Contact Person', 'Contact Phone', 'Email', 'Address', 'GST Number', 'Status'],
             ...suppliers.map((s) => [
               s.name || '-',
               s.contactPerson || '-',
@@ -701,7 +699,6 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
               s.email || '-',
               s.address || '-',
               s.gstNumber || '-',
-              s.totalOrders || 0,
               s.status || 'Active'
             ])
           ];
@@ -714,7 +711,6 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
             { wch: 28 },
             { wch: 38 },
             { wch: 20 },
-            { wch: 14 },
             { wch: 12 },
           ];
           workbook = XLSX.utils.book_new();
@@ -923,24 +919,23 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
         />
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <StatCard title={t('pharmacyInventory.suppliers.totalSuppliers', 'Total Suppliers')} value={suppliers.length} hint={t('pharmacyInventory.stats.totalSuppliersHint', 'Active suppliers')} icon={Truck} color="indigo" className="h-full" />
         <StatCard title={t('pharmacyInventory.suppliers.activeSuppliers', 'Active Suppliers')} value={suppliers.filter(s => s.status === 'Active').length} hint={t('pharmacyInventory.stats.totalSuppliersHint', 'Active suppliers')} icon={CheckCircle2} color="emerald" className="h-full" />
         <StatCard title={t('pharmacyInventory.suppliers.inactiveSuppliers', 'Inactive Suppliers')} value={suppliers.filter(s => s.status === 'Inactive').length} hint={t('pharmacyInventory.warehouses.inactive', 'Inactive')} icon={XCircle} color="rose" className="h-full" />
-        <StatCard title="Total Orders" value={suppliers.reduce((sum, s) => sum + (s.totalOrders || 0), 0)} hint="Purchase orders placed" icon={ShoppingCart} color="purple" className="h-full" />
       </div>
 
       {(error || pageError) && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
           <div className="flex items-center gap-2">
-            <AlertCircle size={14} className="shrink-0 text-amber-400" />
+            <AlertCircle size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
             <span>Could not sync suppliers with API: {error || pageError}. Showing local/cached data.</span>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
             <button
               type="button"
               onClick={loadAllData}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-300/20 px-3 py-1.5 font-bold cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-400/30 px-3 py-1.5 font-bold cursor-pointer"
             >
               <RefreshCw size={12} />
               Retry
@@ -1090,25 +1085,25 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
               header: 'Supplier',
               render: (row) => (
                 <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-lg bg-purple-50 text-purple-600 border border-purple-100 shrink-0">
+                  <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-500/20 shrink-0">
                     <Truck size={14} />
                   </div>
-                  <div>
-                    <div className="font-bold text-neutral-900">{row.name}</div>
-                    <div className="text-[10px] text-neutral-400 font-mono">ID: #{row.id}</div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-neutral-900 dark:text-white break-words">{row.name}</div>
+                    <div className="text-[10px] text-neutral-400 dark:text-slate-400 font-mono">ID: #{row.id}</div>
                   </div>
                 </div>
               ),
             },
-            { key: 'contactPerson', header: 'Contact Person', render: (row) => <span className="font-medium text-neutral-700">{row.contactPerson ?? '—'}</span> },
-            { key: 'contact', header: 'Contact Phone', render: (row) => <span className="font-mono text-xs text-neutral-700">{row.contact || '—'}</span> },
-            { key: 'email', header: 'Email', render: (row) => <span className="text-xs text-purple-600">{row.email || '—'}</span> },
-            { key: 'address', header: 'Address', render: (row) => <ExpandableText text={row.address || '—'} maxLength={30} /> },
+            { key: 'contactPerson', header: 'Contact Person', render: (row) => <span className="font-medium text-neutral-700 dark:text-slate-200 break-words">{row.contactPerson ?? '—'}</span> },
+            { key: 'contact', header: 'Contact Phone', render: (row) => <span className="font-mono text-xs text-neutral-700 dark:text-slate-300 whitespace-nowrap">{row.contact || '—'}</span> },
+            { key: 'email', header: 'Email', render: (row) => <span className="text-xs text-purple-600 dark:text-purple-400 break-all">{row.email || '—'}</span> },
+            { key: 'address', header: 'Address', render: (row) => <span className="text-xs text-neutral-700 dark:text-slate-300 break-words whitespace-normal block min-w-[160px] max-w-[260px]">{row.address || '—'}</span> },
             {
               key: 'gstNumber',
               header: 'GST Number',
               render: (row) => (
-                <span className="font-mono text-xs font-semibold text-neutral-700 bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200">
+                <span className="font-mono text-xs font-semibold text-neutral-700 dark:text-slate-200 bg-neutral-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-neutral-200 dark:border-slate-700 whitespace-nowrap">
                   {row.gstNumber || '—'}
                 </span>
               ),
@@ -1388,7 +1383,6 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
                     <DetailViewField label="Contact Phone" value={viewingSupplier.contact || '-'} />
                     <DetailViewField label="Email Address" value={viewingSupplier.email || '-'} />
                     <DetailViewField label="GST Number" value={viewingSupplier.gstNumber || '-'} variant="highlight" />
-                    <DetailViewField label="Total Orders" value={viewingSupplier.totalOrders ?? 0} />
                     <DetailViewField
                       label="Account Status"
                       value={

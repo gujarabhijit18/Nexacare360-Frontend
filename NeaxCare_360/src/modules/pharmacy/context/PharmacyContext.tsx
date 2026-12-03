@@ -120,6 +120,7 @@ interface PharmacyContextType {
   lowStockApiSynced: boolean;
   expiryAlerts: ExpiryAlertItem[];
   expiryCount: number;
+  expiryApiSynced: boolean;
   totalMedicinesCount: number;
   patients: any[];
   doctors: any[];
@@ -1495,6 +1496,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [lowStockApiSynced, setLowStockApiSynced] = useState<boolean>(false);
   const [expiryAlerts, setExpiryAlerts] = useState<ExpiryAlertItem[]>([]);
   const [expiryCount, setExpiryCount] = useState<number>(0);
+  const [expiryApiSynced, setExpiryApiSynced] = useState<boolean>(false);
   const [isApiOffline, setIsApiOffline] = useState(false);
 
   const fetchInventoryOverview = async (): Promise<InventoryOverview | null> => {
@@ -1621,10 +1623,15 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicinesRef.current;
     const unified = buildUnifiedExpiryAlerts(medsToUse, apiItems, days, apiFetched);
     setExpiryAlerts(unified);
-    const finalCount = apiTotal != null && apiTotal >= 0
+    const finalCount = apiFetched && apiTotal != null
       ? apiTotal
-      : (apiItems.length > 0 ? apiItems.length : unified.length);
+      : (apiTotal != null && apiTotal >= 0
+        ? apiTotal
+        : (apiItems.length > 0 ? apiItems.length : unified.length));
     setExpiryCount(finalCount);
+    if (apiFetched) {
+      setExpiryApiSynced(true);
+    }
     return unified;
   };
 
@@ -3546,7 +3553,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ? lowStockAlerts.length
                 : medicines.filter(m => m.status === 'Low Stock' || m.status === 'Out of Stock' || Number(m.quantity ?? 0) <= Number(m.reorderLevel || 10)).length)),
         expiryAlerts,
-        expiryCount: expiryCount > 0 ? expiryCount : expiryAlerts.length,
+        expiryApiSynced,
+        expiryCount: expiryApiSynced ? expiryCount : (expiryCount > 0 ? expiryCount : expiryAlerts.length),
         totalMedicinesCount: totalMedicinesCount > 0 ? totalMedicinesCount : medicines.length,
         patients,
         doctors,
