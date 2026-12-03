@@ -1291,19 +1291,33 @@ const requestPatientDocumentBlob = async (patientId, documentId, action) => {
 
 export const resolveUploadFileUrl = (filePath) => {
   if (!filePath || typeof filePath !== "string") return "";
-  if (/^(https?:|blob:|data:)/i.test(filePath)) return filePath;
-  let path = filePath.replace(/\\/g, "/");
-  const uploadsIdx = path.toLowerCase().indexOf("/uploads/");
-  if (uploadsIdx >= 0) {
+  const trimmed = filePath.trim();
+  if (/^(blob:|data:)/i.test(trimmed)) return trimmed;
+
+  let path = trimmed.replace(/\\/g, "/");
+
+  // Absolute API/CDN URLs: keep public S3/CDN links, but rewrite /uploads to same-origin
+  // so Vite/Netlify can proxy and Authorization can be attached.
+  if (/^https?:/i.test(path)) {
+    const uploadsIdx = path.toLowerCase().indexOf("/uploads/");
+    if (uploadsIdx < 0) return path;
     path = path.slice(uploadsIdx);
   } else {
-    path = path.replace(/^app\//, "/");
-    if (!path.startsWith("/")) path = `/${path}`;
+    const uploadsIdx = path.toLowerCase().indexOf("/uploads/");
+    if (uploadsIdx >= 0) {
+      path = path.slice(uploadsIdx);
+    } else {
+      path = path.replace(/^app\//, "/");
+      if (!path.startsWith("/")) path = `/${path}`;
+    }
   }
-  if (import.meta.env.DEV && path.startsWith("/uploads/")) {
+
+  path = path.replace(/\/{2,}/g, "/");
+  if (path.startsWith("/uploads/") || path.startsWith("/app/uploads/") || path.startsWith("/media/")) {
     return path;
   }
-  const origin = getPatientApiRoot().replace(/\/api\/v1$/i, "");
+
+  const origin = getPatientApiRoot().replace(/\/api\/v1$/i, "").replace(/\/+$/, "");
   return `${origin}${path}`;
 };
 

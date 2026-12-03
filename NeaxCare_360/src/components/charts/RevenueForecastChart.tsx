@@ -24,6 +24,7 @@ export function RevenueForecastChart({ data: propData, variant = 'light', classN
       subtitle="Monthly actual vs AI prediction"
       variant={variant}
       isEmpty={isEmpty}
+      height="large"
       className={className}
     >
       <BarAnalyticsChart
@@ -35,6 +36,7 @@ export function RevenueForecastChart({ data: propData, variant = 'light', classN
         ]}
         variant={variant}
         yTickFormatter={(v) => `₹${v / 1000}k`}
+        verticalLabels
       />
     </ChartCardShell>
   );

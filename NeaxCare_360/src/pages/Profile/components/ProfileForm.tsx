@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserProfile } from '../../../types/profile';
 import { User, Mail, Phone, Calendar, MapPin, Camera, Trash2, Check, Loader2 } from 'lucide-react';
@@ -34,12 +34,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    return () => {
-      onImagePreview(null);
-    };
-  }, [onImagePreview]);
-
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -74,7 +68,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onC
     formData.append('address', address.trim());
     
     if (selectedImage) {
-      formData.append('profile_image', selectedImage);
+      formData.append('profile_image', selectedImage, selectedImage.name || 'profile_image.jpg');
     }
 
     onSubmit(formData);

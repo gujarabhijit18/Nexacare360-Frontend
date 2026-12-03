@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useApp } from '@/context/AppContext';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
-import { PROFILE_UPDATED_EVENT, resolveUserAvatarUrl } from '@/utils/userProfileSync';
+import { PROFILE_UPDATED_EVENT } from '@/utils/userProfileSync';
+import { AuthenticatedAvatar } from '@/components/common/AuthenticatedAvatar';
 import { toTitleCase } from '@/utils/formatDisplayText';
 import type { PageId } from '@/context/AppContext';
 import {
@@ -383,7 +384,6 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const cleanCustom = customAvatar && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
-  const avatarSrc = resolveUserAvatarUrl(rawAvatar);
   const showAiModules = userRole === 'admin' || userRole === 'reception' || userRole === 'doctor';
   const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;
   const unread = notifications.filter((n) => !n.read).length;
@@ -597,17 +597,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="relative shrink-0">
-                {avatarSrc ? (
-                  <img
-                    src={avatarSrc}
-                    alt=""
-                    className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shadow-xs"
-                  />
-                ) : (
-                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
-                    <User size={20} />
-                  </div>
-                )}
+                <AuthenticatedAvatar
+                  src={rawAvatar}
+                  className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shadow-xs"
+                  fallback={
+                    <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
+                      <User size={20} />
+                    </div>
+                  }
+                />
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
               </div>
               <div className="text-left overflow-hidden min-w-0 flex-1">
@@ -634,17 +632,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         ) : (
           <div className="flex flex-col items-center gap-2">
             <div className="relative group cursor-pointer" onClick={() => navigate(`/${userRole}/profile`)}>
-              {avatarSrc ? (
-                <img
-                  src={avatarSrc}
-                  alt=""
-                  className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shadow-xs"
-                />
-              ) : (
-                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
-                  <User size={20} />
-                </div>
-              )}
+              <AuthenticatedAvatar
+                src={rawAvatar}
+                className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shadow-xs"
+                fallback={
+                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
+                    <User size={20} />
+                  </div>
+                }
+              />
               <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
             </div>
             <button
