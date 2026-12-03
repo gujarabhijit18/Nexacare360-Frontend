@@ -15,6 +15,9 @@ import {
   getMeApi,
   forgotPasswordApi,
   resetPasswordApi,
+  setPinApi,
+  forgotPinApi,
+  resetPinApi,
   getRolesApi,
   registerApi,
   getApiErrorMessage,
@@ -27,6 +30,19 @@ import {
   saveVerifiedOfflineSession,
   unlockVerifiedOfflineSession,
 } from '@/offline/offlineAuth';
+import type { VerifiedAuthProfile } from '@/offline/offlineAuthTypes';
+import {
+  clearDevicePin,
+  DEVICE_PIN_LENGTH,
+  getDevicePinMeta,
+  isDevicePinLocked,
+  isValidPinFormat,
+  isWeakPin,
+  normalizePin,
+  saveDevicePin,
+  unlockWithDevicePin,
+  type DevicePinMeta,
+} from '@/offline/devicePin';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -49,7 +65,55 @@ const LOGIN = {
 
 const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 outline-none ${LOGIN.focusRing}`;
 
-type AuthView = 'signin' | 'forgot' | 'register';
+type AuthView = 'signin' | 'forgot' | 'register' | 'set-pin' | 'forgot-pin';
+type LoginMethod = 'email-password' | 'email-otp' | 'phone-otp' | 'pin';
+
+type PendingOrgLogin = {
+  appProfile: VerifiedAuthProfile;
+  accessToken: string;
+  refreshToken?: string;
+  currentEmail: string;
+  currentPhone: string;
+  mappedOrgRole: UserRole;
+  hospitalId?: string;
+  password?: string;
+  setupToken?: string;
+};
+
+function pickNonEmptyString(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+function extractSetupToken(response: any): string {
+  return pickNonEmptyString(
+    response?.data?.setup_token,
+    response?.setup_token,
+    response?.data?.pin_setup_token,
+    response?.data?.user?.setup_token
+  );
+}
+
+function isServerPinSetupRequired(response: any, setupToken: string): boolean {
+  if (setupToken) return true;
+  const data = response?.data;
+  if (data?.requires_pin_setup === true || data?.must_set_pin === true || data?.pin_required === true) {
+    return true;
+  }
+  if (data?.pin_set === false || data?.has_pin === false || data?.user?.pin_set === false) {
+    return true;
+  }
+  return false;
+}
+
+function extractTokenPair(source: any): { accessToken: string; refreshToken: string } {
+  return {
+    accessToken: pickNonEmptyString(source?.data?.access_token, source?.access_token),
+    refreshToken: pickNonEmptyString(source?.data?.refresh_token, source?.refresh_token),
+  };
+}
 
 function getLoginErrorMessage(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err) {
@@ -153,8 +217,16 @@ export function LoginPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
-  const [loginMethod, setLoginMethod] = useState<'email-password' | 'email-otp' | 'phone-otp'>('email-password');
+  const [loginMethod, setLoginMethod] = useState<LoginMethod>('email-password');
   const [otpSent, setOtpSent] = useState(false);
+  const [pinMeta, setPinMeta] = useState<DevicePinMeta | null>(null);
+  const [pendingOrgLogin, setPendingOrgLogin] = useState<PendingOrgLogin | null>(null);
+  const [pinArray, setPinArray] = useState<string[]>(Array(DEVICE_PIN_LENGTH).fill(''));
+  const [confirmPinArray, setConfirmPinArray] = useState<string[]>(Array(DEVICE_PIN_LENGTH).fill(''));
+  const [pinValue, setPinValue] = useState('');
+  const [confirmPinValue, setConfirmPinValue] = useState('');
+  const pinInputsRef = useRef<HTMLInputElement[]>([]);
+  const confirmPinInputsRef = useRef<HTMLInputElement[]>([]);
 
   const [forgotOtp, setForgotOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -204,6 +276,24 @@ export function LoginPage() {
       }, 50);
     }
   }, [otpSent]);
+
+  useEffect(() => {
+    const meta = getDevicePinMeta('organization');
+    if (meta) {
+      setPinMeta(meta);
+      setLoginMethod('pin');
+      if (meta.email) setEmail(meta.email);
+      if (meta.phone) setPhone(meta.phone);
+    }
+  }, []);
+
+  useEffect(() => {
+    if ((loginMethod === 'pin' && authView === 'signin') || authView === 'set-pin') {
+      setTimeout(() => {
+        pinInputsRef.current[0]?.focus();
+      }, 50);
+    }
+  }, [loginMethod, authView]);
 
   useEffect(() => {
     const loadRoles = async () => {
@@ -330,7 +420,18 @@ export function LoginPage() {
     setForgotOtp('');
     setNewPassword('');
     setConfirmPassword('');
+    resetPinInputs();
     clearMessages();
+  };
+
+  const openForgotPin = () => {
+    setAuthView('forgot-pin');
+    setForgotStep(1);
+    setForgotOtp('');
+    resetPinInputs();
+    clearMessages();
+    if (!email.trim() && pinMeta?.email) setEmail(pinMeta.email);
+    if (!phone.trim() && pinMeta?.phone) setPhone(pinMeta.phone);
   };
 
   const sendLoginOtpEmail = async () => {
@@ -477,6 +578,102 @@ export function LoginPage() {
     }
   };
 
+  const buildPinIdentityPayload = () => {
+    const trimmedEmail = email.trim();
+    const digits = phone.trim().replace(/\D/g, '') || pinMeta?.phone || '';
+    if (trimmedEmail.includes('@')) return { email: trimmedEmail };
+    if (digits.length >= 10) return { phone: digits };
+    if (trimmedEmail) return { identifier: trimmedEmail };
+    if (digits) return { identifier: digits };
+    return {};
+  };
+
+  const handleForgotSendPinOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const identity = buildPinIdentityPayload();
+    if (!identity.email && !identity.phone && !identity.identifier) {
+      setError('Enter your email or mobile number to reset PIN.');
+      return;
+    }
+    try {
+      setLoading(true);
+      clearMessages();
+      const response = (await forgotPinApi(identity)) as {
+        success?: boolean;
+        message?: string;
+        data?: { message?: string };
+      };
+      if (response?.success !== false) {
+        setForgotStep(2);
+        resetPinInputs();
+        setSuccessMessage(
+          response?.message ||
+            response?.data?.message ||
+            'If the account exists, an OTP has been sent to reset your PIN.'
+        );
+      } else {
+        setError(response?.message || 'Failed to send PIN reset OTP');
+      }
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    clearMessages();
+    const identity = buildPinIdentityPayload();
+    const nextPin = normalizePin(pinValue);
+    const confirm = normalizePin(confirmPinValue);
+    if (!identity.email && !identity.phone && !identity.identifier) {
+      setError('Enter your email or mobile number.');
+      return;
+    }
+    if (!forgotOtp.trim()) {
+      setError('Please enter the OTP.');
+      return;
+    }
+    if (!isValidPinFormat(nextPin)) {
+      setError('Enter a new 4-digit PIN.');
+      return;
+    }
+    if (isWeakPin(nextPin)) {
+      setError('Choose a stronger PIN. Avoid sequences like 1234 or repeating digits.');
+      return;
+    }
+    if (nextPin !== confirm) {
+      setError('PIN and confirm PIN do not match.');
+      return;
+    }
+    try {
+      setLoading(true);
+      const response = (await resetPinApi({
+        ...identity,
+        otp: forgotOtp.trim(),
+        new_pin: nextPin,
+        confirm_pin: confirm,
+      })) as { success?: boolean; message?: string; data?: { message?: string } };
+      if (response?.success !== false) {
+        clearDevicePin();
+        setPinMeta(null);
+        setAuthView('signin');
+        setLoginMethod('pin');
+        setForgotStep(1);
+        setForgotOtp('');
+        resetPinInputs();
+        setSuccessMessage(response?.message || response?.data?.message || 'PIN reset successful. Sign in with your new PIN.');
+      } else {
+        setError(response?.message || 'PIN reset failed');
+      }
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const performLogin = async (otpOverride?: string) => {
     const payload: Record<string, string> = {
       login_type: 'ORGANIZATION',
@@ -490,6 +687,12 @@ export function LoginPage() {
     } else if (loginMethod === 'phone-otp') {
       payload.phone = phone.trim().replace(/\D/g, '');
       payload.otp = (otpOverride ?? otp).trim();
+    } else if (loginMethod === 'pin') {
+      const loginEmail = email.trim() || pinMeta?.email || '';
+      const loginPhone = phone.trim().replace(/\D/g, '') || pinMeta?.phone || '';
+      payload.pin = (otpOverride ?? pinValue).trim();
+      if (loginEmail) payload.email = loginEmail;
+      else if (loginPhone) payload.phone = loginPhone;
     }
     return await loginApi(payload);
   };
@@ -576,18 +779,370 @@ export function LoginPage() {
     }
   };
 
+  const resetPinInputs = () => {
+    setPinArray(Array(DEVICE_PIN_LENGTH).fill(''));
+    setConfirmPinArray(Array(DEVICE_PIN_LENGTH).fill(''));
+    setPinValue('');
+    setConfirmPinValue('');
+  };
+
+  const handlePinBoxChange = (
+    val: string,
+    index: number,
+    which: 'pin' | 'confirm',
+    onComplete?: (combined: string) => void
+  ) => {
+    const cleanVal = val.replace(/\D/g, '');
+    if (!cleanVal) return;
+    const current = which === 'pin' ? [...pinArray] : [...confirmPinArray];
+    const refs = which === 'pin' ? pinInputsRef : confirmPinInputsRef;
+    const char = cleanVal.slice(-1);
+    current[index] = char;
+    if (which === 'pin') {
+      setPinArray(current);
+      setPinValue(current.join(''));
+    } else {
+      setConfirmPinArray(current);
+      setConfirmPinValue(current.join(''));
+    }
+    if (index < DEVICE_PIN_LENGTH - 1 && char) {
+      refs.current[index + 1]?.focus();
+    }
+    const combined = current.join('');
+    if (combined.length === DEVICE_PIN_LENGTH) {
+      onComplete?.(combined);
+    }
+  };
+
+  const handlePinKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    index: number,
+    which: 'pin' | 'confirm'
+  ) => {
+    if (e.key !== 'Backspace') return;
+    const current = which === 'pin' ? [...pinArray] : [...confirmPinArray];
+    const refs = which === 'pin' ? pinInputsRef : confirmPinInputsRef;
+    if (current[index]) {
+      current[index] = '';
+    } else if (index > 0) {
+      current[index - 1] = '';
+      refs.current[index - 1]?.focus();
+    }
+    if (which === 'pin') {
+      setPinArray(current);
+      setPinValue(current.join(''));
+    } else {
+      setConfirmPinArray(current);
+      setConfirmPinValue(current.join(''));
+    }
+    e.preventDefault();
+  };
+
+  const handlePinPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    which: 'pin' | 'confirm',
+    onComplete?: (combined: string) => void
+  ) => {
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, DEVICE_PIN_LENGTH);
+    if (!pasteData) return;
+    const next = Array(DEVICE_PIN_LENGTH).fill('') as string[];
+    for (let i = 0; i < pasteData.length; i += 1) next[i] = pasteData[i];
+    const refs = which === 'pin' ? pinInputsRef : confirmPinInputsRef;
+    if (which === 'pin') {
+      setPinArray(next);
+      setPinValue(next.join(''));
+    } else {
+      setConfirmPinArray(next);
+      setConfirmPinValue(next.join(''));
+    }
+    refs.current[Math.min(pasteData.length, DEVICE_PIN_LENGTH - 1)]?.focus();
+    if (pasteData.length === DEVICE_PIN_LENGTH) onComplete?.(pasteData);
+  };
+
+  const finishOrgLogin = async (pending: PendingOrgLogin) => {
+    localStorage.setItem('access_token', pending.accessToken);
+    if (pending.refreshToken) {
+      localStorage.setItem('refresh_token', pending.refreshToken);
+    }
+
+    markOfflineVerifiedMode(false);
+    await saveVerifiedOfflineSession({
+      profile: {
+        ...pending.appProfile,
+        hospital_id: pending.hospitalId,
+      },
+      accessToken: pending.accessToken,
+      refreshToken: pending.refreshToken,
+      password: pending.password,
+      loginEmail: pending.currentEmail,
+      loginPhone: pending.currentPhone,
+      hospitalId: pending.hospitalId,
+    });
+
+    if (rememberMe && pending.currentEmail) {
+      localStorage.setItem('nexacare_remember_email', pending.currentEmail);
+    } else if (!rememberMe) {
+      localStorage.removeItem('nexacare_remember_email');
+    }
+
+    const sessionOk = loginWithApiUser(pending.appProfile);
+    if (!sessionOk) {
+      setError('Failed to establish session.');
+      return false;
+    }
+    navigate(getOrgDashboardRoute(pending.mappedOrgRole));
+    return true;
+  };
+
+  const handleSaveDevicePin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!pendingOrgLogin) return;
+    clearMessages();
+    const pin = normalizePin(pinValue);
+    const confirm = normalizePin(confirmPinValue);
+    if (!isValidPinFormat(pin)) {
+      setError('Enter a 4-digit PIN.');
+      return;
+    }
+    if (isWeakPin(pin)) {
+      setError('Choose a stronger PIN. Avoid sequences like 1234 or repeating digits.');
+      return;
+    }
+    if (pin !== confirm) {
+      setError('PIN and confirm PIN do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const setupToken = pendingOrgLogin.setupToken || '';
+      if (!setupToken) {
+        setError('PIN setup token is missing. Sign in again with password or OTP, then set your PIN.');
+        setLoading(false);
+        return;
+      }
+
+      const setPinResponse = (await setPinApi({
+        pin,
+        confirm_pin: confirm,
+        setup_token: setupToken,
+      })) as { success?: boolean; message?: string; data?: Record<string, unknown> };
+
+      if (setPinResponse && setPinResponse.success === false) {
+        setError(setPinResponse.message || 'Failed to set PIN.');
+        setLoading(false);
+        return;
+      }
+
+      const tokens = extractTokenPair(setPinResponse);
+      const pending: PendingOrgLogin = {
+        ...pendingOrgLogin,
+        accessToken: tokens.accessToken || pendingOrgLogin.accessToken,
+        refreshToken: tokens.refreshToken || pendingOrgLogin.refreshToken,
+      };
+
+      if (pending.accessToken) {
+        try {
+          const meRes = await getMeApi(pending.accessToken);
+          const meData = ((meRes as { data?: VerifiedAuthProfile })?.data || meRes) as VerifiedAuthProfile & {
+            role?: string;
+            id?: string | number;
+          };
+          if (meData && typeof meData === 'object') {
+            const roleName = meData.role_name || (meData as { role?: string }).role || pending.appProfile.role_name;
+            const mapped = mapOrgRoleToUserRole(roleName);
+            pending.appProfile = {
+              ...pending.appProfile,
+              id: meData.id != null ? String(meData.id) : pending.appProfile.id,
+              email: meData.email || pending.appProfile.email,
+              full_name: meData.full_name || pending.appProfile.full_name,
+              role_name: roleName,
+              profile_image: meData.profile_image ?? pending.appProfile.profile_image,
+              hospital_id: meData.hospital_id || pending.appProfile.hospital_id,
+            };
+            if (mapped) pending.mappedOrgRole = mapped;
+            pending.hospitalId = meData.hospital_id || pending.hospitalId;
+          }
+        } catch {
+          /* keep pending profile from login */
+        }
+      }
+
+      if (!pending.accessToken) {
+        setError('PIN saved, but no access token was returned. Sign in with your PIN.');
+        setPinMeta(getDevicePinMeta('organization'));
+        setAuthView('signin');
+        setLoginMethod('pin');
+        setPendingOrgLogin(null);
+        resetPinInputs();
+        setLoading(false);
+        return;
+      }
+
+      await saveDevicePin({
+        pin,
+        portal: 'organization',
+        profile: pending.appProfile,
+        accessToken: pending.accessToken,
+        refreshToken: pending.refreshToken,
+        email: pending.currentEmail || pending.appProfile.email,
+        phone: pending.currentPhone,
+      });
+      setPinMeta(getDevicePinMeta('organization'));
+      setAuthView('signin');
+      setPendingOrgLogin(null);
+      resetPinInputs();
+      await finishOrgLogin(pending);
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSkipDevicePin = async () => {
+    if (!pendingOrgLogin) return;
+    if (!pendingOrgLogin.accessToken) {
+      setError('Complete PIN setup to continue. A setup token login does not include an access token yet.');
+      return;
+    }
+    setLoading(true);
+    clearMessages();
+    try {
+      setAuthView('signin');
+      const pending = pendingOrgLogin;
+      setPendingOrgLogin(null);
+      resetPinInputs();
+      await finishOrgLogin(pending);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePinLogin = async (pinOverride?: string) => {
+    if (loading) return;
+    const pin = normalizePin(pinOverride ?? pinValue);
+    if (!isValidPinFormat(pin)) {
+      setError('Enter your 4-digit PIN.');
+      return;
+    }
+    const loginEmail = email.trim() || pinMeta?.email || '';
+    const loginPhone = phone.trim().replace(/\D/g, '') || pinMeta?.phone || '';
+    if (!loginEmail && !loginPhone) {
+      setError('Enter your email or mobile number, then your PIN.');
+      return;
+    }
+
+    setLoading(true);
+    clearMessages();
+    try {
+      if (!isBrowserOffline()) {
+        try {
+          const payload: Record<string, string> = {
+            login_type: 'ORGANIZATION',
+            pin,
+          };
+          if (loginEmail) payload.email = loginEmail;
+          else payload.phone = loginPhone;
+          const response = await loginApi(payload);
+          await processLoginSuccess(response, loginEmail, loginPhone);
+          return;
+        } catch (err) {
+          if (!isNetworkFailureError(err)) {
+            setError(getLoginErrorMessage(err));
+            resetPinInputs();
+            setTimeout(() => pinInputsRef.current[0]?.focus(), 50);
+            return;
+          }
+        }
+      }
+
+      if (isDevicePinLocked('organization')) {
+        clearDevicePin();
+        setPinMeta(null);
+        setLoginMethod('email-password');
+        setError('PIN was locked after too many attempts. Sign in with email, OTP, or mobile.');
+        resetPinInputs();
+        return;
+      }
+      const unlocked = await unlockWithDevicePin(pin, 'organization');
+      if (!unlocked.ok) {
+        if (unlocked.reason === 'locked') {
+          setPinMeta(null);
+          setLoginMethod('email-password');
+          setError('PIN locked after too many attempts. Sign in with another method, then set a new PIN.');
+        } else if (unlocked.reason === 'expired') {
+          setError('PIN session expired. Sign in with email, OTP, or mobile, then you can use PIN again.');
+          setLoginMethod('email-password');
+        } else if (unlocked.reason === 'attempts_left') {
+          setError(`Incorrect PIN. ${unlocked.attemptsLeft} attempt${unlocked.attemptsLeft === 1 ? '' : 's'} left.`);
+        } else if (unlocked.reason === 'missing') {
+          setError('Unable to sign in with PIN while offline. Connect to the network or use another method.');
+        } else {
+          setError('Unable to unlock with PIN. Sign in with another method.');
+        }
+        resetPinInputs();
+        setTimeout(() => pinInputsRef.current[0]?.focus(), 50);
+        return;
+      }
+      applyUnlockedTokens(unlocked.session);
+      const profile = unlocked.session.profile;
+      const mapped = mapOrgRoleToUserRole(profile.role_name);
+      if (!mapped) {
+        setError('Unable to restore the role for this PIN session.');
+        return;
+      }
+      const sessionOk = loginWithApiUser(profile);
+      if (!sessionOk) {
+        setError('Failed to establish session.');
+        return;
+      }
+      setSuccessMessage('Signed in with PIN (offline).');
+      navigate(getOrgDashboardRoute(mapped));
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const processLoginSuccess = async (response: any, currentEmail: string, currentPhone: string) => {
     if (!response || !response.success) {
       setError(response?.message || 'Login failed.');
       return false;
     }
 
-    const accessToken = response?.data?.access_token || response?.access_token;
-    const refreshToken = response?.data?.refresh_token || response?.refresh_token;
+    const { accessToken, refreshToken } = extractTokenPair(response);
+    const setupToken = extractSetupToken(response);
 
-    if (!accessToken) {
+    if (!accessToken && !setupToken) {
       setError('Access token was not provided by the server.');
       return false;
+    }
+
+    if (!accessToken && setupToken) {
+      const placeholderName = currentEmail
+        ? currentEmail.split('@')[0]
+        : currentPhone
+          ? `Staff ${currentPhone}`
+          : 'Staff';
+      setPendingOrgLogin({
+        appProfile: {
+          id: 'pending-pin-setup',
+          email: currentEmail || `${currentPhone}@nexacare.ai`,
+          full_name: placeholderName,
+          role_name: 'admin',
+        },
+        accessToken: '',
+        currentEmail,
+        currentPhone,
+        mappedOrgRole: 'admin',
+        setupToken,
+      });
+      setAuthView('set-pin');
+      resetPinInputs();
+      setSuccessMessage(response?.message || 'Set a 4-digit PIN to finish signing in.');
+      return true;
     }
 
     // Check account status if user object is returned
@@ -701,19 +1256,13 @@ export function LoginPage() {
       return false;
     }
 
-    // Valid Organization Role -> Persist tokens
-    localStorage.setItem('access_token', accessToken);
-    if (refreshToken) {
-      localStorage.setItem('refresh_token', refreshToken);
-    }
-
     setSuccessMessage(response?.message || 'Login successful');
 
     const userId = profileData?.id ? String(profileData.id) : 'api-user';
     const userEmail = profileData?.email || currentEmail || `${currentPhone}@nexacare.ai`;
     const userFullName = profileData?.full_name || (currentEmail ? currentEmail.split('@')[0] : `Staff ${currentPhone}`);
 
-    const appProfile = {
+    const appProfile: VerifiedAuthProfile = {
       id: userId,
       email: userEmail,
       full_name: userFullName,
@@ -721,36 +1270,29 @@ export function LoginPage() {
       profile_image: profileData?.profile_image || null,
       user_code: profileData?.user_code,
       nurse_id: profileData?.nurse_id,
+      hospital_id: profileData?.hospital_id,
     };
 
-    const sessionOk = loginWithApiUser(appProfile);
-    if (sessionOk) {
-      markOfflineVerifiedMode(false);
-      await saveVerifiedOfflineSession({
-        profile: {
-          ...appProfile,
-          hospital_id: profileData?.hospital_id,
-        },
-        accessToken,
-        refreshToken,
-        password: loginMethod === 'email-password' ? password : undefined,
-        loginEmail: currentEmail,
-        loginPhone: currentPhone,
-        hospitalId: profileData?.hospital_id,
-      });
-      if (rememberMe && currentEmail) {
-        localStorage.setItem('nexacare_remember_email', currentEmail);
-      } else if (!rememberMe) {
-        localStorage.removeItem('nexacare_remember_email');
-      }
+    const pending: PendingOrgLogin = {
+      appProfile,
+      accessToken,
+      refreshToken,
+      currentEmail,
+      currentPhone,
+      mappedOrgRole,
+      hospitalId: profileData?.hospital_id,
+      password: loginMethod === 'email-password' ? password : undefined,
+      setupToken,
+    };
 
-      const dashboardRoute = getOrgDashboardRoute(mappedOrgRole);
-      navigate(dashboardRoute);
+    if (isServerPinSetupRequired(response, setupToken)) {
+      setPendingOrgLogin(pending);
+      setAuthView('set-pin');
+      resetPinInputs();
       return true;
-    } else {
-      setError('Failed to establish session.');
-      return false;
     }
+
+    return finishOrgLogin(pending);
   };
 
   const triggerAutoLogin = async (targetOtp: string) => {
@@ -819,6 +1361,10 @@ export function LoginPage() {
   const handleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (loading) return;
+    if (loginMethod === 'pin') {
+      await handlePinLogin();
+      return;
+    }
     setLoading(true);
     clearMessages();
 
@@ -1060,16 +1606,107 @@ export function LoginPage() {
 
           {/* Main Card Box matching screenshot */}
           <div className="bg-white dark:bg-[#0b0f19] border border-neutral-100 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl shadow-purple-950/5 dark:shadow-black/50 w-full transition-colors">
+            {authView === 'set-pin' && pendingOrgLogin && (
+              <>
+                <PageHeader title="Set login PIN" />
+                <p className="mt-2 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 text-center font-medium leading-relaxed">
+                  Create a 4-digit PIN for this device. Next time you can sign in with PIN instead of password or OTP.
+                </p>
+                <form onSubmit={handleSaveDevicePin} className="mt-6 space-y-5">
+                  <div>
+                    <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-2 block text-center">
+                      New PIN
+                    </label>
+                    <div className="grid grid-cols-4 gap-2 sm:gap-3 max-w-[260px] mx-auto">
+                      {Array.from({ length: DEVICE_PIN_LENGTH }).map((_, index) => (
+                        <input
+                          key={`set-pin-${index}`}
+                          ref={(el) => {
+                            if (el) pinInputsRef.current[index] = el;
+                          }}
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={1}
+                          className="h-12 w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-center text-lg font-bold text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                          value={pinArray[index] || ''}
+                          onChange={(e) => handlePinBoxChange(e.target.value, index, 'pin')}
+                          onKeyDown={(e) => handlePinKeyDown(e, index, 'pin')}
+                          onPaste={(e) => handlePinPaste(e, 'pin')}
+                          autoComplete="off"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-2 block text-center">
+                      Confirm PIN
+                    </label>
+                    <div className="grid grid-cols-4 gap-2 sm:gap-3 max-w-[260px] mx-auto">
+                      {Array.from({ length: DEVICE_PIN_LENGTH }).map((_, index) => (
+                        <input
+                          key={`confirm-pin-${index}`}
+                          ref={(el) => {
+                            if (el) confirmPinInputsRef.current[index] = el;
+                          }}
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={1}
+                          className="h-12 w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-center text-lg font-bold text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                          value={confirmPinArray[index] || ''}
+                          onChange={(e) => handlePinBoxChange(e.target.value, index, 'confirm')}
+                          onKeyDown={(e) => handlePinKeyDown(e, index, 'confirm')}
+                          onPaste={(e) => handlePinPaste(e, 'confirm')}
+                          autoComplete="off"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  {error && (
+                    <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                      <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    <span>{loading ? 'Saving…' : 'Save PIN and continue'}</span>
+                    {!loading && <ArrowRight className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSkipDevicePin}
+                    disabled={loading}
+                    className="w-full text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer text-center font-medium"
+                  >
+                    Skip for now
+                  </button>
+                </form>
+              </>
+            )}
+
             {authView === 'signin' && (
               <>
-                <PageHeader title="Sign In" />
+                <PageHeader title={loginMethod === 'pin' ? 'PIN Sign In' : 'Sign In'} />
                 <p className="mt-2 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 text-center font-medium leading-relaxed">
-                  Welcome to <strong className="text-[#5B2D6E] dark:text-purple-400 font-bold">NexaCare AI 360</strong>.
-                  <br />
-                  Choose your preferred login method to access your dashboard.
+                  {loginMethod === 'pin' && pinMeta ? (
+                    <>
+                      Welcome back, <strong className="text-[#5B2D6E] dark:text-purple-400 font-bold">{pinMeta.displayName}</strong>.
+                      <br />
+                      Enter your 4-digit PIN to access your dashboard.
+                    </>
+                  ) : (
+                    <>
+                      Welcome to <strong className="text-[#5B2D6E] dark:text-purple-400 font-bold">NexaCare AI 360</strong>.
+                      <br />
+                      Choose your preferred login method to access your dashboard.
+                    </>
+                  )}
                 </p>
 
-                {/* Login Method Tabs */}
+                {loginMethod !== 'pin' && (
                 <div className="mt-6 flex flex-col sm:flex-row p-1 bg-neutral-100/90 dark:bg-slate-900/90 border border-neutral-200/60 dark:border-white/10 rounded-2xl gap-1">
                   <button
                     type="button"
@@ -1123,7 +1760,111 @@ export function LoginPage() {
                     <span className="whitespace-nowrap">Mobile & OTP</span>
                   </button>
                 </div>
+                )}
 
+                {loginMethod === 'pin' ? (
+                <form onSubmit={handleLogin} className="mt-6 space-y-4">
+                  {pinMeta?.displayName && (
+                  <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/70 dark:bg-slate-900/50 px-4 py-3 text-center">
+                    <p className="text-sm font-bold text-neutral-800 dark:text-white">{pinMeta.displayName}</p>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                      {pinMeta.email || (pinMeta.phone ? `+91 ${pinMeta.phone}` : '')}
+                    </p>
+                  </div>
+                  )}
+                  <div>
+                    <label htmlFor="pin-email" className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5 block">
+                      Email or mobile
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="pin-email"
+                        type="text"
+                        className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                        value={email || phone}
+                        onChange={(e) => {
+                          const value = e.target.value.trim();
+                          if (/^\d+$/.test(value)) {
+                            setPhone(value.replace(/\D/g, '').slice(0, 10));
+                            setEmail('');
+                          } else {
+                            setEmail(e.target.value);
+                            setPhone('');
+                          }
+                        }}
+                        placeholder="hospitaladmin@example.com"
+                        autoComplete="username"
+                      />
+                      <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2 sm:gap-3 max-w-[260px] mx-auto">
+                    {Array.from({ length: DEVICE_PIN_LENGTH }).map((_, index) => (
+                      <input
+                        key={`login-pin-${index}`}
+                        ref={(el) => {
+                          if (el) pinInputsRef.current[index] = el;
+                        }}
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={1}
+                        className="h-12 w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-center text-lg font-bold text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                        value={pinArray[index] || ''}
+                        onChange={(e) =>
+                          handlePinBoxChange(e.target.value, index, 'pin', (combined) => {
+                            void handlePinLogin(combined);
+                          })
+                        }
+                        onKeyDown={(e) => handlePinKeyDown(e, index, 'pin')}
+                        onPaste={(e) =>
+                          handlePinPaste(e, 'pin', (combined) => {
+                            void handlePinLogin(combined);
+                          })
+                        }
+                        autoComplete="off"
+                      />
+                    ))}
+                  </div>
+                  {successMessage && (
+                    <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>{successMessage}</span>
+                    </div>
+                  )}
+                  {error && (
+                    <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                      <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    <span>{loading ? 'Unlocking…' : 'Unlock with PIN'}</span>
+                    {!loading && <ArrowRight className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod('email-password');
+                      clearMessages();
+                      resetPinInputs();
+                    }}
+                    className="w-full text-xs text-[#5B2D6E] dark:text-purple-400 hover:text-[#4A2458] dark:hover:text-purple-300 font-bold cursor-pointer text-center"
+                  >
+                    Sign in another way
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openForgotPin}
+                    className="w-full text-[11px] text-neutral-400 hover:text-rose-500 cursor-pointer text-center"
+                  >
+                    Forgot PIN?
+                  </button>
+                </form>
+                ) : (
                 <form onSubmit={handleLogin} className="mt-5 space-y-4">
                   {loginMethod !== 'phone-otp' ? (
                     <div>
@@ -1296,7 +2037,19 @@ export function LoginPage() {
                     </span>
                     {!loading && <ArrowRight className="h-4 w-4" />}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod('pin');
+                      clearMessages();
+                      resetPinInputs();
+                    }}
+                    className="w-full text-xs text-[#5B2D6E] dark:text-purple-400 hover:text-[#4A2458] dark:hover:text-purple-300 font-bold cursor-pointer text-center"
+                  >
+                    Use PIN instead
+                  </button>
                 </form>
+                )}
 
                 <p className="mt-6 text-center text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 font-medium">
                   Don&apos;t have an account?{' '}
@@ -1501,6 +2254,193 @@ export function LoginPage() {
                       type="button"
                       onClick={backToSignIn}
                       className="w-full text-xs text-[#5B2D6E] dark:text-purple-400 hover:text-[#4A2458] dark:hover:text-purple-300 font-bold cursor-pointer text-center"
+                    >
+                      Back to Sign In
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
+
+            {authView === 'forgot-pin' && (
+              <>
+                <PageHeader title="Reset PIN" />
+                <p className="mt-2 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 text-center font-medium leading-relaxed">
+                  {forgotStep === 1
+                    ? 'Enter your email or mobile number. We will send an OTP to reset your PIN.'
+                    : 'Enter the OTP, then choose a new 4-digit PIN.'}
+                </p>
+
+                {forgotStep === 1 ? (
+                  <form onSubmit={handleForgotSendPinOtp} className="mt-6 space-y-4">
+                    <div>
+                      <label htmlFor="forgot-pin-identity" className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1.5 block">
+                        Email or mobile
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="forgot-pin-identity"
+                          type="text"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                          value={email || phone}
+                          onChange={(e) => {
+                            const value = e.target.value.trim();
+                            if (/^\d+$/.test(value)) {
+                              setPhone(value.replace(/\D/g, '').slice(0, 10));
+                              setEmail('');
+                            } else {
+                              setEmail(e.target.value);
+                              setPhone('');
+                            }
+                          }}
+                          placeholder="you@example.com"
+                          required
+                          autoComplete="username"
+                        />
+                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 dark:text-neutral-500 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {successMessage && (
+                      <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>{successMessage}</span>
+                      </div>
+                    )}
+                    {error && (
+                      <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <span>{loading ? 'Sending OTP…' : 'Send OTP'}</span>
+                      {!loading && <ArrowRight className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={backToSignIn}
+                      className="w-full text-xs text-[#5B2D6E] dark:text-purple-400 font-bold cursor-pointer text-center"
+                    >
+                      Back to Sign In
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleResetPin} className="mt-6 space-y-5">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="forgot-pin-otp" className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
+                          OTP
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => void handleForgotSendPinOtp()}
+                          disabled={loading}
+                          className="text-xs text-[#5B2D6E] dark:text-purple-400 font-bold disabled:opacity-60 cursor-pointer"
+                        >
+                          Resend OTP
+                        </button>
+                      </div>
+                      <input
+                        id="forgot-pin-otp"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-sm text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 dark:focus:ring-purple-500/20 focus:border-[#5B2D6E] dark:focus:border-purple-400"
+                        value={forgotOtp}
+                        onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="Enter 6-digit OTP"
+                        required
+                        autoComplete="one-time-code"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-2 block text-center">
+                        New PIN
+                      </label>
+                      <div className="grid grid-cols-4 gap-2 sm:gap-3 max-w-[260px] mx-auto">
+                        {Array.from({ length: DEVICE_PIN_LENGTH }).map((_, index) => (
+                          <input
+                            key={`reset-pin-${index}`}
+                            ref={(el) => {
+                              if (el) pinInputsRef.current[index] = el;
+                            }}
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={1}
+                            className="h-12 w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-center text-lg font-bold text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                            value={pinArray[index] || ''}
+                            onChange={(e) => handlePinBoxChange(e.target.value, index, 'pin')}
+                            onKeyDown={(e) => handlePinKeyDown(e, index, 'pin')}
+                            onPaste={(e) => handlePinPaste(e, 'pin')}
+                            autoComplete="off"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-2 block text-center">
+                        Confirm PIN
+                      </label>
+                      <div className="grid grid-cols-4 gap-2 sm:gap-3 max-w-[260px] mx-auto">
+                        {Array.from({ length: DEVICE_PIN_LENGTH }).map((_, index) => (
+                          <input
+                            key={`reset-confirm-pin-${index}`}
+                            ref={(el) => {
+                              if (el) confirmPinInputsRef.current[index] = el;
+                            }}
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={1}
+                            className="h-12 w-full rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/80 text-center text-lg font-bold text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                            value={confirmPinArray[index] || ''}
+                            onChange={(e) => handlePinBoxChange(e.target.value, index, 'confirm')}
+                            onKeyDown={(e) => handlePinKeyDown(e, index, 'confirm')}
+                            onPaste={(e) => handlePinPaste(e, 'confirm')}
+                            autoComplete="off"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    {successMessage && (
+                      <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>{successMessage}</span>
+                      </div>
+                    )}
+                    {error && (
+                      <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] dark:bg-purple-600 dark:hover:bg-purple-500 text-white text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <span>{loading ? 'Resetting…' : 'Reset PIN'}</span>
+                      {!loading && <ArrowRight className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotStep(1);
+                        clearMessages();
+                      }}
+                      className="w-full text-xs text-neutral-500 dark:text-neutral-400 cursor-pointer text-center"
+                    >
+                      Change email or mobile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={backToSignIn}
+                      className="w-full text-xs text-[#5B2D6E] dark:text-purple-400 font-bold cursor-pointer text-center"
                     >
                       Back to Sign In
                     </button>
