@@ -545,9 +545,15 @@
     "visitHistory": {
       "title": "विज़िट इतिहास",
       "noHistory": "कोई विज़िट इतिहास दर्ज नहीं।",
+      "noHistoryHint": "इस मरीज की अभी कोई विज़िट या अपॉइंटमेंट रिकॉर्ड नहीं है।",
       "doctor": "डॉ.",
       "prescription": "Rx:",
-      "prescriptionsTitle": "प्रिस्क्रिप्शन (इतिहास से)"
+      "prescriptionsTitle": "प्रिस्क्रिप्शन (इतिहास से)",
+      "viewButton": "इतिहास देखें",
+      "viewAll": "सभी {{count}} विज़िट देखें",
+      "popupTitle": "विज़िट इतिहास",
+      "loading": "विज़िट इतिहास लोड हो रहा है...",
+      "recordCount": "{{count}} विज़िट रिकॉर्ड"
     },
     "documents": {
       "title": "मरीज दस्तावेज",
