@@ -406,6 +406,9 @@ const FREQUENCY_OPTIONS = [
   'After meals',
 ] as const;
 
+const isValidFrequencyFormat = (val: string) =>
+  /^\d+-\d+-\d+(-\d+)?$/.test(val.trim());
+
 interface MedicineAvailabilityInfo {
   statusLabel: 'Expired' | 'Out of Stock' | 'Low Stock' | null;
   severity: 'danger' | 'warning' | null;
@@ -2824,15 +2827,51 @@ export function PrescriptionManagementPage() {
                             Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                           </label>
                           <select
-                            value={frequency}
-                            onChange={(e) => setFrequency(e.target.value)}
+                            value={
+                              customFrequencyMode
+                                ? '__custom__'
+                                : FREQUENCY_OPTIONS.includes(frequency as any)
+                                  ? frequency
+                                  : frequency
+                                    ? '__custom__'
+                                    : ''
+                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__custom__') {
+                                setCustomFrequencyMode(true);
+                                if (FREQUENCY_OPTIONS.includes(frequency as any)) {
+                                  setFrequency('');
+                                }
+                              } else {
+                                setCustomFrequencyMode(false);
+                                setFrequency(val);
+                              }
+                              if (formErrors.frequency) {
+                                setFormErrors((prev) => ({ ...prev, frequency: '' }));
+                              }
+                            }}
                             className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                           >
                             <option value="">Select Frequency</option>
                             {FREQUENCY_OPTIONS.map((opt) => (
                               <option key={opt} value={opt}>{opt}</option>
                             ))}
+                            <option value="__custom__">Custom (X-X-X)</option>
                           </select>
+                          {(customFrequencyMode || (Boolean(frequency) && !FREQUENCY_OPTIONS.includes(frequency as any))) && (
+                            <Input
+                              value={frequency}
+                              onChange={(e) => {
+                                setFrequency(e.target.value.replace(/[^0-9-]/g, ''));
+                                if (formErrors.frequency) {
+                                  setFormErrors((prev) => ({ ...prev, frequency: '' }));
+                                }
+                              }}
+                              className={`mt-2 bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                              placeholder="e.g. 2-0-2 or 1-1-1-1"
+                            />
+                          )}
                           {formErrors.frequency && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
                           )}
