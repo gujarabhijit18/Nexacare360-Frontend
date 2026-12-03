@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, Beaker, ShieldCheck, X, FileUp, Loader2, Eye, Pencil, Plus, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -102,8 +103,41 @@ function resolveApiTestName(item: any, tests: any[]): string {
 }
 
 export function LabTestProcessingPage() {
+  const { t } = useTranslation();
   const { samples, testResults, submitForApproval, refreshOrders, loading, error } = useLab();
   const { toast } = useToast();
+
+  const getPriorityLabel = (priority: string) => {
+    const key = String(priority || '').toLowerCase();
+    if (key === 'critical' || key === 'stat') return t('labTestProcessingPage.priority.critical');
+    if (key === 'urgent' || key === 'high') return t('labTestProcessingPage.priority.urgent');
+    if (key === 'normal') return t('labTestProcessingPage.priority.normal');
+    return priority || t('labTestProcessingPage.priority.normal');
+  };
+
+  const getStatusLabel = (status: string) => {
+    const s = String(status || '').toLowerCase().replace(/\s+/g, '_');
+    if (s.includes('pending_collection')) return t('labTestProcessingPage.status.pendingCollection');
+    if (s.includes('pending_approval')) return t('labTestProcessingPage.status.pendingApproval');
+    if (s.includes('sent_to_lab')) return t('labTestProcessingPage.status.sentToLab');
+    if (s.includes('in_progress') || s === 'in progress') return t('labTestProcessingPage.status.inProgress');
+    if (s.includes('processing')) return t('labTestProcessingPage.status.processing');
+    if (s.includes('collected')) return t('labTestProcessingPage.status.collected');
+    if (s.includes('completed')) return t('labTestProcessingPage.status.completed');
+    if (s.includes('approved')) return t('labTestProcessingPage.status.approved');
+    if (s.includes('rejected')) return t('labTestProcessingPage.status.rejected');
+    if (s.includes('failed')) return t('labTestProcessingPage.status.failed');
+    if (s.includes('draft')) return t('labTestProcessingPage.status.draft');
+    if (s.includes('pending')) return t('labTestProcessingPage.status.pending');
+    return status || t('labTestProcessingPage.status.pending');
+  };
+
+  const getFlagLabel = (flag: string) => {
+    const f = String(flag || '').toLowerCase();
+    if (f.startsWith('critical')) return t('labTestProcessingPage.flags.critical');
+    if (f.startsWith('abnormal')) return t('labTestProcessingPage.flags.abnormal');
+    return t('labTestProcessingPage.flags.normal');
+  };
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -562,7 +596,7 @@ export function LabTestProcessingPage() {
       setEnteredAt(existingResult.entered_at || existingResult.created_at || '');
 
       if (existingResult.document_url) {
-        setUploadedFiles([{ name: 'Diagnostic Report Document', type: 'pdf', url: existingResult.document_url }]);
+        setUploadedFiles([{ name: t('labTestProcessingPage.documentName'), type: 'pdf', url: existingResult.document_url }]);
       } else {
         setUploadedFiles([]);
       }
@@ -633,7 +667,7 @@ export function LabTestProcessingPage() {
 
       if (existingResult.document_url || (existingResult.attachments && existingResult.attachments.length > 0)) {
         if (existingResult.document_url) {
-          setUploadedFiles([{ name: 'Diagnostic Report Document', type: 'pdf', url: existingResult.document_url }]);
+          setUploadedFiles([{ name: t('labTestProcessingPage.documentName'), type: 'pdf', url: existingResult.document_url }]);
         } else {
           setUploadedFiles(existingResult.attachments);
         }
@@ -669,18 +703,18 @@ export function LabTestProcessingPage() {
       };
 
       setUploadedFiles(prev => [...prev, newFile]);
-      toast.success(`Attachment ${file.name} uploaded successfully!`);
+      toast.success(t('labTestProcessingPage.toasts.attachmentUploaded', { name: file.name }));
     }
   };
 
   const handleSaveResult = async () => {
     if (!selectedOrder) return;
     if (!resultValue.trim()) {
-      toast.error('Result value is required. Please enter or auto-fill findings.');
+      toast.error(t('labTestProcessingPage.toasts.resultRequired'));
       return;
     }
     if (!remarks.trim()) {
-      toast.error('Remark is required by laboratory protocol.');
+      toast.error(t('labTestProcessingPage.toasts.remarkRequired'));
       return;
     }
 
@@ -718,10 +752,10 @@ export function LabTestProcessingPage() {
         }
 
         await updateLabResultApi(updateResultId, updatePayload);
-        toast.success('Test result updated successfully.');
+        toast.success(t('labTestProcessingPage.toasts.updated'));
       } else {
         if (!cleanSampleId) {
-          toast.error('No sample ID was found for this order. Collect a sample before entering results.');
+          toast.error(t('labTestProcessingPage.toasts.noSample'));
           return;
         }
         // POST /api/v1/lab/results
@@ -743,14 +777,14 @@ export function LabTestProcessingPage() {
         if (createdResultId) {
           setSelectedResultId(createdResultId);
         }
-        toast.success('Test result entered successfully.');
+        toast.success(t('labTestProcessingPage.toasts.entered'));
       }
 
       await refreshOrders();
       await fetchLiveResults();
       setShowResultForm(false);
     } catch (err) {
-      showApiError(err, formMode === 'update' ? 'Failed to update result.' : 'Failed to enter result.');
+      showApiError(err, formMode === 'update' ? t('labTestProcessingPage.toasts.updateFailed') : t('labTestProcessingPage.toasts.enterFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -759,11 +793,11 @@ export function LabTestProcessingPage() {
   const handleSubmitApproval = async () => {
     if (!selectedOrder) return;
     if (!resultValue.trim()) {
-      toast.error('Result value must be filled before submitting for approval.');
+      toast.error(t('labTestProcessingPage.toasts.resultBeforeApproval'));
       return;
     }
     if (!remarks.trim()) {
-      toast.error('Remark is required before submitting for approval.');
+      toast.error(t('labTestProcessingPage.toasts.remarkBeforeApproval'));
       return;
     }
 
@@ -804,7 +838,7 @@ export function LabTestProcessingPage() {
         await updateLabResultApi(updateResultId, updatePayload);
       } else {
         if (!cleanSampleId) {
-          toast.error('No sample ID was found for this order. Collect a sample before entering results.');
+          toast.error(t('labTestProcessingPage.toasts.noSample'));
           return;
         }
         // POST /api/v1/lab/results
@@ -826,19 +860,19 @@ export function LabTestProcessingPage() {
 
       const numericResultId = toPositiveIntId(resultDbId);
       if (!numericResultId) {
-        toast.error('A valid test result ID is required to submit a report. Enter the test result first.');
+        toast.error(t('labTestProcessingPage.toasts.resultIdRequired'));
         return;
       }
 
       await submitForApproval(selectedOrder.id, numericResultId);
-      toast.success('Results submitted for doctor review and approval.');
+      toast.success(t('labTestProcessingPage.toasts.submitted'));
       await refreshOrders();
       await fetchLiveResults();
       setShowResultForm(false);
       setSelectedOrder(null);
     } catch (err: any) {
       console.error(err);
-      showApiError(err, 'Failed to submit results.');
+      showApiError(err, t('labTestProcessingPage.toasts.submitFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -934,8 +968,8 @@ export function LabTestProcessingPage() {
     <ResponsiveLayout className="space-y-6 text-neutral-900 dark:text-white" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <PageTitleBlock
-          title="Test Processing"
-          subtitle="Analyze patient specimens, record diagnostic values, and submit for clinical sign-off."
+          title={t('labTestProcessingPage.title')}
+          subtitle={t('labTestProcessingPage.subtitle')}
         />
         <RefreshButton onRefresh={async () => { await Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveTests(), fetchLiveSamples(), fetchLiveResults()]); }} />
       </div>
@@ -947,13 +981,15 @@ export function LabTestProcessingPage() {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400 dark:text-neutral-500" />
             <Input
               className="pl-9 bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white text-xs placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg shadow-sm h-9 focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500"
-              placeholder="Search by Sample ID, patient, order..."
+              placeholder={t('labTestProcessingPage.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
           <div className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-            Total: <span className="font-semibold text-neutral-800 dark:text-white">{allOrdersWithSr.length}</span> {allOrdersWithSr.length === 1 ? 'test' : 'tests'}
+            {allOrdersWithSr.length === 1
+              ? t('labTestProcessingPage.totalTest', { count: allOrdersWithSr.length })
+              : t('labTestProcessingPage.totalTests', { count: allOrdersWithSr.length })}
           </div>
         </div>
 
@@ -962,7 +998,7 @@ export function LabTestProcessingPage() {
           {error && liveOrdersLoaded && allOrders.length === 0 ? (
             <QueryErrorState
               error={error}
-              message="Failed to load lab tests"
+              message={t('labTestProcessingPage.loadFailed')}
               onRetry={() => { void Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveTests(), fetchLiveSamples(), fetchLiveResults()]); }}
             />
           ) : (loading || !liveOrdersLoaded) && allOrders.length === 0 ? (
@@ -970,22 +1006,22 @@ export function LabTestProcessingPage() {
           ) : allOrders.length === 0 ? (
             <EmptyDataState
               icon={<Beaker className="h-8 w-8 text-neutral-400 dark:text-neutral-500" />}
-              title="No tests available"
-              description={searchQuery ? "No tests match your search." : "There are currently no tests available for processing."}
+              title={t('labTestProcessingPage.noTestsTitle')}
+              description={searchQuery ? t('labTestProcessingPage.noTestsSearch') : t('labTestProcessingPage.noTestsEmpty')}
             />
           ) : (
             <div className="overflow-x-auto min-w-0 bg-white dark:bg-[#0b0f19]">
               <table className="w-full min-w-[760px] table-auto text-left border-collapse">
                 <thead>
                   <tr className="bg-neutral-50 dark:bg-slate-900/60 border-b border-neutral-200 dark:border-white/10 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                    <th className="px-4 py-3 text-center w-16">Sr. No</th>
-                    <th className="px-4 py-3">Sample ID</th>
-                    <th className="px-4 py-3">Order ID</th>
-                    <th className="px-4 py-3">Patient Name</th>
-                    <th className="px-4 py-3">Test Type</th>
-                    <th className="px-4 py-3 text-center">Priority</th>
-                    <th className="px-4 py-3 text-center">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3 text-center w-16">{t('labTestProcessingPage.table.srNo')}</th>
+                    <th className="px-4 py-3">{t('labTestProcessingPage.table.sampleId')}</th>
+                    <th className="px-4 py-3">{t('labTestProcessingPage.table.orderId')}</th>
+                    <th className="px-4 py-3">{t('labTestProcessingPage.table.patientName')}</th>
+                    <th className="px-4 py-3">{t('labTestProcessingPage.table.testType')}</th>
+                    <th className="px-4 py-3 text-center">{t('labTestProcessingPage.table.priority')}</th>
+                    <th className="px-4 py-3 text-center">{t('labTestProcessingPage.table.status')}</th>
+                    <th className="px-4 py-3 text-right">{t('labTestProcessingPage.table.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-white/5 text-xs text-neutral-700 dark:text-neutral-300">
@@ -1002,7 +1038,7 @@ export function LabTestProcessingPage() {
                           {row.sampleCode && row.sampleCode !== '—' ? (
                             row.sampleCode
                           ) : (
-                            <span className="text-neutral-400 dark:text-neutral-500 font-normal">Pending</span>
+                            <span className="text-neutral-400 dark:text-neutral-500 font-normal">{t('labTestProcessingPage.pending')}</span>
                           )}
                         </span>
                       </td>
@@ -1017,12 +1053,12 @@ export function LabTestProcessingPage() {
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${getPriorityBadgeClass(row.priority)}`}>
-                          {row.priority}
+                          {getPriorityLabel(row.priority)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
                         <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold ${getStatusBadgeClass(row.status)}`}>
-                          {row.status}
+                          {getStatusLabel(row.status)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -1033,7 +1069,7 @@ export function LabTestProcessingPage() {
                               type="button"
                               onClick={() => handleOpenEnter(row)}
                               className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-all cursor-pointer"
-                              title="Enter Test Result"
+                              title={t('labTestProcessingPage.enterResult')}
                             >
                               <Plus size={13} />
                             </button>
@@ -1042,7 +1078,7 @@ export function LabTestProcessingPage() {
                           {/* Button 2: View Result */}
                           <ViewActionButton
                             onClick={() => handleOpenView(row)}
-                            title="View Test Result"
+                            title={t('labTestProcessingPage.viewResult')}
                             size={13}
                           />
 
@@ -1052,7 +1088,7 @@ export function LabTestProcessingPage() {
                               type="button"
                               onClick={() => handleOpenUpdate(row)}
                               className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
-                              title="Update Test Result"
+                              title={t('labTestProcessingPage.updateResult')}
                             >
                               <Pencil size={13} />
                             </button>
@@ -1089,21 +1125,21 @@ export function LabTestProcessingPage() {
                       <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-500 dark:text-emerald-400">
                         <Plus size={16} />
                       </span>
-                      <span>Enter Test Result</span>
+                      <span>{t('labTestProcessingPage.enterResult')}</span>
                     </>
                   ) : formMode === 'view' ? (
                     <>
                       <span className="p-1 rounded-md bg-cyan-500/10 text-cyan-500 dark:text-cyan-400">
                         <Eye size={16} />
                       </span>
-                      <span>View Diagnostic Results</span>
+                      <span>{t('labTestProcessingPage.viewDiagnostic')}</span>
                     </>
                   ) : (
                     <>
                       <span className="p-1 rounded-md bg-amber-500/10 text-amber-500 dark:text-amber-400">
                         <Pencil size={16} />
                       </span>
-                      <span>Update Test Result</span>
+                      <span>{t('labTestProcessingPage.updateResult')}</span>
                     </>
                   )}
                 </SheetTitle>
@@ -1114,32 +1150,32 @@ export function LabTestProcessingPage() {
                 {/* Order Summary info card with proper Sample ID */}
                 <div className="p-3 bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
-                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Sample ID</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.sampleId')}</span>
                     <span className="font-bold text-cyan-600 dark:text-cyan-300 text-xs font-mono">
-                      {sampleCodeDisplay || sampleId || <span className="text-neutral-500 font-normal">Pending</span>}
+                      {sampleCodeDisplay || sampleId || <span className="text-neutral-500 font-normal">{t('labTestProcessingPage.pending')}</span>}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Order ID</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.orderId')}</span>
                     <span className="text-neutral-900 dark:text-white text-xs font-mono">{selectedOrder?.id}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Patient Name</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.patientName')}</span>
                     <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.patientName}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Diagnostic Test</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.diagnosticTest')}</span>
                     <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.testType}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Priority</span>
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.priority')}</span>
                     <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold w-fit block ${getPriorityBadgeClass(selectedOrder?.priority)}`}>
-                      {selectedOrder?.priority}
+                      {getPriorityLabel(selectedOrder?.priority)}
                     </span>
                   </div>
                   {selectedResultId && (
                     <div>
-                      <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Result ID</span>
+                      <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.resultId')}</span>
                       <span className="text-amber-500 dark:text-amber-400 text-xs font-mono">#{selectedResultId}</span>
                     </div>
                   )}
@@ -1148,7 +1184,7 @@ export function LabTestProcessingPage() {
                 {isLoadingDetails ? (
                   <div className="flex flex-col items-center justify-center py-10 text-neutral-500 dark:text-neutral-400 gap-2">
                     <Loader2 size={24} className="animate-spin text-cyan-500 dark:text-cyan-400" />
-                    <p className="text-xs">Loading diagnostic result details from API...</p>
+                    <p className="text-xs">{t('labTestProcessingPage.loadingDetails')}</p>
                   </div>
                 ) : formMode === 'view' ? (
                   /* VIEW MODE (GET /api/v1/lab/results/{id}) */
@@ -1156,70 +1192,70 @@ export function LabTestProcessingPage() {
                     {resultValue || selectedResultId ? (
                       <div className="p-3.5 bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">Parameter</span>
+                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">{t('labTestProcessingPage.parameter')}</span>
                           <span className="text-xs font-bold text-neutral-900 dark:text-white">{parameterName || selectedOrder?.testType}</span>
                         </div>
                         <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5">
-                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">Result Value</span>
+                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('labTestProcessingPage.resultValue')}</span>
                           <div className="p-2.5 rounded-lg bg-neutral-100 dark:bg-black/40 border border-neutral-200 dark:border-white/5 font-mono text-xs text-cyan-700 dark:text-cyan-300 whitespace-pre-wrap">
-                            {resultValue || 'No result values recorded.'}
+                            {resultValue || t('labTestProcessingPage.noResultValues')}
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3 border-t border-neutral-200 dark:border-white/5 pt-2.5">
                           <div>
-                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Sample ID</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.sampleId')}</span>
                             <span className="text-xs text-cyan-600 dark:text-cyan-300 font-mono font-bold">
                               {sampleCodeDisplay || sampleId || '—'}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Order ID</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.orderId')}</span>
                             <span className="text-xs text-neutral-900 dark:text-white font-mono">{selectedOrder?.id}</span>
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3 border-t border-neutral-200 dark:border-white/5 pt-2.5">
                           <div>
-                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Unit</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.unit')}</span>
                             <span className="text-xs text-neutral-900 dark:text-white">{unit || '—'}</span>
                           </div>
                           <div>
-                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Normal / Reference Range</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.normalRange')}</span>
                             <span className="text-neutral-700 dark:text-neutral-300">{normalRange || '—'}</span>
                           </div>
                         </div>
                         <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5 flex items-center justify-between">
-                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">Abnormal Indicator</span>
+                          <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">{t('labTestProcessingPage.abnormalIndicator')}</span>
                           <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${abnormalFlag === 'Critical'
                             ? 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20'
                             : abnormalFlag === 'Abnormal'
                               ? 'bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20'
                               : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                             }`}>
-                            {abnormalFlag}
+                            {getFlagLabel(abnormalFlag)}
                           </span>
                         </div>
                         {remarks && (
                           <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5">
-                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold mb-1">Technical Remarks</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold mb-1">{t('labTestProcessingPage.technicalRemarks')}</span>
                             <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-black/20 p-2.5 rounded-lg border border-neutral-200 dark:border-white/5">{remarks}</p>
                           </div>
                         )}
                         {enteredAt && (
                           <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5 flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-400">
-                            <span>Recorded Timestamp</span>
+                            <span>{t('labTestProcessingPage.recordedTimestamp')}</span>
                             <span className="text-neutral-700 dark:text-neutral-300 font-mono">{new Date(enteredAt).toLocaleString()}</span>
                           </div>
                         )}
                         {uploadedFiles.length > 0 && (
                           <div className="border-t border-neutral-200 dark:border-white/5 pt-2.5">
-                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold mb-1">Attachments ({uploadedFiles.length})</span>
+                            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold mb-1">{t('labTestProcessingPage.attachments', { count: uploadedFiles.length })}</span>
                             <div className="space-y-1">
                               {uploadedFiles.map((f, i) => (
                                 <div key={i} className="flex items-center justify-between p-2 rounded bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/5 text-[10px] text-neutral-700 dark:text-neutral-300">
                                   <span className="truncate">{f.name}</span>
                                   {f.url && f.url !== '#' && (
                                     <a href={f.url} target="_blank" rel="noopener noreferrer" className="text-cyan-600 dark:text-cyan-400 hover:underline">
-                                      View / Download
+                                      {t('labTestProcessingPage.viewDownload')}
                                     </a>
                                   )}
                                 </div>
@@ -1231,9 +1267,9 @@ export function LabTestProcessingPage() {
                     ) : (
                       <div className="p-6 text-center bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/5 rounded-xl space-y-2">
                         <AlertCircle size={28} className="mx-auto text-amber-500 opacity-60" />
-                        <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">No Results Recorded Yet</p>
+                        <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">{t('labTestProcessingPage.noResultsTitle')}</p>
                         <p className="text-[10px] text-neutral-500 dark:text-neutral-400 max-w-xs mx-auto">
-                          Diagnostic results have not been saved for this order yet.
+                          {t('labTestProcessingPage.noResultsDesc')}
                         </p>
                       </div>
                     )}
@@ -1243,18 +1279,18 @@ export function LabTestProcessingPage() {
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">Sample ID</label>
+                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">{t('labTestProcessingPage.table.sampleId')}</label>
                         <Input
                           type="text"
                           className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-cyan-700 dark:text-cyan-300 cursor-not-allowed opacity-80 font-mono"
-                          placeholder="Sample ID"
+                          placeholder={t('labTestProcessingPage.table.sampleId')}
                           value={sampleCodeDisplay || (typeof sampleId === 'string' && !/^\d+$/.test(sampleId) ? sampleId : '')}
                           readOnly
                           disabled
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">Order ID</label>
+                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">{t('labTestProcessingPage.table.orderId')}</label>
                         <Input
                           className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-400 cursor-not-allowed opacity-75 font-mono"
                           value={selectedOrder?.id || ''}
@@ -1265,10 +1301,10 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Parameter Name *</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.parameterName')}</label>
                       <Input
                         className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
-                        placeholder="E.g., Hemoglobin, WBC, Cholesterol"
+                        placeholder={t('labTestProcessingPage.parameterPlaceholder')}
                         value={parameterName}
                         onChange={(e) => setParameterName(e.target.value)}
                         required
@@ -1276,10 +1312,10 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Result Value(s) *</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.resultValues')}</label>
                       <textarea
                         className="w-full min-h-[70px] rounded-lg bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
-                        placeholder="Enter specific result details, counts, or findings..."
+                        placeholder={t('labTestProcessingPage.resultPlaceholder')}
                         value={resultValue}
                         onChange={(e) => setResultValue(e.target.value)}
                         required
@@ -1288,19 +1324,19 @@ export function LabTestProcessingPage() {
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Unit of Measurement</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.unitOfMeasurement')}</label>
                         <Input
                           className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
-                          placeholder="E.g., mg/dL, g/dL, U/L"
+                          placeholder={t('labTestProcessingPage.unitPlaceholder')}
                           value={unit}
                           onChange={(e) => setUnit(e.target.value)}
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Reference / Normal Range</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.referenceRange')}</label>
                         <Input
                           className="h-8 text-xs bg-white dark:bg-white/5 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white"
-                          placeholder="E.g., 4.5 - 11.0"
+                          placeholder={t('labTestProcessingPage.rangePlaceholder')}
                           value={normalRange}
                           onChange={(e) => setNormalRange(e.target.value)}
                         />
@@ -1308,32 +1344,32 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Abnormal Indicator</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.abnormalIndicator')}</label>
                       <select
                         className="w-full h-8 rounded-lg bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         value={abnormalFlag}
                         onChange={(e) => setAbnormalFlag(e.target.value as any)}
                       >
-                        <option value="Normal">Normal</option>
-                        <option value="Abnormal">Abnormal</option>
-                        <option value="Critical">Critical (STAT Alert)</option>
+                        <option value="Normal">{t('labTestProcessingPage.flags.normal')}</option>
+                        <option value="Abnormal">{t('labTestProcessingPage.flags.abnormal')}</option>
+                        <option value="Critical">{t('labTestProcessingPage.flags.critical')}</option>
                       </select>
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Remark *</label>
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.remark')}</label>
                         <button
                           type="button"
-                          onClick={() => setRemarks('Diagnostic findings recorded and verified within standard acceptable limits.')}
+                          onClick={() => setRemarks(t('labTestProcessingPage.standardRemarkText'))}
                           className="text-[10px] text-neutral-500 dark:text-neutral-400 hover:text-cyan-500 transition-colors hover:underline cursor-pointer"
                         >
-                          Standard Remark
+                          {t('labTestProcessingPage.standardRemark')}
                         </button>
                       </div>
                       <textarea
                         className="w-full min-h-[50px] rounded-lg bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        placeholder="Add required laboratory remark or diagnostic notes..."
+                        placeholder={t('labTestProcessingPage.remarkPlaceholder')}
                         value={remarks}
                         onChange={(e) => setRemarks(e.target.value)}
                         required
@@ -1342,11 +1378,11 @@ export function LabTestProcessingPage() {
 
                     {/* Attachment Section */}
                     <div className="space-y-2">
-                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Lab Reports & Scan Attachments (document)</label>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.attachmentsLabel')}</label>
 
                       <div className="border border-dashed border-neutral-300 dark:border-white/10 rounded-xl p-4 flex flex-col items-center justify-center gap-2 bg-neutral-50 dark:bg-white/5 relative">
                         <FileUp size={20} className="text-neutral-400" />
-                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-center">Drag files here or click to upload PDF/Image reports</span>
+                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-center">{t('labTestProcessingPage.dragFiles')}</span>
                         <input
                           type="file"
                           accept="application/pdf,image/*"
@@ -1357,7 +1393,7 @@ export function LabTestProcessingPage() {
 
                       {uploadedFiles.length > 0 && (
                         <div className="space-y-1.5">
-                          <p className="text-[9px] font-semibold text-neutral-500">Uploaded Attachments ({uploadedFiles.length})</p>
+                          <p className="text-[9px] font-semibold text-neutral-500">{t('labTestProcessingPage.uploadedAttachments', { count: uploadedFiles.length })}</p>
                           {uploadedFiles.map((f, i) => (
                             <div key={i} className="flex justify-between items-center p-2 rounded-lg bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/5">
                               <span className="truncate max-w-[200px] text-[10px] text-neutral-700 dark:text-neutral-300 font-mono">{f.name}</span>
@@ -1379,7 +1415,7 @@ export function LabTestProcessingPage() {
 
               <div className="p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 flex justify-between gap-2 text-xs shrink-0">
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 cursor-pointer">
-                  Close
+                  {t('labTestProcessingPage.close')}
                 </Button>
                 {formMode !== 'view' && (
                   <div className="flex gap-2">
@@ -1397,17 +1433,17 @@ export function LabTestProcessingPage() {
                         ) : (
                           <Pencil size={13} className="mr-1" />
                         )}
-                        Update Result
+                        {t('labTestProcessingPage.updateResultBtn')}
                       </Button>
                     )}
                     {selectedOrder?.status !== 'Approved' ? (
                       <Button type="button" size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold cursor-pointer">
                         {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
-                        Submit for Approval
+                        {t('labTestProcessingPage.submitApproval')}
                       </Button>
                     ) : (
                       <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg flex items-center">
-                        Report Approved
+                        {t('labTestProcessingPage.reportApproved')}
                       </div>
                     )}
                   </div>
