@@ -679,9 +679,15 @@ export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   data?: {
     access_token?: string;
     refresh_token?: string;
+    setup_token?: string;
+    pin_setup_token?: string;
+    requires_pin_setup?: boolean;
+    pin_set?: boolean;
+    has_pin?: boolean;
     role?: string;
-    user?: { role?: string };
+    user?: { role?: string; pin_set?: boolean };
   };
+  setup_token?: string;
 }>;
 
 export interface LinkedPatient {
@@ -734,6 +740,36 @@ export declare const forgotPasswordApi: (
 export declare const resetPasswordApi: (
   payload: Record<string, unknown>
 ) => Promise<unknown>;
+
+export declare const setPinApi: (payload: {
+  pin: string;
+  confirm_pin: string;
+  setup_token: string;
+}) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
+
+export declare const changePinApi: (
+  payload: {
+    current_pin: string;
+    new_pin: string;
+    confirm_pin: string;
+  },
+  token?: string
+) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
+
+export declare const forgotPinApi: (payload: {
+  email?: string;
+  phone?: string;
+  identifier?: string;
+}) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
+
+export declare const resetPinApi: (payload: {
+  email?: string;
+  phone?: string;
+  identifier?: string;
+  otp: string;
+  new_pin: string;
+  confirm_pin: string;
+}) => Promise<{ success?: boolean; message?: string; data?: Record<string, unknown> }>;
 
 export declare const changePasswordApi: (
   payload: Record<string, unknown>,
