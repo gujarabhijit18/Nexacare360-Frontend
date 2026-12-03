@@ -183,17 +183,18 @@ interface EditMedicineItem {
 }
 
 const FREQUENCY_OPTIONS = [
-  'Once a day',
-  'Twice a day',
-  'Thrice a day',
-  'Four times a day',
-  'Every 6 hours',
-  'Every 8 hours',
-  'Every 12 hours',
-  'As needed',
-  'Before meals',
-  'After meals',
+  '1-0-0',
+  '0-1-0',
+  '0-0-1',
+  '1-1-0',
+  '1-0-1',
+  '0-1-1',
+  '1-1-1',
+  '1-1-1-1',
 ] as const;
+
+const isValidFrequencyFormat = (val: string) =>
+  /^\d+-\d+-\d+(-\d+)?$/.test(val.trim());
 
 interface MedicineAvailabilityInfo {
   statusLabel: 'Expired' | 'Out of Stock' | 'Low Stock' | null;
@@ -394,6 +395,8 @@ export function PrescriptionManagementPage() {
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedMedicineId, setSelectedMedicineId] = useState('');
   const [frequency, setFrequency] = useState('');
+  const [customFrequencyMode, setCustomFrequencyMode] = useState(false);
+  const [editCustomFreqRows, setEditCustomFreqRows] = useState<Record<number, boolean>>({});
   const [durationDays, setDurationDays] = useState('');
   const [quantity, setQuantity] = useState('');
   const [batchNumber, setBatchNumber] = useState('');
@@ -1351,6 +1354,8 @@ export function PrescriptionManagementPage() {
     setStartDate(new Date().toISOString().split('T')[0]);
     setSelectedMedicineId('');
     setFrequency('');
+    setCustomFrequencyMode(false);
+    setEditCustomFreqRows({});
     setDurationDays('');
     setQuantity('');
     setBatchNumber('');
@@ -1418,7 +1423,7 @@ export function PrescriptionManagementPage() {
           medicine_id: medId ? String(medId) : '',
           medicine_name: medName,
           dosage: it.dosage || '',
-          frequency: it.frequency || 'Twice a day',
+          frequency: it.frequency || '1-0-1',
           duration_days: it.duration_days ?? it.durationDays ?? 5,
           quantity: it.quantity ?? 10,
           batch_number: it.batch_number || it.batchNumber || '',
@@ -1444,7 +1449,7 @@ export function PrescriptionManagementPage() {
           medicine_id: matched ? String(matched.id) : '',
           medicine_name: name,
           dosage: dosages[idx] || (idx === 0 ? p.dosage : ''),
-          frequency: 'Twice a day',
+          frequency: '1-0-1',
           duration_days: durNum,
           quantity: 10,
           batch_number: matched?.batch_number || matched?.batchNumber || '',
@@ -1546,7 +1551,11 @@ export function PrescriptionManagementPage() {
       if (addedMedicines.length === 0) {
         if (!selectedMedicineId) errors.selectedMedicineId = 'Medicine is required.';
         if (!dosage.trim()) errors.dosage = 'Dosage is required.';
-        if (!frequency.trim()) errors.frequency = 'Frequency is required.';
+        if (!frequency.trim()) {
+          errors.frequency = 'Frequency is required.';
+        } else if (!isValidFrequencyFormat(frequency)) {
+          errors.frequency = 'Use X-X-X or X-X-X-X format (e.g., 1-0-1, 1-1-1-1).';
+        }
         if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
           errors.durationDays = 'Duration must be a positive number.';
         }
@@ -1570,6 +1579,9 @@ export function PrescriptionManagementPage() {
           }
           if (!String(med.dosage || '').trim()) {
             errors[`med_${idx}_dosage`] = `Medicine #${idx + 1} dosage is required.`;
+          }
+          if (String(med.frequency || '').trim() && !isValidFrequencyFormat(String(med.frequency))) {
+            errors[`med_${idx}_frequency`] = `Medicine #${idx + 1} frequency must be X-X-X or X-X-X-X.`;
           }
           if (!med.duration_days || isNaN(parseInt(String(med.duration_days), 10)) || parseInt(String(med.duration_days), 10) <= 0) {
             errors[`med_${idx}_duration`] = `Medicine #${idx + 1} duration must be a positive number.`;
@@ -1595,7 +1607,11 @@ export function PrescriptionManagementPage() {
       }
     }
     if (!dosage.trim()) errors.dosage = 'Dosage is required.';
-    if (!frequency.trim()) errors.frequency = 'Frequency is required.';
+    if (!frequency.trim()) {
+      errors.frequency = 'Frequency is required.';
+    } else if (!isValidFrequencyFormat(frequency)) {
+      errors.frequency = 'Use X-X-X or X-X-X-X format (e.g., 1-0-1, 1-1-1-1).';
+    }
     if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
       errors.durationDays = 'Duration must be a positive number.';
     }
@@ -1630,6 +1646,8 @@ export function PrescriptionManagementPage() {
     setSelectedMedicineId('');
     setDosage('');
     setFrequency('');
+    setCustomFrequencyMode(false);
+    setEditCustomFreqRows({});
     setDurationDays('');
     setQuantity('');
     setBatchNumber('');
@@ -1828,7 +1846,7 @@ export function PrescriptionManagementPage() {
               return {
                 medicine_id: medId || 0,
                 dosage: (med.dosage || '').trim(),
-                frequency: (med.frequency || 'Twice a day').trim(),
+                frequency: (med.frequency || '1-0-1').trim(),
                 duration_days: parseInt(String(med.duration_days), 10) || 5,
                 quantity: parseInt(String(med.quantity), 10) || 10,
                 batch_number: (med.batch_number || '').trim(),
@@ -2504,15 +2522,51 @@ export function PrescriptionManagementPage() {
                             Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                           </label>
                           <select
-                            value={frequency}
-                            onChange={(e) => setFrequency(e.target.value)}
+                            value={
+                              customFrequencyMode
+                                ? '__custom__'
+                                : FREQUENCY_OPTIONS.includes(frequency as any)
+                                  ? frequency
+                                  : frequency
+                                    ? '__custom__'
+                                    : ''
+                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__custom__') {
+                                setCustomFrequencyMode(true);
+                                if (FREQUENCY_OPTIONS.includes(frequency as any)) {
+                                  setFrequency('');
+                                }
+                              } else {
+                                setCustomFrequencyMode(false);
+                                setFrequency(val);
+                              }
+                              if (formErrors.frequency) {
+                                setFormErrors((prev) => ({ ...prev, frequency: '' }));
+                              }
+                            }}
                             className={`w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                           >
                             <option value="">Select Frequency</option>
                             {FREQUENCY_OPTIONS.map((opt) => (
                               <option key={opt} value={opt}>{opt}</option>
                             ))}
+                            <option value="__custom__">Custom (X-X-X)</option>
                           </select>
+                          {(customFrequencyMode || (Boolean(frequency) && !FREQUENCY_OPTIONS.includes(frequency as any))) && (
+                            <Input
+                              value={frequency}
+                              onChange={(e) => {
+                                setFrequency(e.target.value.replace(/[^0-9-]/g, ''));
+                                if (formErrors.frequency) {
+                                  setFormErrors((prev) => ({ ...prev, frequency: '' }));
+                                }
+                              }}
+                              className={`mt-2 bg-neutral-50 dark:bg-white/5 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                              placeholder="e.g. 2-0-2 or 1-1-1-1"
+                            />
+                          )}
                           {formErrors.frequency && (
                             <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
                           )}
@@ -2788,22 +2842,46 @@ export function PrescriptionManagementPage() {
                               const matchedOption = FREQUENCY_OPTIONS.find(
                                 (opt) => opt.toLowerCase() === currentFreq.trim().toLowerCase()
                               );
-                              const selectValue = matchedOption ?? currentFreq;
-                              const hasCustomFreq = Boolean(currentFreq.trim()) && !matchedOption;
+                              const isCustomActive = Boolean(editCustomFreqRows[idx]) || (Boolean(currentFreq.trim()) && !matchedOption);
+                              const selectValue = isCustomActive ? '__custom__' : (matchedOption ?? '');
                               return (
-                                <select
-                                  value={selectValue}
-                                  onChange={(e) => handleEditMedicineChange(idx, 'frequency', e.target.value)}
-                                  className="w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
-                                >
-                                  <option value="">Select Frequency</option>
-                                  {hasCustomFreq && (
-                                    <option value={currentFreq}>{currentFreq}</option>
+                                <>
+                                  <select
+                                    value={selectValue}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      if (val === '__custom__') {
+                                        setEditCustomFreqRows((prev) => ({ ...prev, [idx]: true }));
+                                        if (matchedOption) {
+                                          handleEditMedicineChange(idx, 'frequency', '');
+                                        }
+                                      } else {
+                                        setEditCustomFreqRows((prev) => ({ ...prev, [idx]: false }));
+                                        handleEditMedicineChange(idx, 'frequency', val);
+                                      }
+                                    }}
+                                    className={`w-full h-9 rounded-xl bg-white dark:bg-[#0b0f19] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white ${formErrors[`med_${idx}_frequency`] ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                                  >
+                                    <option value="">Select Frequency</option>
+                                    {FREQUENCY_OPTIONS.map((opt) => (
+                                      <option key={opt} value={opt}>{opt}</option>
+                                    ))}
+                                    <option value="__custom__">Custom (X-X-X)</option>
+                                  </select>
+                                  {isCustomActive && (
+                                    <Input
+                                      value={currentFreq}
+                                      onChange={(e) =>
+                                        handleEditMedicineChange(idx, 'frequency', e.target.value.replace(/[^0-9-]/g, ''))
+                                      }
+                                      className={`mt-1.5 bg-white dark:bg-[#0b0f19] text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-8 text-xs ${formErrors[`med_${idx}_frequency`] ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
+                                      placeholder="e.g. 2-0-2 or 1-1-1-1"
+                                    />
                                   )}
-                                  {FREQUENCY_OPTIONS.map((opt) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                  ))}
-                                </select>
+                                  {formErrors[`med_${idx}_frequency`] && (
+                                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors[`med_${idx}_frequency`]}</p>
+                                  )}
+                                </>
                               );
                             })()}
                           </div>
@@ -2974,7 +3052,7 @@ export function PrescriptionManagementPage() {
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs"
           >
-            <GlassCard className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 shadow-2xl">
+            <GlassCard className="w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 shadow-2xl">
               <div className="flex justify-between items-center mb-6 border-b border-neutral-100 dark:border-white/5 pb-3">
                 <h3 className="font-bold text-lg text-neutral-900 flex items-center gap-2 dark:text-white">
                   <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
@@ -3005,8 +3083,16 @@ export function PrescriptionManagementPage() {
                     />
                     <DetailViewField
                       label="Date"
-                      value={selectedPrescription.date || (selectedPrescription.created_at ? selectedPrescription.created_at.split('T')[0] : '')}
+                      value={
+                        (selectedPrescription.start_date ? String(selectedPrescription.start_date).split('T')[0] : '') ||
+                        selectedPrescription.date ||
+                        (selectedPrescription.created_at ? selectedPrescription.created_at.split('T')[0] : '')
+                      }
                       variant="mono"
+                    />
+                    <DetailViewField
+                      label="Prescription Status"
+                      value={selectedPrescription.prescription_status ? formatPrescriptionStatus(selectedPrescription.prescription_status) : '—'}
                     />
                     <DetailViewField
                       label="Doctor Name"
@@ -3027,14 +3113,18 @@ export function PrescriptionManagementPage() {
                   <div className="space-y-2">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Medicines / Items</span>
                     <div className="border border-neutral-150 dark:border-white/10 rounded-xl overflow-x-auto">
-                      <table className="w-full min-w-[720px] table-auto text-left border-collapse text-[11px]">
+                      <table className="w-full min-w-[960px] table-auto text-left border-collapse text-[11px]">
                         <thead>
                           <tr className="bg-neutral-50 dark:bg-white/5 border-b border-neutral-150 dark:border-white/10 text-neutral-500 dark:text-neutral-400 font-bold uppercase text-[9px] tracking-wider">
                             <th className="p-3">Medicine Name</th>
+                            <th className="p-3">Batch No.</th>
                             <th className="p-3">Dosage</th>
                             <th className="p-3">Frequency</th>
                             <th className="p-3">Duration</th>
                             <th className="p-3 text-right">Qty</th>
+                            <th className="p-3 text-right">Dispensed Qty</th>
+                            <th className="p-3">Meal Timing</th>
+                            <th className="p-3">Time of Day</th>
                             <th className="p-3">Instructions</th>
                           </tr>
                         </thead>
@@ -3045,16 +3135,20 @@ export function PrescriptionManagementPage() {
                                 <td className="p-3 font-semibold text-neutral-900 dark:text-white">
                                   {medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`}
                                 </td>
+                                <td className="p-3 font-mono text-neutral-700 dark:text-neutral-300">{item.batch_number || '—'}</td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.dosage}</td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.frequency}</td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.duration_days} Days</td>
                                 <td className="p-3 text-right font-semibold text-neutral-900 dark:text-white">{item.quantity}</td>
+                                <td className="p-3 text-right font-semibold text-neutral-700 dark:text-neutral-300">{item.dispensed_quantity ?? '—'}</td>
+                                <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.meal_timing || '—'}</td>
+                                <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.time_of_day || '—'}</td>
                                 <td className="p-3 text-neutral-700 dark:text-neutral-300">{item.instructions || '—'}</td>
                               </tr>
                             ))
                           ) : (
                             <tr>
-                              <td colSpan={6} className="p-3 text-center text-neutral-400">No prescription items found.</td>
+                              <td colSpan={10} className="p-3 text-center text-neutral-400">No prescription items found.</td>
                             </tr>
                           )}
                         </tbody>
