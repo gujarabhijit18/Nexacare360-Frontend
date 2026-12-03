@@ -294,9 +294,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     try {
+      // Appointment Management already loads GET /doctors once for dropdowns.
+      // Skip a duplicate list call on that page; keep it for dashboards/name lookups.
+      const skipDoctorsList = /\/appointments(?:\/|$)/.test(window.location.pathname);
       const [res, docRes] = await Promise.allSettled([
         listAppointmentsApi({ page: 1, size: 1000 }),
-        listDoctorsApi({ page: 1, size: 1000 }),
+        skipDoctorsList ? Promise.resolve(null) : listDoctorsApi({ page: 1, size: 1000 }),
       ]);
 
       let docItems: any[] = [];

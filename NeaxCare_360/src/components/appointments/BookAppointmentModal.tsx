@@ -13,7 +13,6 @@ import {
 import type { User } from '@/data/users';
 import type { Appointment } from '@/data/appointments';
 import {
-  listDoctorsApi,
   listPatientsApi,
   createPatientApi,
   createAppointmentApi,
@@ -119,16 +118,6 @@ function formatDateString(date: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function unwrapDoctorPage(res: any) {
-  const data = res?.data ?? res;
-  const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
-  return {
-    items,
-    pages: Number(data?.pages) || 1,
-    size: Number(data?.size) || 1000,
-  };
-}
-
 function enrichDoctorWithDepartment(
   doctor: any,
   departments: Array<{ department_id: number; department_name: string }>
@@ -165,28 +154,6 @@ function mergeDoctorsById(...lists: any[][]): any[] {
     byId.set(String(doc.id), doc);
   });
   return Array.from(byId.values());
-}
-
-async function fetchAllDoctorsFromApi(): Promise<any[]> {
-  const firstPage = unwrapDoctorPage(await listDoctorsApi({ page: 1, size: 1000 }));
-  let items = [...firstPage.items];
-
-  if (firstPage.pages > 1) {
-    const rest = await Promise.all(
-      Array.from({ length: firstPage.pages - 1 }, (_, index) =>
-        listDoctorsApi({ page: index + 2, size: firstPage.size })
-      )
-    );
-    items = [...items, ...rest.flatMap((res) => unwrapDoctorPage(res).items)];
-  }
-
-  const seen = new Set<string>();
-  return items.filter((doc) => {
-    const id = String(doc?.id ?? '');
-    if (!id || seen.has(id) || doc.is_deleted) return false;
-    seen.add(id);
-    return true;
-  });
 }
 
 function filterDoctorsForDepartment(
@@ -592,37 +559,15 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     setHighlightedPatientIndex(0);
   }, []);
 
-  // Load full doctor list from GET /doctors when modal opens
+  // Reuse the doctor list loaded once on Appointment Management — do not refetch GET /doctors.
   useEffect(() => {
     if (!open) {
       setDoctorListSource([]);
+      setLoadingDepartmentDoctors(false);
       return;
     }
-
-    let active = true;
-
-    async function loadDoctorList() {
-      setLoadingDepartmentDoctors(true);
-      try {
-        if (isBrowserOffline()) {
-          if (active) setDoctorListSource(mergeDoctorsById(dbDoctors));
-          return;
-        }
-        clearApiCache('/doctors');
-        const fromApi = await fetchAllDoctorsFromApi();
-        if (!active) return;
-        setDoctorListSource(mergeDoctorsById(fromApi, dbDoctors));
-      } catch {
-        if (active) setDoctorListSource(mergeDoctorsById(dbDoctors));
-      } finally {
-        if (active) setLoadingDepartmentDoctors(false);
-      }
-    }
-
-    loadDoctorList();
-    return () => {
-      active = false;
-    };
+    setDoctorListSource(mergeDoctorsById(dbDoctors));
+    setLoadingDepartmentDoctors(false);
   }, [open, dbDoctors]);
 
   const activeDoctors = useMemo(() => {
