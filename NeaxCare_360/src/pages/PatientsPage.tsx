@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -6,7 +7,7 @@ import {
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye, Printer,
-  Bed, LogOut, Stethoscope, UserPlus,
+  Bed, LogOut, Stethoscope, UserPlus, X,
 } from 'lucide-react';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { AppTheme } from '@/theme/AppTheme';
@@ -583,6 +584,53 @@ function normalizePatientRecord(raw: any): PatientApi | null {
     id: resolvedId,
     status: normalizePatientStatusValue(patient.status ?? patient.assignment_status ?? 'active'),
     bed_history: bedHistory,
+  };
+}
+
+function extractArrayPayload(res: any): any[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  const nested = [
+    res.data,
+    res.items,
+    res.history,
+    res.visits,
+    res.records,
+    res.data?.data,
+    res.data?.items,
+    res.data?.history,
+    res.data?.visits,
+    res.data?.records,
+  ];
+  for (const candidate of nested) {
+    if (Array.isArray(candidate)) return candidate;
+  }
+  return [];
+}
+
+function normalizeHistoryItem(raw: any): PatientHistoryItem {
+  if (!raw || typeof raw !== 'object') return {};
+  const doctorObj = raw.doctor && typeof raw.doctor === 'object' ? raw.doctor : null;
+  const doctorName =
+    (typeof raw.doctor_name === 'string' && raw.doctor_name) ||
+    (typeof raw.doctorName === 'string' && raw.doctorName) ||
+    (typeof raw.doctor === 'string' && raw.doctor) ||
+    (doctorObj && (`${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim() || doctorObj.name || doctorObj.full_name)) ||
+    '';
+  return {
+    id: raw.id,
+    visit_date:
+      raw.visit_date ??
+      raw.visitDate ??
+      raw.date ??
+      raw.appointment_date ??
+      raw.created_at,
+    date: raw.date ?? raw.appointment_date,
+    diagnosis: raw.diagnosis || raw.symptoms || raw.appointment_type || raw.chief_complaint || undefined,
+    prescription: raw.prescription ?? raw.rx ?? raw.treatment,
+    doctor: doctorName || undefined,
+    doctor_name: doctorName || undefined,
+    notes: raw.notes ?? raw.treatment_notes ?? raw.treatment ?? raw.symptoms,
   };
 }
 
@@ -1467,6 +1515,8 @@ export function PatientsPage() {
   const [patientAppointments, setPatientAppointments] = useState<PatientAppointment[]>([]);
   const [loadingAppointments, setLoadingAppointments] = useState(false);
   const [showAppointmentsView, setShowAppointmentsView] = useState(false);
+  const [showVisitHistoryPopup, setShowVisitHistoryPopup] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
@@ -3113,6 +3163,30 @@ export function PatientsPage() {
     }
   };
 
+  const resolveVisitHistory = async (id: number, historyRes?: any) => {
+    let items = extractArrayPayload(historyRes).map(normalizeHistoryItem);
+    if (items.length === 0) {
+      const apptRes = await getPatientAppointmentsApi(id).catch(() => null);
+      const appointments = extractArrayPayload(apptRes);
+      const doctors = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+      items = appointments.map((appt) => {
+        const mapped = normalizeHistoryItem({
+          ...appt,
+          visit_date: appt.appointment_date || appt.created_at,
+          diagnosis: appt.diagnosis || appt.symptoms || appt.appointment_type || 'Visit',
+          notes: appt.notes || appt.symptoms,
+        });
+        const resolvedDoctor = resolveAppointmentDoctorName(appt, doctors);
+        return {
+          ...mapped,
+          doctor: resolvedDoctor !== '—' ? resolvedDoctor : mapped.doctor,
+          doctor_name: resolvedDoctor !== '—' ? resolvedDoctor : mapped.doctor_name,
+        };
+      });
+    }
+    return items;
+  };
+
   const openPatientDrawer = async (id: number) => {
     setSelectedPatientId(id);
     setDrawerLoading(true);
@@ -3149,8 +3223,7 @@ export function PatientsPage() {
         const detail = normalizePatientRecord(detailRes.data ?? detailRes);
         if (detail) setPatientDetail(detail);
       }
-      const hist = historyRes?.data;
-      setHistory(Array.isArray(hist) ? hist : []);
+      setHistory(await resolveVisitHistory(id, historyRes));
       const docsData: any = docsRes?.data ?? docsRes;
       const docsList = Array.isArray(docsData)
         ? docsData
@@ -3201,8 +3274,21 @@ export function PatientsPage() {
     setDocuments(docsList);
     const family = familyRes?.data;
     setFamilyMembers(Array.isArray(family) ? family : []);
-    const hist = historyRes?.data;
-    setHistory(Array.isArray(hist) ? hist : []);
+    setHistory(await resolveVisitHistory(id, historyRes));
+  };
+
+  const openVisitHistoryPopup = async () => {
+    if (selectedPatientId == null) return;
+    setShowVisitHistoryPopup(true);
+    setLoadingHistory(true);
+    try {
+      const historyRes = await getPatientHistoryApi(selectedPatientId).catch(() => null);
+      setHistory(await resolveVisitHistory(selectedPatientId, historyRes));
+    } catch (err) {
+      console.error('Failed to load visit history', err);
+    } finally {
+      setLoadingHistory(false);
+    }
   };
 
   const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -4104,7 +4190,12 @@ export function PatientsPage() {
         </div>
       )}
 
-      <Sheet open={selectedPatientId != null} onOpenChange={(open) => { if (!open) setSelectedPatientId(null); }}>
+      <Sheet open={selectedPatientId != null} onOpenChange={(open) => {
+        if (!open) {
+          setSelectedPatientId(null);
+          setShowVisitHistoryPopup(false);
+        }
+      }}>
         <SheetContent side="right" className="w-full max-w-lg sm:max-w-xl p-0 flex flex-col gap-0 min-w-0">
           <SheetHeader className="flex-col items-stretch gap-3 sm:flex-row sm:items-center px-4 sm:px-6 py-3 sm:py-4">
             <SheetTitle className="min-w-0 break-words text-base sm:text-lg">{t('patientsPage.drawer.title')}</SheetTitle>
@@ -4399,14 +4490,35 @@ export function PatientsPage() {
             {!drawerLoading && selectedPatient && !showAppointmentsView && (
               <>
                 <div className="space-y-2">
-                  <h4 className="text-[10px] font-bold text-neutral-400 uppercase flex items-center gap-1">
-                    <Clock size={11} /> {t('patientsPage.visitHistory.title')}
-                  </h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={openVisitHistoryPopup}
+                      className="text-[10px] font-bold text-neutral-400 uppercase flex items-center gap-1 hover:text-indigo-600 transition-colors"
+                    >
+                      <Clock size={11} /> {t('patientsPage.visitHistory.title')}
+                      {history.length > 0 && (
+                        <span className="ml-1 px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-100 normal-case">
+                          {history.length}
+                        </span>
+                      )}
+                    </button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={openVisitHistoryPopup}
+                      className="h-7 border-indigo-200 text-indigo-700 hover:bg-indigo-50 text-[11px] font-bold px-2.5"
+                    >
+                      <Eye size={12} className="mr-1" />
+                      {t('patientsPage.visitHistory.viewButton')}
+                    </Button>
+                  </div>
                   {history.length === 0 ? (
                     <p className="text-xs text-neutral-400 italic">{t('patientsPage.visitHistory.noHistory')}</p>
                   ) : (
                     <ul className="space-y-2 max-h-32 overflow-y-auto border-l border-neutral-200 pl-3">
-                      {history.map((h, i) => (
+                      {history.slice(0, 3).map((h, i) => (
                         <li key={h.id ?? i} className="text-xs">
                           <p className="text-neutral-400">
                             {formatDate(h.visit_date ?? h.date)}
@@ -4415,12 +4527,19 @@ export function PatientsPage() {
                           {h.doctor_name || h.doctor ? (
                             <p className="text-neutral-500">{t('patientsPage.visitHistory.doctor')} {h.doctor_name ?? h.doctor}</p>
                           ) : null}
-                          {h.prescription && (
-                            <p className="text-neutral-600">{t('patientsPage.visitHistory.prescription')} {h.prescription}</p>
-                          )}
-                          {h.notes && <p className="text-neutral-500"><ExpandableText text={h.notes} maxLength={100} /></p>}
                         </li>
                       ))}
+                      {history.length > 3 && (
+                        <li>
+                          <button
+                            type="button"
+                            onClick={openVisitHistoryPopup}
+                            className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                          >
+                            {t('patientsPage.visitHistory.viewAll', { count: history.length })}
+                          </button>
+                        </li>
+                      )}
                     </ul>
                   )}
                 </div>
@@ -4841,6 +4960,102 @@ export function PatientsPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
+
+      {showVisitHistoryPopup && createPortal(
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 pointer-events-auto"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-neutral-900/60 backdrop-blur-sm"
+            aria-label="Close visit history"
+            onClick={() => setShowVisitHistoryPopup(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="visit-history-title"
+            data-overlay-scrollable
+            className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl flex flex-col min-h-0 pointer-events-auto"
+            style={{ maxHeight: 'min(90dvh, calc(100vh - 2rem))' }}
+          >
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-neutral-100 dark:border-white/10 shrink-0">
+              <div className="min-w-0">
+                <h3 id="visit-history-title" className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <Clock size={16} className="text-indigo-600 shrink-0" />
+                  <span className="break-words">
+                    {t('patientsPage.visitHistory.popupTitle')}
+                    {selectedPatient ? ` — ${displayName(selectedPatient)}` : ''}
+                  </span>
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {history.length > 0
+                    ? t('patientsPage.visitHistory.recordCount', { count: history.length })
+                    : t('patientsPage.visitHistory.noHistoryHint')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVisitHistoryPopup(false)}
+                className="shrink-0 rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 hover:text-neutral-700"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div
+              data-overlay-scrollable
+              className="min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 py-4 space-y-2"
+              style={{ maxHeight: 'calc(min(90dvh, 100vh - 2rem) - 6.5rem)' }}
+            >
+              {loadingHistory ? (
+                <div className="flex justify-center py-10 gap-2 text-neutral-400">
+                  <Loader2 className="animate-spin" size={18} />
+                  <span className="text-sm">{t('patientsPage.visitHistory.loading')}</span>
+                </div>
+              ) : history.length === 0 ? (
+                <div className="text-center py-10 text-neutral-400">
+                  <Clock size={32} className="mx-auto mb-2 opacity-40" />
+                  <p className="text-sm font-medium">{t('patientsPage.visitHistory.noHistory')}</p>
+                  <p className="text-xs mt-1">{t('patientsPage.visitHistory.noHistoryHint')}</p>
+                </div>
+              ) : (
+                history.map((h, i) => (
+                  <div
+                    key={h.id ?? i}
+                    className="bg-neutral-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3"
+                  >
+                    <p className="text-[11px] font-mono text-neutral-500">
+                      {formatDate(h.visit_date ?? h.date)}
+                    </p>
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-white mt-0.5">
+                      {h.diagnosis || 'Visit'}
+                    </p>
+                    {(h.doctor_name || h.doctor) && (
+                      <p className="text-xs text-neutral-600 dark:text-neutral-300 mt-1">
+                        {t('patientsPage.visitHistory.doctor')} {h.doctor_name ?? h.doctor}
+                      </p>
+                    )}
+                    {h.prescription && (
+                      <p className="text-xs text-neutral-600 mt-0.5">
+                        {t('patientsPage.visitHistory.prescription')} {h.prescription}
+                      </p>
+                    )}
+                    {h.notes && (
+                      <p className="text-xs text-neutral-500 mt-1">
+                        <ExpandableText text={h.notes} maxLength={160} />
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       <Sheet open={showModal} onOpenChange={(open) => { if (!open) setShowModal(false); }}>
         <SheetContent className="w-full min-w-0">

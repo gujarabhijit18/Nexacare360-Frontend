@@ -545,9 +545,15 @@
     "visitHistory": {
       "title": "भेट इतिहास",
       "noHistory": "कोणताही भेट इतिहास नोंदवलेला नाही.",
+      "noHistoryHint": "या रुग्णाची अद्याप भेट किंवा अपॉइंटमेंट नोंद नाही.",
       "doctor": "डॉ.",
       "prescription": "Rx:",
-      "prescriptionsTitle": "प्रिस्क्रिप्शन (इतिहासातून)"
+      "prescriptionsTitle": "प्रिस्क्रिप्शन (इतिहासातून)",
+      "viewButton": "इतिहास पहा",
+      "viewAll": "सर्व {{count}} भेटी पहा",
+      "popupTitle": "भेट इतिहास",
+      "loading": "भेट इतिहास लोड होत आहे...",
+      "recordCount": "{{count}} भेट नोंदी"
     },
     "documents": {
       "title": "रुग्ण कागदपत्रे",

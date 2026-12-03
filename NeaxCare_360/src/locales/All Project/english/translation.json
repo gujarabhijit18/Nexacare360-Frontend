@@ -545,9 +545,15 @@
     "visitHistory": {
       "title": "Visit History",
       "noHistory": "No visit history recorded.",
+      "noHistoryHint": "This patient has no visit or appointment records yet.",
       "doctor": "Dr.",
       "prescription": "Rx:",
-      "prescriptionsTitle": "Prescriptions (from history)"
+      "prescriptionsTitle": "Prescriptions (from history)",
+      "viewButton": "View History",
+      "viewAll": "View all {{count}} visits",
+      "popupTitle": "Visit History",
+      "loading": "Loading visit history...",
+      "recordCount": "{{count}} visit record(s)"
     },
     "documents": {
       "title": "Patient Documents",
