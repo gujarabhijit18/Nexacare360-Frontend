@@ -4336,6 +4336,7 @@ export const BillingPage: React.FC = () => {
                                   const lowerKey = key.toLowerCase();
                                   const isCurr =
                                     typeof val === 'number' &&
+                                    !lowerKey.includes('count') &&
                                     (lowerKey.includes('revenue') ||
                                       lowerKey.includes('amount') ||
                                       lowerKey.includes('billed') ||
