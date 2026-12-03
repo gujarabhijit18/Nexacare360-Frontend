@@ -29,6 +29,7 @@ interface BarAnalyticsChartProps {
   stacked?: boolean;
   yTickFormatter?: (value: number) => string;
   yAxisWidth?: number;
+  verticalLabels?: boolean;
 }
 
 export function BarAnalyticsChart({
@@ -40,13 +41,21 @@ export function BarAnalyticsChart({
   stacked = false,
   yTickFormatter,
   yAxisWidth = 65,
+  verticalLabels = false,
 }: BarAnalyticsChartProps) {
   const theme = getChartTheme(variant);
   const TooltipContent = useMemo(() => createChartTooltipContent(variant), [variant]);
+  const baseMargin = showLegend ? chartMargins.withLegend : chartMargins.default;
+  const chartMargin = verticalLabels ? { ...baseMargin, top: 76 } : baseMargin;
 
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-      <BarChart data={data} margin={showLegend ? chartMargins.withLegend : chartMargins.default}>
+      <BarChart
+        data={data}
+        margin={chartMargin}
+        barGap={bars.length > 1 && !stacked ? 8 : 4}
+        barCategoryGap="20%"
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={theme.colors.grid} />
         <XAxis dataKey={xKey} stroke={theme.colors.text} fontSize={11} tickLine={false} />
         <YAxis
@@ -71,7 +80,35 @@ export function BarAnalyticsChart({
             stackId={stacked ? 'stack' : undefined}
             animationDuration={CHART_ANIMATION_DURATION}
           >
-            <LabelList dataKey={bar.dataKey} position={stacked ? "center" : "top"} style={{ fontSize: 10, fill: theme.colors.text }} />
+            {verticalLabels ? (
+              <LabelList
+                dataKey={bar.dataKey}
+                content={(props: any) => {
+                  const { x = 0, y = 0, width = 0, value } = props || {};
+                  if (value === null || value === undefined || value === '') return null;
+                  const num = Number(value);
+                  if (Number.isFinite(num) && num === 0) return null;
+                  const cx = Number(x) + Number(width) / 2;
+                  const cy = Number(y) - 6;
+                  return (
+                    <text
+                      x={cx}
+                      y={cy}
+                      fill={theme.colors.text}
+                      fontSize={9.5}
+                      fontWeight={600}
+                      textAnchor="start"
+                      dominantBaseline="central"
+                      transform={`rotate(-90, ${cx}, ${cy})`}
+                    >
+                      {String(value)}
+                    </text>
+                  );
+                }}
+              />
+            ) : (
+              <LabelList dataKey={bar.dataKey} position={stacked ? "center" : "top"} style={{ fontSize: 10, fill: theme.colors.text }} />
+            )}
           </Bar>
         ))}
       </BarChart>

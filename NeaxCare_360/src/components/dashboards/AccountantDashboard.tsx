@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
@@ -30,6 +30,7 @@ import { isBrowserOffline } from '@/utils/networkConnectivity';
 import type { AccountantDashboardData } from '@/api/api';
 import { cn } from '@/lib/utils';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 
 /* ────────────────────────── Helpers ────────────────────────── */
 
@@ -148,61 +149,71 @@ export function AccountantDashboard() {
   }, [dashboardData]);
 
   /* ── Data fetching (kept intact) ── */
-  useEffect(() => {
-    async function fetchDashboard() {
-      if (isBrowserOffline()) {
-        const snapshot = readOfflinePageSnapshot<{ dashboardData: AccountantDashboardData | null; transactionHistories: any[] }>(
-          OFFLINE_PAGE_IDS.accountantDashboard
-        );
-        if (snapshot?.data?.dashboardData) setDashboardData(snapshot.data.dashboardData);
-        if (snapshot?.data?.transactionHistories) setTransactionHistories(snapshot.data.transactionHistories);
-        setLoading(false);
-        return;
-      }
-      try {
-        const res = await getAccountantDashboardApi();
-        if (res?.success && res?.data) {
-          setDashboardData(res.data);
-          const existing = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.accountantDashboard);
-          saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.accountantDashboard, {
-            dashboardData: res.data,
-            transactionHistories: existing?.data?.transactionHistories || [],
-          });
-        }
-      } catch (err) {
-        console.error('Failed to fetch accountant dashboard data:', err);
-        const snapshot = readOfflinePageSnapshot<{ dashboardData: AccountantDashboardData | null }>(
-          OFFLINE_PAGE_IDS.accountantDashboard
-        );
-        if (snapshot?.data?.dashboardData) setDashboardData(snapshot.data.dashboardData);
-      } finally {
-        setLoading(false);
-      }
+  const fetchDashboard = useCallback(async () => {
+    if (isBrowserOffline()) {
+      const snapshot = readOfflinePageSnapshot<{ dashboardData: AccountantDashboardData | null; transactionHistories: any[] }>(
+        OFFLINE_PAGE_IDS.accountantDashboard
+      );
+      if (snapshot?.data?.dashboardData) setDashboardData(snapshot.data.dashboardData);
+      if (snapshot?.data?.transactionHistories) setTransactionHistories(snapshot.data.transactionHistories);
+      setLoading(false);
+      return;
     }
-    fetchDashboard();
+    try {
+      const res = await getAccountantDashboardApi();
+      if (res?.success && res?.data) {
+        setDashboardData(res.data);
+        const existing = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.accountantDashboard);
+        saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.accountantDashboard, {
+          dashboardData: res.data,
+          transactionHistories: existing?.data?.transactionHistories || [],
+        });
+      }
+    } catch (err) {
+      console.error('Failed to fetch accountant dashboard data:', err);
+      const snapshot = readOfflinePageSnapshot<{ dashboardData: AccountantDashboardData | null }>(
+        OFFLINE_PAGE_IDS.accountantDashboard
+      );
+      if (snapshot?.data?.dashboardData) setDashboardData(snapshot.data.dashboardData);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const fetchHistories = useCallback(async () => {
+    if (isBrowserOffline()) {
+      setLoadingHistories(false);
+      return;
+    }
+    try {
+      const res = await listTransactionHistoriesApi({
+        page: 1,
+        size: 6,
+        sort_by: 'created_at',
+        sort_order: 'desc',
+      });
+      if (res?.success && res?.data) {
+        const items = res.data.items || (Array.isArray(res.data) ? res.data : []);
+        setTransactionHistories(items);
+      }
+    } catch (err) {
+      console.error('Failed to fetch transaction histories:', err);
+    } finally {
+      setLoadingHistories(false);
+    }
   }, []);
 
   useEffect(() => {
-    async function fetchHistories() {
-      try {
-        const res = await listTransactionHistoriesApi({
-          page: 1,
-          size: 6,
-          sort_by: 'created_at',
-          sort_order: 'desc',
-        });
-        if (res?.success && res?.data) {
-          const items = res.data.items || (Array.isArray(res.data) ? res.data : []);
-          setTransactionHistories(items);
-        }
-      } catch (err) {
-        console.error('Failed to fetch transaction histories:', err);
-      } finally {
-        setLoadingHistories(false);
-      }
-    }
-    fetchHistories();
-  }, []);
+    void fetchDashboard();
+  }, [fetchDashboard]);
+
+  useEffect(() => {
+    void fetchHistories();
+  }, [fetchHistories]);
+
+  const handleRefresh = useCallback(async () => {
+    await Promise.all([fetchDashboard(), fetchHistories()]);
+  }, [fetchDashboard, fetchHistories]);
 
   /* ── Transaction history formatting (kept intact for navigation) ── */
   const formattedHistories = React.useMemo(() => {
@@ -383,6 +394,7 @@ export function AccountantDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <RefreshButton onRefresh={handleRefresh} />
           <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-200 shadow-xs select-none">
             <Calendar size={16} className="text-neutral-500 dark:text-neutral-400" />
             {currentMonthYear}
@@ -584,6 +596,7 @@ export function AccountantDashboard() {
           title={t('accountantDashboard.expensePrediction.title', 'Expense Prediction (Monthly)')}
           variant="light"
           isEmpty={expensePredictionData.length === 0}
+          height="large"
           className="h-full"
         >
           <BarAnalyticsChart
@@ -595,6 +608,7 @@ export function AccountantDashboard() {
             ]}
             variant="light"
             yTickFormatter={(v) => `₹${v >= 1000 ? `${parseFloat((v / 1000).toFixed(1))}K` : v}`}
+            verticalLabels
           />
         </ChartCardShell>
       </section>
