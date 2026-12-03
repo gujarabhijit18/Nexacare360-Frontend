@@ -21,7 +21,7 @@ import {
 } from '@/shared/performance';
 
 
-const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsList: any[], fallbackDoctorName?: string): TestOrder => {
+const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsList: any[], fallbackDoctorName?: string, testsList: any[] = []): TestOrder => {
   const patient = patientsList ? patientsList.find(p => String(p.id) === String(apiOrder.patient_id) || String(p.dbId) === String(apiOrder.patient_id)) : null;
 
   let patientName = '';
@@ -76,7 +76,7 @@ const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsLis
     patientName,
     doctorName,
     doctorId: apiOrder.doctor_id ? String(apiOrder.doctor_id) : undefined,
-    testType: apiOrder.lab_test?.test_name || 'Lab Test',
+    testType: apiOrder.lab_test?.test_name || apiOrder.test_name || testsList.find((t) => Number(t?.id) === Number(apiOrder.lab_test_id))?.test_name || '',
     orderDate: String(apiOrder.ordered_at || apiOrder.created_at || new Date().toISOString()).split('T')[0],
     priority,
     notes: apiOrder.notes || '',
@@ -607,7 +607,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       const mappedOrders = allLoadedOrders.map((item: any) =>
-        mapApiLabOrderToFrontend(item, [...loadedPatients, ...(patients || [])], loadedDoctors)
+        mapApiLabOrderToFrontend(item, loadedPatients, loadedDoctors, undefined, loadedTests)
       );
       setTestOrders(mappedOrders);
       setSamples(loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mappedOrders)));
@@ -752,7 +752,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const res = await createLabOrderApi(orderPayload);
       if (res?.success && res?.data) {
-        const mappedOrder = mapApiLabOrderToFrontend(res.data, apiPatients, apiDoctors, registrationData.referredDoctor);
+        const mappedOrder = mapApiLabOrderToFrontend(res.data, apiPatients, apiDoctors, registrationData.referredDoctor, apiTests);
         await loadLabOperationalData({ showLoading: false }).catch(() => undefined);
         return mappedOrder.id;
       }

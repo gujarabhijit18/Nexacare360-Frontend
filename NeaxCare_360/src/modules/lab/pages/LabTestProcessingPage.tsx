@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/sheet';
 import {
   hasApiAccessToken,
+  listLabOrdersApi,
+  listLabTestsApi,
   listLabResultsApi,
   listLabSamplesApi,
   getLabResultByIdApi,
@@ -49,14 +51,67 @@ function getNumericResultId(result: any): number | null {
   return toPositiveIntId(result.dbId) ?? toPositiveIntId(result.id) ?? toPositiveIntId(result.result_id);
 }
 
+function extractApiList(res: any): any[] {
+  const items = res?.data?.items ?? res?.data ?? res?.items ?? [];
+  return Array.isArray(items) ? items.filter(Boolean) : [];
+}
+
+function mapApiPriority(raw?: string): 'Normal' | 'Urgent' | 'Critical' {
+  const p = String(raw || '').toLowerCase();
+  if (p === 'critical' || p === 'stat') return 'Critical';
+  if (p === 'urgent' || p === 'high') return 'Urgent';
+  return 'Normal';
+}
+
+function mapApiOrderStatus(raw?: string): string {
+  const s = String(raw || '').toLowerCase().replace(/\s+/g, '_');
+  if (s.includes('approved')) return 'Approved';
+  if (s.includes('completed')) return 'Completed';
+  if (s.includes('progress') || s.includes('processing') || s.includes('collected') || s.includes('sent_to_lab')) {
+    return 'In Progress';
+  }
+  return s ? 'Pending' : '';
+}
+
+function isPlaceholderName(name?: string): boolean {
+  if (!name) return true;
+  const trimmed = name.trim();
+  return /^Patient\s*#/i.test(trimmed) || trimmed.includes('#');
+}
+
+function resolveApiPatientName(item: any): string {
+  const nested = item?.patient;
+  const nestedName = nested
+    ? `${nested.first_name || ''} ${nested.last_name || ''}`.trim() || nested.name || nested.patient_name || ''
+    : '';
+  for (const name of [item?.patient_name, nestedName]) {
+    if (name && !isPlaceholderName(String(name))) return String(name).trim();
+  }
+  return '';
+}
+
+function resolveApiTestName(item: any, tests: any[]): string {
+  const matched = (tests || []).find((t) =>
+    t && (
+      Number(t.id) === Number(item?.lab_test_id) ||
+      Number(t.id) === Number(item?.lab_test?.id) ||
+      (item?.test_name && String(t.test_name).toLowerCase() === String(item.test_name).toLowerCase())
+    )
+  );
+  return item?.test_name || item?.lab_test?.test_name || matched?.test_name || '';
+}
+
 export function LabTestProcessingPage() {
-  const { testOrders, samples, testResults, submitForApproval, refreshOrders, loading, error } = useLab();
+  const { samples, testResults, submitForApproval, refreshOrders, loading, error } = useLab();
   const { toast } = useToast();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
+  const [liveOrders, setLiveOrders] = useState<any[]>([]);
+  const [liveTests, setLiveTests] = useState<any[]>([]);
   const [liveSamples, setLiveSamples] = useState<any[]>([]);
   const [liveResults, setLiveResults] = useState<any[]>([]);
+  const [liveOrdersLoaded, setLiveOrdersLoaded] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -91,14 +146,42 @@ export function LabTestProcessingPage() {
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>>([]);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
 
+  const fetchLiveOrders = async () => {
+    if (!hasApiAccessToken()) {
+      setLiveOrders([]);
+      setLiveOrdersLoaded(true);
+      return;
+    }
+    try {
+      const res = await listLabOrdersApi({ page: 1, size: 500 });
+      setLiveOrders(extractApiList(res));
+    } catch (err) {
+      console.warn('Failed to load live lab orders:', err);
+      setLiveOrders([]);
+    } finally {
+      setLiveOrdersLoaded(true);
+    }
+  };
+
+  const fetchLiveTests = async () => {
+    if (!hasApiAccessToken()) {
+      setLiveTests([]);
+      return;
+    }
+    try {
+      const res = await listLabTestsApi({ page: 1, size: 500 });
+      setLiveTests(extractApiList(res));
+    } catch (err) {
+      console.warn('Failed to load live lab tests:', err);
+      setLiveTests([]);
+    }
+  };
+
   const fetchLiveSamples = async () => {
     if (hasApiAccessToken()) {
       try {
         const res = await listLabSamplesApi({ page: 1, size: 500 });
-        const items = (res as any)?.data?.items || (res as any)?.data || [];
-        if (Array.isArray(items)) {
-          setLiveSamples(items);
-        }
+        setLiveSamples(extractApiList(res));
       } catch (err) {
         console.warn('Failed to load live lab samples:', err);
       }
@@ -109,10 +192,7 @@ export function LabTestProcessingPage() {
     if (hasApiAccessToken()) {
       try {
         const res = await listLabResultsApi({ page: 1, size: 500 });
-        const items = (res as any)?.data?.items || (res as any)?.data || [];
-        if (Array.isArray(items)) {
-          setLiveResults(items);
-        }
+        setLiveResults(extractApiList(res));
       } catch (err) {
         console.warn('Failed to load live lab results:', err);
       }
@@ -125,12 +205,16 @@ export function LabTestProcessingPage() {
         try {
           await Promise.all([
             refreshOrders(),
+            fetchLiveOrders(),
+            fetchLiveTests(),
             fetchLiveSamples(),
             fetchLiveResults()
           ]);
         } catch (err) {
           console.error('Failed to load initial lab results and samples:', err);
         }
+      } else {
+        setLiveOrdersLoaded(true);
       }
     };
     initLoad();
@@ -159,7 +243,7 @@ export function LabTestProcessingPage() {
       );
       if (match) {
         const rawDbId = typeof match.id === 'number' ? match.id : Number(match.id);
-        const code = match.sample_code || (rawDbId ? `SAM-${rawDbId}` : '');
+        const code = match.sample_code || '';
         return {
           ...match,
           id: rawDbId,
@@ -188,7 +272,7 @@ export function LabTestProcessingPage() {
           : (typeof ctxMatch.id === 'number' && !isNaN(ctxMatch.id)
             ? ctxMatch.id
             : (/^\d+$/.test(String(ctxMatch.dbId || '')) ? Number(ctxMatch.dbId) : undefined));
-        const code = (typeof ctxMatch.id === 'string' && ctxMatch.id) || (ctxMatch as any).sampleCode || (rawDbId ? `SAM-${rawDbId}` : '');
+        const code = (ctxMatch as any).sample_code || (ctxMatch as any).sampleCode || (typeof ctxMatch.id === 'string' && !/^\d+$/.test(ctxMatch.id) ? ctxMatch.id : '');
         return {
           ...ctxMatch,
           id: rawDbId || code,
@@ -206,12 +290,12 @@ export function LabTestProcessingPage() {
       const numericId = typeof sId === 'number' && !isNaN(sId)
         ? sId
         : (/^\d+$/.test(String(sId || '')) ? Number(sId) : undefined);
-      const sCode = order.sampleCode || order.sample_code || (typeof sId === 'string' && !/^\d+$/.test(sId) ? sId : '') || (numericId ? `SAM-${numericId}` : '');
+      const sCode = order.sampleCode || order.sample_code || (typeof sId === 'string' && !/^\d+$/.test(sId) ? sId : '');
       return {
         id: numericId || sCode,
         dbId: numericId,
         sample_code: sCode,
-        sample_type: order.sample_type || order.sampleType || 'Blood',
+        sample_type: order.sample_type || order.sampleType || '',
       };
     }
 
@@ -250,7 +334,7 @@ export function LabTestProcessingPage() {
               ...matched,
               id: rawDbId,
               dbId: rawDbId,
-              sample_code: matched.sample_code || (rawDbId ? `SAM-${rawDbId}` : ''),
+              sample_code: matched.sample_code || '',
               sample_type: matched.sample_type,
               test_order_id: matched.test_order_id || orderDbId,
             };
@@ -270,64 +354,12 @@ export function LabTestProcessingPage() {
       : (typeof sample?.id === 'number' && !isNaN(sample.id)
         ? sample.id
         : (/^\d+$/.test(String(sample?.dbId || '')) ? Number(sample.dbId) : undefined));
-    const code = sample?.sample_code || sample?.code || (typeof sample?.id === 'string' ? sample.id : '') || (dbId ? `SAM-${dbId}` : '');
+    const code = sample?.sample_code || sample?.code || (typeof sample?.id === 'string' && !/^\d+$/.test(sample.id) ? sample.id : '');
     return {
       dbId,
-      code: code || (dbId ? `SAM-${dbId}` : ''),
+      code: code || '',
       type: sample?.sample_type || sample?.sampleType || '',
     };
-  };
-
-  const getDefaultResultValue = (testType: string = '') => {
-    const t = (testType || '').toLowerCase();
-    if (t.includes('lipid') || t.includes('cholesterol')) {
-      return 'Total Cholesterol: 185 mg/dL\nTriglycerides: 130 mg/dL\nHDL: 48 mg/dL\nLDL: 111 mg/dL';
-    }
-    if (t.includes('cbc') || t.includes('blood count') || t.includes('hemogram')) {
-      return 'WBC: 6.8 x10^3/uL\nRBC: 4.8 x10^6/uL\nHb: 14.2 g/dL\nPlatelets: 240 x10^3/uL';
-    }
-    if (t.includes('lft') || t.includes('liver')) {
-      return 'Total Bilirubin: 0.8 mg/dL\nDirect Bilirubin: 0.2 mg/dL\nALT (SGPT): 28 U/L\nAST (SGOT): 24 U/L';
-    }
-    if (t.includes('troponin')) {
-      return 'Troponin I: < 0.01 ng/mL (Normal)';
-    }
-    if (t.includes('tsh') || t.includes('thyroid')) {
-      return 'TSH: 2.1 mIU/L';
-    }
-    if (t.includes('urinalysis') || t.includes('urine')) {
-      return 'Color: Pale Yellow\npH: 6.0\nSpecific Gravity: 1.015\nProtein: Negative\nGlucose: Negative';
-    }
-    return 'Diagnostic parameter values within normal limits.';
-  };
-
-  const populateDefaultParameters = (testType: string) => {
-    const testNameLower = (testType || '').toLowerCase();
-    if (testNameLower.includes('cbc') || testNameLower.includes('blood count')) {
-      setParameterName('Complete Blood Count');
-      setNormalRange('WBC: 4.5-11.0 x10^3, Hb: 12.0-15.5 g/dL');
-      setUnit('Multi');
-    } else if (testNameLower.includes('lipid') || testNameLower.includes('cholesterol')) {
-      setParameterName('Lipid Profile');
-      setNormalRange('Cholesterol < 200 mg/dL, Triglycerides < 150 mg/dL');
-      setUnit('mg/dL');
-    } else if (testNameLower.includes('troponin')) {
-      setParameterName('Troponin I');
-      setNormalRange('< 0.04 ng/mL');
-      setUnit('ng/mL');
-    } else if (testNameLower.includes('lft') || testNameLower.includes('liver')) {
-      setParameterName('Liver Function Test');
-      setNormalRange('ALT: 7-56 U/L, AST: 10-40 U/L');
-      setUnit('U/L');
-    } else if (testNameLower.includes('tsh') || testNameLower.includes('thyroid')) {
-      setParameterName('TSH');
-      setNormalRange('0.4 - 4.0 mIU/L');
-      setUnit('mIU/L');
-    } else {
-      setParameterName(testType || '');
-      setNormalRange('N/A');
-      setUnit('');
-    }
   };
 
   const getOrderResult = (order: any) => {
@@ -456,15 +488,17 @@ export function LabTestProcessingPage() {
     setIsLoadingDetails(false);
 
     let sData = resolveSampleData(order);
-    let sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+    let sampleCode = sData.code || '';
     setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
     setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
     setSampleCodeDisplay(sampleCode);
 
-    populateDefaultParameters(order.testType);
+    setParameterName(order.testType || '');
     setResultValue('');
+    setUnit('');
+    setNormalRange('');
     setAbnormalFlag('Normal');
-    setRemarks('Normal reference limits observed. Test findings verified.');
+    setRemarks('');
     setResultStatus('Pending');
     setEnteredAt('');
     setShowResultForm(true);
@@ -473,7 +507,7 @@ export function LabTestProcessingPage() {
       const liveSample = await findSampleForOrderAsync(order);
       if (liveSample) {
         sData = resolveSampleData(order, liveSample);
-        sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+        sampleCode = sData.code || '';
         setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
         setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
         setSampleCodeDisplay(sampleCode);
@@ -490,7 +524,7 @@ export function LabTestProcessingPage() {
     setDocumentFile(null);
 
     let sData = resolveSampleData(order);
-    let sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+    let sampleCode = sData.code || '';
     setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
     setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
     setSampleCodeDisplay(sampleCode);
@@ -499,7 +533,7 @@ export function LabTestProcessingPage() {
       const liveSample = await findSampleForOrderAsync(order);
       if (liveSample) {
         sData = resolveSampleData(order, liveSample);
-        sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+        sampleCode = sData.code || '';
         setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
         setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
         setSampleCodeDisplay(sampleCode);
@@ -512,9 +546,9 @@ export function LabTestProcessingPage() {
       setSelectedResultId(getNumericResultId(existingResult));
       if (existingResult.sample_id) {
         setSampleDbId(Number(existingResult.sample_id));
-        const resCode = `SAM-${existingResult.sample_id}`;
-        setSampleId(sampleCode || resCode);
-        if (!sampleCode) {
+        const resCode = existingResult.sample_code || sampleCode;
+        setSampleId(resCode || String(existingResult.sample_id));
+        if (!sampleCode && resCode) {
           setSampleCodeDisplay(resCode);
         }
       }
@@ -557,7 +591,7 @@ export function LabTestProcessingPage() {
     setDocumentFile(null);
 
     let sData = resolveSampleData(order);
-    let sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+    let sampleCode = sData.code || '';
     setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
     setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
     setSampleCodeDisplay(sampleCode);
@@ -566,7 +600,7 @@ export function LabTestProcessingPage() {
       const liveSample = await findSampleForOrderAsync(order);
       if (liveSample) {
         sData = resolveSampleData(order, liveSample);
-        sampleCode = sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '');
+        sampleCode = sData.code || '';
         setSampleDbId(typeof sData.dbId === 'number' ? sData.dbId : null);
         setSampleId(sampleCode || (sData.dbId ? String(sData.dbId) : ''));
         setSampleCodeDisplay(sampleCode);
@@ -580,9 +614,9 @@ export function LabTestProcessingPage() {
       if (existingResult.sample_id || existingResult.sampleId) {
         const sId = Number(existingResult.sample_id || existingResult.sampleId);
         setSampleDbId(sId);
-        const resCode = `SAM-${sId}`;
-        setSampleId(sampleCode || resCode);
-        if (!sampleCode) {
+        const resCode = existingResult.sample_code || existingResult.sampleCode || sampleCode;
+        setSampleId(resCode || String(sId));
+        if (!sampleCode && resCode) {
           setSampleCodeDisplay(resCode);
         }
       }
@@ -609,12 +643,13 @@ export function LabTestProcessingPage() {
     } else {
       // Keep in update mode, populate with existing order notes/template values
       setSelectedResultId(null);
-      populateDefaultParameters(order.testType);
-      const defVal = getDefaultResultValue(order.testType);
-      setResultValue(order.resultValue || order.notes || defVal);
-      setRemarks('Diagnostic findings updated and verified.');
+      setParameterName(order.testType || '');
+      setResultValue(order.resultValue || '');
+      setUnit('');
+      setNormalRange('');
+      setRemarks('');
       setResultStatus(order.status || 'In Progress');
-      setEnteredAt(new Date().toISOString());
+      setEnteredAt('');
       setUploadedFiles([]);
     }
 
@@ -810,34 +845,53 @@ export function LabTestProcessingPage() {
   };
 
   const allOrders = useMemo(() => {
-    return (testOrders || []).filter(Boolean).filter(o => {
-      if (!o) return false;
+    if (!liveOrdersLoaded) return [];
+
+    return liveOrders.filter(Boolean).map((item) => {
+      const dbId = toPositiveIntId(item.id);
+      return {
+        ...item,
+        id: item.order_number || (dbId ? String(dbId) : ''),
+        dbId: dbId ?? undefined,
+        patientId: item.patient_id != null ? String(item.patient_id) : '',
+        patientName: resolveApiPatientName(item),
+        testType: resolveApiTestName(item, liveTests),
+        priority: mapApiPriority(item.priority),
+        status: mapApiOrderStatus(item.status),
+        notes: item.notes || '',
+        sample_id: item.sample_id,
+        sample_code: item.sample_code,
+        sample_type: item.sample_type,
+      };
+    }).filter((o) => {
       const sData = resolveSampleData(o);
-      const sampleCodeStr = (sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '')).toLowerCase();
+      const sampleCodeStr = (sData.code || '').toLowerCase();
       const q = searchQuery.toLowerCase();
 
-      const matchSearch =
+      return (
         (o.id ? String(o.id).toLowerCase() : '').includes(q) ||
         (o.patientName ? String(o.patientName).toLowerCase() : '').includes(q) ||
         (o.testType ? String(o.testType).toLowerCase() : '').includes(q) ||
-        sampleCodeStr.includes(q);
-
-      return matchSearch;
+        sampleCodeStr.includes(q)
+      );
     });
-  }, [testOrders, searchQuery, liveSamples, samples]);
+  }, [liveOrders, liveOrdersLoaded, liveTests, searchQuery, liveSamples, samples]);
 
   const allOrdersWithSr = useMemo(() => {
     return allOrders.filter(Boolean).map((order, idx) => {
-      const sData = resolveSampleData(order);
+      const liveMatch = liveSamples.find((s) =>
+        s && order.dbId != null && Number(s.test_order_id) === Number(order.dbId)
+      );
+      const sampleCode = liveMatch?.sample_code || order.sample_code || '';
       return {
         ...order,
         srNo: idx + 1,
-        sampleId: sData.dbId,
-        sampleCode: sData.code || (sData.dbId ? `SAM-${sData.dbId}` : '—'),
-        sampleType: sData.type,
+        sampleId: toPositiveIntId(liveMatch?.id) ?? toPositiveIntId(order.sample_id),
+        sampleCode: sampleCode || '—',
+        sampleType: liveMatch?.sample_type || order.sample_type || '',
       };
     });
-  }, [allOrders, liveSamples, samples]);
+  }, [allOrders, liveSamples]);
 
   const totalPages = Math.max(1, Math.ceil(allOrdersWithSr.length / pageSize));
   const paginatedOrders = useMemo(() => {
@@ -883,7 +937,7 @@ export function LabTestProcessingPage() {
           title="Test Processing"
           subtitle="Analyze patient specimens, record diagnostic values, and submit for clinical sign-off."
         />
-        <RefreshButton onRefresh={async () => { await Promise.all([refreshOrders(), fetchLiveSamples(), fetchLiveResults()]); }} />
+        <RefreshButton onRefresh={async () => { await Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveTests(), fetchLiveSamples(), fetchLiveResults()]); }} />
       </div>
 
       <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col transition-colors">
@@ -905,13 +959,13 @@ export function LabTestProcessingPage() {
 
         {/* Table Content */}
         <div className="min-h-[360px]">
-          {error ? (
+          {error && liveOrdersLoaded && allOrders.length === 0 ? (
             <QueryErrorState
               error={error}
               message="Failed to load lab tests"
-              onRetry={() => { void refreshOrders(); }}
+              onRetry={() => { void Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveTests(), fetchLiveSamples(), fetchLiveResults()]); }}
             />
-          ) : loading && allOrders.length === 0 ? (
+          ) : (loading || !liveOrdersLoaded) && allOrders.length === 0 ? (
             <div className="p-5"><TableLoadingSkeleton rows={5} columns={8} /></div>
           ) : allOrders.length === 0 ? (
             <EmptyDataState
@@ -953,13 +1007,13 @@ export function LabTestProcessingPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap font-medium">
-                        {row.id}
+                        {row.id || '—'}
                       </td>
                       <td className="px-4 py-3 font-semibold text-neutral-900 dark:text-white whitespace-nowrap">
-                        {row.patientName}
+                        {row.patientName || '—'}
                       </td>
                       <td className="px-4 py-3 text-neutral-700 dark:text-neutral-300">
-                        {row.testType}
+                        {row.testType || '—'}
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${getPriorityBadgeClass(row.priority)}`}>
@@ -1062,7 +1116,7 @@ export function LabTestProcessingPage() {
                   <div>
                     <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Sample ID</span>
                     <span className="font-bold text-cyan-600 dark:text-cyan-300 text-xs font-mono">
-                      {sampleCodeDisplay || (sampleId ? (String(sampleId).startsWith('SAM-') ? String(sampleId) : `SAM-${sampleId}`) : <span className="text-neutral-500 font-normal">Pending</span>)}
+                      {sampleCodeDisplay || sampleId || <span className="text-neutral-500 font-normal">Pending</span>}
                     </span>
                   </div>
                   <div>
@@ -1115,7 +1169,7 @@ export function LabTestProcessingPage() {
                           <div>
                             <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">Sample ID</span>
                             <span className="text-xs text-cyan-600 dark:text-cyan-300 font-mono font-bold">
-                              {sampleCodeDisplay || (sampleId ? (String(sampleId).startsWith('SAM-') ? String(sampleId) : `SAM-${sampleId}`) : '—')}
+                              {sampleCodeDisplay || sampleId || '—'}
                             </span>
                           </div>
                           <div>
@@ -1194,7 +1248,7 @@ export function LabTestProcessingPage() {
                           type="text"
                           className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-cyan-700 dark:text-cyan-300 cursor-not-allowed opacity-80 font-mono"
                           placeholder="Sample ID"
-                          value={sampleCodeDisplay || sampleId || (sampleDbId ? `SAM-${sampleDbId}` : '')}
+                          value={sampleCodeDisplay || (typeof sampleId === 'string' && !/^\d+$/.test(sampleId) ? sampleId : '')}
                           readOnly
                           disabled
                         />
@@ -1222,22 +1276,7 @@ export function LabTestProcessingPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Result Value(s) *</label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const val = getDefaultResultValue(selectedOrder?.testType || parameterName);
-                            setResultValue(val);
-                            if (!remarks.trim()) {
-                              setRemarks('Normal reference limits observed. Test findings verified.');
-                            }
-                          }}
-                          className="text-[10px] text-cyan-600 dark:text-cyan-400 hover:text-cyan-500 transition-colors font-medium hover:underline cursor-pointer"
-                        >
-                          Auto-fill Normal Template
-                        </button>
-                      </div>
+                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">Result Value(s) *</label>
                       <textarea
                         className="w-full min-h-[70px] rounded-lg bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 p-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
                         placeholder="Enter specific result details, counts, or findings..."
