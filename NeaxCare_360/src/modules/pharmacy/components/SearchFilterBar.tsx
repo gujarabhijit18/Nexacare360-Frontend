@@ -158,7 +158,7 @@ function InlineFilterDropdown({
         } ${className || ''}`}
         title={`${label}: ${selectedOpt?.label || value}`}
       >
-        <span className="truncate max-w-[160px] text-left">
+        <span className="truncate max-w-[240px] text-left">
           {isDefaultAll ? (
             <span className="font-semibold text-neutral-800 dark:text-neutral-100">{label}</span>
           ) : (
@@ -229,7 +229,7 @@ function InlineFilterDropdown({
                         : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/5 font-medium'
                     }`}
                   >
-                    <span className="truncate pr-2">{opt.label}</span>
+                    <span className="break-words text-left pr-2">{opt.label}</span>
                     {isSelected && <Check size={13} className="shrink-0 text-sky-600 dark:text-sky-400 ml-1" />}
                   </button>
                 );
@@ -307,7 +307,7 @@ export function SearchFilterBar({
                   <select
                     value={f.value}
                     onChange={(e) => f.onChange(e.target.value)}
-                    className={`bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
+                    className={`bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer shadow-xs transition-all ${f.className || 'w-auto min-w-[130px] max-w-[220px]'}`}
                   >
                     {(f.options || ['All']).map((opt) => {
                       const val = typeof opt === 'string' ? opt : opt.value;

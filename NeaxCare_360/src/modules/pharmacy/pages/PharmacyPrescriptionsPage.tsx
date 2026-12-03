@@ -198,18 +198,18 @@ export function PharmacyPrescriptionsPage() {
   const getMedicineValidation = (name: string) => {
     const med = medicines.find((m) => m.name.toLowerCase() === name.toLowerCase());
     if (!med) {
-      return { status: 'Not Found', text: 'Not Found in Catalog', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', valid: false };
+      return { status: 'Not Found', text: 'Not Found in Catalog', color: 'text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20', valid: false };
     }
     if (med.status === 'Expired') {
-      return { status: 'Expired', text: `Expired (${med.expiryDate})`, color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', valid: false };
+      return { status: 'Expired', text: `Expired (${med.expiryDate})`, color: 'text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20', valid: false };
     }
     if (med.quantity <= 0) {
-      return { status: 'Out of Stock', text: 'Out of Stock', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', valid: false };
+      return { status: 'Out of Stock', text: 'Out of Stock', color: 'text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20', valid: false };
     }
     if (med.status === 'Low Stock') {
-      return { status: 'Low Stock', text: `Low Stock (${med.quantity} left)`, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', valid: true };
+      return { status: 'Low Stock', text: `Low Stock (${med.quantity} left)`, color: 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20', valid: true };
     }
-    return { status: 'Available', text: `Available (${med.quantity} left)`, color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', valid: true };
+    return { status: 'Available', text: `Available (${med.quantity} left)`, color: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20', valid: true };
   };
 
   const handleValidateAndBill = (prescription: Prescription) => {
@@ -335,14 +335,14 @@ export function PharmacyPrescriptionsPage() {
           {
             key: 'patient',
             header: t('pharmacyPrescriptions.table.patient', 'Patient'),
-            render: (row) => <span className="font-medium text-neutral-200">{getPatientDisplayName(row)}</span>,
+            render: (row) => <span className="font-semibold text-neutral-900 dark:text-white">{getPatientDisplayName(row)}</span>,
           },
           {
             key: 'doctor',
             header: t('pharmacyPrescriptions.table.prescribedBy', 'Doctor'),
-            render: (row) => getDoctorDisplayName(row),
+            render: (row) => <span className="text-neutral-700 dark:text-slate-200">{getDoctorDisplayName(row)}</span>,
           },
-          { key: 'date', header: t('pharmacyPrescriptions.table.date', 'Date'), render: (row) => row.date },
+          { key: 'date', header: t('pharmacyPrescriptions.table.date', 'Date'), render: (row) => <span className="font-mono text-neutral-700 dark:text-slate-200 whitespace-nowrap">{row.date}</span> },
           { key: 'status', header: t('pharmacyPrescriptions.table.status', 'Status'), render: (row) => <StatusBadge status={row.status} /> },
           {
             key: 'actions',
@@ -361,58 +361,57 @@ export function PharmacyPrescriptionsPage() {
       {selected && (
         <>
           <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelected(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-5 text-neutral-800 dark:text-neutral-200 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-white">{t('pharmacyPrescriptions.details.title', 'Prescription Details')}</h3>
-              <button type="button" onClick={() => setSelected(null)} className="p-1 rounded hover:bg-white/5 text-neutral-300">
+              <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('pharmacyPrescriptions.details.title', 'Prescription Details')}</h3>
+              <button type="button" onClick={() => setSelected(null)} className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-white/5 text-neutral-500 dark:text-neutral-300 cursor-pointer">
                 <X size={15} />
               </button>
             </div>
             <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3 text-neutral-300 bg-white/5 p-3 rounded-xl border border-white/5">
-                <p>{t('pharmacyPrescriptions.table.prescriptionId', 'Prescription')}: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-400 bg-indigo-500/20 border border-indigo-500/30">{selected.id}</span></p>
-                <p>{t('pharmacyPrescriptions.table.date', 'Date')}: <span className="text-white">{selected.date}</span></p>
-                <p>{t('pharmacyPrescriptions.details.patientName', 'Patient')}: <span className="text-white font-semibold">{getPatientDisplayName(selected)}</span></p>
-                <p>{t('pharmacyPrescriptions.details.doctorName', 'Doctor')}: <span className="text-white">{getDoctorDisplayName(selected)}</span></p>
+              <div className="grid grid-cols-2 gap-3 text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-white/5 p-3 rounded-xl border border-neutral-200 dark:border-white/10">
+                <p>{t('pharmacyPrescriptions.table.prescriptionId', 'Prescription')}: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-500/30">{selected.id}</span></p>
+                <p>{t('pharmacyPrescriptions.table.date', 'Date')}: <span className="text-neutral-900 dark:text-white font-medium">{selected.date}</span></p>
+                <p>{t('pharmacyPrescriptions.details.patientName', 'Patient')}: <span className="text-neutral-900 dark:text-white font-semibold">{getPatientDisplayName(selected)}</span></p>
+                <p>{t('pharmacyPrescriptions.details.doctorName', 'Doctor')}: <span className="text-neutral-900 dark:text-white font-medium">{getDoctorDisplayName(selected)}</span></p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-neutral-400 font-bold uppercase tracking-wider text-[10px]">
+                <p className="text-neutral-500 dark:text-neutral-400 font-bold uppercase tracking-wider text-[10px]">
                   {t('pharmacyPrescriptions.details.medicinesHeader', 'Prescribed Medicines & Stock Validation')}
                 </p>
                 <div className="space-y-2">
                   {selected.medicines.map((medicineName) => {
                     const validation = getMedicineValidation(medicineName);
                     return (
-                      <ResponsiveLayout
-                        className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5"
-                        fullWidth
-                        padding="none"
+                      <div
+                        key={medicineName}
+                        className="flex flex-wrap justify-between items-center gap-2 bg-neutral-50 dark:bg-white/5 px-3 py-2.5 rounded-lg border border-neutral-200 dark:border-white/10"
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           {validation.valid ? (
                             <CheckCircle size={14} className="text-emerald-500 shrink-0" />
                           ) : (
                             <AlertCircle size={14} className="text-rose-500 shrink-0" />
                           )}
-                          <span className="text-white font-medium">{medicineName}</span>
+                          <span className="text-neutral-900 dark:text-white font-medium break-words">{medicineName}</span>
                         </div>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold ${validation.color}`}>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold shrink-0 ${validation.color}`}>
                           {validation.text}
                         </span>
-                      </ResponsiveLayout>
+                      </div>
                     );
                   })}
                 </div>
               </div>
 
-              <p className="text-neutral-400">
-                {t('pharmacyPrescriptions.details.notes', 'Notes')}: <span className="text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
+              <p className="text-neutral-600 dark:text-neutral-400">
+                {t('pharmacyPrescriptions.details.notes', 'Notes')}: <span className="text-neutral-900 dark:text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
               </p>
 
-              <div className="flex items-center justify-between pt-2 border-t border-white/5">
+              <div className="flex items-center justify-between pt-2 border-t border-neutral-200 dark:border-white/10">
                 <div>
-                  <span className="text-neutral-450 mr-2 text-[10px] uppercase font-bold">{t('pharmacyPrescriptions.table.status', 'Status')}:</span>
+                  <span className="text-neutral-500 dark:text-neutral-400 mr-2 text-[10px] uppercase font-bold">{t('pharmacyPrescriptions.table.status', 'Status')}:</span>
                   <StatusBadge status={selected.status} />
                 </div>
                 {selected.status !== 'Completed' && (
@@ -422,7 +421,7 @@ export function PharmacyPrescriptionsPage() {
                       handleValidateAndBill(selected);
                       setSelected(null);
                     }}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold text-xs shadow-md"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold text-xs shadow-md cursor-pointer"
                   >
                     <ShoppingCart size={13} />
                     {t('pharmacyPrescriptions.table.validateAndBill', 'Validate & Create Bill')}

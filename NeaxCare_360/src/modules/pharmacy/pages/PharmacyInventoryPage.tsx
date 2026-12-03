@@ -172,6 +172,7 @@ export function PharmacyInventoryPage() {
     fetchLowStockAlerts,
     expiryAlerts,
     expiryCount: contextExpiryCount,
+    expiryApiSynced,
     totalMedicinesCount,
     fetchExpiryAlerts,
     salesReport,
@@ -2650,11 +2651,12 @@ export function PharmacyInventoryPage() {
     const apiTotalItems = getVal('total_items', ['totalItems', 'total_registered_items', 'totalRegisteredItems', 'total_medicines', 'items_count']);
     const totalItems = apiTotalItems ?? itemsSummary?.total ?? (inventoryItems.length > 0 ? inventoryItems.length : (combinedInventoryItems.length || 0));
     const apiLowStock = getVal('low_stock_medicines', ['low_stock_count', 'lowStockCount', 'low_stock', 'lowStock', 'low_stock_alerts', 'lowStockAlerts']);
+    const apiOutOfStock = getVal('out_of_stock_medicines', ['out_of_stock_count', 'outOfStockCount', 'out_of_stock', 'outOfStock']);
     let inStock = 0;
     if (apiInStock !== null) {
       inStock = apiInStock;
     } else if (apiTotalItems !== null) {
-      inStock = Math.max(0, apiTotalItems - (apiLowStock ?? 0));
+      inStock = Math.max(0, apiTotalItems - (apiLowStock ?? 0) - (apiOutOfStock ?? 0));
     } else if (liveItemsInStock > 0) {
       inStock = liveItemsInStock;
     } else if (liveMedsInStock > 0) {
@@ -2678,7 +2680,6 @@ export function PharmacyInventoryPage() {
     });
 
     // 3. Out of Stock Count (Swagger: out_of_stock_medicines / out_of_stock_count)
-    const apiOutOfStock = getVal('out_of_stock_medicines', ['out_of_stock_count', 'outOfStockCount', 'out_of_stock', 'outOfStock']);
     let outOfStock = 0;
     if (apiOutOfStock !== null) {
       outOfStock = apiOutOfStock;
@@ -2695,7 +2696,7 @@ export function PharmacyInventoryPage() {
     let expiringSoon = 0;
     if (apiExpired !== null) {
       expiringSoon = apiExpired;
-    } else if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+    } else if (expiryApiSynced && typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
       expiringSoon = contextExpiryCount;
     } else if (activeExpiryAlerts.length > 0) {
       expiringSoon = activeExpiryAlerts.length;
@@ -2803,6 +2804,8 @@ export function PharmacyInventoryPage() {
     apiLowStockTotal,
     contextLowStockCount,
     lowStockApiSynced,
+    contextExpiryCount,
+    expiryApiSynced,
     lowStockAlerts,
   ]);
 
@@ -3144,7 +3147,7 @@ export function PharmacyInventoryPage() {
       />
 
       {/* Primary Navigation Tabs */}
-      <div className="border border-neutral-200 bg-white rounded-2xl p-2 shadow-xs">
+      <div className="border border-neutral-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-2 shadow-xs">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
@@ -3158,7 +3161,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'dashboard'
               ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-600/30'
-              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
               }`}
           >
             <LayoutDashboard size={16} />
@@ -3179,7 +3182,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items'
               ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
-              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
               }`}
           >
             <Package size={16} />
@@ -3198,7 +3201,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
               ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
-              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
               }`}
           >
             <TrendingUp size={16} />
@@ -3217,7 +3220,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'warehouses'
               ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
-              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
               }`}
           >
             <Building size={16} />
@@ -3236,7 +3239,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'suppliers'
               ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
-              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
               }`}
           >
             <Users size={16} />
@@ -3255,7 +3258,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'vendors'
               ? 'bg-violet-600 text-white shadow-md ring-2 ring-violet-600/30'
-              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+              : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
               }`}
           >
             <Truck size={16} />
@@ -3269,7 +3272,7 @@ export function PharmacyInventoryPage() {
         <div className="space-y-6">
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/dashboard & stock-summary API) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5 gap-3.5">
             <StatCard
               title={t('pharmacyInventory.stats.totalItems', 'Total Items')}
               value={computedMetrics.totalItems}
@@ -3344,15 +3347,15 @@ export function PharmacyInventoryPage() {
           {/* Low Stock & Expiry Highlight Cards Grid */}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {/* Low Stock Alerts Card */}
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/30 p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-amber-200/60 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-amber-500 text-white shadow-xs">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/30 p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/60 pb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 rounded-xl bg-amber-500 text-white shadow-xs shrink-0">
                     <AlertTriangle size={17} />
                   </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-neutral-900">{t('pharmacyInventory.dashboard.lowStockTitle', 'Low Stock Threshold Alerts')}</h3>
-                    <p className="text-[11px] text-neutral-500">{t('pharmacyInventory.dashboard.lowStockSubtitle', 'Medicines requiring stock replenishment')}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-neutral-900 break-words">{t('pharmacyInventory.dashboard.lowStockTitle', 'Low Stock Threshold Alerts')}</h3>
+                    <p className="text-[11px] text-neutral-500 break-words">{t('pharmacyInventory.dashboard.lowStockSubtitle', 'Medicines requiring stock replenishment')}</p>
                   </div>
                 </div>
                 <button
@@ -3361,7 +3364,7 @@ export function PharmacyInventoryPage() {
                     setActiveTab('inventory-items');
                     setShowLowStockOnly(true);
                   }}
-                  className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   {t('pharmacyInventory.dashboard.viewAll', 'View All')} ({activeLowStockAlerts.length})
                   <ArrowUpRight size={14} />
@@ -3375,13 +3378,13 @@ export function PharmacyInventoryPage() {
                   {activeLowStockAlerts.slice(0, 3).map((item, idx) => (
                     <div
                       key={item.medicine_id || idx}
-                      className="bg-white rounded-xl p-3 border border-neutral-200 shadow-2xs flex items-center justify-between"
+                      className="bg-white rounded-xl p-3 border border-neutral-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
                     >
-                      <div>
-                        <h4 className="text-xs font-bold text-neutral-900"><ExpandableText text={item.name} maxLength={25} /></h4>
-                        <p className="text-[10px] font-mono text-neutral-400">SKU: {item.sku}</p>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-neutral-900 break-words"><ExpandableText text={item.name} maxLength={25} /></h4>
+                        <p className="text-[10px] font-mono text-neutral-400 break-all">SKU: {item.sku}</p>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 shrink-0">
                         <div className="text-right">
                           <div className="text-xs font-bold font-mono text-rose-600">{item.stock_quantity} {t('pharmacyInventory.dashboard.inStock', 'in stock')}</div>
                           <div className="text-[10px] text-neutral-400 font-mono">{t('pharmacyInventory.dashboard.limit', 'Limit')}: {item.reorder_level}</div>
@@ -3401,21 +3404,21 @@ export function PharmacyInventoryPage() {
             </div>
 
             {/* Expiry Alerts Card */}
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/30 p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-rose-200/60 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-rose-500 text-white shadow-xs">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50/30 p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200/60 pb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 rounded-xl bg-rose-500 text-white shadow-xs shrink-0">
                     <ShieldAlert size={17} />
                   </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-neutral-900">{t('pharmacyInventory.dashboard.expiryTitle', 'Upcoming Expiry Pipeline')}</h3>
-                    <p className="text-[11px] text-neutral-500">{t('pharmacyInventory.dashboard.expirySubtitle', 'Near expiry and expired batch monitoring')}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-neutral-900 break-words">{t('pharmacyInventory.dashboard.expiryTitle', 'Upcoming Expiry Pipeline')}</h3>
+                    <p className="text-[11px] text-neutral-500 break-words">{t('pharmacyInventory.dashboard.expirySubtitle', 'Near expiry and expired batch monitoring')}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveTab('expiry-alerts')}
-                  className="text-xs font-bold text-rose-700 hover:text-rose-800 flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-bold text-rose-700 hover:text-rose-800 flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   {t('pharmacyInventory.dashboard.viewAll', 'View All')} ({activeExpiryAlerts.length})
                   <ArrowUpRight size={14} />
@@ -3429,13 +3432,13 @@ export function PharmacyInventoryPage() {
                   {activeExpiryAlerts.slice(0, 3).map((item, idx) => (
                     <div
                       key={item.medicine_id || idx}
-                      className="bg-white rounded-xl p-3 border border-neutral-200 shadow-2xs flex items-center justify-between"
+                      className="bg-white rounded-xl p-3 border border-neutral-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
                     >
-                      <div>
-                        <h4 className="text-xs font-bold text-neutral-900"><ExpandableText text={item.name} maxLength={25} /></h4>
-                        <p className="text-[10px] font-mono text-neutral-400">{t('pharmacyInventory.dashboard.expires', 'Expires')}: {item.expiry_date}</p>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-neutral-900 break-words"><ExpandableText text={item.name} maxLength={25} /></h4>
+                        <p className="text-[10px] font-mono text-neutral-400 break-all">{t('pharmacyInventory.dashboard.expires', 'Expires')}: {item.expiry_date}</p>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 shrink-0">
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200 font-mono">
                           {item.days_until_expiry <= 0 ? t('pharmacyInventory.dashboard.expired', 'Expired') : `${item.days_until_expiry} ${t('pharmacyInventory.dashboard.daysLeft', 'Days Left')}`}
                         </span>
@@ -3516,7 +3519,7 @@ export function PharmacyInventoryPage() {
           </div>
 
           {/* Section 2: Core Inventory & Flow Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5 sm:gap-4">
             <StatCard
               title={t('pharmacyInventory.hub.catalogProducts', 'Catalog Products')}
               value={itemsSummary?.total ?? (combinedInventoryItems.length || inventoryItems.length)}
@@ -3605,7 +3608,7 @@ export function PharmacyInventoryPage() {
                 }}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${inventorySubView === 'items'
                     ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+                    : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
                   }`}
               >
                 <Package size={15} />
@@ -3631,7 +3634,7 @@ export function PharmacyInventoryPage() {
                 }}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${inventorySubView === 'movements' || inventorySubView === 'transactions'
                     ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+                    : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
                   }`}
               >
                 <ArrowUpRight size={15} />
@@ -3657,7 +3660,7 @@ export function PharmacyInventoryPage() {
                 }}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${inventorySubView === 'alerts'
                     ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-500/30'
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+                    : 'text-neutral-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-neutral-900 dark:hover:text-white'
                   }`}
               >
                 <AlertTriangle size={15} />
@@ -3914,7 +3917,7 @@ export function PharmacyInventoryPage() {
                       header: 'Sr No',
                       className: 'w-14 text-center',
                       render: (_row, idx, rowIndex) => (
-                        <span className="font-mono text-xs text-neutral-500 font-bold block text-center">
+                        <span className="font-mono text-xs text-neutral-500 dark:text-slate-400 font-bold block text-center">
                           {rowIndex ?? (idx !== undefined ? idx + 1 : 1)}
                         </span>
                       ),
@@ -3924,7 +3927,7 @@ export function PharmacyInventoryPage() {
                       header: 'SKU / Code',
                       className: 'w-36',
                       render: (row) => (
-                        <span className="font-mono text-xs font-semibold text-neutral-700 whitespace-nowrap block">
+                        <span className="font-mono text-xs font-semibold text-neutral-700 dark:text-slate-300 whitespace-nowrap block">
                           {row.sku || `MED-${row.id}`}
                         </span>
                       ),
@@ -3935,11 +3938,11 @@ export function PharmacyInventoryPage() {
                       className: 'min-w-[220px]',
                       render: (row) => (
                         <div>
-                          <span className="font-bold text-neutral-900 block truncate max-w-sm" title={row.name}>
+                          <span className="font-bold text-neutral-900 dark:text-white block break-words whitespace-normal" title={row.name}>
                             {row.name}
                           </span>
                           {row.description && (
-                            <span className="text-[11px] text-neutral-400 block truncate max-w-xs" title={row.description}>
+                            <span className="text-[11px] text-neutral-500 dark:text-slate-400 block break-words whitespace-normal" title={row.description}>
                               {row.description}
                             </span>
                           )}
@@ -3951,7 +3954,7 @@ export function PharmacyInventoryPage() {
                       header: 'Category',
                       className: 'w-36',
                       render: (row) => (
-                        <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-neutral-100 text-neutral-700 border border-neutral-200 inline-block whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-200 border border-neutral-200 dark:border-slate-700 inline-block whitespace-nowrap">
                           {row.category || 'Medicine'}
                         </span>
                       ),
@@ -3959,7 +3962,7 @@ export function PharmacyInventoryPage() {
                     {
                       key: 'vendor',
                       header: 'Vendor / Supplier',
-                      className: 'w-44',
+                      className: 'min-w-[160px]',
                       render: (row, idx) => {
                         const directVendor =
                           (typeof row.vendor === 'string' ? row.vendor : (row.vendor?.name || row.vendor?.vendor_name)) ||
@@ -3971,7 +3974,7 @@ export function PharmacyInventoryPage() {
                         const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : '-';
                         const vendorName = directVendor || foundVendor?.name || fallbackVendor;
                         return (
-                          <span className="text-xs font-semibold text-neutral-700 block truncate max-w-[170px]" title={vendorName}>
+                          <span className="text-xs font-semibold text-neutral-700 dark:text-slate-200 block break-words whitespace-normal" title={vendorName}>
                             {vendorName}
                           </span>
                         );
@@ -4008,7 +4011,7 @@ export function PharmacyInventoryPage() {
                       header: 'Unit Cost',
                       className: 'w-32',
                       render: (row) => (
-                        <span className="font-mono text-xs font-bold text-neutral-800 whitespace-nowrap">
+                        <span className="font-mono text-xs font-bold text-neutral-800 dark:text-slate-100 whitespace-nowrap">
                           Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
                         </span>
                       ),
@@ -4118,7 +4121,7 @@ export function PharmacyInventoryPage() {
               )}
 
               {/* Movement Summary KPIs */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <StatCard
                   title="Inward Movements (+)"
                   value={`+${transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units`}
@@ -4205,7 +4208,7 @@ export function PharmacyInventoryPage() {
                         key: 'id',
                         header: 'Transaction ID',
                         render: (row: any) => (
-                          <span className="font-mono font-bold text-purple-600 text-xs">
+                          <span className="font-mono font-bold text-purple-600 dark:text-purple-400 text-xs">
                             {row.transaction_number || `#TX-${row.id}`}
                           </span>
                         ),
@@ -4218,10 +4221,10 @@ export function PharmacyInventoryPage() {
                           const foundMed = medicines.find((m) => String(m.id) === String(row.item_id));
                           return (
                             <div className="space-y-0.5">
-                              <span className="font-semibold text-neutral-900 block text-xs">
+                              <span className="font-semibold text-neutral-900 dark:text-white block text-xs break-words whitespace-normal">
                                 {foundItem?.name || foundMed?.name || row.item_name || `Item #${row.item_id}`}
                               </span>
-                              <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {row.item_id}</span>
+                              <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono block">Item ID: {row.item_id}</span>
                             </div>
                           );
                         },
@@ -4260,7 +4263,7 @@ export function PharmacyInventoryPage() {
                         key: 'unit_cost',
                         header: 'Unit Cost',
                         render: (row: any) => (
-                          <span className="font-mono text-neutral-800 text-xs">
+                          <span className="font-mono text-neutral-800 dark:text-slate-200 text-xs whitespace-nowrap">
                             Rs. {Number(row.unit_cost || 0).toFixed(2)}
                           </span>
                         ),
@@ -4273,7 +4276,7 @@ export function PharmacyInventoryPage() {
                             ? Number(row.total_value)
                             : (Number(row.quantity || 0) * Number(row.unit_cost || 0));
                           return (
-                            <span className="font-mono font-bold text-neutral-900 text-xs">
+                            <span className="font-mono font-bold text-neutral-900 dark:text-white text-xs whitespace-nowrap">
                               Rs. {total.toFixed(2)}
                             </span>
                           );
@@ -4283,7 +4286,7 @@ export function PharmacyInventoryPage() {
                         key: 'reference',
                         header: 'Notes / Reference',
                         render: (row: any) => (
-                          <span className="text-neutral-600 text-[11px] font-medium block max-w-xs truncate" title={row.notes || row.reference_type}>
+                          <span className="text-neutral-600 dark:text-slate-300 text-[11px] font-medium block break-words whitespace-normal min-w-[160px] max-w-sm" title={row.notes || row.reference_type}>
                             {row.notes || `${row.reference_type || 'ADJUSTMENT'} ${row.reference_id ? `#${row.reference_id}` : ''}`}
                           </span>
                         ),
@@ -4371,7 +4374,7 @@ export function PharmacyInventoryPage() {
                       header: 'SKU / Code',
                       className: 'w-36',
                       render: (row: any) => (
-                        <span className="font-mono text-xs font-semibold text-neutral-700 block">
+                        <span className="font-mono text-xs font-semibold text-neutral-700 dark:text-slate-300 block whitespace-nowrap">
                           {row.sku || (row.item_id || row.medicine_id ? `MED-${row.item_id || row.medicine_id}` : `SKU-${row.id}`)}
                         </span>
                       ),
@@ -4382,8 +4385,8 @@ export function PharmacyInventoryPage() {
                       className: 'min-w-[200px]',
                       render: (row: any) => (
                         <div>
-                          <span className="font-bold text-neutral-900 block truncate max-w-sm">{row.name || row.item_name}</span>
-                          <span className="text-[10px] text-neutral-400 block">{row.category || 'Pharmaceuticals'}</span>
+                          <span className="font-bold text-neutral-900 dark:text-white block break-words whitespace-normal">{row.name || row.item_name}</span>
+                          <span className="text-[10px] text-neutral-500 dark:text-slate-400 block">{row.category || 'Pharmaceuticals'}</span>
                         </div>
                       ),
                     },
@@ -4407,7 +4410,7 @@ export function PharmacyInventoryPage() {
                       header: 'Reorder Threshold',
                       className: 'w-36',
                       render: (row: any) => (
-                        <span className="font-mono text-xs font-bold text-neutral-600">
+                        <span className="font-mono text-xs font-bold text-neutral-600 dark:text-slate-300">
                           {Number(row.reorder_level ?? row.reorderLevel ?? 20)} units
                         </span>
                       ),
@@ -4416,7 +4419,7 @@ export function PharmacyInventoryPage() {
                       key: 'vendor',
                       header: 'Vendor / Supplier',
                       render: (row: any) => (
-                        <span className="text-xs text-neutral-700 font-medium">
+                        <span className="text-xs text-neutral-700 dark:text-slate-200 font-medium break-words whitespace-normal">
                           {row.vendor_name || row.supplier_name || 'Primary Distributor'}
                         </span>
                       ),
@@ -4446,49 +4449,49 @@ export function PharmacyInventoryPage() {
       )}
       {activeTab === 'sales-report' && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+          <div className="rounded-2xl border border-emerald-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-6">
             {/* Header with Title and Period Filter Controls */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-neutral-100 pb-5">
-              <div>
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-neutral-100 dark:border-slate-800 pb-5">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shadow-2xs">
+                  <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 shadow-2xs shrink-0">
                     <Receipt size={20} />
                   </div>
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold text-neutral-900">{t('pharmacyInventory.salesReport.title', 'Sales Report Analytics')}</h3>
-                    <p className="text-xs text-neutral-500 mt-0.5">
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white break-words">{t('pharmacyInventory.salesReport.title', 'Sales Report Analytics')}</h3>
+                    <p className="text-xs text-neutral-500 dark:text-slate-400 mt-0.5 break-words">
                       {t('pharmacyInventory.salesReport.subtitle', 'Live report data fetched directly from pharmacy sales endpoint')}
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                     <span className={`w-2 h-2 rounded-full ${loadingSalesReport ? 'bg-amber-400 animate-pulse' : 'bg-emerald-500'}`} />
                     {loadingSalesReport ? t('pharmacyInventory.salesReport.updating', 'Updating Report...') : t('pharmacyInventory.salesReport.liveBadge', 'Live Sales Analytics')}
                   </span>
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200 capitalize">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 border border-neutral-200 dark:border-slate-700 capitalize">
                     {t('pharmacyInventory.salesReport.period', 'Period')}: {selectedPeriod}
                   </span>
                 </div>
               </div>
 
               {/* Filter controls */}
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
                 {/* Period Select Dropdown */}
-                <div className="flex items-center gap-2 bg-neutral-50 px-3 py-2 rounded-xl border border-neutral-200 shadow-2xs">
-                  <span className="text-xs font-semibold text-neutral-600">{t('pharmacyInventory.salesReport.period', 'Period')}:</span>
+                <div className="flex items-center gap-2 bg-neutral-50 dark:bg-slate-800 px-3 py-2 rounded-xl border border-neutral-200 dark:border-slate-700 shadow-2xs">
+                  <span className="text-xs font-semibold text-neutral-600 dark:text-slate-300">{t('pharmacyInventory.salesReport.period', 'Period')}:</span>
                   <select
                     id="inventory-period-select"
                     value={selectedPeriod}
                     onChange={(e) => handlePeriodChange(e.target.value as any)}
-                    className="bg-transparent text-xs text-neutral-800 font-bold outline-none cursor-pointer pr-1"
+                    className="bg-transparent text-xs text-neutral-800 dark:text-slate-100 font-bold outline-none cursor-pointer pr-1"
                   >
-                    <option value="daily">{t('pharmacyInventory.salesReport.daily', 'Daily')}</option>
-                    <option value="weekly">{t('pharmacyInventory.salesReport.weekly', 'Weekly')}</option>
-                    <option value="monthly">{t('pharmacyInventory.salesReport.monthly', 'Monthly')}</option>
-                    <option value="yearly">{t('pharmacyInventory.salesReport.yearly', 'Yearly')}</option>
-                    <option value="all">{t('pharmacyInventory.salesReport.allTime', 'All Time')}</option>
+                    <option value="daily" className="dark:bg-slate-900 dark:text-slate-100">{t('pharmacyInventory.salesReport.daily', 'Daily')}</option>
+                    <option value="weekly" className="dark:bg-slate-900 dark:text-slate-100">{t('pharmacyInventory.salesReport.weekly', 'Weekly')}</option>
+                    <option value="monthly" className="dark:bg-slate-900 dark:text-slate-100">{t('pharmacyInventory.salesReport.monthly', 'Monthly')}</option>
+                    <option value="yearly" className="dark:bg-slate-900 dark:text-slate-100">{t('pharmacyInventory.salesReport.yearly', 'Yearly')}</option>
+                    <option value="all" className="dark:bg-slate-900 dark:text-slate-100">{t('pharmacyInventory.salesReport.allTime', 'All Time')}</option>
                   </select>
                 </div>
 
@@ -4504,9 +4507,9 @@ export function PharmacyInventoryPage() {
                     }
                     toast.success(`Sales report refreshed for ${selectedPeriod}`);
                   }}
-                  className="p-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                  className="p-2 rounded-xl border border-neutral-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-neutral-50 dark:hover:bg-slate-700 text-neutral-700 dark:text-slate-200 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
                 >
-                  <RefreshCw size={15} className={loadingSalesReport ? 'animate-spin text-emerald-600' : ''} />
+                  <RefreshCw size={15} className={loadingSalesReport ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''} />
                 </button>
               </div>
             </div>
@@ -4530,7 +4533,7 @@ export function PharmacyInventoryPage() {
 
 
             {/* Metric KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <StatCard
                 title={`${t('pharmacyInventory.salesReport.totalSales', 'Total Sales')} (${selectedPeriod})`}
                 value={`Rs. ${Number(activeSalesReport.total_sales ?? 0).toLocaleString()}`}
@@ -4571,12 +4574,12 @@ export function PharmacyInventoryPage() {
 
             {/* Top Selling Medicines */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Award size={16} className="text-amber-500" />
-                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">{t('pharmacyInventory.salesReport.topTableTitle', 'Top Medicines by Revenue & Volume')}</h4>
+                  <Award size={16} className="text-amber-500 shrink-0" />
+                  <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">{t('pharmacyInventory.salesReport.topTableTitle', 'Top Medicines by Revenue & Volume')}</h4>
                 </div>
-                <span className="text-[11px] text-neutral-500 font-medium">
+                <span className="text-[11px] text-neutral-500 dark:text-slate-400 font-medium">
                   {activeSalesReport.top_medicines?.length || 0} ({selectedPeriod})
                 </span>
               </div>
@@ -4587,7 +4590,7 @@ export function PharmacyInventoryPage() {
                     key: 'rank',
                     header: '#',
                     render: (_: any, idx?: number) => (
-                      <span className="w-5 h-5 flex items-center justify-center rounded-full bg-neutral-100 text-[11px] font-bold text-neutral-700">
+                      <span className="w-5 h-5 flex items-center justify-center rounded-full bg-neutral-100 dark:bg-slate-800 text-[11px] font-bold text-neutral-700 dark:text-slate-200">
                         {(idx ?? 0) + 1}
                       </span>
                     ),
@@ -4596,14 +4599,14 @@ export function PharmacyInventoryPage() {
                     key: 'medicine_name',
                     header: t('pharmacyInventory.salesReport.medicineName', 'Medicine Name'),
                     render: (row: any) => (
-                      <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unnamed Medicine'}</span>
+                      <span className="font-semibold text-neutral-900 dark:text-white break-words whitespace-normal">{row.medicine_name || row.name || 'Unnamed Medicine'}</span>
                     ),
                   },
                   {
                     key: 'quantity_sold',
                     header: t('pharmacyInventory.salesReport.quantitySold', 'Quantity Sold'),
                     render: (row: any) => (
-                      <span className="font-mono text-neutral-800 font-semibold">{row.quantity_sold ?? row.quantity ?? 0} {t('pharmacyInventory.salesReport.units', 'units')}</span>
+                      <span className="font-mono text-neutral-800 dark:text-slate-200 font-semibold whitespace-nowrap">{row.quantity_sold ?? row.quantity ?? 0} {t('pharmacyInventory.salesReport.units', 'units')}</span>
                     ),
                   },
                   {
@@ -4612,7 +4615,7 @@ export function PharmacyInventoryPage() {
                     render: (row: any) => {
                       const rev = Number(row.total_revenue ?? row.revenue ?? 0) || 0;
                       return (
-                        <span className="text-emerald-700 font-bold font-mono">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-bold font-mono whitespace-nowrap">
                           Rs. {Number(rev.toFixed(2)).toLocaleString()}
                         </span>
                       );
@@ -4625,7 +4628,7 @@ export function PharmacyInventoryPage() {
                       const q = Number(row.quantity_sold ?? row.quantity ?? 1) || 1;
                       const r = Number(row.total_revenue ?? row.revenue ?? 0);
                       const avg = q > 0 && r > 0 ? (r / q) : (Number(row.unit_price || row.unitPrice || row.price || 0) || 0);
-                      return <span className="text-neutral-700 font-mono font-medium text-xs">Rs. {Number(avg.toFixed(2)).toLocaleString()}</span>;
+                      return <span className="text-neutral-700 dark:text-slate-300 font-mono font-medium text-xs whitespace-nowrap">Rs. {Number(avg.toFixed(2)).toLocaleString()}</span>;
                     },
                   },
                 ]}
@@ -4642,7 +4645,7 @@ export function PharmacyInventoryPage() {
       {activeTab === 'warehouses' && (
         <div className="space-y-4">
           {/* Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <StatCard title={t('pharmacyInventory.warehouses.totalWarehouses', 'Total Warehouses')} value={warehouses.length} icon={Building} color="blue" className="h-full" />
             <StatCard
               title={t('pharmacyInventory.warehouses.activeCount', 'Active Count')}
@@ -4697,8 +4700,8 @@ export function PharmacyInventoryPage() {
                       <Building size={14} />
                     </div>
                     <div>
-                      <div className="font-bold text-neutral-900">{row.name}</div>
-                      <div className="text-[10px] text-neutral-400 font-mono">{row.code}</div>
+                      <div className="font-bold text-neutral-900 dark:text-white break-words">{row.name}</div>
+                      <div className="text-[10px] text-neutral-400 dark:text-slate-400 font-mono">{row.code}</div>
                     </div>
                   </div>
                 ),
@@ -4708,8 +4711,8 @@ export function PharmacyInventoryPage() {
                 header: t('pharmacyInventory.warehouses.location', 'Physical Location'),
                 className: 'w-[160px] min-w-[130px]',
                 render: (row) => (
-                  <span className="text-xs text-neutral-600 flex items-center gap-1">
-                    <MapPin size={12} className="text-neutral-400" />
+                  <span className="text-xs text-neutral-600 dark:text-slate-300 flex items-center gap-1 break-words whitespace-normal">
+                    <MapPin size={12} className="text-neutral-400 shrink-0" />
                     {row.location || '—'}
                   </span>
                 ),
@@ -4719,7 +4722,7 @@ export function PharmacyInventoryPage() {
                 header: t('pharmacyInventory.warehouses.capacity', 'Slot Capacity'),
                 className: 'w-[140px] min-w-[110px]',
                 render: (row) => (
-                  <span className="font-mono text-xs font-semibold text-neutral-700">
+                  <span className="font-mono text-xs font-semibold text-neutral-700 dark:text-slate-200 whitespace-nowrap">
                     {row.capacity != null ? `${Number(row.capacity).toLocaleString('en-IN')} ${t('pharmacyInventory.warehouses.slots', 'slots')}` : '—'}
                   </span>
                 ),

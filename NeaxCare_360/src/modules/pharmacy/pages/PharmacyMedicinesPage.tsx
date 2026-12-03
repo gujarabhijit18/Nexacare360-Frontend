@@ -210,6 +210,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     inventoryOverview,
     expiryAlerts,
     expiryCount: contextExpiryCount,
+    expiryApiSynced,
     totalMedicinesCount,
     loading,
     error,
@@ -1052,15 +1053,14 @@ const filtered = useMemo(
         if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
           const lowStockIds = new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)));
           const lowStockSkus = new Set(lowStockAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
-          matchesAlert =
+          matchesAlert = Boolean(
             lowStockIds.has(String(m.id)) ||
             (m.dbId != null && lowStockIds.has(String(m.dbId))) ||
             (m.barcode && lowStockSkus.has(m.barcode.toLowerCase().trim())) ||
-            (m.sku && lowStockSkus.has(m.sku.toLowerCase().trim())) ||
-            isLowStock ||
-            isOutOfStock;
+            (m.sku && lowStockSkus.has(m.sku.toLowerCase().trim()))
+          );
         } else {
-          matchesAlert = isLowStock || isOutOfStock;
+          matchesAlert = Boolean((!hasApiAccessToken() || !lowStockApiSynced) && (isLowStock || isOutOfStock));
         }
       } else if (alertFilter === 'Expiry Alerts') {
         if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
@@ -1080,15 +1080,39 @@ const filtered = useMemo(
 
       return matchesSearch && matchesCategory && matchesAlert;
     }),
-  [medicines, search, categoryFilter, alertFilter, lowStockAlerts, expiryAlerts]
+  [medicines, search, categoryFilter, alertFilter, lowStockAlerts, lowStockApiSynced, expiryAlerts]
 );
 
 const totalMedsCount = useMemo(() => {
+  const overviewTotal = (inventoryOverview as any)?.total_medicines;
+  if (
+    overviewTotal !== undefined &&
+    overviewTotal !== null &&
+    overviewTotal !== '' &&
+    Number.isFinite(Number(overviewTotal)) &&
+    Number(overviewTotal) >= 0
+  ) {
+    return Number(overviewTotal);
+  }
   if (typeof totalMedicinesCount === 'number' && totalMedicinesCount > 0) {
     return totalMedicinesCount;
   }
   return medicines.length;
-}, [totalMedicinesCount, medicines]);
+}, [inventoryOverview, totalMedicinesCount, medicines]);
+
+const inStockCount = useMemo(() => {
+  const overviewInStock = (inventoryOverview as any)?.in_stock_medicines;
+  if (
+    overviewInStock !== undefined &&
+    overviewInStock !== null &&
+    overviewInStock !== '' &&
+    Number.isFinite(Number(overviewInStock)) &&
+    Number(overviewInStock) >= 0
+  ) {
+    return Number(overviewInStock);
+  }
+  return medicines.filter((m) => m.status === 'In Stock').length;
+}, [inventoryOverview, medicines]);
 
 const lowStockCount = useMemo(
   () =>
@@ -1104,8 +1128,18 @@ const lowStockCount = useMemo(
 );
 
 const expiryAlertCount = useMemo(() => {
-  if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+  if (expiryApiSynced && typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
     return contextExpiryCount;
+  }
+  const overviewExpiring = (inventoryOverview as any)?.expiring_medicines;
+  if (
+    overviewExpiring !== undefined &&
+    overviewExpiring !== null &&
+    overviewExpiring !== '' &&
+    Number.isFinite(Number(overviewExpiring)) &&
+    Number(overviewExpiring) >= 0
+  ) {
+    return Number(overviewExpiring);
   }
   if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
     return expiryAlerts.length;
@@ -1117,7 +1151,7 @@ const expiryAlertCount = useMemo(() => {
     }).length;
   }
   return 0;
-}, [contextExpiryCount, expiryAlerts, medicines]);
+}, [expiryApiSynced, contextExpiryCount, inventoryOverview, expiryAlerts, medicines]);
 
 return (
   <AppThemeProvider>
@@ -1178,7 +1212,7 @@ return (
         />
         <StatCard
           title={t('pharmacyMedicines.stats.inStock', 'In Stock')}
-          value={medicines.filter(m => m.status === 'In Stock').length}
+          value={inStockCount}
           hint={t('pharmacyMedicines.stats.inStockHint', 'Available for dispensing')}
           icon={CheckCircle}
           color="emerald"
@@ -1205,12 +1239,12 @@ return (
       </div>
 
       {error && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
           <span>Could not sync medicines with API: {error}. Showing local/cached data.</span>
           <button
             type="button"
             onClick={loadAllData}
-            className="inline-flex items-center gap-2 self-start sm:self-auto rounded-lg border border-amber-300/20 px-3 py-1.5 font-bold"
+            className="inline-flex items-center gap-2 self-start sm:self-auto rounded-lg border border-amber-300 dark:border-amber-400/30 px-3 py-1.5 font-bold cursor-pointer"
           >
             <RefreshCw size={12} />
             Retry
@@ -1219,12 +1253,12 @@ return (
       )}
 
       {pageError && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
           <span>{pageError}</span>
           <button
             type="button"
             onClick={() => setPageError(null)}
-            className="p-1 hover:bg-white/5 rounded text-rose-300 shrink-0"
+            className="p-1 hover:bg-rose-100 dark:hover:bg-white/5 rounded text-rose-600 dark:text-rose-300 shrink-0 cursor-pointer"
           >
             <X size={14} />
           </button>
@@ -1395,13 +1429,22 @@ return (
         emptyText={loading ? t('common.loading', 'Loading medicines...') : t('pharmacyMedicines.table.emptyText', 'No medicines found in catalog.')}
         columns={[
           {
+            key: 'srNo',
+            header: t('pharmacyMedicines.table.srNo', 'Sr. No.'),
+            className: 'w-px whitespace-nowrap text-center text-neutral-500 dark:text-neutral-400 font-bold',
+            render: (_, __, rowIndex) => (
+              <span className="font-mono font-semibold text-neutral-700 dark:text-neutral-300">
+                {rowIndex}
+              </span>
+            ),
+          },
+          {
             key: 'medicine',
             header: t('pharmacyMedicines.table.name', 'Medicine'),
             render: (row) => (
               <div>
                 <p className="font-semibold text-neutral-900 dark:text-white">{row.name}</p>
                 <p className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
-                  {translatePharmacyCategory(row.category, t)} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
                   {translatePharmacyCategory(row.category, t)} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
                 </p>
               </div>
@@ -1498,9 +1541,7 @@ return (
           <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setDeleteTarget(null)} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-6 shadow-2xl text-neutral-800 dark:text-neutral-200">
             <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('pharmacyMedicines.deleteConfirmTitle', 'Delete Medicine')}</h3>
-            <h3 className="text-sm font-bold text-neutral-900 dark:text-white">{t('pharmacyMedicines.deleteConfirmTitle', 'Delete Medicine')}</h3>
             <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-2">
-              {t('pharmacyMedicines.deleteConfirmText', 'Are you sure you want to delete')} <span className="font-bold text-neutral-900 dark:text-white">{deleteTarget.name}</span>?
               {t('pharmacyMedicines.deleteConfirmText', 'Are you sure you want to delete')} <span className="font-bold text-neutral-900 dark:text-white">{deleteTarget.name}</span>?
             </p>
             <div className="flex justify-end gap-2 mt-5">
@@ -1510,7 +1551,6 @@ return (
                 className="px-3.5 py-2 rounded-xl border border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-white/10 text-neutral-600 dark:text-neutral-300 text-xs font-semibold cursor-pointer"
               >
                 {t('common.cancel', 'Cancel')}
-                {t('common.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1519,7 +1559,6 @@ return (
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
                 {deleting && <Loader2 size={13} className="animate-spin" />}
-                {deleting ? t('pharmacyMedicines.modal.deleting', 'Deleting...') : t('pharmacyMedicines.modal.delete', 'Delete')}
                 {deleting ? t('pharmacyMedicines.modal.deleting', 'Deleting...') : t('pharmacyMedicines.modal.delete', 'Delete')}
               </button>
             </div>
@@ -1647,8 +1686,8 @@ return (
                     <th className="py-2.5 px-3 min-w-[140px]">Generic Name</th>
                     <th className="py-2.5 px-3 min-w-[130px]">Batch Number</th>
                     <th className="py-2.5 px-3 min-w-[130px]">Category</th>
-                    <th className="py-2.5 px-3 w-20">Qty *</th>
-                    <th className="py-2.5 px-3 w-24">Price (Rs.) *</th>
+                    <th className="py-2.5 px-3 min-w-[96px]">Qty *</th>
+                    <th className="py-2.5 px-3 min-w-[112px]">Price (Rs.) *</th>
                     <th className="py-2.5 px-3 min-w-[130px]">Expiry Date</th>
                     <th className="py-2.5 px-3 min-w-[140px]">Manufacturer</th>
                     <th className="py-2.5 px-3 w-12 text-center">Action</th>

@@ -371,6 +371,8 @@ export function ReceptionBillingPage() {
   const [editNotes, setEditNotes] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
   const initialEditNotesRef = useRef<string>('');
+  const editOpenSeqRef = useRef<number>(0);
+  const editDirtyFieldsRef = useRef<Set<string>>(new Set());
 
   const minGenerateDueDate = useMemo(() => {
     if (genAppointmentId) {
@@ -484,6 +486,9 @@ export function ReceptionBillingPage() {
       return;
     }
 
+    const openSeq = ++editOpenSeqRef.current;
+    editDirtyFieldsRef.current.clear();
+
     setEditingBill(bill);
     setEditFee(String(bill.consultationFee ?? 0));
     setEditTax(String(bill.tax ?? 0));
@@ -507,23 +512,29 @@ export function ReceptionBillingPage() {
 
     try {
       const detail = await fetchBillSummary(bill);
-      if (detail) {
-        setEditingBill((prev) =>
-          prev
-            ? {
-                ...prev,
-                ...detail,
-                patientName: prev.patientName || detail.patientName,
-              }
-            : detail
-        );
-        const detailFee = detail.consultationFee ?? bill.consultationFee ?? 0;
-        const detailDisc = detail.discount ?? bill.discount ?? 0;
-        const detailDiscPct = detail.discountPercent ?? (detailFee > 0 ? (detailDisc / detailFee) * 100 : 0);
-        setEditFee(String(detailFee));
+      if (!detail || openSeq !== editOpenSeqRef.current) return;
+
+      setEditingBill((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...detail,
+              patientName: prev.patientName || detail.patientName,
+            }
+          : detail
+      );
+      const detailFee = detail.consultationFee ?? bill.consultationFee ?? 0;
+      const detailDisc = detail.discount ?? bill.discount ?? 0;
+      const detailDiscPct = detail.discountPercent ?? (detailFee > 0 ? (detailDisc / detailFee) * 100 : 0);
+      setEditFee(String(detailFee));
+      if (!editDirtyFieldsRef.current.has('tax')) {
         setEditTax(String(detail.tax ?? bill.tax ?? 0));
+      }
+      if (!editDirtyFieldsRef.current.has('discount')) {
         setEditDiscountPercent(String(Math.round(detailDiscPct * 100) / 100));
         setEditDiscount(String(detailDisc));
+      }
+      if (!editDirtyFieldsRef.current.has('notes')) {
         const cleanedDetailNotes = cleanInitialNotes(detail.notes);
         setEditNotes(cleanedDetailNotes);
         initialEditNotesRef.current = cleanedDetailNotes;
@@ -588,6 +599,7 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
+    editDirtyFieldsRef.current.add('tax');
     const taxNum = Number(clean);
     const nextTax = !isNaN(taxNum) && taxNum > 100 ? '100' : clean;
     setEditTax(nextTax);
@@ -598,6 +610,7 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
+    editDirtyFieldsRef.current.add('discount');
     let percent = Number(clean) || 0;
     if (percent > 100) {
       percent = 100;
@@ -618,6 +631,8 @@ export function ReceptionBillingPage() {
   const handleEditDiscountChange = (val: string) => {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
+    if (parts.length > 2) return;
+    editDirtyFieldsRef.current.add('discount');
     if (parts.length > 2) return;
     let amount = Number(clean) || 0;
     const fee = Number(editFee) || 0;
@@ -3703,7 +3718,10 @@ export function ReceptionBillingPage() {
                   type="text"
                   placeholder={t('receptionBilling.modals.notesPlaceholder', 'Optional billing notes...')}
                   value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
+                  onChange={(e) => {
+                    editDirtyFieldsRef.current.add('notes');
+                    setEditNotes(e.target.value);
+                  }}
                   className="w-full bg-neutral-50 dark:bg-slate-900 border border-neutral-200 dark:border-white/10 rounded-lg px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:border-indigo-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
@@ -3750,6 +3768,7 @@ export function ReceptionBillingPage() {
               <button
                 type="button"
                 onClick={() => {
+                  editOpenSeqRef.current++;
                   setEditModalOpen(false);
                   setEditingBill(null);
                 }}

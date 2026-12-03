@@ -213,13 +213,31 @@ export function mapApiBillToReceptionBill(rawItem: Record<string, unknown>): Rec
   const billNumber = rawBillNumber || (numericId != null ? `B-${numericId}` : String(item.bill_id ?? item.billId ?? ''));
   const billId = numericId != null ? String(numericId) : String(item.bill_id ?? item.billId ?? billNumber);
 
-  let tax = Number(item.gst_rate ?? item.gstRate ?? 0);
+  let tax = Number(
+    item.gst_rate ??
+      item.gstRate ??
+      item.tax_rate ??
+      item.taxRate ??
+      item.gst_percentage ??
+      item.tax_percentage ??
+      0
+  );
   if (tax === 0) {
     const gstItem = items.find(
-      (i) => i.gst_rate !== undefined || i.gstRate !== undefined
+      (i) =>
+        i.gst_rate !== undefined ||
+        i.gstRate !== undefined ||
+        i.tax_rate !== undefined ||
+        i.taxRate !== undefined
     );
     if (gstItem) {
-      tax = Number(gstItem.gst_rate ?? gstItem.gstRate ?? 0);
+      tax = Number(gstItem.gst_rate ?? gstItem.gstRate ?? gstItem.tax_rate ?? gstItem.taxRate ?? 0);
+    }
+  }
+  if (tax === 0 && consultationFee > 0) {
+    const rawTaxAmt = Number(item.gst_amount ?? item.gstAmount ?? item.tax_amount ?? item.taxAmount ?? 0);
+    if (rawTaxAmt > 0 && !Number.isNaN(rawTaxAmt)) {
+      tax = Math.round((rawTaxAmt / consultationFee) * 100 * 100) / 100;
     }
   }
 
@@ -1366,6 +1384,10 @@ export async function updateReceptionBill(
     discountAmount: discount,
     gst_rate: gstRate,
     gstRate: gstRate,
+    tax_rate: gstRate,
+    taxRate: gstRate,
+    gst_percentage: gstRate,
+    tax_percentage: gstRate,
     tax_amount: gstAmount,
     taxAmount: gstAmount,
     gst_amount: gstAmount,
@@ -1499,6 +1521,7 @@ export async function updateReceptionBill(
               unitPrice,
               gst_rate: rate,
               gstRate: rate,
+              tax_rate: rate,
               item_type: itemType,
               itemType,
             };
@@ -1511,6 +1534,7 @@ export async function updateReceptionBill(
               unitPrice: fee,
               gst_rate: rate,
               gstRate: rate,
+              tax_rate: rate,
               item_type: 'consultation',
               itemType: 'consultation',
             },
@@ -1534,13 +1558,18 @@ export async function updateReceptionBill(
       });
       currentSyncedBill = syncBillFromPayload(updateRes, currentSyncedBill || existingBill) || currentSyncedBill;
     } catch (updateErr: any) {
-      if (gstRate > 18 && updateErr?.status === 422) {
+      const errStatus = updateErr?.status ?? updateErr?.response?.status;
+      if (gstRate > 18 && errStatus === 422) {
         const clampedRate = 18;
         const clampedGstAmt = Math.max(0, Math.round(((fee * clampedRate) / 100) * 100) / 100);
         const clampedPayload = {
           ...updatePayload,
           gst_rate: clampedRate,
           gstRate: clampedRate,
+          tax_rate: clampedRate,
+          taxRate: clampedRate,
+          gst_percentage: clampedRate,
+          tax_percentage: clampedRate,
           tax_amount: clampedGstAmt,
           taxAmount: clampedGstAmt,
           gst_amount: clampedGstAmt,

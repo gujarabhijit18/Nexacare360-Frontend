@@ -5222,14 +5222,11 @@ export const getPharmacyDashboardSummaryApi = async (params = {}) =>
     const periodMap = {
       today: 'today',
       '7_days': '7_days',
-      '30_days': '30_days',
-      month_to_date: 'month_to_date',
       month: 'month',
-      '3_month': '3_month',
       overall: 'overall',
       custom: 'custom',
     };
-    const filterVal = periodMap[rawFilter] || rawFilter;
+    const filterVal = periodMap[rawFilter] || 'overall';
     const cleanParams = {
       filter: filterVal,
       ...(filterVal === 'custom' && params.start_date ? { start_date: String(params.start_date).trim() } : {}),
