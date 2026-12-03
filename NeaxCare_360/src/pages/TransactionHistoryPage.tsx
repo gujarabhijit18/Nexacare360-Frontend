@@ -3756,7 +3756,12 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 variant="highlight"
                                                 fullWidth
                                             />
-                                            <DetailViewField label="Event Type" value={selectedEntry.rawEventType || selectedEntry.eventType} />
+                                            <DetailViewField
+                                                label="Event Type"
+                                                value={selectedEntry.eventType || String(selectedEntry.rawEventType || '—').replace(/_/g, ' ')}
+                                                fullWidth
+                                                className="[&>span:last-child]:whitespace-nowrap"
+                                            />
                                             <DetailViewField
                                                 label="Status"
                                                 value={selectedEntry.rawStatus || selectedEntry.status}
