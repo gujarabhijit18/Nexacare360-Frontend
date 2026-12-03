@@ -28,7 +28,7 @@ import {
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import type { LabTest, LabOrder } from '@/api/api';
-import { mapApiAppointmentToFrontend, buildAppointmentNameLookups } from '@/data/appointments';
+import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
@@ -421,7 +421,6 @@ export function LabTestOrderManagementPage() {
           rawList.push(...rawToday);
         }
 
-        const lookups = buildAppointmentNameLookups([], doctorsList);
         const map = new Map<string, any>();
         rawList.forEach((item: any) => {
           if (item) {
