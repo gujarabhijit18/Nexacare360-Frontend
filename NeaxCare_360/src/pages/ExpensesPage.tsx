@@ -3297,7 +3297,7 @@ return (
                                             key={idx}
                                             title={`${monthName} ${month.year}`}
                                             value={formatCurrency(month.total_amount)}
-                                            hint={`${month.count} ${month.count === 1 ? 'record' : 'records'}`}
+                                            hint={`${month.count} ${month.count === 1 ? t('expensesPage.common.record', 'record') : t('expensesPage.common.records', 'records')}`}
                                             icon={Calendar}
                                             color={cardColor}
                                         />
@@ -3305,7 +3305,7 @@ return (
                                 })}
                                 {expensesSummary.monthly_summary.length === 0 && (
                                     <div className="col-span-full p-4 rounded-xl border border-dashed border-neutral-200 bg-white text-center text-xs text-neutral-400 italic">
-                                        No monthly summary data available
+                                        {t('expensesPage.dashboard.noMonthlySummary', 'No monthly summary data available')}
                                     </div>
                                 )}
                             </div>
@@ -3319,7 +3319,7 @@ return (
                                 <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-neutral-100">
                                     <h3 className="text-sm font-semibold text-neutral-800 flex items-center gap-2">
                                         <List size={16} className="text-indigo-500" />
-                                        Expenses by Category
+                                        {t('expensesPage.dashboard.expensesByCategory', 'Expenses by Category')}
                                     </h3>
                                     {sortedCategories.length > 0 && (
                                         <button
@@ -3327,7 +3327,7 @@ return (
                                             onClick={() => setActiveTab('categories')}
                                             className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
                                         >
-                                            View All ({sortedCategories.length})
+                                            {t('expensesPage.dashboard.viewAll', 'View All ({{count}})', { count: sortedCategories.length })}
                                         </button>
                                     )}
                                 </div>
@@ -3342,7 +3342,7 @@ return (
                                                     {cat.name}
                                                 </p>
                                                 <p className="text-xs text-neutral-500 font-medium">
-                                                    {cat.count} {cat.count === 1 ? 'record' : 'records'}
+                                                    {cat.count} {cat.count === 1 ? t('expensesPage.common.record', 'record') : t('expensesPage.common.records', 'records')}
                                                 </p>
                                             </div>
                                             <p className="text-sm font-bold text-neutral-900 shrink-0 font-mono">
@@ -3352,7 +3352,7 @@ return (
                                     ))}
                                     {sortedCategories.length === 0 && (
                                         <p className="text-xs text-neutral-500 italic text-center py-6">
-                                            No category data
+                                            {t('expensesPage.dashboard.noCategoryData', 'No category data')}
                                         </p>
                                     )}
                                 </div>
@@ -3363,7 +3363,7 @@ return (
                                 <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-neutral-100">
                                     <h3 className="text-sm font-semibold text-neutral-800 flex items-center gap-2">
                                         <Building size={16} className="text-indigo-500" />
-                                        Expenses by Vendor
+                                        {t('expensesPage.dashboard.expensesByVendor', 'Expenses by Vendor')}
                                     </h3>
                                     {sortedVendors.length > 0 && (
                                         <button
@@ -3371,7 +3371,7 @@ return (
                                             onClick={() => setActiveTab('vendors')}
                                             className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
                                         >
-                                            View All ({sortedVendors.length})
+                                            {t('expensesPage.dashboard.viewAll', 'View All ({{count}})', { count: sortedVendors.length })}
                                         </button>
                                     )}
                                 </div>
@@ -3386,7 +3386,7 @@ return (
                                                     {ven.name}
                                                 </p>
                                                 <p className="text-xs text-neutral-500 font-medium">
-                                                    {ven.count} {ven.count === 1 ? 'record' : 'records'}
+                                                    {ven.count} {ven.count === 1 ? t('expensesPage.common.record', 'record') : t('expensesPage.common.records', 'records')}
                                                 </p>
                                             </div>
                                             <p className="text-sm font-bold text-neutral-900 shrink-0 font-mono">
@@ -3396,7 +3396,7 @@ return (
                                     ))}
                                     {sortedVendors.length === 0 && (
                                         <p className="text-xs text-neutral-500 italic text-center py-6">
-                                            No vendor data
+                                            {t('expensesPage.dashboard.noVendorData', 'No vendor data')}
                                         </p>
                                     )}
                                 </div>
@@ -3423,7 +3423,7 @@ return (
                             />
                         </div>
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Category</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">{t('expensesPage.filters.category', 'Category')}</span>
                             <select
                                 value={categoryFilter}
                                 onChange={(e) => {
@@ -3432,12 +3432,12 @@ return (
                                 }}
                                 className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
-                                <option value="All">All Categories</option>
+                                <option value="All">{t('expensesPage.filters.allCategories', 'All Categories')}</option>
                                 {allCategories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                             </select>
                         </div>
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Status</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">{t('expensesPage.filters.status', 'Status')}</span>
                             <select
                                 value={statusFilter}
                                 onChange={(e) => {
@@ -3446,10 +3446,10 @@ return (
                                 }}
                                 className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
-                                <option value="All">All Statuses</option>
-                                <option value="Paid">Paid</option>
-                                <option value="Pending">Pending</option>
-                                <option value="Cancelled">Cancelled</option>
+                                <option value="All">{t('expensesPage.filters.allStatuses', 'All Statuses')}</option>
+                                <option value="Paid">{t('expensesPage.common.paid', 'Paid')}</option>
+                                <option value="Pending">{t('expensesPage.common.pending', 'Pending')}</option>
+                                <option value="Cancelled">{t('expensesPage.common.cancelled', 'Cancelled')}</option>
                             </select>
                         </div>
                     </div>
@@ -3574,20 +3574,20 @@ return (
             {activeTab === 'categories' && (
                 <motion.div key="categories" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
                     <div className="flex justify-between items-center mb-5">
-                        <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Expense Categories</h3>
+                        <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('expensesPage.categories.title', 'Expense Categories')}</h3>
                         <div className="flex items-center gap-3">
                             <div className="flex items-center bg-neutral-100 p-1 rounded-lg border border-neutral-200">
                                 <button
                                     onClick={() => setCategoryViewMode('list')}
                                     className={`p-1.5 rounded-md transition-all ${categoryViewMode === 'list' ? 'bg-white shadow-sm text-indigo-600' : 'text-neutral-500 hover:text-neutral-700'}`}
-                                    title="List View"
+                                    title={t('expensesPage.categories.listView', 'List View')}
                                 >
                                     <List size={14} />
                                 </button>
                                 <button
                                     onClick={() => setCategoryViewMode('grid')}
                                     className={`p-1.5 rounded-md transition-all ${categoryViewMode === 'grid' ? 'bg-white shadow-sm text-indigo-600' : 'text-neutral-500 hover:text-neutral-700'}`}
-                                    title="Grid View"
+                                    title={t('expensesPage.categories.gridView', 'Grid View')}
                                 >
                                     <LayoutGrid size={14} />
                                 </button>
@@ -3596,7 +3596,7 @@ return (
                                 onClick={() => setShowCategoryModal(true)}
                                 className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                             >
-                                <Plus size={14} /> Add Category
+                                <Plus size={14} /> {t('expensesPage.categories.addCategory', 'Add Category')}
                             </button>
                         </div>
                     </div>
@@ -3606,7 +3606,7 @@ return (
                             <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                             <input
                                 type="text"
-                                placeholder="Search categories by name..."
+                                placeholder={t('expensesPage.categories.searchPlaceholder', 'Search categories by name...')}
                                 value={categoriesSearchQuery}
                                 onChange={(e) => {
                                     setCategoriesSearchQuery(e.target.value);
@@ -3616,7 +3616,7 @@ return (
                             />
                         </div>
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Status</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">{t('expensesPage.filters.status', 'Status')}</span>
                             <select
                                 value={categoriesStatusFilter}
                                 onChange={(e) => {
@@ -3625,16 +3625,16 @@ return (
                                 }}
                                 className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
-                                <option value="All">All Statuses</option>
-                                <option value="Active">Active</option>
-                                <option value="Inactive">Inactive</option>
+                                <option value="All">{t('expensesPage.filters.allStatuses', 'All Statuses')}</option>
+                                <option value="Active">{t('expensesPage.common.active', 'Active')}</option>
+                                <option value="Inactive">{t('expensesPage.common.inactive', 'Inactive')}</option>
                             </select>
                         </div>
                     </div>
                     {loadingMetadata ? (
                         <div className="flex flex-col items-center justify-center py-12 space-y-3">
                             <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-                            <p className="text-xs text-neutral-500 font-medium">Loading categories...</p>
+                            <p className="text-xs text-neutral-500 font-medium">{t('expensesPage.categories.loading', 'Loading categories...')}</p>
                         </div>
                     ) : (
                         <>
@@ -3693,7 +3693,7 @@ return (
                                     ))}
                                     {filteredCategories.length === 0 && (
                                         <div className="col-span-full py-12 text-center text-neutral-500 italic bg-white border border-neutral-200 rounded-2xl shadow-sm">
-                                            No expense categories found matching your filters.
+                                            {t('expensesPage.categories.noCategories', 'No expense categories found matching your filters.')}
                                         </div>
                                     )}
                                 </div>
@@ -3703,11 +3703,11 @@ return (
                                         <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                                             <thead>
                                                 <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                                    <th className="py-3 px-3">SR. NO.</th>
-                                                    <th className="py-3 px-3">Name</th>
-                                                    <th className="py-3 px-3">Description</th>
-                                                    <th className="py-3 px-3">Status</th>
-                                                    <th className="py-3 px-3 text-right">Actions</th>
+                                                    <th className="py-3 px-3">{t('expensesPage.table.srNo', 'SR. NO.')}</th>
+                                                    <th className="py-3 px-3">{t('expensesPage.categories.name', 'Name')}</th>
+                                                    <th className="py-3 px-3">{t('expensesPage.categories.description', 'Description')}</th>
+                                                    <th className="py-3 px-3">{t('expensesPage.table.status', 'Status')}</th>
+                                                    <th className="py-3 px-3 text-right">{t('expensesPage.table.actions', 'Actions')}</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-neutral-100">
@@ -3801,20 +3801,20 @@ return (
                             onClick={() => setVendorSubTab('vendors')}
                             className={`flex-1 md:flex-initial px-6 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${vendorSubTab === 'vendors' ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50' : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'}`}
                         >
-                            Vendors
+                            {t('expensesPage.vendors.subTabVendors', 'Vendors')}
                         </button>
                         <button
                             onClick={() => setVendorSubTab('payments')}
                             className={`flex-1 md:flex-initial px-6 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${vendorSubTab === 'payments' ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50' : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'}`}
                         >
-                            Vendor Payments
+                            {t('expensesPage.vendors.subTabPayments', 'Vendor Payments')}
                         </button>
                     </div>
 
                     {vendorSubTab === 'vendors' && (
                         <motion.div key="sub-vendors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
                             <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-                                <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Vendor Management</h3>
+                                <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('expensesPage.vendors.vendorManagement', 'Vendor Management')}</h3>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <input
                                         ref={vendorBulkUploadInputRef}
@@ -3833,9 +3833,9 @@ return (
                                             }}
                                             className="bg-white border border-neutral-200 rounded-lg px-3 py-2 text-xs font-medium text-neutral-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
                                         >
-                                            <option value="All">All Types</option>
-                                            <option value="expenses">Expense</option>
-                                            <option value="inventory">Inventory</option>
+                                            <option value="All">{t('expensesPage.filters.allTypes', 'All Types')}</option>
+                                            <option value="expenses">{t('expensesPage.filters.expense', 'Expense')}</option>
+                                            <option value="inventory">{t('expensesPage.filters.inventory', 'Inventory')}</option>
                                         </select>
                                     </div>
                                     <div className="flex items-center bg-neutral-100 p-1 rounded-lg border border-neutral-200">
@@ -3865,7 +3865,7 @@ return (
                                         ) : (
                                             <Download size={14} className="mr-1 shrink-0" />
                                         )}
-                                        Template
+                                        {t('expensesPage.template', 'Template')}
                                     </button>
                                     <button
                                         type="button"
@@ -3878,7 +3878,7 @@ return (
                                         ) : (
                                             <Upload size={14} className="mr-1 shrink-0" />
                                         )}
-                                        Bulk Upload
+                                        {t('expensesPage.bulkUpload', 'Bulk Upload')}
                                     </button>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
@@ -3892,7 +3892,7 @@ return (
                                                 ) : (
                                                     <Download size={14} className="shrink-0" />
                                                 )}
-                                                <span>Export</span>
+                                                <span>{t('expensesPage.export', 'Export')}</span>
                                                 <ChevronDown size={13} className="text-neutral-400" />
                                             </button>
                                         </DropdownMenuTrigger>
@@ -3919,7 +3919,7 @@ return (
                                         onClick={() => setShowVendorModal(true)}
                                         className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                                     >
-                                        <Plus size={14} /> Add Vendor
+                                        <Plus size={14} /> {t('expensesPage.vendors.addVendor', 'Add Vendor')}
                                     </button>
                                 </div>
                             </div>
@@ -3978,7 +3978,7 @@ return (
                                                         </button>
                                                     </div>
                                                     <div className="flex flex-col items-end">
-                                                        <span className="text-[10px] font-bold text-neutral-500 uppercase leading-none mb-1">Total Paid</span>
+                                                        <span className="text-[10px] font-bold text-neutral-500 uppercase leading-none mb-1">{t('expensesPage.vendors.totalPaid', 'Total Paid')}</span>
                                                         <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid)}</span>
                                                     </div>
                                                 </div>
@@ -3991,12 +3991,12 @@ return (
                                             <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                                                 <thead>
                                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                                        <th className="py-3 px-3">SR. NO.</th>
-                                                        <th className="py-3 px-3">Name</th>
-                                                        <th className="py-3 px-3">Contact</th>
-                                                        <th className="py-3 px-3">Status</th>
-                                                        <th className="py-3 px-3 text-right">Total Paid</th>
-                                                        <th className="py-3 px-3 text-right">Actions</th>
+                                                        <th className="py-3 px-3">{t('expensesPage.table.srNo', 'SR. NO.')}</th>
+                                                        <th className="py-3 px-3">{t('expensesPage.vendors.name', 'Name')}</th>
+                                                        <th className="py-3 px-3">{t('expensesPage.vendors.contact', 'Contact')}</th>
+                                                        <th className="py-3 px-3">{t('expensesPage.table.status', 'Status')}</th>
+                                                        <th className="py-3 px-3 text-right">{t('expensesPage.vendors.totalPaid', 'Total Paid')}</th>
+                                                        <th className="py-3 px-3 text-right">{t('expensesPage.table.actions', 'Actions')}</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-neutral-100">
@@ -4048,7 +4048,7 @@ return (
                                                     })}
                                                     {vendors.length === 0 && (
                                                         <tr>
-                                                            <td colSpan={6} className="py-8 text-center text-neutral-500 italic">No vendors found.</td>
+                                                            <td colSpan={6} className="py-8 text-center text-neutral-500 italic">{t('expensesPage.vendors.noVendors', 'No vendors found.')}</td>
                                                         </tr>
                                                     )}
                                                 </tbody>
@@ -4075,7 +4075,7 @@ return (
                     {vendorSubTab === 'payments' && (
                         <motion.div key="sub-payments" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                             <div className="flex justify-between items-center">
-                                <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Payment Records</h3>
+                                <h3 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('expensesPage.vendors.paymentRecords', 'Payment Records')}</h3>
                                 <button
                                     onClick={() => {
                                         setEditingPayment(null);
@@ -4089,7 +4089,7 @@ return (
                                     }}
                                     className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                                 >
-                                    <Plus size={14} /> Record Payment
+                                    <Plus size={14} /> {t('expensesPage.vendors.recordPayment', 'Record Payment')}
                                 </button>
                             </div>
                             <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
@@ -4097,13 +4097,13 @@ return (
                                     <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                         <thead>
                                             <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                                <th className="py-3 px-3">SR. NO.</th>
-                                                <th className="py-3 px-3">Payment ID</th>
-                                                <th className="py-3 px-3">Vendor</th>
-                                                <th className="py-3 px-3">Amount</th>
-                                                <th className="py-3 px-3">Date</th>
-                                                <th className="py-3 px-3">Status</th>
-                                                <th className="py-3 px-3 text-right">Actions</th>
+                                                <th className="py-3 px-3">{t('expensesPage.table.srNo', 'SR. NO.')}</th>
+                                                <th className="py-3 px-3">{t('expensesPage.vendors.paymentId', 'Payment ID')}</th>
+                                                <th className="py-3 px-3">{t('expensesPage.table.vendor', 'Vendor')}</th>
+                                                <th className="py-3 px-3">{t('expensesPage.table.amount', 'Amount')}</th>
+                                                <th className="py-3 px-3">{t('expensesPage.table.date', 'Date')}</th>
+                                                <th className="py-3 px-3">{t('expensesPage.table.status', 'Status')}</th>
+                                                <th className="py-3 px-3 text-right">{t('expensesPage.table.actions', 'Actions')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-neutral-100">
@@ -4112,7 +4112,7 @@ return (
                                                     <td colSpan={7} className="py-12 text-center">
                                                         <div className="flex flex-col items-center justify-center space-y-2">
                                                             <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
-                                                            <span className="text-xs text-neutral-500 font-medium">Loading payments...</span>
+                                                            <span className="text-xs text-neutral-500 font-medium">{t('expensesPage.vendors.loadingPayments', 'Loading payments...')}</span>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -4175,7 +4175,7 @@ return (
                                                     })}
                                                     {vendorPayments.length === 0 && (
                                                         <tr>
-                                                            <td colSpan={7} className="py-8 text-center text-neutral-500 italic">No vendor payments recorded.</td>
+                                                            <td colSpan={7} className="py-8 text-center text-neutral-500 italic">{t('expensesPage.vendors.noPayments', 'No vendor payments recorded.')}</td>
                                                         </tr>
                                                     )}
                                                 </>
@@ -4206,7 +4206,7 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        {editingExpense ? 'Edit Expense' : 'Record Expense'}
+                        {editingExpense ? t('expensesPage.form.editExpense', 'Edit Expense') : t('expensesPage.recordExpense', 'Record Expense')}
                     </SheetTitle>
                     <SheetCloseButton />
                 </SheetHeader>
@@ -4214,21 +4214,21 @@ return (
                     <form onSubmit={handleRecordExpense} className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Amount ($)</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.form.amount', 'Amount (₹)')}</label>
                                 <input type="number" required min="0.01" step="0.01" value={newExpAmount} onChange={e => setNewExpAmount(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono" />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Date</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.form.date', 'Date')}</label>
                                 <input type="date" required value={newExpDate} onChange={e => setNewExpDate(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Category</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.form.category', 'Category')}</label>
                                 {dropdownCategories.length === 0 ? (
                                     <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight flex items-start gap-1">
                                         <AlertCircle size={12} className="shrink-0 mt-0.5" />
-                                        <span>No categories found. Please create expense category first.</span>
+                                        <span>{t('expensesPage.form.noCategoriesWarning', 'No categories found. Please create expense category first.')}</span>
                                     </div>
                                 ) : (
                                     <select
@@ -4245,22 +4245,22 @@ return (
                                 )}
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Status</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.form.status', 'Status')}</label>
                                 <select value={newExpStatus} onChange={e => setNewExpStatus(e.target.value as 'Paid' | 'Pending')} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                    <option value="Paid">Paid</option>
-                                    <option value="Pending">Pending</option>
+                                    <option value="Paid">{t('expensesPage.common.paid', 'Paid')}</option>
+                                    <option value="Pending">{t('expensesPage.common.pending', 'Pending')}</option>
                                 </select>
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] uppercase font-bold text-neutral-400">Vendor (Optional)</label>
+                            <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.form.vendorOptional', 'Vendor (Optional)')}</label>
                             <select value={newExpVendor} onChange={e => setNewExpVendor(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                <option value="">No vendor / Direct</option>
+                                <option value="">{t('expensesPage.form.noVendorDirect', 'No vendor / Direct')}</option>
                                 {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] uppercase font-bold text-neutral-400">Description</label>
+                            <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.form.description', 'Description')}</label>
                             <textarea required rows={2} value={newExpDesc} onChange={e => setNewExpDesc(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                         </div>
                         <div className="pt-2 flex gap-3">
@@ -4270,7 +4270,7 @@ return (
                                 onClick={handleCloseExpenseModal}
                                 className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-neutral-700 font-bold text-xs hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                Cancel
+                                {t('expensesPage.common.cancel', 'Cancel')}
                             </button>
                             <button
                                 type="submit"
@@ -4280,10 +4280,10 @@ return (
                                 {submittingExpense ? (
                                     <>
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        Saving...
+                                        {t('expensesPage.common.saving', 'Saving...')}
                                     </>
                                 ) : (
-                                    'Save Expense'
+                                    t('expensesPage.form.saveExpense', 'Save Expense')
                                 )}
                             </button>
                         </div>
@@ -4296,7 +4296,7 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono block">Expense Details</span>
+                        <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono block">{t('expensesPage.form.expenseDetails', 'Expense Details')}</span>
                         <span className="flex items-center gap-2">
                             {selectedExpense?.id}
                             {loadingDetail && <Loader2 className="animate-spin text-indigo-600 h-4.5 w-4.5" />}
@@ -4308,32 +4308,32 @@ return (
                     {loadingDetail ? (
                         <div className="flex flex-col items-center justify-center py-12 space-y-3">
                             <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-                            <p className="text-xs text-neutral-500 font-medium">Loading details...</p>
+                            <p className="text-xs text-neutral-500 font-medium">{t('expensesPage.common.loadingDetails', 'Loading details...')}</p>
                         </div>
                     ) : selectedExpense ? (
                         <DetailViewBody showClose={false}>
                             <DetailViewGrid>
-                                <DetailViewField label="Total Amount" value={formatCurrency(selectedExpense.amount)} variant="highlight" fullWidth />
+                                <DetailViewField label={t('expensesPage.form.totalAmount', 'Total Amount')} value={formatCurrency(selectedExpense.amount)} variant="highlight" fullWidth />
                                 <DetailViewField
-                                    label="Status"
+                                    label={t('expensesPage.table.status', 'Status')}
                                     value={selectedExpense.status}
                                     variant="badge"
                                     badgeActive={selectedExpense.status === 'Paid'}
                                 />
-                                <DetailViewField label="Date" value={selectedExpense.date} variant="mono" />
-                                <DetailViewField label="Category" value={selectedExpense.category} />
-                                <DetailViewField label="Vendor" value={selectedExpense.vendor || 'N/A'} />
+                                <DetailViewField label={t('expensesPage.table.date', 'Date')} value={selectedExpense.date} variant="mono" />
+                                <DetailViewField label={t('expensesPage.table.category', 'Category')} value={selectedExpense.category} />
+                                <DetailViewField label={t('expensesPage.table.vendor', 'Vendor')} value={selectedExpense.vendor || 'N/A'} />
                                 {selectedExpense._offlineSyncStatus && (
                                     <DetailViewField
-                                        label="Sync Status"
-                                        value={selectedExpense._offlineSyncStatus === 'failed' ? 'Sync Failed' : 'Pending Sync'}
+                                        label={t('expensesPage.form.syncStatus', 'Sync Status')}
+                                        value={selectedExpense._offlineSyncStatus === 'failed' ? t('expensesPage.common.syncFailed', 'Sync Failed') : t('expensesPage.common.pendingSync', 'Pending Sync')}
                                         variant="badge"
                                         badgeActive={false}
                                     />
                                 )}
                             </DetailViewGrid>
                             <div className="space-y-1">
-                                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Description</span>
+                                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">{t('expensesPage.form.description', 'Description')}</span>
                                 <p className="text-sm text-neutral-800 bg-neutral-50 p-3 rounded-lg border border-neutral-100"><ExpandableText text={selectedExpense.description} maxLength={100} /></p>
                             </div>
                         </DetailViewBody>
@@ -4346,7 +4346,7 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        {editingCategory ? 'Edit Category' : 'Add Category'}
+                        {editingCategory ? t('expensesPage.categories.editCategory', 'Edit Category') : t('expensesPage.categories.addCategory', 'Add Category')}
                     </SheetTitle>
                     <SheetCloseButton />
                 </SheetHeader>
@@ -4355,23 +4355,23 @@ return (
                         {loadingCatDetail ? (
                             <div className="flex flex-col items-center justify-center py-10 space-y-2">
                                 <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
-                                <span className="text-xs text-neutral-500 font-semibold">Loading category details...</span>
+                                <span className="text-xs text-neutral-500 font-semibold">{t('expensesPage.categories.loadingDetails', 'Loading category details...')}</span>
                             </div>
                         ) : (
                             <>
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-neutral-400">Category Name</label>
+                                    <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.categories.categoryName', 'Category Name')}</label>
                                     <input type="text" required value={newCatName} onChange={e => setNewCatName(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-neutral-400">Description</label>
+                                    <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.categories.description', 'Description')}</label>
                                     <textarea rows={2} required value={newCatDesc} onChange={e => setNewCatDesc(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                                 {editingCategory && (
                                     <div className="flex items-center justify-between pt-2">
                                         <div className="space-y-0.5">
-                                            <label className="text-[10px] uppercase font-bold text-neutral-400">Status</label>
-                                            <p className="text-xs text-neutral-500 font-medium">{newCatStatus ? 'Active' : 'Inactive'}</p>
+                                            <label className="text-[10px] uppercase font-bold text-neutral-400">{t('expensesPage.table.status', 'Status')}</label>
+                                            <p className="text-xs text-neutral-500 font-medium">{newCatStatus ? t('expensesPage.common.active', 'Active') : t('expensesPage.common.inactive', 'Inactive')}</p>
                                         </div>
                                         <button
                                             type="button"
@@ -4391,7 +4391,7 @@ return (
                                 onClick={handleCloseCategoryModal}
                                 className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-neutral-700 font-bold text-xs hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             >
-                                Cancel
+                                {t('expensesPage.common.cancel', 'Cancel')}
                             </button>
                             <button
                                 type="submit"
@@ -4401,10 +4401,10 @@ return (
                                 {submittingCategory ? (
                                     <>
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        Saving...
+                                        {t('expensesPage.common.saving', 'Saving...')}
                                     </>
                                 ) : (
-                                    editingCategory ? 'Save Changes' : 'Add Category'
+                                    editingCategory ? t('expensesPage.common.saveChanges', 'Save Changes') : t('expensesPage.categories.addCategory', 'Add Category')
                                 )}
                             </button>
                         </div>
@@ -4417,7 +4417,7 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        View Category
+                        {t('expensesPage.categories.viewCategory', 'View Category')}
                     </SheetTitle>
                     <SheetCloseButton />
                 </SheetHeader>
@@ -4511,7 +4511,7 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        {editingVendor ? 'Edit Vendor' : 'Add Vendor'}
+                        {editingVendor ? t('expensesPage.vendors.editVendor', 'Edit Vendor') : t('expensesPage.vendors.addVendor', 'Add Vendor')}
                     </SheetTitle>
                     <SheetCloseButton />
                 </SheetHeader>
@@ -4519,30 +4519,30 @@ return (
                     <form onSubmit={handleSaveVendor} className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Vendor Name</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.vendorName', 'Vendor Name')}</label>
                                 <input type="text" required value={newVenName} onChange={e => setNewVenName(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Vendor Type</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.vendorType', 'Vendor Type')}</label>
                                 <select required value={newVenType} onChange={e => setNewVenType(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                    <option value="expenses">Expense</option>
-                                    <option value="inventory">Inventory</option>
+                                    <option value="expenses">{t('expensesPage.filters.expense', 'Expense')}</option>
+                                    <option value="inventory">{t('expensesPage.filters.inventory', 'Inventory')}</option>
                                 </select>
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Contact Person</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.contactPerson', 'Contact Person')}</label>
                                 <input type="text" required value={newVenContactPerson} onChange={e => setNewVenContactPerson(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Service Type</label>
-                                <input type="text" required placeholder="e.g. Utilities, Maintenance" value={newVenServiceType} onChange={e => setNewVenServiceType(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.serviceType', 'Service Type')}</label>
+                                <input type="text" required placeholder={t('expensesPage.vendors.serviceTypePlaceholder', 'e.g. Utilities, Maintenance')} value={newVenServiceType} onChange={e => setNewVenServiceType(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Phone</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.phone', 'Phone')}</label>
                                 <input
                                     type="tel"
                                     inputMode="numeric"
@@ -4560,31 +4560,31 @@ return (
                                 {venPhoneError && <p className="text-[10px] text-rose-500 font-medium mt-0.5">{venPhoneError}</p>}
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Email</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.email', 'Email')}</label>
                                 <input type="email" required value={newVenEmail} onChange={e => setNewVenEmail(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">GST Number</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.gstNumber', 'GST Number')}</label>
                                 <input type="text" required value={newVenGst} onChange={e => { const v = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 15); setNewVenGst(v); if (venGstError) setVenGstError(null); }} maxLength={15} placeholder="e.g. 22AAAAA0000A1Z5" className={`w-full bg-white border rounded-xl px-3 py-2 text-xs focus:outline-none ${venGstError ? 'border-rose-400 focus:border-rose-500' : 'border-neutral-200 focus:border-indigo-500'}`} />
                                 {venGstError && <p className="text-[10px] text-rose-500 font-medium mt-0.5">{venGstError}</p>}
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Address</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.address', 'Address')}</label>
                                 <input type="text" required value={newVenAddress} onChange={e => setNewVenAddress(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
                         </div>
                         {editingVendor && (
                             <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-neutral-400">Status</label>
+                                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.table.status', 'Status')}</label>
                                 <select
                                     value={newVenStatus ? 'Active' : 'Inactive'}
                                     onChange={e => setNewVenStatus(e.target.value === 'Active')}
                                     className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-medium text-neutral-800"
                                 >
-                                    <option value="Active">Active</option>
-                                    <option value="Inactive">Inactive</option>
+                                    <option value="Active">{t('expensesPage.common.active', 'Active')}</option>
+                                    <option value="Inactive">{t('expensesPage.common.inactive', 'Inactive')}</option>
                                 </select>
                             </div>
                         )}
@@ -4595,7 +4595,7 @@ return (
                                 onClick={handleCloseVendorModal}
                                 className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-neutral-700 font-bold text-xs hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             >
-                                Cancel
+                                {t('expensesPage.common.cancel', 'Cancel')}
                             </button>
                             <button
                                 type="submit"
@@ -4605,10 +4605,10 @@ return (
                                 {submittingVendor || loadingEditVendor ? (
                                     <>
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        Saving...
+                                        {t('expensesPage.common.saving', 'Saving...')}
                                     </>
                                 ) : (
-                                    editingVendor ? 'Save Changes' : 'Add Vendor'
+                                    editingVendor ? t('expensesPage.common.saveChanges', 'Save Changes') : t('expensesPage.vendors.addVendor', 'Add Vendor')
                                 )}
                             </button>
                         </div>
@@ -4621,7 +4621,7 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono block">Payment Details</span>
+                        <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono block">{t('expensesPage.vendors.paymentDetails', 'Payment Details')}</span>
                         <span className="flex items-center gap-2">
                             {selectedPayment?.id}
                             {loadingPaymentDetail && <Loader2 className="animate-spin text-indigo-600 h-4.5 w-4.5" />}
@@ -4633,28 +4633,28 @@ return (
                     {loadingPaymentDetail ? (
                         <div className="flex flex-col items-center justify-center py-12 space-y-3">
                             <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-                            <p className="text-xs text-neutral-500 font-medium">Loading details...</p>
+                            <p className="text-xs text-neutral-500 font-medium">{t('expensesPage.common.loadingDetails', 'Loading details...')}</p>
                         </div>
                     ) : selectedPayment ? (
                         <DetailViewBody showClose={false}>
                             <DetailViewGrid>
-                                <DetailViewField label="Total Amount" value={formatCurrency(selectedPayment.amount)} variant="highlight" fullWidth />
+                                <DetailViewField label={t('expensesPage.form.totalAmount', 'Total Amount')} value={formatCurrency(selectedPayment.amount)} variant="highlight" fullWidth />
                                 <DetailViewField
-                                    label="Status"
+                                    label={t('expensesPage.table.status', 'Status')}
                                     value={selectedPayment.status}
                                     variant="badge"
                                     badgeActive={selectedPayment.status === 'Paid'}
                                 />
-                                <DetailViewField label="Date" value={selectedPayment.date} variant="mono" />
-                                <DetailViewField label="Vendor" value={selectedPayment.vendor} />
+                                <DetailViewField label={t('expensesPage.table.date', 'Date')} value={selectedPayment.date} variant="mono" />
+                                <DetailViewField label={t('expensesPage.vendors.vendor', 'Vendor')} value={selectedPayment.vendor} />
                                 {selectedPayment.paymentMethod && (
-                                    <DetailViewField label="Payment Method" value={selectedPayment.paymentMethod} />
+                                    <DetailViewField label={t('expensesPage.vendors.paymentMethod', 'Payment Method')} value={selectedPayment.paymentMethod} />
                                 )}
                                 {selectedPayment.expenseRef && (
-                                    <DetailViewField label="Expense Ref" value={selectedPayment.expenseRef} variant="highlight" />
+                                    <DetailViewField label={t('expensesPage.vendors.expenseRef', 'Expense Ref')} value={selectedPayment.expenseRef} variant="highlight" />
                                 )}
                                 {selectedPayment.createdAt && (
-                                    <DetailViewField label="Created At" value={formatDetailDate(selectedPayment.createdAt)} variant="mono" fullWidth />
+                                    <DetailViewField label={t('expensesPage.vendors.createdAt', 'Created At')} value={formatDetailDate(selectedPayment.createdAt)} variant="mono" fullWidth />
                                 )}
                             </DetailViewGrid>
                         </DetailViewBody>
@@ -4667,28 +4667,28 @@ return (
             <SheetContent>
                 <SheetHeader>
                     <SheetTitle>
-                        {editingPayment ? 'Edit Vendor Payment' : 'Record Vendor Payment'}
+                        {editingPayment ? t('expensesPage.vendors.editPayment', 'Edit Vendor Payment') : t('expensesPage.vendors.recordPaymentTitle', 'Record Vendor Payment')}
                     </SheetTitle>
                     <SheetCloseButton />
                 </SheetHeader>
                 <SheetBody>
                     <form onSubmit={handleSavePayment} className="space-y-4">
                         <div className="space-y-1">
-                            <label className="text-[9px] uppercase font-bold text-neutral-400">Vendor</label>
+                            <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.vendor', 'Vendor')}</label>
                             <select value={paymentVendor} onChange={e => { setPaymentVendor(e.target.value); setPaymentExpenseId(''); }} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                <option value="">Select Vendor</option>
+                                <option value="">{t('expensesPage.vendors.selectVendor', 'Select Vendor')}</option>
                                 {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] uppercase font-bold text-neutral-400">Related Expense</label>
+                            <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.relatedExpense', 'Related Expense')}</label>
                             {!paymentVendor ? (
                                 <div className="text-[10px] text-amber-600 bg-amber-50 border border-amber-100 rounded-xl p-2 font-semibold leading-tight">
-                                    Please select a vendor first.
+                                    {t('expensesPage.vendors.selectVendorFirst', 'Please select a vendor first.')}
                                 </div>
                             ) : vendorFilteredExpenses.length === 0 ? (
                                 <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight">
-                                    No expenses found for this vendor.
+                                    {t('expensesPage.vendors.noExpensesForVendor', 'No expenses found for this vendor.')}
                                 </div>
                             ) : (
                                 <select
@@ -4704,7 +4704,7 @@ return (
                                     className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
                                     required
                                 >
-                                    <option value="">Select Expense</option>
+                                    <option value="">{t('expensesPage.vendors.selectExpense', 'Select Expense')}</option>
                                     {vendorFilteredExpenses.map(exp => (
                                         <option key={exp.id} value={exp.id}>
                                             {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
@@ -4714,11 +4714,11 @@ return (
                             )}
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] uppercase font-bold text-neutral-400">Payment Date</label>
+                            <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.paymentDate', 'Payment Date')}</label>
                             <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2.5 text-xs text-neutral-800 font-medium focus:outline-none focus:border-indigo-500" />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] uppercase font-bold text-neutral-400">Payment Method</label>
+                            <label className="text-[9px] uppercase font-bold text-neutral-400">{t('expensesPage.vendors.paymentMethod', 'Payment Method')}</label>
                             <select
                                 value={normalizeVendorPaymentMethod(paymentMethod)}
                                 onChange={e => setPaymentMethod(e.target.value)}
@@ -4736,7 +4736,7 @@ return (
                             </select>
                         </div>
                         <div className="pt-2 flex gap-3">
-                            <button type="button" onClick={() => setShowPaymentModal(false)} className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-neutral-700 font-bold text-xs hover:bg-neutral-100">Cancel</button>
+                            <button type="button" onClick={() => setShowPaymentModal(false)} className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-neutral-700 font-bold text-xs hover:bg-neutral-100">{t('expensesPage.common.cancel', 'Cancel')}</button>
                             <button
                                 type="submit"
                                 disabled={submittingPayment}
@@ -4745,10 +4745,10 @@ return (
                                 {submittingPayment ? (
                                     <>
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        Saving...
+                                        {t('expensesPage.common.saving', 'Saving...')}
                                     </>
                                 ) : (
-                                    'Save Payment'
+                                    t('expensesPage.vendors.savePayment', 'Save Payment')
                                 )}
                             </button>
                         </div>
