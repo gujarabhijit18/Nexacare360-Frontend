@@ -1857,6 +1857,43 @@ export function NurseMedicationsPage() {
     return scopedMedications.filter(m => !isPrescriptionInactive(m));
   }, [scopedMedications, isPrescriptionInactive]);
 
+  const loggableMedications = useMemo(() => {
+    return activePrescriptions.length > 0 ? activePrescriptions : scopedMedications;
+  }, [activePrescriptions, scopedMedications]);
+
+  const getLogPatientKey = useCallback((row: any): string => {
+    const pid = row?.patient_id ?? row?.patientId;
+    if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
+      return String(pid).trim();
+    }
+    return String(row?.patient_name ?? row?.patientName ?? '').trim().toLowerCase();
+  }, []);
+
+  const resolveLogPatientName = useCallback(
+    (row: any): string => {
+      const pid = row?.patient_id ?? row?.patientId;
+      const mapped = pid !== undefined && pid !== null ? patientMap[String(pid)]?.name : undefined;
+      if (mapped && !isPlaceholderPatientName(mapped)) return mapped;
+      return row?.patient_name || row?.patientName || 'Unknown Patient';
+    },
+    [patientMap, isPlaceholderPatientName]
+  );
+
+  const loggablePatients = useMemo(() => {
+    const seen = new Map<string, { key: string; name: string; room?: string; patientId?: number | string }>();
+    loggableMedications.forEach(med => {
+      const key = getLogPatientKey(med);
+      if (!key || seen.has(key)) return;
+      seen.set(key, {
+        key,
+        name: resolveLogPatientName(med),
+        room: med.room,
+        patientId: med.patient_id,
+      });
+    });
+    return Array.from(seen.values());
+  }, [loggableMedications, getLogPatientKey, resolveLogPatientName]);
+
   // Generate enriched scheduled records strictly from active prescriptions
   const enrichedMeds = useMemo(() => {
     return generateScheduleFromPrescriptions(activePrescriptions, apiSchedules);
@@ -2653,59 +2690,30 @@ export function NurseMedicationsPage() {
     }
   };
 
-  const openLogForSchedule = (row: any) => {
-    setLogModalData({
-      prescriptionDbId: row.prescription_db_id,
-      medicationId: row.medication_id,
-      source: row.source || 'doctor',
-      nursePrescriptionId: row.nurse_prescription_id ?? null,
-      isMultiItem: Boolean(row.is_multi_item),
-      patientId: row.patient_id,
-      patientName: row.patientName,
-      room: row.room,
-      doctorId: row.doctor_id,
-      doctorName: row.doctor_name,
-      medicineName: getCleanMedicineName(row),
-      dosage: row.dosage,
-      frequency: row.frequency,
-      startDate: row.start_date,
-      endDate: row.end_date,
-      mealTiming: row.meal_timing,
-      times: row.times,
-      durationValue: row.duration_value,
-      durationUnit: row.duration_unit,
-      specialInstructions: row.special_instructions,
-      timeSlot: row.time_of_day_slot || 'Morning',
-      availableSlots: ['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime', 'As Needed'],
-      status: row.status === 'Missed' ? 'Missed' : 'Administered',
-      notes: row.notes || (row.status === 'Administered' ? 'Administered on time' : ''),
-      timestamp: toLocalDateTimeInputValue(row.raw_timestamp),
-    });
-  };
-
-  const openLogForPrescription = (row: any) => {
+  const buildLogModalDataFromMedication = (row: any, preferredSlot?: string) => {
     const rawId = row.id ?? row.medication_id;
     const isMulti = Boolean(
       row.is_multi_item ||
         (row.source !== 'nurse' && Array.isArray(row.prescription_items) && row.prescription_items.length > 1)
     );
-    const slots = Array.isArray(row.time_of_day) && row.time_of_day.length > 0
-      ? row.time_of_day
-      : ['Morning', 'Afternoon', 'Evening', 'Night'];
-    const defaultSlot = slots[0] || 'Morning';
+    const slots =
+      Array.isArray(row.time_of_day) && row.time_of_day.length > 0
+        ? row.time_of_day
+        : ['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime', 'As Needed'];
+    const defaultSlot = preferredSlot || slots[0] || 'Morning';
     const existingLog =
       getStoredMedLog(row.medication_id, defaultSlot, rawId, !isMulti) ||
       (Array.isArray(row.logs)
         ? row.logs.find((l: any) => String(l.time_of_day_slot || '').toLowerCase() === String(defaultSlot).toLowerCase())
         : null);
-    setLogModalData({
+    return {
       prescriptionDbId: rawId,
       medicationId: row.medication_id,
       source: row.source || 'doctor',
       nursePrescriptionId: row.nurse_prescription_id ?? null,
       isMultiItem: isMulti,
       patientId: row.patient_id,
-      patientName: row.patient_name,
+      patientName: resolveLogPatientName(row),
       room: row.room,
       doctorId: row.doctor_id,
       doctorName: row.doctor_name,
@@ -2721,10 +2729,32 @@ export function NurseMedicationsPage() {
       specialInstructions: row.special_instructions,
       timeSlot: defaultSlot,
       availableSlots: slots,
-      status: existingLog?.status === 'Missed' ? 'Missed' : 'Administered',
+      status: (existingLog?.status === 'Missed' ? 'Missed' : 'Administered') as 'Administered' | 'Missed',
       notes: existingLog?.notes || '',
       timestamp: toLocalDateTimeInputValue(existingLog?.timestamp),
-    });
+    };
+  };
+
+  const handleOpenStandaloneLogModal = () => {
+    if (loggableMedications.length === 0) {
+      toast.info('No prescribed medications available to log for your assigned patients.');
+      return;
+    }
+    setLogModalData(buildLogModalDataFromMedication(loggableMedications[0]));
+  };
+
+  const handleLogModalPatientChange = (patientKey: string) => {
+    const matchingMed = loggableMedications.find(m => getLogPatientKey(m) === patientKey);
+    if (matchingMed) {
+      setLogModalData(buildLogModalDataFromMedication(matchingMed));
+    }
+  };
+
+  const handleLogModalMedicationChange = (medicationId: string) => {
+    const selectedMed = loggableMedications.find(m => String(m.medication_id) === String(medicationId));
+    if (selectedMed) {
+      setLogModalData(buildLogModalDataFromMedication(selectedMed));
+    }
   };
 
   const handleLogSubmit = async (e: React.FormEvent) => {
@@ -2819,6 +2849,9 @@ export function NurseMedicationsPage() {
         });
       }
       await fetchPrescriptionsAndSchedules();
+      if (activeTab === 'logs') {
+        await fetchMedicationLogsHistory({ status: logStatusFilter, search });
+      }
     } catch (err) {
       console.warn('Backend sync warning for medication log:', err);
       showApiError(err, 'Failed to sync medication log to server.');
@@ -2885,6 +2918,15 @@ export function NurseMedicationsPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2 items-center shrink-0">
+            <Button
+              type="button"
+              onClick={handleOpenStandaloneLogModal}
+              title={nt.medications.btnLogDose}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 shadow-sm shadow-cyan-600/20 cursor-pointer transition hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap"
+            >
+              <ClipboardCheck size={14} />
+              <span>{nt.medications.btnLog}</span>
+            </Button>
             <RefreshButton
               onRefresh={() =>
                 activeTab === 'logs'
@@ -3122,13 +3164,12 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenTime}</th>
                       <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLogStatus', 'Log Status')}</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
-                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLog', 'Log')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
                     {filteredSchedules.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="py-12 px-4 text-center">
+                        <td colSpan={12} className="py-12 px-4 text-center">
                           <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                             <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                             <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
@@ -3277,22 +3318,6 @@ export function NurseMedicationsPage() {
                                 </button>
                               </div>
                             )}
-                          </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <div className="flex justify-center">
-                              <button
-                                onClick={() => openLogForSchedule(row)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title={
-                                  row.status === 'Administered' || row.status === 'Missed'
-                                    ? 'Update medication log & clinical notes'
-                                    : 'Log dose with clinical notes'
-                                }
-                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                              >
-                                <ClipboardCheck size={11} /> {nt.medications.btnLog}
-                              </button>
-                            </div>
                           </td>
                         </tr>
                       );
@@ -3558,15 +3583,6 @@ export function NurseMedicationsPage() {
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => openLogForPrescription(row)}
-                                      title="Log Dose"
-                                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
-                                    >
-                                      <ClipboardCheck size={13} />
-                                      {nt.medications.btnLog}
-                                    </button>
-                                    <button
-                                      type="button"
                                       onClick={() => handleDeletePrescription(row)}
                                       title="Delete Prescription"
                                       aria-label="Delete Prescription"
@@ -3746,7 +3762,7 @@ export function NurseMedicationsPage() {
           </>
         )}
 
-        {/* Log Medication Modal (Triggered via Table Actions) */}
+        {/* Log Medication Modal (Triggered via Header Log Button) */}
         <Sheet open={!!logModalData} onOpenChange={(val) => { if (!val) setLogModalData(null); }}>
           <SheetContent>
             <SheetHeader>
@@ -3756,9 +3772,57 @@ export function NurseMedicationsPage() {
               <SheetCloseButton />
             </SheetHeader>
             <SheetBody>
-              {logModalData && (
+              {logModalData && (() => {
+                const selectedPatientKey = getLogPatientKey({
+                  patient_id: logModalData.patientId,
+                  patient_name: logModalData.patientName,
+                });
+                const patientMedications = loggableMedications.filter(
+                  m => getLogPatientKey(m) === selectedPatientKey
+                );
+                const medicationSelectList =
+                  patientMedications.length > 0 ? patientMedications : loggableMedications;
+
+                return (
                 <form onSubmit={handleLogSubmit} className="space-y-4">
-                  {/* Pre-filled Patient & Medication Card */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
+                        Patient *
+                      </label>
+                      <select
+                        className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                        value={selectedPatientKey}
+                        onChange={e => handleLogModalPatientChange(e.target.value)}
+                      >
+                        {loggablePatients.map(pat => (
+                          <option key={pat.key} value={pat.key}>
+                            {pat.name}
+                            {pat.patientId && !isNaN(Number(pat.patientId)) ? ` (ID: ${pat.patientId})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-slate-400 mb-1.5">
+                        Medication / Prescription *
+                      </label>
+                      <select
+                        className="w-full bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                        value={logModalData.medicationId}
+                        onChange={e => handleLogModalMedicationChange(e.target.value)}
+                      >
+                        {medicationSelectList.map(med => (
+                          <option key={med.medication_id} value={med.medication_id}>
+                            {getCleanMedicineName(med)} · {med.dosage}
+                            {med.frequency ? ` (${med.frequency})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Selected Patient & Medication Card */}
                   <div className="bg-cyan-50/50 dark:bg-cyan-950/30 border border-cyan-100 dark:border-cyan-900/60 rounded-xl p-3 space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-neutral-900 dark:text-slate-100">{logModalData.patientName}</span>
@@ -3798,6 +3862,14 @@ export function NurseMedicationsPage() {
                             timestamp: existingSlotLog?.timestamp
                               ? toLocalDateTimeInputValue(existingSlotLog.timestamp)
                               : logModalData.timestamp,
+                            ...(existingSlotLog
+                              ? {
+                                  status: (existingSlotLog.status === 'Missed' ? 'Missed' : 'Administered') as
+                                    | 'Administered'
+                                    | 'Missed',
+                                  notes: existingSlotLog.notes || '',
+                                }
+                              : {}),
                           });
                         }}
                       >
@@ -3898,7 +3970,8 @@ export function NurseMedicationsPage() {
                     </Button>
                   </div>
                 </form>
-              )}
+                );
+              })()}
             </SheetBody>
           </SheetContent>
         </Sheet>

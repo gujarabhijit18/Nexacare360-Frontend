@@ -400,3 +400,144 @@ export function isPharmacyBill(rawItem: unknown): boolean {
 
   return false;
 }
+
+export function isLabBill(rawItem: unknown): boolean {
+  if (!rawItem || typeof rawItem !== 'object') return false;
+  const outer = rawItem as Record<string, unknown>;
+  const item =
+    outer.data && typeof outer.data === 'object' && !Array.isArray(outer.data)
+      ? (outer.data as Record<string, unknown>)
+      : outer;
+
+  if (
+    item.is_lab === true ||
+    item.isLab === true ||
+    item.is_lab_bill === true ||
+    item.isLabBill === true
+  ) {
+    return true;
+  }
+
+  const explicitBillType = String(item.bill_type ?? item.billType ?? '').toLowerCase().trim();
+  if (explicitBillType === 'lab' || explicitBillType === 'laboratory' || explicitBillType === 'pathology') {
+    return true;
+  }
+
+  const explicitSource = `${String(item.source ?? '')} ${String(item.source_type ?? '')} ${String(item.sourceType ?? '')} ${String(item.department ?? '')} ${String(item.department_name ?? '')}`
+    .toLowerCase()
+    .trim();
+  const sourceTokens = explicitSource.split(/[\s,;|/]+/).filter(Boolean);
+  if (
+    sourceTokens.includes('lab') ||
+    explicitSource.includes('laboratory') ||
+    explicitSource.includes('pathology')
+  ) {
+    return true;
+  }
+
+  const billNum = `${String(item.bill_number ?? '')} ${String(item.billNumber ?? '')} ${String(item.bill_no ?? '')} ${String(item.billNo ?? '')} ${String(item.invoice_number ?? '')} ${String(item.invoiceNumber ?? '')} ${String(item.billId ?? '')} ${String(item.bill_id ?? '')}`.trim();
+  if (
+    /(?:^|\s)(LAB|PATH)-/i.test(billNum) ||
+    /-(LAB|PATH)(?:$|\s)/i.test(billNum)
+  ) {
+    return true;
+  }
+
+  if (
+    item.lab_order_id != null ||
+    item.labOrderId != null ||
+    item.lab_test_id != null ||
+    item.labTestId != null ||
+    item.lab_request_id != null ||
+    item.labRequestId != null
+  ) {
+    return true;
+  }
+
+  let rawItems: unknown =
+    item.items ??
+    item.bill_items ??
+    item.invoice_items ??
+    item.itemsList ??
+    item.line_items ??
+    item.lineItems ??
+    item.components ??
+    item.details ??
+    item.bill_details ??
+    item.billDetails ??
+    item.lines;
+
+  if (typeof rawItems === 'string') {
+    try {
+      rawItems = JSON.parse(rawItems);
+    } catch {
+      rawItems = [];
+    }
+  }
+
+  const items = Array.isArray(rawItems) ? (rawItems as Record<string, unknown>[]) : [];
+  const relevantItems = items.filter((it) => {
+    if (!it || typeof it !== 'object') return false;
+    const itType = String(it.item_type ?? it.itemType ?? it.type ?? '').toLowerCase().trim();
+    const desc = String(it.description ?? '').toLowerCase().trim();
+    return itType !== 'tax' && itType !== 'discount' && desc !== 'tax' && desc !== 'discount';
+  });
+
+  if (relevantItems.length > 0) {
+    const hasConsultItem = relevantItems.some((it) => {
+      const itType = String(it.item_type ?? it.itemType ?? it.type ?? '').toLowerCase().trim();
+      return itType === 'consultation';
+    });
+    const allLabItems = relevantItems.every((it) => {
+      const itType = String(it.item_type ?? it.itemType ?? it.type ?? it.category ?? '').toLowerCase().trim();
+      return itType === 'lab' || itType === 'lab_test' || itType === 'laboratory' || itType === 'pathology';
+    });
+    if (!hasConsultItem && allLabItems) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isReceptionConsultationBill(rawItem: unknown): boolean {
+  if (!rawItem || typeof rawItem !== 'object') return false;
+  if (isDeletedBillRecord(rawItem) || isPharmacyBill(rawItem) || isLabBill(rawItem)) {
+    return false;
+  }
+
+  const outer = rawItem as Record<string, unknown>;
+  const item =
+    outer.data && typeof outer.data === 'object' && !Array.isArray(outer.data)
+      ? (outer.data as Record<string, unknown>)
+      : outer;
+
+  const explicitBillType = String(item.bill_type ?? item.billType ?? '').toLowerCase().trim();
+  if (
+    explicitBillType &&
+    explicitBillType !== 'consultation' &&
+    explicitBillType !== 'opd' &&
+    explicitBillType !== 'reception'
+  ) {
+    return false;
+  }
+
+  const explicitSource = String(item.source ?? item.source_type ?? item.sourceType ?? '')
+    .toLowerCase()
+    .trim();
+  if (
+    explicitSource === 'lab' ||
+    explicitSource === 'pharmacy' ||
+    explicitSource === 'ipd' ||
+    explicitSource === 'discharge'
+  ) {
+    return false;
+  }
+
+  const billNum = `${String(item.bill_number ?? '')} ${String(item.billNumber ?? '')} ${String(item.bill_no ?? '')} ${String(item.billNo ?? '')} ${String(item.invoice_number ?? '')} ${String(item.invoiceNumber ?? '')} ${String(item.billId ?? '')} ${String(item.bill_id ?? '')}`.trim();
+  if (/(?:^|\s)(LAB|PATH|PHR|RX|PHARM|DISP|IPD)-/i.test(billNum)) {
+    return false;
+  }
+
+  return true;
+}

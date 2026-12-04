@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import {
   getEffectiveReceptionBillStatus,
   getLocalTodayDateStr,
+  getReceptionBillLocalDateStr,
   isDeletedBillRecord,
+  isLabBill,
   isPharmacyBill,
+  isReceptionConsultationBill,
+  matchesReceptionDateFilter,
   matchesReceptionStatusFilter,
   normalizePaymentStatus,
 } from '../src/modules/reception/services/receptionBillingRules.ts';
@@ -175,4 +179,39 @@ test('isDeletedBillRecord only flags explicitly deleted bills', () => {
   assert.equal(isDeletedBillRecord({ id: 3, deleted: true }), true);
   assert.equal(isDeletedBillRecord({ id: 4, status: 'deleted' }), true);
   assert.equal(isDeletedBillRecord({ id: 5, patient: { is_deleted: true } }), true);
+});
+
+test('isLabBill and isReceptionConsultationBill exclude LAB, pharmacy, and IPD bills while keeping reception consultation bills', () => {
+  const mixedApiBills = [
+    { id: 1, bill_number: 'LAB-2026120372E15F', source: 'lab', bill_type: 'lab', total_amount: 450 },
+    { id: 2, bill_number: 'LAB-2026120311B6A8', source: 'reception', total_amount: 22 },
+    { id: 3, bill_number: 'PHR-20261203001', bill_type: 'pharmacy', source: 'pharmacy', total_amount: 180 },
+    { id: 4, bill_number: 'IPD-20261203002', bill_type: 'ipd', source: 'billing', total_amount: 5000 },
+    { id: 5, bill_number: 'BIL-20261203A1B2C3', bill_type: 'consultation', source: 'billing', total_amount: 500 },
+    { id: 6, bill_number: 'REC-20261203D4E5F6', source: 'reception', bill_type: 'consultation', total_amount: 350 },
+    { id: 7, bill_number: 'B-19', source: 'reception', consultation_fee: 400 },
+  ];
+
+  assert.equal(isLabBill(mixedApiBills[0]), true);
+  assert.equal(isLabBill(mixedApiBills[1]), true);
+  assert.equal(isLabBill(mixedApiBills[4]), false);
+
+  const consultationOnly = mixedApiBills.filter((b) => isReceptionConsultationBill(b));
+  assert.deepEqual(
+    consultationOnly.map((b) => b.bill_number),
+    ['BIL-20261203A1B2C3', 'REC-20261203D4E5F6', 'B-19']
+  );
+});
+
+test('matchesReceptionDateFilter Today and getReceptionBillLocalDateStr agree for today bills count', () => {
+  const bills = [
+    { id: 1, createdAt: '2026-11-25T05:30:00Z' },
+    { id: 2, createdAt: '2026-11-25T18:10:00Z' },
+    { id: 3, createdAt: '2026-11-24T12:00:00Z' },
+  ];
+  const todayStr = getLocalTodayDateStr(REF_DATE);
+  const kpiTodayCount = bills.filter((b) => getReceptionBillLocalDateStr(b) === todayStr).length;
+  const uiTodayCount = bills.filter((b) => matchesReceptionDateFilter(b, 'Today', '', '', REF_DATE)).length;
+  assert.equal(kpiTodayCount, 2);
+  assert.equal(uiTodayCount, kpiTodayCount);
 });
