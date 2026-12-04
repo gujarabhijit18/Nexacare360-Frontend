@@ -1640,7 +1640,7 @@ export function LabTestOrderManagementPage() {
                       </p>
                       {detailedOrder.api?.id && (
                         <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                          {t('labTestOrderManagementPage.detailModal.dbId', 'DB ID: #{{id}}', { id: detailedOrder.api.id })}
+                          {t('labTestOrderManagementPage.detailModal.dbId', 'DB ID: {{id}}', { id: detailedOrder.api.id })}
                         </p>
                       )}
                     </div>
@@ -1659,7 +1659,7 @@ export function LabTestOrderManagementPage() {
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.patientName}</p>
                     {detailedOrder.api?.patient_id && (
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {t('labTestOrderManagementPage.detailModal.patientId', 'ID: #{{id}}', { id: detailedOrder.api.patient_id })}
+                        {t('labTestOrderManagementPage.detailModal.patientId', 'ID: {{id}}', { id: detailedOrder.api.patient_id })}
                       </p>
                     )}
                   </div>
@@ -1670,7 +1670,7 @@ export function LabTestOrderManagementPage() {
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.doctorName}</p>
                     {detailedOrder.api?.doctor_id && (
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {t('labTestOrderManagementPage.detailModal.doctorId', 'ID: #{{id}}', { id: detailedOrder.api.doctor_id })}
+                        {t('labTestOrderManagementPage.detailModal.doctorId', 'ID: {{id}}', { id: detailedOrder.api.doctor_id })}
                       </p>
                     )}
                   </div>
@@ -1715,7 +1715,7 @@ export function LabTestOrderManagementPage() {
                         <span className="text-neutral-500 dark:text-neutral-400">
                           {t('labTestOrderManagementPage.detailModal.appointment', 'Appointment')}
                         </span>
-                        <p className="font-semibold text-neutral-800 dark:text-neutral-200 mt-0.5">#{detailedOrder.api.appointment_id}</p>
+                        <p className="font-semibold text-neutral-800 dark:text-neutral-200 mt-0.5">{detailedOrder.api.appointment_id}</p>
                       </div>
                     ) : null}
                   </div>

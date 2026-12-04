@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, Share2, Mail, MessageSquare, Globe, Send, CheckCircle2, X, ShieldCheck } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ import {
 
 
 export function LabResultSharingPage() {
+  const { t } = useTranslation();
   const { reports, resultShares, shareReport, refreshOrders, loading, error } = useLab();
   const { toast } = useToast();
   const [liveReports, setLiveReports] = useState<any[]>([]);
@@ -95,12 +97,16 @@ export function LabResultSharingPage() {
         method: shareMethod,
       });
 
-      toast.success(`Results shared successfully via ${shareMethod}!`);
+      toast.success(
+        t('labResultSharingPage.toasts.shareSuccess', 'Results shared successfully via {{method}}!', {
+          method: t(`labResultSharingPage.methods.${shareMethod}`, shareMethod),
+        })
+      );
       setShowShareModal(false);
       setSelectedReport(null);
       void fetchLiveSharingData();
     } catch (err) {
-      showApiError(err, 'Failed to share results.');
+      showApiError(err, t('labResultSharingPage.toasts.shareFailed', 'Failed to share results.'));
     }
   };
 
@@ -175,8 +181,8 @@ export function LabResultSharingPage() {
     <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <PageTitleBlock
-          title="Result Sharing"
-          subtitle="Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers."
+          title={t('labResultSharingPage.title', 'Result Sharing')}
+          subtitle={t('labResultSharingPage.subtitle', 'Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.')}
         />
         <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSharingData(); }} />
       </div>
@@ -193,7 +199,7 @@ export function LabResultSharingPage() {
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
-              Approved Reports ({approvedReports.length})
+              {t('labResultSharingPage.tabs.approvedReports', 'Approved Reports ({{count}})', { count: approvedReports.length })}
             </button>
             <button
               onClick={() => setActiveTab('logs')}
@@ -203,7 +209,7 @@ export function LabResultSharingPage() {
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
-              Sharing Logs ({filteredLogs.length})
+              {t('labResultSharingPage.tabs.sharingLogs', 'Sharing Logs ({{count}})', { count: filteredLogs.length })}
             </button>
           </div>
 
@@ -211,7 +217,11 @@ export function LabResultSharingPage() {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
               className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
-              placeholder={activeTab === 'approved' ? "Search approved reports..." : "Search sharing logs..."}
+              placeholder={
+                activeTab === 'approved'
+                  ? t('labResultSharingPage.search.approvedPlaceholder', 'Search approved reports...')
+                  : t('labResultSharingPage.search.logsPlaceholder', 'Search sharing logs...')
+              }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -223,34 +233,42 @@ export function LabResultSharingPage() {
           {error ? (
             <QueryErrorState
               error={error}
-              message="Failed to load lab reports"
+              message={t('labResultSharingPage.states.loadError', 'Failed to load lab reports')}
               onRetry={() => { void Promise.all([refreshOrders(), fetchLiveSharingData()]); }}
             />
           ) : (loading || !liveLoaded) && approvedReportsWithSr.length === 0 ? (
             <TableLoadingSkeleton rows={5} columns={6} />
           ) : activeTab === 'approved' && approvedReportsWithSr.length === 0 ? (
             <EmptyDataState
-              title="No approved reports"
-              description={searchQuery ? 'No approved reports match your search.' : 'Approved reports from the lab API will appear here.'}
+              title={t('labResultSharingPage.states.noApprovedTitle', 'No approved reports')}
+              description={
+                searchQuery
+                  ? t('labResultSharingPage.states.noApprovedSearch', 'No approved reports match your search.')
+                  : t('labResultSharingPage.states.noApprovedEmpty', 'Approved reports from the lab API will appear here.')
+              }
             />
           ) : activeTab === 'logs' && filteredLogsWithSr.length === 0 ? (
             <EmptyDataState
-              title="No sharing logs"
-              description={searchQuery ? 'No sharing logs match your search.' : 'Sharing logs for this session will appear here after you transmit a report.'}
+              title={t('labResultSharingPage.states.noLogsTitle', 'No sharing logs')}
+              description={
+                searchQuery
+                  ? t('labResultSharingPage.states.noLogsSearch', 'No sharing logs match your search.')
+                  : t('labResultSharingPage.states.noLogsEmpty', 'Sharing logs for this session will appear here after you transmit a report.')
+              }
             />
           ) : activeTab === 'approved' ? (
             <AISmartTable
               title=""
               columns={[
-                { key: 'srNo', label: 'Sr. No' },
-                { key: 'id', label: 'Report ID' },
-                { key: 'patientName', label: 'Patient Name' },
-                { key: 'testName', label: 'Diagnostic Test' },
-                { key: 'approvalDate', label: 'Approved Date' },
-                { key: 'approvedBy', label: 'Approved By' },
+                { key: 'srNo', label: t('labResultSharingPage.table.srNo', 'Sr. No') },
+                { key: 'id', label: t('labResultSharingPage.table.reportId', 'Report ID') },
+                { key: 'patientName', label: t('labResultSharingPage.table.patientName', 'Patient Name') },
+                { key: 'testName', label: t('labResultSharingPage.table.diagnosticTest', 'Diagnostic Test') },
+                { key: 'approvalDate', label: t('labResultSharingPage.table.approvedDate', 'Approved Date') },
+                { key: 'approvedBy', label: t('labResultSharingPage.table.approvedBy', 'Approved By') },
                 {
                   key: 'actions',
-                  label: 'Actions',
+                  label: t('labResultSharingPage.table.actions', 'Actions'),
                   render: (row) => (
                     <Button
                       size="sm"
@@ -258,7 +276,7 @@ export function LabResultSharingPage() {
                       className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
                     >
                       <Share2 size={10} className="mr-1.5" />
-                      Transmit Results
+                      {t('labResultSharingPage.table.transmitResults', 'Transmit Results')}
                     </Button>
                   )
                 }
@@ -269,25 +287,25 @@ export function LabResultSharingPage() {
             <AISmartTable
               title=""
               columns={[
-                { key: 'srNo', label: 'Sr. No' },
-                { key: 'id', label: 'Share ID' },
-                { key: 'reportId', label: 'Report ID' },
-                { key: 'recipientName', label: 'Recipient' },
+                { key: 'srNo', label: t('labResultSharingPage.table.srNo', 'Sr. No') },
+                { key: 'id', label: t('labResultSharingPage.table.shareId', 'Share ID') },
+                { key: 'reportId', label: t('labResultSharingPage.table.reportId', 'Report ID') },
+                { key: 'recipientName', label: t('labResultSharingPage.table.recipient', 'Recipient') },
                 {
                   key: 'method',
-                  label: 'Method',
+                  label: t('labResultSharingPage.table.method', 'Method'),
                   render: (row) => (
                     <span className="flex items-center gap-1 text-[10px] text-neutral-300">
                       {getMethodIcon(row.method)}
-                      {row.method}
+                      {t(`labResultSharingPage.methods.${row.method}`, row.method)}
                     </span>
                   )
                 },
-                { key: 'sharedDate', label: 'Shared Date' },
-                { key: 'sharedBy', label: 'Shared By' },
+                { key: 'sharedDate', label: t('labResultSharingPage.table.sharedDate', 'Shared Date') },
+                { key: 'sharedBy', label: t('labResultSharingPage.table.sharedBy', 'Shared By') },
                 {
                   key: 'deliveryStatus',
-                  label: 'Logistics Status',
+                  label: t('labResultSharingPage.table.logisticsStatus', 'Logistics Status'),
                   render: (row) => (
                     <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 w-fit ${
                       row.deliveryStatus === 'Delivered' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
@@ -298,7 +316,7 @@ export function LabResultSharingPage() {
                       {row.deliveryStatus === 'Delivered' && <CheckCircle2 size={10} />}
                       {row.deliveryStatus === 'Sent' && <Send size={10} />}
                       {row.deliveryStatus === 'Failed' && <X size={10} />}
-                      {row.deliveryStatus}
+                      {t(`labResultSharingPage.deliveryStatuses.${row.deliveryStatus}`, row.deliveryStatus)}
                     </span>
                   )
                 }
@@ -315,7 +333,7 @@ export function LabResultSharingPage() {
           <SheetHeader>
             <SheetTitle className="flex items-center gap-1.5 text-sm">
               <Share2 className="text-cyan-400" size={16} />
-              Transmit Diagnostic Results
+              {t('labResultSharingPage.modal.title', 'Transmit Diagnostic Results')}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -324,9 +342,9 @@ export function LabResultSharingPage() {
                 {/* Method selector tabs */}
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'Email', icon: Mail, label: 'Email' },
-                    { id: 'SMS', icon: MessageSquare, label: 'SMS' },
-                    { id: 'Patient Portal', icon: Globe, label: 'Portal' },
+                    { id: 'Email', icon: Mail, label: t('labResultSharingPage.methods.Email', 'Email') },
+                    { id: 'SMS', icon: MessageSquare, label: t('labResultSharingPage.methods.SMS', 'SMS') },
+                    { id: 'Patient Portal', icon: Globe, label: t('labResultSharingPage.methods.Patient Portal', 'Portal') },
                   ].map(m => {
                     const IconComp = m.icon;
                     return (
@@ -348,7 +366,9 @@ export function LabResultSharingPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-neutral-400">Recipient Name</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">
+                    {t('labResultSharingPage.modal.recipientName', 'Recipient Name')}
+                  </label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
                     value={recipientName}
@@ -359,10 +379,12 @@ export function LabResultSharingPage() {
 
                 {shareMethod === 'Email' && (
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Email Address *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">
+                      {t('labResultSharingPage.modal.emailAddress', 'Email Address *')}
+                    </label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder="Enter patient email"
+                      placeholder={t('labResultSharingPage.modal.emailPlaceholder', 'Enter patient email')}
                       type="email"
                       value={emailAddress}
                       onChange={(e) => setEmailAddress(e.target.value)}
@@ -373,10 +395,12 @@ export function LabResultSharingPage() {
 
                 {shareMethod === 'SMS' && (
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-neutral-400">Mobile Phone Number *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">
+                      {t('labResultSharingPage.modal.mobileNumber', 'Mobile Phone Number *')}
+                    </label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder="Enter mobile number"
+                      placeholder={t('labResultSharingPage.modal.mobilePlaceholder', 'Enter mobile number')}
                       type="tel"
                       value={mobileNumber}
                       onChange={(e) => setMobileNumber(e.target.value)}
@@ -388,17 +412,17 @@ export function LabResultSharingPage() {
                 {shareMethod === 'Patient Portal' && (
                   <div className="p-3 rounded-xl border border-cyan-500/20 bg-cyan-500/5 text-[10px] text-cyan-200 leading-normal flex gap-2">
                     <ShieldCheck size={14} className="shrink-0 text-cyan-400 mt-0.5" />
-                    <span>This will publish the diagnostic report directly to the patient's secure portal dashboard. The patient will be notified automatically.</span>
+                    <span>{t('labResultSharingPage.modal.portalNotice', "This will publish the diagnostic report directly to the patient's secure portal dashboard. The patient will be notified automatically.")}</span>
                   </div>
                 )}
 
                 <div className="flex justify-end gap-2 pt-4 text-xs">
                   <Button variant="outline" size="sm" type="button" onClick={() => setShowShareModal(false)} className="text-neutral-700 border-neutral-200 hover:bg-white">
-                    Cancel
+                    {t('labResultSharingPage.modal.cancel', 'Cancel')}
                   </Button>
                   <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
                     <Send size={12} className="mr-1.5" />
-                    Send / Publish
+                    {t('labResultSharingPage.modal.submit', 'Send / Publish')}
                   </Button>
                 </div>
               </form>

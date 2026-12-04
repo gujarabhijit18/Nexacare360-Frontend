@@ -1375,6 +1375,7 @@
   },
   "profilePage": {
     "title": "Profile",
+    "subtitle": "Manage your personal information and preferences",
     "verifiedProfessional": "Verified Professional",
     "verificationPending": "Verification Pending",
     "editProfile": "Edit Profile",
@@ -2849,11 +2850,11 @@
       "title": "Lab Order Details",
       "loading": "Loading order from API...",
       "orderNumber": "Order Number",
-      "dbId": "DB ID: #{{id}}",
+      "dbId": "DB ID: {{id}}",
       "patient": "Patient",
-      "patientId": "ID: #{{id}}",
+      "patientId": "ID: {{id}}",
       "referredDoctor": "Referring Doctor",
-      "doctorId": "ID: #{{id}}",
+      "doctorId": "ID: {{id}}",
       "timeline": "Timeline",
       "orderedAt": "Ordered At",
       "completedAt": "Completed At",
@@ -2910,6 +2911,68 @@
       "orderCancelFailed": "Failed to cancel test order.",
       "orderUpdated": "Order updated successfully.",
       "orderUpdateFailed": "Failed to update test order."
+    }
+  },
+  "labResultSharingPage": {
+    "title": "Result Sharing",
+    "subtitle": "Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.",
+    "tabs": {
+      "approvedReports": "Approved Reports ({{count}})",
+      "sharingLogs": "Sharing Logs ({{count}})"
+    },
+    "search": {
+      "approvedPlaceholder": "Search approved reports...",
+      "logsPlaceholder": "Search sharing logs..."
+    },
+    "states": {
+      "loadError": "Failed to load lab reports",
+      "noApprovedTitle": "No approved reports",
+      "noApprovedSearch": "No approved reports match your search.",
+      "noApprovedEmpty": "Approved reports from the lab API will appear here.",
+      "noLogsTitle": "No sharing logs",
+      "noLogsSearch": "No sharing logs match your search.",
+      "noLogsEmpty": "Sharing logs for this session will appear here after you transmit a report."
+    },
+    "table": {
+      "srNo": "Sr. No",
+      "reportId": "Report ID",
+      "patientName": "Patient Name",
+      "diagnosticTest": "Diagnostic Test",
+      "approvedDate": "Approved Date",
+      "approvedBy": "Approved By",
+      "actions": "Actions",
+      "transmitResults": "Transmit Results",
+      "shareId": "Share ID",
+      "recipient": "Recipient",
+      "method": "Method",
+      "sharedDate": "Shared Date",
+      "sharedBy": "Shared By",
+      "logisticsStatus": "Logistics Status"
+    },
+    "methods": {
+      "Email": "Email",
+      "SMS": "SMS",
+      "Patient Portal": "Portal"
+    },
+    "deliveryStatuses": {
+      "Delivered": "Delivered",
+      "Sent": "Sent",
+      "Failed": "Failed"
+    },
+    "modal": {
+      "title": "Transmit Diagnostic Results",
+      "recipientName": "Recipient Name",
+      "emailAddress": "Email Address *",
+      "emailPlaceholder": "Enter patient email",
+      "mobileNumber": "Mobile Phone Number *",
+      "mobilePlaceholder": "Enter mobile number",
+      "portalNotice": "This will publish the diagnostic report directly to the patient's secure portal dashboard. The patient will be notified automatically.",
+      "cancel": "Cancel",
+      "submit": "Send / Publish"
+    },
+    "toasts": {
+      "shareSuccess": "Results shared successfully via {{method}}!",
+      "shareFailed": "Failed to share results."
     }
   },
   "roles": {
