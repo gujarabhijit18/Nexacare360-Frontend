@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2, Download } from 'lucide-react';
@@ -33,6 +33,7 @@ import {
   createPrescriptionApi,
   listPrescriptionsApi,
   listPatientsApi,
+  getPatientByIdApi,
   listDoctorsApi,
   listAppointmentsApi,
   listMedicinesApi,
@@ -888,6 +889,56 @@ export function PrescriptionManagementPage() {
     return info.statusLabel ? info : null;
   }, [selectedMedicineId, medicinesList]);
 
+  const fetchedMissingPatientIdsRef = useRef<Set<string>>(new Set());
+
+  const fetchAllPatients = useCallback(async () => {
+    const extractItems = (res: any) => {
+      const data = res?.data ?? res;
+      const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.patients || []);
+      return { data, items: Array.isArray(items) ? items : [] };
+    };
+
+    let pageSize = 100;
+    let firstRes: any;
+    try {
+      firstRes = await listPatientsApi({ page: 1, size: pageSize });
+    } catch {
+      pageSize = 20;
+      firstRes = await listPatientsApi({ page: 1, size: pageSize });
+    }
+
+    const { data, items: firstItems } = extractItems(firstRes);
+    const serverSize = Number(data?.size ?? firstRes?.size ?? pageSize) || pageSize;
+    const totalCount = Number(data?.total ?? firstRes?.total ?? firstItems.length);
+    const totalPages = Math.min(
+      25,
+      Math.max(
+        Number(data?.pages ?? data?.total_pages ?? firstRes?.pages ?? 1),
+        serverSize > 0 ? Math.ceil(totalCount / serverSize) : 1
+      )
+    );
+
+    if (totalPages <= 1) return firstItems;
+
+    const restPages = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, i) => i + 2).map((p) =>
+        listPatientsApi({ page: p, size: serverSize })
+          .then((r) => extractItems(r).items)
+          .catch(() => [])
+      )
+    );
+
+    const seen = new Set<string>();
+    const combined: any[] = [];
+    for (const item of [firstItems, ...restPages].flat()) {
+      const key = String(item?.id ?? item?.patient_id ?? '');
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      combined.push(item);
+    }
+    return combined;
+  }, []);
+
   // Load selector options on mount / when loggedInDoctorId changes
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
@@ -906,7 +957,6 @@ export function PrescriptionManagementPage() {
         return;
       }
 
-      const patientParams: any = { page: 1, size: 1000 };
       const appointmentParams: any = { page: 1, size: 1000 };
 
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
@@ -914,16 +964,14 @@ export function PrescriptionManagementPage() {
       }
 
       const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
-        listPatientsApi(patientParams),
+        fetchAllPatients(),
         listDoctorsApi({ page: 1, size: 1000 }),
         listAppointmentsApi(appointmentParams),
         fetchAllMedicines()
       ]);
 
       if (patientsRes.status === 'fulfilled') {
-        const raw: any = patientsRes.value;
-        const data = raw?.data ?? raw;
-        const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.patients || []);
+        const items = Array.isArray(patientsRes.value) ? patientsRes.value : [];
         setPatientsList(items);
         if (items.length > 0) void saveOfflinePatients(items);
       } else {
@@ -1122,6 +1170,56 @@ export function PrescriptionManagementPage() {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
 
+  // Resolve any prescription patient IDs missing from the paginated patients list
+  useEffect(() => {
+    if (isBrowserOffline() || rawPrescriptions.length === 0) return;
+
+    const missingIds: string[] = [];
+    for (const p of rawPrescriptions) {
+      const rawId = String(p.patient_id ?? p.patientId ?? p.patient?.id ?? '').trim();
+      const cleanId = rawId.replace(/^PAT-?/i, '').trim();
+      const numId = cleanId ? Number(cleanId.replace(/\D/g, '')) : NaN;
+      if (!cleanId || isNaN(numId) || numId <= 0) continue;
+
+      const key = String(numId);
+      if (patientsMap[rawId] || patientsMap[cleanId] || patientsMap[key]) continue;
+      if (fetchedMissingPatientIdsRef.current.has(key)) continue;
+
+      fetchedMissingPatientIdsRef.current.add(key);
+      missingIds.push(key);
+    }
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.allSettled(
+      missingIds.map((id) => getPatientByIdApi(Number(id)))
+    ).then((results) => {
+      if (cancelled) return;
+      const resolvedPatients: any[] = [];
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          const pat = (r.value as any)?.data ?? r.value;
+          if (pat && typeof pat === 'object' && pat.id != null) {
+            resolvedPatients.push(pat);
+          }
+        }
+      }
+      if (resolvedPatients.length > 0) {
+        setPatientsList((prev) => {
+          const existing = new Set(prev.map((item: any) => String(item?.id)));
+          const added = resolvedPatients.filter((p) => !existing.has(String(p.id)));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+        void saveOfflinePatients(resolvedPatients);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawPrescriptions, patientsMap]);
+
   // Auto-refresh on network reconnect and prescription sync events
   useEffect(() => {
     let wasOffline = isBrowserOffline();
@@ -1267,7 +1365,7 @@ export function PrescriptionManagementPage() {
         itemsList,
       };
     });
-  }, [rawPrescriptions, patientsMap, doctorsMap, medicinesMap, currentUser, isPrescriptionForDoctor]);
+  }, [rawPrescriptions, patientsMap, doctorsMap, medicinesMap, appointmentsList, currentUser, isPrescriptionForDoctor]);
 
   const isStatusPending = (st?: string) => {
     const s = (st || '').toLowerCase().trim();
