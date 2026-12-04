@@ -1375,6 +1375,7 @@
   },
   "profilePage": {
     "title": "प्रोफ़ाइल",
+    "subtitle": "अपनी व्यक्तिगत जानकारी और प्राथमिकताएं प्रबंधित करें",
     "verifiedProfessional": "सत्यापित पेशेवर",
     "verificationPending": "सत्यापन लंबित",
     "editProfile": "प्रोफ़ाइल संपादित करें",
@@ -2847,11 +2848,11 @@
       "title": "लैब ऑर्डर विवरण",
       "loading": "API से ऑर्डर लोड हो रहा है...",
       "orderNumber": "ऑर्डर नंबर",
-      "dbId": "DB ID: #{{id}}",
+      "dbId": "DB ID: {{id}}",
       "patient": "मरीज",
-      "patientId": "ID: #{{id}}",
+      "patientId": "ID: {{id}}",
       "referredDoctor": "संदर्भित डॉक्टर",
-      "doctorId": "ID: #{{id}}",
+      "doctorId": "ID: {{id}}",
       "timeline": "समयरेखा (Timeline)",
       "orderedAt": "ऑर्डर का समय",
       "completedAt": "पूर्ण होने का समय",
@@ -2908,6 +2909,68 @@
       "orderCancelFailed": "परीक्षण ऑर्डर रद्द करने में विफल।",
       "orderUpdated": "ऑर्डर सफलतापूर्वक अपडेट किया गया।",
       "orderUpdateFailed": "परीक्षण ऑर्डर अपडेट करने में विफल।"
+    }
+  },
+  "labResultSharingPage": {
+    "title": "परिणाम साझाकरण",
+    "subtitle": "स्वीकृत क्लिनिकल रिपोर्ट सुरक्षित रूप से मरीज के खाते, ईमेल या मोबाइल नंबर पर भेजें।",
+    "tabs": {
+      "approvedReports": "स्वीकृत रिपोर्ट ({{count}})",
+      "sharingLogs": "साझाकरण लॉग ({{count}})"
+    },
+    "search": {
+      "approvedPlaceholder": "स्वीकृत रिपोर्ट खोजें...",
+      "logsPlaceholder": "साझाकरण लॉग खोजें..."
+    },
+    "states": {
+      "loadError": "लैब रिपोर्ट लोड करने में विफल",
+      "noApprovedTitle": "कोई स्वीकृत रिपोर्ट नहीं",
+      "noApprovedSearch": "आपकी खोज से मेल खाने वाली कोई स्वीकृत रिपोर्ट नहीं है।",
+      "noApprovedEmpty": "लैब API से स्वीकृत रिपोर्ट यहां दिखाई देंगी।",
+      "noLogsTitle": "कोई साझाकरण लॉग नहीं",
+      "noLogsSearch": "आपकी खोज से मेल खाने वाला कोई साझाकरण लॉग नहीं है।",
+      "noLogsEmpty": "रिपोर्ट भेजने के बाद इस सत्र के साझाकरण लॉग यहां दिखाई देंगे।"
+    },
+    "table": {
+      "srNo": "क्र. सं.",
+      "reportId": "रिपोर्ट ID",
+      "patientName": "मरीज का नाम",
+      "diagnosticTest": "डायग्नोस्टिक टेस्ट",
+      "approvedDate": "स्वीकृति तिथि",
+      "approvedBy": "द्वारा स्वीकृत",
+      "actions": "कार्रवाई",
+      "transmitResults": "परिणाम भेजें",
+      "shareId": "शेयर ID",
+      "recipient": "प्राप्तकर्ता",
+      "method": "माध्यम",
+      "sharedDate": "साझा करने की तिथि",
+      "sharedBy": "द्वारा साझा",
+      "logisticsStatus": "डिलीवरी स्थिति"
+    },
+    "methods": {
+      "Email": "ईमेल",
+      "SMS": "SMS",
+      "Patient Portal": "पोर्टल"
+    },
+    "deliveryStatuses": {
+      "Delivered": "वितरित",
+      "Sent": "भेजा गया",
+      "Failed": "विफल"
+    },
+    "modal": {
+      "title": "डायग्नोस्टिक परिणाम भेजें",
+      "recipientName": "प्राप्तकर्ता का नाम",
+      "emailAddress": "ईमेल पता *",
+      "emailPlaceholder": "मरीज का ईमेल दर्ज करें",
+      "mobileNumber": "मोबाइल फ़ोन नंबर *",
+      "mobilePlaceholder": "मोबाइल नंबर दर्ज करें",
+      "portalNotice": "यह डायग्नोस्टिक रिपोर्ट सीधे मरीज के सुरक्षित पोर्टल डैशबोर्ड पर प्रकाशित करेगा। मरीज को स्वचालित रूप से सूचित किया जाएगा।",
+      "cancel": "रद्द करें",
+      "submit": "भेजें / प्रकाशित करें"
+    },
+    "toasts": {
+      "shareSuccess": "{{method}} के माध्यम से परिणाम सफलतापूर्वक साझा किए गए!",
+      "shareFailed": "परिणाम साझा करने में विफल।"
     }
   },
   "roles": {
