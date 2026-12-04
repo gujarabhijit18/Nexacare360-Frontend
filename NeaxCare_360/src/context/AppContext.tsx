@@ -29,6 +29,7 @@ import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReport
 import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, getNurseDashboardApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 import { matchLoggedInNurse, resolveValidEntityId } from '../modules/nurse/services/nurseIdentityRules';
 import { writeProfileOverrideCache } from '../utils/userProfileSync';
+import { resolveTenantHospitalId } from '../utils/tenantHospitalId';
 import { DEMO_AUTH_ENABLED } from '../config/demoAuth';
 import {
   getStoredAuthSource,
@@ -293,9 +294,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     try {
+      // Appointment Management already loads GET /doctors once for dropdowns.
+      // Skip a duplicate list call on that page; keep it for dashboards/name lookups.
+      const skipDoctorsList = /\/appointments(?:\/|$)/.test(window.location.pathname);
       const [res, docRes] = await Promise.allSettled([
         listAppointmentsApi({ page: 1, size: 1000 }),
-        listDoctorsApi({ page: 1, size: 1000 }),
+        skipDoctorsList ? Promise.resolve(null) : listDoctorsApi({ page: 1, size: 1000 }),
       ]);
 
       let docItems: any[] = [];
@@ -692,6 +696,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const role = mapApiRoleToUserRole(profile.role_name);
     if (profile.hospital_id) {
       localStorage.setItem('hospital_id', String(profile.hospital_id));
+    } else {
+      resolveTenantHospitalId();
     }
 
     localStorage.removeItem('nexacare_current_nurse_id');

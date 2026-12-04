@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { Search, Share2, Mail, MessageSquare, Globe, Send, CheckCircle2, Clock, X, Eye, ShieldCheck } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Search, Share2, Mail, MessageSquare, Globe, Send, CheckCircle2, X, ShieldCheck } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,11 +11,15 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageTitleBlock } from '@/components/ui/typography';
+import { hasApiAccessToken, listLabReportsApi, listLabOrdersApi } from '@/api/api';
+import {
+  resolveLivePatientName,
+  resolveLiveTestName,
+  resolveLiveOrderNumber,
+  findLiveOrder,
+} from '../services/labLiveMappers';
 import { 
-  useApiQuery, 
-  PageLoadingState,
-  TableLoadingSkeleton,
-  InlineRefreshing, 
+  TableLoadingSkeleton, 
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
@@ -24,6 +28,37 @@ import {
 export function LabResultSharingPage() {
   const { reports, resultShares, shareReport, refreshOrders, loading, error } = useLab();
   const { toast } = useToast();
+  const [liveReports, setLiveReports] = useState<any[]>([]);
+  const [liveOrders, setLiveOrders] = useState<any[]>([]);
+  const [liveLoaded, setLiveLoaded] = useState(false);
+
+  const fetchLiveSharingData = async () => {
+    if (!hasApiAccessToken()) {
+      setLiveReports([]);
+      setLiveOrders([]);
+      setLiveLoaded(true);
+      return;
+    }
+    try {
+      const [reportsRes, ordersRes] = await Promise.all([
+        listLabReportsApi({ page: 1, size: 500 }),
+        listLabOrdersApi({ page: 1, size: 500 }).catch(() => null),
+      ]);
+      const reportItems = (reportsRes as any)?.data?.items ?? (reportsRes as any)?.data ?? [];
+      const orderItems = (ordersRes as any)?.data?.items ?? (ordersRes as any)?.data ?? [];
+      setLiveReports(Array.isArray(reportItems) ? reportItems : []);
+      setLiveOrders(Array.isArray(orderItems) ? orderItems : []);
+    } catch {
+      setLiveReports([]);
+      setLiveOrders([]);
+    } finally {
+      setLiveLoaded(true);
+    }
+  };
+
+  useEffect(() => {
+    void fetchLiveSharingData();
+  }, []);
 
   // State
   const [activeTab, setActiveTab] = useState<'approved' | 'logs'>('approved');
@@ -41,9 +76,9 @@ export function LabResultSharingPage() {
 
   const handleOpenShare = (report: any) => {
     setSelectedReport(report);
-    setRecipientName(report.patientName);
-    setEmailAddress(report.patientName.toLowerCase().replace(/ /g, '') + '@gmail.com'); // Mock pre-population
-    setMobileNumber(report.patientContact || '9876543201');
+    setRecipientName(report.patientName || '');
+    setEmailAddress(report.patientEmail || '');
+    setMobileNumber(report.patientContact || '');
     setShowShareModal(true);
   };
 
@@ -63,22 +98,45 @@ export function LabResultSharingPage() {
       toast.success(`Results shared successfully via ${shareMethod}!`);
       setShowShareModal(false);
       setSelectedReport(null);
+      void fetchLiveSharingData();
     } catch (err) {
       showApiError(err, 'Failed to share results.');
     }
   };
 
   const approvedReports = useMemo(() => {
-    return reports.filter(r => {
-      const matchStatus = r.status === 'Approved';
+    const source = liveLoaded
+      ? liveReports.map((item) => {
+          const matchedOrder = findLiveOrder(liveOrders, item.test_order_id);
+          return {
+            id: item.report_number || `REP-${item.id}`,
+            dbId: item.id,
+            patientName: resolveLivePatientName(item) || resolveLivePatientName(matchedOrder),
+            testName: resolveLiveTestName(item) || resolveLiveTestName(matchedOrder),
+            orderId: resolveLiveOrderNumber(matchedOrder, item.test_order_id),
+            approvalDate: item.approved_at ? String(item.approved_at).split('T')[0] : '',
+            approvedBy: item.approved_by_name || '',
+            patientContact: item.patient_phone || item.patient_contact || matchedOrder?.patient_phone || '',
+            patientEmail: item.patient_email || matchedOrder?.patient_email || '',
+            status: item.status,
+          };
+        })
+      : reports.map((item) => ({
+          ...item,
+          patientEmail: '',
+        }));
+
+    return source.filter((r) => {
+      const matchStatus = String(r.status || '').toLowerCase().includes('approved');
+      const q = searchQuery.toLowerCase();
       const matchSearch =
-        r.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.testName.toLowerCase().includes(searchQuery.toLowerCase());
-      
+        String(r.id || '').toLowerCase().includes(q) ||
+        String(r.patientName || '').toLowerCase().includes(q) ||
+        String(r.testName || '').toLowerCase().includes(q) ||
+        String(r.orderId || '').toLowerCase().includes(q);
       return matchStatus && matchSearch;
     });
-  }, [reports, searchQuery]);
+  }, [liveLoaded, liveReports, liveOrders, reports, searchQuery]);
 
   const filteredLogs = useMemo(() => {
     return resultShares.filter(log => {
@@ -120,7 +178,7 @@ export function LabResultSharingPage() {
           title="Result Sharing"
           subtitle="Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers."
         />
-        <RefreshButton onRefresh={refreshOrders} />
+        <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSharingData(); }} />
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
@@ -166,9 +224,9 @@ export function LabResultSharingPage() {
             <QueryErrorState
               error={error}
               message="Failed to load lab reports"
-              onRetry={() => { void refreshOrders(); }}
+              onRetry={() => { void Promise.all([refreshOrders(), fetchLiveSharingData()]); }}
             />
-          ) : loading && reports.length === 0 ? (
+          ) : (loading || !liveLoaded) && approvedReportsWithSr.length === 0 ? (
             <TableLoadingSkeleton rows={5} columns={6} />
           ) : activeTab === 'approved' && approvedReportsWithSr.length === 0 ? (
             <EmptyDataState
