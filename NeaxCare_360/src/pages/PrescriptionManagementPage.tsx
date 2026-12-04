@@ -1220,7 +1220,6 @@ export function PrescriptionManagementPage() {
         return;
       }
 
-      const patientParams: any = { page: 1, size: 1000 };
       const appointmentParams: any = { page: 1, size: 1000 };
 
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
@@ -1426,6 +1425,56 @@ export function PrescriptionManagementPage() {
   useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
+
+  // Resolve any prescription patient IDs missing from the paginated patients list
+  useEffect(() => {
+    if (isBrowserOffline() || rawPrescriptions.length === 0) return;
+
+    const missingIds: string[] = [];
+    for (const p of rawPrescriptions) {
+      const rawId = String(p.patient_id ?? p.patientId ?? p.patient?.id ?? '').trim();
+      const cleanId = rawId.replace(/^PAT-?/i, '').trim();
+      const numId = cleanId ? Number(cleanId.replace(/\D/g, '')) : NaN;
+      if (!cleanId || isNaN(numId) || numId <= 0) continue;
+
+      const key = String(numId);
+      if (patientsMap[rawId] || patientsMap[cleanId] || patientsMap[key]) continue;
+      if (fetchedMissingPatientIdsRef.current.has(key)) continue;
+
+      fetchedMissingPatientIdsRef.current.add(key);
+      missingIds.push(key);
+    }
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.allSettled(
+      missingIds.map((id) => getPatientByIdApi(Number(id)))
+    ).then((results) => {
+      if (cancelled) return;
+      const resolvedPatients: any[] = [];
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          const pat = (r.value as any)?.data ?? r.value;
+          if (pat && typeof pat === 'object' && pat.id != null) {
+            resolvedPatients.push(pat);
+          }
+        }
+      }
+      if (resolvedPatients.length > 0) {
+        setPatientsList((prev) => {
+          const existing = new Set(prev.map((item: any) => String(item?.id)));
+          const added = resolvedPatients.filter((p) => !existing.has(String(p.id)));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+        void saveOfflinePatients(resolvedPatients);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawPrescriptions, patientsMap]);
 
   // Auto-refresh on network reconnect and prescription sync events
   useEffect(() => {
