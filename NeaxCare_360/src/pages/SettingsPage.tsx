@@ -17,6 +17,7 @@ import { UserSettings, UserSettingsUpdate, AppointmentSettings, BillingSettings 
 import { toast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { formatApiTimeForInput, formatTimeForApi } from '@/utils/settingsTimeUtils';
+import { resolveTenantHospitalId } from '@/utils/tenantHospitalId';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
@@ -484,7 +485,7 @@ const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
   );
 };
 
-const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }> = ({ hospitalId, readOnly }) => {
+const AppointmentConfig: React.FC<{ hospitalId: string | number | null, readOnly: boolean }> = ({ hospitalId, readOnly }) => {
   const [settings, setSettings] = useState<Partial<AppointmentSettings>>({
     operation_mode: 'fixed_hours',
     slot_duration_minutes: 30,
@@ -510,6 +511,10 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
   );
 
   const fetchData = useCallback(async () => {
+    if (!hospitalId) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await getAppointmentSettings(hospitalId);
@@ -559,6 +564,10 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
   };
 
   const handleSave = async () => {
+    if (!hospitalId) {
+      toast.error('Hospital tenant is not available. Please sign in again.');
+      return;
+    }
     if (!validate()) return;
     setIsSaving(true);
     try {
@@ -786,7 +795,7 @@ const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boole
   );
 };
 
-const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }> = ({ hospitalId, readOnly }) => {
+const BillingConfig: React.FC<{ hospitalId: string | number | null, readOnly: boolean }> = ({ hospitalId, readOnly }) => {
   const [settings, setSettings] = useState<Partial<BillingSettings>>({
     currency: 'USD',
     currency_symbol: '$',
@@ -806,6 +815,10 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
   );
 
   const fetchData = useCallback(async () => {
+    if (!hospitalId) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await getBillingSettings(hospitalId);
@@ -840,6 +853,10 @@ const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }
   };
 
   const handleSave = async () => {
+    if (!hospitalId) {
+      toast.error('Hospital tenant is not available. Please sign in again.');
+      return;
+    }
     if (!validate()) return;
     setIsSaving(true);
     try {
@@ -1025,10 +1042,8 @@ export const SettingsPage: React.FC = () => {
     }
   }, [isAdmin, activeTab]);
 
-  // Resolve IDs
-  let hospitalId = 1;
-  const localHospital = localStorage.getItem('hospital_id');
-  if (localHospital) hospitalId = parseInt(localHospital, 10);
+  // Must match the JWT tenant — hardcoded / stale hospital_id=1 causes Cross-tenant access denied
+  const hospitalId = resolveTenantHospitalId();
 
   const userId = currentUser?.dbId || currentUser?.id || 'me';
 

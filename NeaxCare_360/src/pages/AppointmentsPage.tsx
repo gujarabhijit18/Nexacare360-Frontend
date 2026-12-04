@@ -998,30 +998,12 @@ export const AppointmentsPage: React.FC = () => {
     }
   }, []);
 
-  const refreshDoctorsForBooking = useCallback(async () => {
-    try {
-      clearApiCache('/doctors');
-      const allDoctors = await fetchAllDoctorsFromListApi();
-      if (allDoctors.length > 0) {
-        setDbDoctors(allDoctors);
-      }
-    } catch (err) {
-      console.error('Failed to refresh doctors for book appointment:', err);
-    }
-  }, []);
-
   // Load patients, doctors, and departments once on mount (bulk fetch — avoids N+1 per-ID API calls)
   useEffect(() => {
     if (lookupDataLoadedRef.current) return;
     lookupDataLoadedRef.current = true;
     loadDropdownData();
   }, [loadDropdownData]);
-
-  // Refresh doctor list from GET /doctors when book appointment modal opens
-  useEffect(() => {
-    if (!showBookModal) return;
-    refreshDoctorsForBooking();
-  }, [showBookModal, refreshDoctorsForBooking]);
 
   // Sync temp advanced filter values when the modal opens
   useEffect(() => {

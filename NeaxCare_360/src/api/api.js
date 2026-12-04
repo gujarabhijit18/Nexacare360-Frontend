@@ -247,7 +247,10 @@ api.interceptors.request.use((config) => {
     config.url?.includes("/auth/verify-otp") ||
     config.url?.includes("/auth/activate") ||
     config.url?.includes("/auth/forgot-password") ||
-    config.url?.includes("/auth/reset-password");
+    config.url?.includes("/auth/reset-password") ||
+    config.url?.includes("/auth/pin/set") ||
+    config.url?.includes("/auth/pin/forgot") ||
+    config.url?.includes("/auth/pin/reset");
 
   if (!isPublicUrl) {
     const token = getApiAccessToken();
@@ -276,7 +279,10 @@ api.interceptors.response.use(
       originalRequest.url?.includes("/auth/activate") ||
       originalRequest.url?.includes("/auth/forgot-password") ||
       originalRequest.url?.includes("/auth/reset-password") ||
-      originalRequest.url?.includes("/auth/refresh-token");
+      originalRequest.url?.includes("/auth/refresh-token") ||
+      originalRequest.url?.includes("/auth/pin/set") ||
+      originalRequest.url?.includes("/auth/pin/forgot") ||
+      originalRequest.url?.includes("/auth/pin/reset");
 
     if (
       error.response?.status === 401 &&
@@ -729,6 +735,102 @@ export const resetPasswordApi = async (payload) => {
     return response.data;
   } catch (error) {
     throw error.response?.data ?? { message: error.message };
+  }
+};
+
+const compactAuthPayload = (payload) => {
+  const next = {};
+  if (!payload || typeof payload !== "object") return next;
+  for (const [key, value] of Object.entries(payload)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (!trimmed) continue;
+      next[key] = trimmed;
+      continue;
+    }
+    next[key] = value;
+  }
+  return next;
+};
+
+const unwrapAuthError = (error) => {
+  if (error?.response?.data) {
+    const data = error.response.data;
+    return {
+      ...data,
+      message: data.message || getApiErrorMessage(error),
+      status: error.response.status,
+    };
+  }
+  return { message: getApiErrorMessage(error), status: error?.status };
+};
+
+// SET PIN (first-time, uses setup_token — no JWT)
+export const setPinApi = async (payload) => {
+  try {
+    const body = compactAuthPayload({
+      pin: payload?.pin,
+      confirm_pin: payload?.confirm_pin,
+      setup_token: payload?.setup_token,
+    });
+    const response = await api.post("/auth/pin/set", body);
+    return response.data;
+  } catch (error) {
+    throw unwrapAuthError(error);
+  }
+};
+
+// CHANGE PIN (authenticated)
+export const changePinApi = async (payload, token) => {
+  try {
+    const body = compactAuthPayload({
+      current_pin: payload?.current_pin,
+      new_pin: payload?.new_pin,
+      confirm_pin: payload?.confirm_pin,
+    });
+    const headers = {};
+    const authToken = token || getApiAccessToken();
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const hospitalId = localStorage.getItem("hospital_id") || localStorage.getItem("hospitalId");
+    if (hospitalId) headers["X-Hospital-Id"] = hospitalId;
+    const response = await api.put("/auth/pin/change", body, { headers });
+    return response.data;
+  } catch (error) {
+    throw unwrapAuthError(error);
+  }
+};
+
+// FORGOT PIN
+export const forgotPinApi = async (payload) => {
+  try {
+    const body = compactAuthPayload({
+      email: payload?.email,
+      phone: payload?.phone,
+      identifier: payload?.identifier,
+    });
+    const response = await api.post("/auth/pin/forgot", body);
+    return response.data;
+  } catch (error) {
+    throw unwrapAuthError(error);
+  }
+};
+
+// RESET PIN
+export const resetPinApi = async (payload) => {
+  try {
+    const body = compactAuthPayload({
+      email: payload?.email,
+      phone: payload?.phone,
+      identifier: payload?.identifier,
+      otp: payload?.otp,
+      new_pin: payload?.new_pin,
+      confirm_pin: payload?.confirm_pin,
+    });
+    const response = await api.post("/auth/pin/reset", body);
+    return response.data;
+  } catch (error) {
+    throw unwrapAuthError(error);
   }
 };
 

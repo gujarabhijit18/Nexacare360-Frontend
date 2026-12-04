@@ -20,6 +20,13 @@ import {
 } from '@/components/ui/detail-view';
 import { useApp } from '@/context/AppContext';
 import { hasApiAccessToken, listLabSamplesApi, listLabOrdersApi, getLabSampleByIdApi, deleteLabSampleApi, collectSampleApi, updateLabSampleApi } from '@/api/api';
+import {
+  findLiveOrder,
+  resolveLiveOrderNumber,
+  resolveLivePatientName,
+  resolveLiveTestName,
+  resolveNamesFromOrder,
+} from '../services/labLiveMappers';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -54,7 +61,7 @@ const extractListItems = (res: any): any[] => {
 
 export function LabSampleCollectionPage() {
   const { t } = useTranslation();
-  const { patients } = useApp();
+  const { patients, currentUser } = useApp();
   const { samples, testOrders, collectSample, refreshOrders, loading, error, getSample, deleteSample, updateSample } = useLab();
   const { toast } = useToast();
 
@@ -101,7 +108,7 @@ export function LabSampleCollectionPage() {
   const [selectedSample, setSelectedSample] = useState<any>(null);
 
   // Form State
-  const [collectedBy, setCollectedBy] = useState('Sarah Jenkins');
+  const [collectedBy, setCollectedBy] = useState('');
   const [quantity, setQuantity] = useState('5 mL');
   const [condition, setCondition] = useState<any>('Good');
   const [sampleType, setSampleType] = useState<any>('Blood');
@@ -304,10 +311,10 @@ export function LabSampleCollectionPage() {
       if (hasApiAccessToken() && dbId && !isNaN(Number(dbId))) {
         const res = await getLabSampleByIdApi(Number(dbId));
         if (res?.success && res?.data) {
-          const item = res.data;
+          const item: any = res.data;
           let quantityVal = item.volume || '5 mL';
           let conditionVal: any = 'Good';
-          let collectedByVal = item.collected_by ? `Technician #${item.collected_by}` : 'System Migrated';
+          let collectedByVal = item.collected_by_name || '';
           if (item.notes) {
             const cbMatch = item.notes.match(/Collected by:\s*([^,]+)/i);
             if (cbMatch) collectedByVal = cbMatch[1].trim();
@@ -330,11 +337,16 @@ export function LabSampleCollectionPage() {
           if (item.status === 'pending') statusVal = 'Pending Collection';
           else if (item.status === 'sent_to_lab') statusVal = 'Sent to Lab';
 
+          const nestedOrder = item.test_order || item.order;
+          const matchedOrder =
+            findLiveOrder(liveApiOrders, item.test_order_id) ||
+            testOrders.find((o) => Number(o.dbId) === Number(item.test_order_id));
+          const names = resolveNamesFromOrder(nestedOrder || matchedOrder, [], [], patients);
           const mappedDetail = {
             id: item.sample_code || `SAM-${item.id}`,
             dbId: item.id,
-            orderId: `LAB-${item.test_order_id}`,
-            patientName: `Patient #${item.test_order_id}`,
+            orderId: resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id),
+            patientName: resolveLivePatientName(item, patients) || names.patientName,
             sampleType: sampleTypeVal,
             collectionDate: item.collection_date ? item.collection_date.split('T')[0] : (item.collected_at ? item.collected_at.split('T')[0] : ''),
             collectionTime: item.collected_at ? item.collected_at.split('T')[1]?.substring(0, 5) : '',
@@ -540,57 +552,25 @@ Status      : ${sample.status}
     const sampleItems = liveSamplesLoaded ? liveApiSamples : samples;
 
     return sampleItems.map((item: any) => {
+      const nestedOrder = item.test_order || item.order;
+      const matchedOrder =
+        findLiveOrder(liveApiOrders, item.test_order_id) ||
+        testOrders.find((o) => Number(o.dbId) === Number(item.test_order_id));
+      const names = resolveNamesFromOrder(nestedOrder || matchedOrder, [], [], patients);
+
+      let resolvedPatientName =
+        resolveLivePatientName(item, patients) ||
+        names.patientName ||
+        '';
+
       const matched = samples.find(s => String(s.dbId) === String(item.id) || s.id === item.sample_code || s.id === item.id);
-      if (matched && matched.patientName && !matched.patientName.includes('#')) {
-        return {
-          ...matched,
-          hasRealSample: true,
-          isPendingOrder: false,
-        };
-      }
-
-      // Resolve real Patient Name
-      let resolvedPatientName = '';
-
-      // 1. Try matching with testOrders / liveApiOrders
-      const matchedOrder = testOrders.find(
-        o => Number(o.dbId) === Number(item.test_order_id) || o.id === `LAB-${item.test_order_id}` || o.id === `ORD-${item.test_order_id}`
-      ) || liveApiOrders.find(o => Number(o.id) === Number(item.test_order_id));
-
-      if (matchedOrder) {
-        if (matchedOrder.patientName && !matchedOrder.patientName.includes('#')) {
-          resolvedPatientName = matchedOrder.patientName;
-        } else if (matchedOrder.patient_name && !matchedOrder.patient_name.includes('#')) {
-          resolvedPatientName = matchedOrder.patient_name;
-        }
-      }
-
-      // 2. Try matching with patients array from useApp
-      if (!resolvedPatientName && patients && patients.length > 0) {
-        const patId = item.patient_id || (matchedOrder ? (matchedOrder.patientId || matchedOrder.patient_id) : undefined);
-        const matchedPatient = patients.find(
-          p => String(p.id) === String(patId) || String(p.dbId) === String(patId) || String(p.id) === String(item.test_order_id)
-        );
-        if (matchedPatient) {
-          const fName = (matchedPatient as any).first_name || '';
-          const lName = (matchedPatient as any).last_name || '';
-          resolvedPatientName = `${fName} ${lName}`.trim() || matchedPatient.name;
-        }
-      }
-
-      // 3. Fallback to order patientName
-      if (!resolvedPatientName && matchedOrder && matchedOrder.patientName) {
-        resolvedPatientName = matchedOrder.patientName;
-      }
-
-      // 4. Final fallback
-      if (!resolvedPatientName) {
-        resolvedPatientName = `Patient #${item.test_order_id || item.id}`;
+      if (!resolvedPatientName && matched?.patientName && !matched.patientName.includes('#')) {
+        resolvedPatientName = matched.patientName;
       }
 
       let quantityVal = item.volume || '5 mL';
       let conditionVal: any = 'Good';
-      let collectedByVal = item.collected_by ? `Technician #${item.collected_by}` : 'System Migrated';
+      let collectedByVal = item.collected_by_name || '';
       if (item.notes) {
         const cbMatch = item.notes.match(/Collected by:\s*([^,]+)/i);
         if (cbMatch) collectedByVal = cbMatch[1].trim();
@@ -628,9 +608,10 @@ Status      : ${sample.status}
       return {
         id: item.sample_code || `SAM-${item.id}`,
         dbId: item.id,
-        orderId: matchedOrder ? (matchedOrder.id || `ORD-${matchedOrder.id}`) : `LAB-${item.test_order_id}`,
+        orderId: resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id),
         testOrderId: item.test_order_id,
         patientName: resolvedPatientName,
+        testType: names.testName || resolveLiveTestName(item),
         sampleType: sampleTypeVal,
         collectionDate: isCollectedStatus && dateRaw ? dateRaw.split('T')[0] : '',
         collectionTime: isCollectedStatus && timeRaw && timeRaw.includes('T') ? timeRaw.split('T')[1].substring(0, 5) : '',
@@ -649,7 +630,12 @@ Status      : ${sample.status}
     const q = searchQuery.toLowerCase().trim();
     if (!q) return activeSamplesList;
     return activeSamplesList.filter((s) => {
-      return (s.patientName || '').toLowerCase().includes(q);
+      return (
+        (s.patientName || '').toLowerCase().includes(q) ||
+        (s.id || '').toLowerCase().includes(q) ||
+        (s.orderId || '').toLowerCase().includes(q) ||
+        (s.testType || '').toLowerCase().includes(q)
+      );
     });
   }, [activeSamplesList, searchQuery]);
 
@@ -797,6 +783,7 @@ Status      : ${sample.status}
                             const now = new Date();
                             const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
                             setCollectionDateTime(localIso);
+                            setCollectedBy(currentUser?.name || '');
                             setShowCollectModal(true);
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"

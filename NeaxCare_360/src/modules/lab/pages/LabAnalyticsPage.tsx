@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   BarChart3,
   Clock,
@@ -27,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/useToast';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import api, { hasApiAccessToken, listLabOrdersApi, type LabOrder } from '@/api/api';
+import { resolveLiveOrderNumber, resolveLivePatientName, resolveLiveTestName, resolveLiveDoctorName } from '../services/labLiveMappers';
 import {
   ResponsiveContainer,
   BarChart,
@@ -162,7 +164,7 @@ const CATEGORY_COLORS = [
 // Helper to clean backend raw category string
 const formatCategoryName = (name: string): string => {
   if (!name || name === 'string' || name.toLowerCase() === 'null') {
-    return 'Other / General Diagnostics';
+    return 'OTHER_CATEGORY';
   }
   return name;
 };
@@ -204,6 +206,7 @@ const EMPTY_ANALYTICS_DATA: LabAnalyticsSummaryResponse = {
 };
 
 export function LabAnalyticsPage() {
+  const { t } = useTranslation();
   const { toast } = useToast();
 
   // Active view tab
@@ -350,14 +353,10 @@ export function LabAnalyticsPage() {
 
   const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
     return availableOrders.map((order) => {
-      const orderNum = order.order_number || `#${order.id}`;
-      const patient = order.patient_name || (order.patient_id ? `Patient #${order.patient_id}` : 'Patient');
-      const testName =
-        order.test_name ||
-        (order as any).lab_test?.name ||
-        (order as any).lab_test?.test_name ||
-        (order.lab_test_id ? `Test #${order.lab_test_id}` : 'Diagnostic Test');
-      const doctor = order.doctor_name ? `Dr. ${order.doctor_name}` : '';
+      const orderNum = resolveLiveOrderNumber(order) || t('labAnalyticsPage.ocr.orderNum', { id: order.id });
+      const patient = resolveLivePatientName(order) || t('labAnalyticsPage.ocr.patientFallback');
+      const testName = resolveLiveTestName(order) || t('labAnalyticsPage.ocr.diagnosticTest');
+      const doctor = resolveLiveDoctorName(order);
       const status = order.status ? order.status.replace(/_/g, ' ').toUpperCase() : '';
       const orderDate = order.ordered_at || (order as any).created_at;
       const formattedDate = orderDate ? new Date(orderDate).toLocaleDateString() : '';
@@ -370,7 +369,7 @@ export function LabAnalyticsPage() {
         details: [doctor, formattedDate].filter(Boolean).join(' • ') || undefined,
       };
     });
-  }, [availableOrders]);
+  }, [availableOrders, t]);
 
   const selectedOrder = useMemo(() => {
     if (!ocrOrderId) return null;
@@ -387,11 +386,11 @@ export function LabAnalyticsPage() {
         refetchCriticalAlerts(),
         refetchOrders(),
       ]);
-      toast.success('Analytics Synchronized: Laboratory performance metrics, alerts, and orders updated.');
+      toast.success(t('labAnalyticsPage.toasts.refreshSuccess'));
     } catch {
-      toast.error('Refresh Error: Failed to refresh analytics data.');
+      toast.error(t('labAnalyticsPage.toasts.refreshError'));
     }
-  }, [refetchAnalytics, refetchCriticalAlerts, refetchOrders, toast]);
+  }, [refetchAnalytics, refetchCriticalAlerts, refetchOrders, toast, t]);
 
   const handleTimeFilterSelect = (filter: '7_days' | '30_days' | 'month' | 'custom') => {
     setTimeFilter(filter);
@@ -444,17 +443,17 @@ export function LabAnalyticsPage() {
   // KPI Metrics
   const totalApproved = analytics.total_approved_reports ?? 0;
   const growthPercentage = analytics.approved_reports_growth_percentage ?? 0;
-  const approvedSubtext = analytics.approved_reports_subtext || `${totalApproved} verified diagnostic reports`;
+  const approvedSubtext = analytics.approved_reports_subtext || t('labAnalyticsPage.kpi.approvedSubtext', { count: totalApproved });
 
   const avgTurnaround = analytics.avg_turnaround_hours ?? 0;
   const turnaroundBenchmark = analytics.turnaround_target_benchmark_hours ?? 3.0;
-  const turnaroundSubtext = analytics.turnaround_subtext || `Target benchmark: < ${turnaroundBenchmark} Hours`;
+  const turnaroundSubtext = analytics.turnaround_subtext || t('labAnalyticsPage.kpi.turnaroundSubtext', { hours: turnaroundBenchmark });
 
   const abnormalRate = analytics.abnormal_detect_rate ?? 0;
-  const abnormalSubtext = analytics.abnormal_detect_subtext || 'Includes critical STAT values';
+  const abnormalSubtext = analytics.abnormal_detect_subtext || t('labAnalyticsPage.kpi.abnormalSubtext');
 
   const completionRate = analytics.completion_rate ?? 0;
-  const completionSubtext = analytics.completion_rate_subtext || 'Specimen to verified report ratio';
+  const completionSubtext = analytics.completion_rate_subtext || t('labAnalyticsPage.kpi.completionSubtext');
 
   const revenueReport = analytics.revenue_report;
   const performanceTracking = analytics.performance_tracking;
@@ -463,12 +462,12 @@ export function LabAnalyticsPage() {
   const categoryChartData = useMemo(() => {
     const list = analytics.volume_by_category || [];
     return list.map((item, idx) => ({
-      name: item.category,
+      name: item.category === 'OTHER_CATEGORY' ? t('labAnalyticsPage.metrics.otherCategory') : item.category,
       count: item.count,
       percentage: item.percentage ?? 0,
       color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
     }));
-  }, [analytics]);
+  }, [analytics, t]);
 
   const totalCategoryTests = useMemo(() => {
     return categoryChartData.reduce((acc, curr) => acc + curr.count, 0);
@@ -559,11 +558,11 @@ export function LabAnalyticsPage() {
     e.preventDefault();
     const orderIdNum = parseInt(ocrOrderId, 10);
     if (!ocrOrderId || isNaN(orderIdNum) || orderIdNum <= 0) {
-      toast.error('Invalid Order ID: Please select a test order from the dropdown or enter a valid numeric ID.');
+      toast.error(t('labAnalyticsPage.toasts.invalidOrder'));
       return;
     }
     if (!ocrFile) {
-      toast.error('File Required: Please select a report document (PDF, PNG, JPG) to process.');
+      toast.error(t('labAnalyticsPage.toasts.fileRequired'));
       return;
     }
 
@@ -590,11 +589,11 @@ export function LabAnalyticsPage() {
         setOcrExtraction(responseData as OcrExtractionData);
       }
 
-      toast.success(`OCR Processed Successfully: Extracted parameters for Order #${orderIdNum}.`);
+      toast.success(t('labAnalyticsPage.toasts.ocrSuccess', { id: orderIdNum }));
     } catch (err: unknown) {
       console.error('OCR Processing error:', err);
       const apiErr = err as { response?: { data?: { message?: string; detail?: string } } };
-      const msg = apiErr.response?.data?.message || apiErr.response?.data?.detail || 'Failed to process document with OCR engine.';
+      const msg = apiErr.response?.data?.message || apiErr.response?.data?.detail || t('labAnalyticsPage.toasts.ocrFailed');
       toast.error(msg);
     } finally {
       setOcrUploading(false);
@@ -603,14 +602,14 @@ export function LabAnalyticsPage() {
 
   const handleApproveOcr = async () => {
     if (!ocrExtraction || !ocrExtraction.id) {
-      toast.error('No active extraction to approve.');
+      toast.error(t('labAnalyticsPage.toasts.noExtraction'));
       return;
     }
 
     setOcrApproving(true);
     try {
       const payload = {
-        report_remarks: ocrRemarks || 'Approved via AI OCR Intelligence Portal',
+        report_remarks: ocrRemarks || t('labAnalyticsPage.toasts.defaultApproveRemarks'),
         items: ocrExtraction.items.map((item) => ({
           id: item.id || 0,
           parameter_name: item.parameter_name,
@@ -624,7 +623,7 @@ export function LabAnalyticsPage() {
 
       await api.post(`/lab/ocr/${ocrExtraction.id}/approve`, payload);
 
-      toast.success(`Extraction Approved: OCR extraction #${ocrExtraction.id} approved successfully.`);
+      toast.success(t('labAnalyticsPage.toasts.approveSuccess', { id: ocrExtraction.id }));
 
       setOcrExtraction(null);
       setOcrFile(null);
@@ -635,7 +634,7 @@ export function LabAnalyticsPage() {
     } catch (err: unknown) {
       console.error('OCR Approval error:', err);
       const apiErr = err as { response?: { data?: { message?: string; detail?: string } } };
-      const msg = apiErr.response?.data?.message || apiErr.response?.data?.detail || 'Failed to approve OCR extraction.';
+      const msg = apiErr.response?.data?.message || apiErr.response?.data?.detail || t('labAnalyticsPage.toasts.approveFailed');
       toast.error(msg);
     } finally {
       setOcrApproving(false);
@@ -654,14 +653,14 @@ export function LabAnalyticsPage() {
         <PageTitleBlock
           title={
             <div className="flex items-center gap-3 flex-wrap">
-              <span>Reports & Analytics</span>
+              <span>{t('labAnalyticsPage.title')}</span>
               <Badge variant="default" className="bg-[#0096B4]/10 dark:bg-[#0096B4]/20 text-[#0096B4] dark:text-cyan-400 border-[#0096B4]/20 dark:border-cyan-500/30 gap-1 font-mono text-[10px] uppercase">
                 <Sparkles size={11} className="text-[#0096B4] dark:text-cyan-400" />
-                Live Diagnostic OS
+                {t('labAnalyticsPage.liveBadge')}
               </Badge>
             </div>
           }
-          subtitle="Real-time laboratory performance audits, test volume metrics, and staff phlebotomy efficiency."
+          subtitle={t('labAnalyticsPage.subtitle')}
         />
 
         {/* Action Bar & Controls */}
@@ -676,7 +675,7 @@ export function LabAnalyticsPage() {
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
             >
-              7 Days
+              {t('labAnalyticsPage.filter7Days')}
             </button>
             <button
               type="button"
@@ -686,7 +685,7 @@ export function LabAnalyticsPage() {
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
             >
-              30 Days
+              {t('labAnalyticsPage.filter30Days')}
             </button>
             <button
               type="button"
@@ -696,7 +695,7 @@ export function LabAnalyticsPage() {
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
             >
-              Month to Date
+              {t('labAnalyticsPage.filterMonth')}
             </button>
             <button
               type="button"
@@ -706,7 +705,7 @@ export function LabAnalyticsPage() {
                   : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-slate-700/60'
                 }`}
             >
-              Custom
+              {t('labAnalyticsPage.filterCustom')}
             </button>
           </div>
 
@@ -716,7 +715,7 @@ export function LabAnalyticsPage() {
             variant="outline"
             className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer"
           >
-            <RefreshCw size={15} className={`mr-2 ${isRefreshing ? 'animate-spin' : ''}`} /> Refresh
+            <RefreshCw size={15} className={`mr-2 ${isRefreshing ? 'animate-spin' : ''}`} /> {t('labAnalyticsPage.refresh')}
           </Button>
         </div>
       </div>
@@ -726,7 +725,7 @@ export function LabAnalyticsPage() {
         <div className="flex flex-wrap items-center gap-3 p-3 bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-xl shadow-sm">
           <div className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-300">
             <Calendar size={14} className="text-[#0096B4] dark:text-cyan-400" />
-            <span>Start Date:</span>
+            <span>{t('labAnalyticsPage.startDate')}</span>
             <Input
               type="date"
               value={startDate}
@@ -736,7 +735,7 @@ export function LabAnalyticsPage() {
           </div>
           <div className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-300">
             <Calendar size={14} className="text-[#0096B4] dark:text-cyan-400" />
-            <span>End Date:</span>
+            <span>{t('labAnalyticsPage.endDate')}</span>
             <Input
               type="date"
               value={endDate}
@@ -753,10 +752,10 @@ export function LabAnalyticsPage() {
             {isRefreshing ? (
               <>
                 <RefreshCw size={12} className="mr-1 animate-spin" />
-                Applying...
+                {t('labAnalyticsPage.applying')}
               </>
             ) : (
-              'Apply Dates'
+              t('labAnalyticsPage.applyDates')
             )}
           </Button>
         </div>
@@ -773,7 +772,7 @@ export function LabAnalyticsPage() {
             }`}
         >
           <BarChart3 size={15} />
-          Diagnostic Performance
+          {t('labAnalyticsPage.tabPerformance')}
         </button>
 
         <button
@@ -785,7 +784,7 @@ export function LabAnalyticsPage() {
             }`}
         >
           <ShieldAlert size={15} />
-          Critical Alerts
+          {t('labAnalyticsPage.tabCritical')}
           {criticalAlerts.length > 0 && (
             <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[10px] font-extrabold text-white">
               {criticalAlerts.length}
@@ -802,7 +801,7 @@ export function LabAnalyticsPage() {
             }`}
         >
           <ScanLine size={15} />
-          AI Report OCR Scanner
+          {t('labAnalyticsPage.tabOcr')}
         </button>
       </div>
 
@@ -816,7 +815,7 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1 min-w-0">
                   <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    Approved Reports
+                    {t('labAnalyticsPage.kpi.approvedReports')}
                   </span>
                   <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">{totalApproved}</h3>
                 </div>
@@ -839,10 +838,10 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1 min-w-0">
                   <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    Avg Turnaround
+                    {t('labAnalyticsPage.kpi.avgTurnaround')}
                   </span>
                   <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">
-                    {avgTurnaround.toFixed(1)} Hours
+                    {t('labAnalyticsPage.kpi.hours', { hours: avgTurnaround.toFixed(1) })}
                   </h3>
                 </div>
                 <Clock size={20} className="text-[#0096B4] dark:text-cyan-400 shrink-0" />
@@ -855,7 +854,7 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1 min-w-0">
                   <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    Abnormal Rate
+                    {t('labAnalyticsPage.kpi.abnormalRate')}
                   </span>
                   <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">{abnormalRate}%</h3>
                 </div>
@@ -869,7 +868,7 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1 min-w-0">
                   <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    Completion Rate
+                    {t('labAnalyticsPage.kpi.completionRate')}
                   </span>
                   <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">{completionRate}%</h3>
                 </div>
@@ -883,7 +882,7 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1 min-w-0">
                   <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    Lab Efficiency
+                    {t('labAnalyticsPage.kpi.labEfficiency')}
                   </span>
                   <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">
                     {performanceTracking?.overall_efficiency ?? 0}%
@@ -891,7 +890,7 @@ export function LabAnalyticsPage() {
                 </div>
                 <Award size={20} className="text-purple-500 shrink-0" />
               </div>
-              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-2 truncate">Operational workflow index</p>
+              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-2 truncate">{t('labAnalyticsPage.kpi.operationalIndex')}</p>
             </div>
 
             {/* 6. Diagnostic Revenue */}
@@ -899,7 +898,7 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1 min-w-0">
                   <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    Period Revenue
+                    {t('labAnalyticsPage.kpi.periodRevenue')}
                   </span>
                   <h3 className="text-2xl font-bold text-neutral-900 dark:text-white">
                     ${Number(revenueReport?.period_revenue ?? 0).toLocaleString()}
@@ -908,7 +907,7 @@ export function LabAnalyticsPage() {
                 <DollarSign size={20} className="text-emerald-500 shrink-0" />
               </div>
               <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-2 truncate">
-                Total: ${Number(revenueReport?.total_revenue ?? 0).toLocaleString()} {revenueReport?.currency || 'USD'}
+                {t('labAnalyticsPage.kpi.totalRevenue', { amount: Number(revenueReport?.total_revenue ?? 0).toLocaleString(), currency: revenueReport?.currency || 'USD' })}
               </p>
             </div>
           </div>
@@ -921,12 +920,12 @@ export function LabAnalyticsPage() {
                 <div>
                   <h4 className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
                     <BarChart3 size={16} className="text-[#0096B4] dark:text-cyan-400" />
-                    Volume by Diagnostic Category
+                    {t('labAnalyticsPage.charts.volumeTitle')}
                   </h4>
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Distribution across pathology disciplines</p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">{t('labAnalyticsPage.charts.volumeSubtitle')}</p>
                 </div>
                 <Badge variant="outline" className="text-[10px] font-mono text-[#0096B4] dark:text-cyan-400 border-[#0096B4]/30 dark:border-cyan-500/30 bg-[#0096B4]/5 dark:bg-cyan-500/10">
-                  {totalCategoryTests} Total Tests
+                  {t('labAnalyticsPage.charts.totalTests', { count: totalCategoryTests })}
                 </Badge>
               </div>
 
@@ -956,8 +955,8 @@ export function LabAnalyticsPage() {
                         }}
                         itemStyle={{ color: 'hsl(var(--card-foreground))', fontWeight: 'bold' }}
                         formatter={(val, _name, item?: { payload?: { percentage?: number } }) => [
-                          `${val ?? 0} Tests (${item?.payload?.percentage ?? 0}%)`,
-                          'Volume',
+                          t('labAnalyticsPage.charts.testsPct', { count: val ?? 0, pct: item?.payload?.percentage ?? 0 }),
+                          t('labAnalyticsPage.charts.volume'),
                         ]}
                       />
                       <Bar dataKey="count" radius={[6, 6, 0, 0]}>
@@ -970,7 +969,7 @@ export function LabAnalyticsPage() {
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center text-neutral-400 dark:text-neutral-500 text-xs">
                     <BarChart3 className="h-8 w-8 text-neutral-300 dark:text-slate-700 mb-2" />
-                    <span>No diagnostic test volume recorded for this period.</span>
+                    <span>{t('labAnalyticsPage.charts.noVolume')}</span>
                   </div>
                 )}
               </div>
@@ -997,12 +996,12 @@ export function LabAnalyticsPage() {
                 <div>
                   <h4 className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
                     <Clock size={16} className="text-[#0096B4] dark:text-cyan-400" />
-                    Turnaround Time Speed Trend
+                    {t('labAnalyticsPage.charts.tatTitle')}
                   </h4>
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">Average hours from order receipt to report delivery</p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">{t('labAnalyticsPage.charts.tatSubtitle')}</p>
                 </div>
                 <Badge variant="outline" className="text-[10px] font-mono text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/20">
-                  Target: &lt;{turnaroundBenchmark}h
+                  {t('labAnalyticsPage.charts.target', { hours: turnaroundBenchmark })}
                 </Badge>
               </div>
 
@@ -1029,13 +1028,13 @@ export function LabAnalyticsPage() {
                           boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
                         }}
                         itemStyle={{ color: 'hsl(var(--card-foreground))', fontWeight: 'bold' }}
-                        formatter={(val) => [`${val ?? 0} Hours`, 'Avg TAT']}
+                        formatter={(val) => [t('labAnalyticsPage.charts.hoursUnit', { hours: val ?? 0 }), t('labAnalyticsPage.charts.avgTat')]}
                       />
                       <ReferenceLine
                         y={turnaroundBenchmark}
                         stroke="#f59e0b"
                         strokeDasharray="4 4"
-                        label={{ value: `Target: ${turnaroundBenchmark}h`, fill: '#d97706', fontSize: 10, position: 'top' }}
+                        label={{ value: t('labAnalyticsPage.charts.target', { hours: turnaroundBenchmark }), fill: '#d97706', fontSize: 10, position: 'top' }}
                       />
                       <Area
                         type="monotone"
@@ -1050,14 +1049,14 @@ export function LabAnalyticsPage() {
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center text-neutral-400 dark:text-neutral-500 text-xs">
                     <Clock className="h-8 w-8 text-neutral-300 dark:text-slate-700 mb-2" />
-                    <span>No turnaround time trend data recorded for this period.</span>
+                    <span>{t('labAnalyticsPage.charts.noTat')}</span>
                   </div>
                 )}
               </div>
 
               <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-white/10 flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-                <span>Best TAT: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">{bestTatItem ? `${bestTatItem.hours}h (${bestTatItem.label})` : 'N/A'}</strong></span>
-                <span>Current Status: <strong className="text-[#0096B4] dark:text-cyan-400 font-mono">{allWithinBenchmark ? '100% within benchmark' : `${Math.round((tatTrendData.filter(i => i.hours <= turnaroundBenchmark).length / (tatTrendData.length || 1)) * 100)}% within benchmark`}</strong></span>
+                <span>{t('labAnalyticsPage.charts.bestTat')} <strong className="text-emerald-600 dark:text-emerald-400 font-mono">{bestTatItem ? `${bestTatItem.hours}h (${bestTatItem.label})` : t('labAnalyticsPage.charts.na')}</strong></span>
+                <span>{t('labAnalyticsPage.charts.currentStatus')} <strong className="text-[#0096B4] dark:text-cyan-400 font-mono">{allWithinBenchmark ? t('labAnalyticsPage.charts.allWithinBenchmark') : t('labAnalyticsPage.charts.withinBenchmark', { pct: Math.round((tatTrendData.filter(i => i.hours <= turnaroundBenchmark).length / (tatTrendData.length || 1)) * 100) })}</strong></span>
               </div>
             </div>
           </div>
@@ -1069,14 +1068,14 @@ export function LabAnalyticsPage() {
                 <div>
                   <h4 className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
                     <Users size={16} className="text-[#0096B4] dark:text-cyan-400" />
-                    Staff Phlebotomy & Sample Efficiency
+                    {t('labAnalyticsPage.staff.title')}
                   </h4>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Individual technician collection volume, sample handling throughput, and processing velocity.
+                    {t('labAnalyticsPage.staff.subtitle')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Overall Efficiency:</span>
+                  <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">{t('labAnalyticsPage.staff.overall')}</span>
                   <Badge variant="default" className="bg-[#0096B4]/10 dark:bg-cyan-500/10 text-[#0096B4] dark:text-cyan-400 border-[#0096B4]/20 dark:border-cyan-500/30 font-bold font-mono text-xs px-2.5 py-1">
                     <Zap size={11} className="mr-1 text-[#0096B4] dark:text-cyan-400" />
                     {performanceTracking.overall_efficiency}%
@@ -1094,13 +1093,13 @@ export function LabAnalyticsPage() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-[#0096B4]/10 dark:bg-cyan-500/10 border border-[#0096B4]/20 dark:border-cyan-500/30 text-[#0096B4] dark:text-cyan-400 flex items-center justify-center font-extrabold text-sm uppercase shadow-sm">
-                            {(staff.staff_name || 'Staff').split(' ').map((n) => n[0]).join('')}
+                            {(staff.staff_name || t('labAnalyticsPage.staff.staffFallback')).split(' ').map((n) => n[0]).join('')}
                           </div>
                           <div>
                             <p className="text-sm font-bold text-neutral-900 dark:text-white group-hover:text-[#0096B4] dark:group-hover:text-cyan-400 transition-colors">
                               {staff.staff_name}
                             </p>
-                            <span className="text-[11px] text-neutral-500 dark:text-neutral-400">Phlebotomist / Tech</span>
+                            <span className="text-[11px] text-neutral-500 dark:text-neutral-400">{t('labAnalyticsPage.staff.role')}</span>
                           </div>
                         </div>
                         <Badge variant="outline" className="text-[10px] text-[#0096B4] dark:text-cyan-400 border-[#0096B4]/30 dark:border-cyan-500/30 font-mono font-bold">
@@ -1109,16 +1108,16 @@ export function LabAnalyticsPage() {
                       </div>
 
                       <div className="mt-4 pt-3 border-t border-neutral-200 dark:border-white/10 flex items-center justify-between text-xs">
-                        <span className="text-neutral-500 dark:text-neutral-400 text-[11px]">Samples Collected:</span>
+                        <span className="text-neutral-500 dark:text-neutral-400 text-[11px]">{t('labAnalyticsPage.staff.samplesCollected')}</span>
                         <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                          {staff.samples_collected} Specimens
+                          {t('labAnalyticsPage.staff.specimens', { count: staff.samples_collected })}
                         </span>
                       </div>
                     </div>
                   ))
                 ) : (
                   <div className="col-span-full py-8 text-center text-neutral-400 dark:text-neutral-500 text-xs">
-                    No staff collection metrics recorded for this period.
+                    {t('labAnalyticsPage.staff.empty')}
                   </div>
                 )}
               </div>
@@ -1132,21 +1131,21 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-center mb-3">
                 <span className="text-xs font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
                   <Calendar size={14} className="text-[#0096B4] dark:text-cyan-400" />
-                  Daily Diagnostic Reports
+                  {t('labAnalyticsPage.summaries.daily')}
                 </span>
-                <Badge variant="outline" className="text-[10px] border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-400">Today</Badge>
+                <Badge variant="outline" className="text-[10px] border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-400">{t('labAnalyticsPage.summaries.today')}</Badge>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-2.5 bg-neutral-50 dark:bg-slate-900/60 rounded-xl border border-neutral-100 dark:border-white/10">
-                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-semibold">Total</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.total')}</span>
                   <p className="text-lg font-bold text-neutral-900 dark:text-white mt-0.5">{analytics.daily_report_summary?.total_reports ?? 0}</p>
                 </div>
                 <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-500/20">
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase font-semibold">Approved</span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.approved')}</span>
                   <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">{analytics.daily_report_summary?.approved_reports ?? 0}</p>
                 </div>
                 <div className="p-2.5 bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-500/20">
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 uppercase font-semibold">Pending</span>
+                  <span className="text-[10px] text-amber-600 dark:text-amber-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.pending')}</span>
                   <p className="text-lg font-bold text-amber-700 dark:text-amber-300 mt-0.5">{analytics.daily_report_summary?.pending_reports ?? 0}</p>
                 </div>
               </div>
@@ -1157,23 +1156,23 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-center mb-3">
                 <span className="text-xs font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
                   <Calendar size={14} className="text-blue-500" />
-                  Monthly Diagnostic Reports
+                  {t('labAnalyticsPage.summaries.monthly')}
                 </span>
                 <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/20">
-                  {analytics.monthly_report_summary?.total_reports ? `${Math.round(((analytics.monthly_report_summary.approved_reports || 0) / analytics.monthly_report_summary.total_reports) * 100)}% Verified` : 'Verified Reports'}
+                  {analytics.monthly_report_summary?.total_reports ? t('labAnalyticsPage.summaries.verifiedPct', { pct: Math.round(((analytics.monthly_report_summary.approved_reports || 0) / analytics.monthly_report_summary.total_reports) * 100) }) : t('labAnalyticsPage.summaries.verifiedReports')}
                 </Badge>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-2.5 bg-neutral-50 dark:bg-slate-900/60 rounded-xl border border-neutral-100 dark:border-white/10">
-                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-semibold">Total</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.total')}</span>
                   <p className="text-lg font-bold text-neutral-900 dark:text-white mt-0.5">{analytics.monthly_report_summary?.total_reports ?? 0}</p>
                 </div>
                 <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-500/20">
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase font-semibold">Approved</span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.approved')}</span>
                   <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">{analytics.monthly_report_summary?.approved_reports ?? 0}</p>
                 </div>
                 <div className="p-2.5 bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-500/20">
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 uppercase font-semibold">Pending</span>
+                  <span className="text-[10px] text-amber-600 dark:text-amber-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.pending')}</span>
                   <p className="text-lg font-bold text-amber-700 dark:text-amber-300 mt-0.5">{analytics.monthly_report_summary?.pending_reports ?? 0}</p>
                 </div>
               </div>
@@ -1184,7 +1183,7 @@ export function LabAnalyticsPage() {
               <div className="flex justify-between items-center mb-3">
                 <span className="text-xs font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
                   <DollarSign size={14} className="text-emerald-500" />
-                  Diagnostic Revenue Audit
+                  {t('labAnalyticsPage.summaries.revenueAudit')}
                 </span>
                 <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/20">
                   {revenueReport?.currency || 'USD'}
@@ -1192,13 +1191,13 @@ export function LabAnalyticsPage() {
               </div>
               <div className="grid grid-cols-2 gap-2 text-center">
                 <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl border border-emerald-200 dark:border-emerald-500/20">
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase font-semibold">Period</span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.period')}</span>
                   <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
                     ${Number(revenueReport?.period_revenue ?? 0).toLocaleString()}
                   </p>
                 </div>
                 <div className="p-2.5 bg-neutral-50 dark:bg-slate-900/60 rounded-xl border border-neutral-100 dark:border-white/10">
-                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-semibold">Total</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-semibold">{t('labAnalyticsPage.summaries.total')}</span>
                   <p className="text-lg font-bold text-neutral-900 dark:text-white mt-0.5">
                     ${Number(revenueReport?.total_revenue ?? 0).toLocaleString()}
                   </p>
@@ -1212,10 +1211,10 @@ export function LabAnalyticsPage() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3 border-b border-neutral-100 dark:border-white/10">
               <div>
                 <h4 className="font-bold text-sm text-neutral-900 dark:text-white">
-                  Diagnostic Category Performance Metrics
+                  {t('labAnalyticsPage.metrics.title')}
                 </h4>
                 <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Detailed turnaround, completion, and abnormal detection breakdown per category.
+                  {t('labAnalyticsPage.metrics.subtitle')}
                 </p>
               </div>
 
@@ -1224,7 +1223,7 @@ export function LabAnalyticsPage() {
                 <Input
                   value={categorySearch}
                   onChange={(e) => setCategorySearch(e.target.value)}
-                  placeholder="Filter category..."
+                  placeholder={t('labAnalyticsPage.metrics.filterPlaceholder')}
                   className="pl-9 h-8 text-xs bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white rounded-md shadow-sm placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:border-[#0096B4] focus:ring-1 focus:ring-[#0096B4]"
                 />
               </div>
@@ -1234,13 +1233,13 @@ export function LabAnalyticsPage() {
               <table className="w-full min-w-[700px] table-auto text-left">
                 <thead>
                   <tr className="bg-neutral-50 dark:bg-slate-900/60 border-b border-neutral-200 dark:border-white/10 text-neutral-500 dark:text-neutral-400 text-[10px] uppercase font-bold tracking-wider">
-                    <th className="py-3 px-3">Sr. No</th>
-                    <th className="py-3 px-3">Category Name</th>
-                    <th className="py-3 px-3 text-center">Total Tests</th>
-                    <th className="py-3 px-3 text-center">Approved Reports</th>
-                    <th className="py-3 px-3 text-center">Avg Turnaround</th>
-                    <th className="py-3 px-3 text-center text-emerald-600 dark:text-emerald-400">Completion %</th>
-                    <th className="py-3 px-3 text-center text-amber-600 dark:text-amber-400">Abnormal %</th>
+                    <th className="py-3 px-3">{t('labAnalyticsPage.metrics.srNo')}</th>
+                    <th className="py-3 px-3">{t('labAnalyticsPage.metrics.category')}</th>
+                    <th className="py-3 px-3 text-center">{t('labAnalyticsPage.metrics.totalTests')}</th>
+                    <th className="py-3 px-3 text-center">{t('labAnalyticsPage.metrics.approvedReports')}</th>
+                    <th className="py-3 px-3 text-center">{t('labAnalyticsPage.metrics.avgTurnaround')}</th>
+                    <th className="py-3 px-3 text-center text-emerald-600 dark:text-emerald-400">{t('labAnalyticsPage.metrics.completion')}</th>
+                    <th className="py-3 px-3 text-center text-amber-600 dark:text-amber-400">{t('labAnalyticsPage.metrics.abnormal')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1258,7 +1257,7 @@ export function LabAnalyticsPage() {
                             className="w-2.5 h-2.5 rounded-full"
                             style={{ backgroundColor: CATEGORY_COLORS[((catPage - 1) * catPageSize + index) % CATEGORY_COLORS.length] }}
                           />
-                          {row.category}
+                          {row.category === 'OTHER_CATEGORY' ? t('labAnalyticsPage.metrics.otherCategory') : row.category}
                         </td>
                         <td className="py-3 px-3 text-center font-bold text-neutral-800 dark:text-white">
                           {row.total_tests}
@@ -1267,7 +1266,7 @@ export function LabAnalyticsPage() {
                           {row.approved_reports}
                         </td>
                         <td className="py-3 px-3 text-center font-mono text-[#0096B4] dark:text-cyan-400">
-                          {row.avg_turnaround_hours > 0 ? `${row.avg_turnaround_hours.toFixed(1)} hrs` : '0.0 hrs'}
+                          {t('labAnalyticsPage.metrics.hours', { hours: row.avg_turnaround_hours > 0 ? row.avg_turnaround_hours.toFixed(1) : '0.0' })}
                         </td>
                         <td className="py-3 px-3 text-center font-semibold">
                           <span className={row.completion_rate > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-400 dark:text-neutral-500'}>
@@ -1282,7 +1281,7 @@ export function LabAnalyticsPage() {
                   ) : (
                     <tr>
                       <td colSpan={7} className="py-8 text-center text-neutral-400 dark:text-neutral-500 text-xs">
-                        No category performance metrics available for this period.
+                        {t('labAnalyticsPage.metrics.empty')}
                       </td>
                     </tr>
                   )}
@@ -1309,10 +1308,10 @@ export function LabAnalyticsPage() {
               <div>
                 <h3 className="text-base font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2">
                   <ShieldAlert className="text-rose-500" size={18} />
-                  Active Critical Value Alerts
+                  {t('labAnalyticsPage.alerts.title')}
                 </h3>
                 <p className="text-neutral-500 dark:text-neutral-400 text-xs mt-0.5">
-                  Parameters that fall outside critical medical safety thresholds requiring urgent clinical response.
+                  {t('labAnalyticsPage.alerts.subtitle')}
                 </p>
               </div>
 
@@ -1321,7 +1320,7 @@ export function LabAnalyticsPage() {
                 <Input
                   value={alertSearch}
                   onChange={(e) => setAlertSearch(e.target.value)}
-                  placeholder="Search by Order # or Parameter..."
+                  placeholder={t('labAnalyticsPage.alerts.searchPlaceholder')}
                   className="pl-9 h-8 text-xs bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white rounded-md shadow-sm placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
                 />
               </div>
@@ -1333,12 +1332,12 @@ export function LabAnalyticsPage() {
                   <table className="w-full min-w-[700px] table-auto text-left">
                     <thead>
                       <tr className="bg-neutral-50 dark:bg-slate-900/60 border-b border-neutral-200 dark:border-white/10 text-neutral-500 dark:text-neutral-400 text-[10px] uppercase font-bold tracking-wider">
-                        <th className="py-2.5 px-3">Sr. No</th>
-                        <th className="py-2.5 px-3">Order Number</th>
-                        <th className="py-2.5 px-3">Patient ID</th>
-                        <th className="py-2.5 px-3">Critical Parameter</th>
-                        <th className="py-2.5 px-3 text-center">Result Value</th>
-                        <th className="py-2.5 px-3 text-right">Entered At</th>
+                        <th className="py-2.5 px-3">{t('labAnalyticsPage.alerts.srNo')}</th>
+                        <th className="py-2.5 px-3">{t('labAnalyticsPage.alerts.orderNumber')}</th>
+                        <th className="py-2.5 px-3">{t('labAnalyticsPage.alerts.patientId')}</th>
+                        <th className="py-2.5 px-3">{t('labAnalyticsPage.alerts.parameter')}</th>
+                        <th className="py-2.5 px-3 text-center">{t('labAnalyticsPage.alerts.resultValue')}</th>
+                        <th className="py-2.5 px-3 text-right">{t('labAnalyticsPage.alerts.enteredAt')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1366,7 +1365,7 @@ export function LabAnalyticsPage() {
                             </Badge>
                           </td>
                           <td className="py-3 px-3 text-right font-mono text-neutral-500 dark:text-neutral-400 text-[11px]">
-                            {alert.entered_at ? new Date(alert.entered_at).toLocaleString() : 'Recent'}
+                            {alert.entered_at ? new Date(alert.entered_at).toLocaleString() : t('labAnalyticsPage.alerts.recent')}
                           </td>
                         </tr>
                       ))}
@@ -1384,11 +1383,11 @@ export function LabAnalyticsPage() {
               ) : (
                 <div className="py-12 text-center">
                   <CheckCircle2 className="h-10 w-10 text-emerald-500 mx-auto mb-2" />
-                  <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">All Lab Parameters Within Safe Range</p>
+                  <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{t('labAnalyticsPage.alerts.allSafe')}</p>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm mx-auto">
                     {alertSearch
-                      ? 'No critical alerts match your search query.'
-                      : 'No critical diagnostic alerts detected. All entered parameters are within standard physiological reference thresholds.'}
+                      ? t('labAnalyticsPage.alerts.noMatch')
+                      : t('labAnalyticsPage.alerts.none')}
                   </p>
                 </div>
               )}
@@ -1404,11 +1403,10 @@ export function LabAnalyticsPage() {
             <div className="max-w-2xl">
               <h3 className="text-base font-bold text-neutral-900 dark:text-white flex items-center gap-2">
                 <ScanLine className="text-[#0096B4] dark:text-cyan-400" size={18} />
-                Automated Laboratory Report OCR Processing
+                {t('labAnalyticsPage.ocr.title')}
               </h3>
               <p className="text-neutral-500 dark:text-neutral-400 text-xs mt-1">
-                Upload diagnostic test report documents (PDF, JPG, PNG). The AI OCR engine extracts
-                all parameters, reference intervals, and flags critical findings automatically for physician approval.
+                {t('labAnalyticsPage.ocr.subtitle')}
               </p>
             </div>
 
@@ -1417,7 +1415,7 @@ export function LabAnalyticsPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                    Test Order <span className="text-rose-500">*</span>
+                    {t('labAnalyticsPage.ocr.testOrder')} <span className="text-rose-500">*</span>
                   </label>
 
                   <SearchableSelect
@@ -1426,13 +1424,13 @@ export function LabAnalyticsPage() {
                     onChange={(val) => setOcrOrderId(val)}
                     placeholder={
                       ordersLoading
-                        ? 'Loading test orders...'
+                        ? t('labAnalyticsPage.ocr.loadingOrders')
                         : testOrderOptions.length === 0
-                          ? 'No test orders available'
-                          : 'Select or search test order...'
+                          ? t('labAnalyticsPage.ocr.noOrders')
+                          : t('labAnalyticsPage.ocr.selectOrder')
                     }
-                    searchPlaceholder="Search by order ID, patient, test, or doctor..."
-                    emptyText={ordersLoading ? 'Loading orders...' : 'No test orders match your search'}
+                    searchPlaceholder={t('labAnalyticsPage.ocr.searchOrders')}
+                    emptyText={ordersLoading ? t('labAnalyticsPage.ocr.loadingOrdersShort') : t('labAnalyticsPage.ocr.noMatch')}
                     disabled={ordersLoading}
                     className="w-full"
                   />
@@ -1442,34 +1440,34 @@ export function LabAnalyticsPage() {
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-neutral-900 dark:text-white flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-[#0096B4]"></span>
-                          {selectedOrder.order_number || `Order #${selectedOrder.id}`}
+                          {selectedOrder.order_number || t('labAnalyticsPage.ocr.orderNum', { id: selectedOrder.id })}
                         </span>
                         <Badge className="text-[10px] uppercase font-semibold bg-sky-100 dark:bg-sky-950/40 text-[#0096B4] dark:text-cyan-400 border-sky-200 dark:border-sky-500/30">
-                          {selectedOrder.status ? selectedOrder.status.replace(/_/g, ' ') : 'Active'}
+                          {selectedOrder.status ? selectedOrder.status.replace(/_/g, ' ') : t('labAnalyticsPage.ocr.active')}
                         </Badge>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-[11px] text-neutral-600 dark:text-neutral-400 pt-1.5 border-t border-sky-100/70 dark:border-sky-500/20">
                         <div>
-                          <span className="text-neutral-400 dark:text-neutral-500">Patient: </span>
+                          <span className="text-neutral-400 dark:text-neutral-500">{t('labAnalyticsPage.ocr.patient')}</span>
                           <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                            {selectedOrder.patient_name || `Patient #${selectedOrder.patient_id}`}
+                            {selectedOrder.patient_name || `${t('labAnalyticsPage.ocr.patientFallback')} #${selectedOrder.patient_id}`}
                           </span>
                         </div>
                         <div>
-                          <span className="text-neutral-400 dark:text-neutral-500">Test: </span>
+                          <span className="text-neutral-400 dark:text-neutral-500">{t('labAnalyticsPage.ocr.test')}</span>
                           <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                            {selectedOrder.test_name || (selectedOrder as any).lab_test?.name || 'Diagnostic Test'}
+                            {selectedOrder.test_name || (selectedOrder as any).lab_test?.name || t('labAnalyticsPage.ocr.diagnosticTest')}
                           </span>
                         </div>
                         {selectedOrder.doctor_name && (
                           <div>
-                            <span className="text-neutral-400 dark:text-neutral-500">Doctor: </span>
+                            <span className="text-neutral-400 dark:text-neutral-500">{t('labAnalyticsPage.ocr.doctor')}</span>
                             <span className="font-medium text-neutral-800 dark:text-neutral-200">Dr. {selectedOrder.doctor_name}</span>
                           </div>
                         )}
                         {(selectedOrder.ordered_at || (selectedOrder as any).created_at) && (
                           <div>
-                            <span className="text-neutral-400 dark:text-neutral-500">Date: </span>
+                            <span className="text-neutral-400 dark:text-neutral-500">{t('labAnalyticsPage.ocr.date')}</span>
                             <span className="font-medium text-neutral-800 dark:text-neutral-200">
                               {new Date(selectedOrder.ordered_at || (selectedOrder as any).created_at).toLocaleDateString()}
                             </span>
@@ -1480,15 +1478,17 @@ export function LabAnalyticsPage() {
                   ) : (
                     <p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-1">
                       {ordersLoading
-                        ? 'Fetching existing test orders from the database...'
-                        : `${testOrderOptions.length} test order${testOrderOptions.length === 1 ? '' : 's'} loaded. Select from list or search.`}
+                        ? t('labAnalyticsPage.ocr.fetchingOrders')
+                        : testOrderOptions.length === 1
+                          ? t('labAnalyticsPage.ocr.orderLoaded', { count: testOrderOptions.length })
+                          : t('labAnalyticsPage.ocr.ordersLoaded', { count: testOrderOptions.length })}
                     </p>
                   )}
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                    Report Document File <span className="text-rose-500">*</span>
+                    {t('labAnalyticsPage.ocr.reportFile')} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     ref={fileInputRef}
@@ -1499,7 +1499,7 @@ export function LabAnalyticsPage() {
                     required
                   />
                   <p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-1">
-                    Supported formats: PDF, PNG, JPG (Max 20MB)
+                    {t('labAnalyticsPage.ocr.supported')}
                   </p>
                 </div>
               </div>
@@ -1513,12 +1513,12 @@ export function LabAnalyticsPage() {
                   {ocrUploading ? (
                     <>
                       <RefreshCw size={14} className="animate-spin" />
-                      Scanning Document via AI OCR...
+                      {t('labAnalyticsPage.ocr.scanning')}
                     </>
                   ) : (
                     <>
                       <UploadCloud size={15} />
-                      Process Report OCR
+                      {t('labAnalyticsPage.ocr.process')}
                     </>
                   )}
                 </Button>
@@ -1530,7 +1530,7 @@ export function LabAnalyticsPage() {
                     onClick={() => setOcrExtraction(null)}
                     className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-white h-10 cursor-pointer"
                   >
-                    Clear Extraction
+                    {t('labAnalyticsPage.ocr.clear')}
                   </Button>
                 )}
               </div>
@@ -1544,30 +1544,30 @@ export function LabAnalyticsPage() {
                 <div>
                   <h4 className="font-bold text-sm text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
                     <CheckCircle2 size={16} className="text-emerald-500" />
-                    OCR Extraction Results (#{ocrExtraction.id})
+                    {t('labAnalyticsPage.ocr.results', { id: ocrExtraction.id })}
                   </h4>
                   <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                     <span>
-                      Order ID: <strong className="text-neutral-900 dark:text-white font-mono">{ocrExtraction.test_order_id}</strong>
+                      {t('labAnalyticsPage.ocr.orderId')} <strong className="text-neutral-900 dark:text-white font-mono">{ocrExtraction.test_order_id}</strong>
                     </span>
                     {ocrExtraction.extracted_patient_code && (
                       <span>
-                        Code: <strong className="text-neutral-900 dark:text-white font-mono">{ocrExtraction.extracted_patient_code}</strong>
+                        {t('labAnalyticsPage.ocr.code')} <strong className="text-neutral-900 dark:text-white font-mono">{ocrExtraction.extracted_patient_code}</strong>
                       </span>
                     )}
                     {ocrExtraction.extracted_first_name && (
                       <span>
-                        Patient: <strong className="text-neutral-900 dark:text-white">{ocrExtraction.extracted_first_name} {ocrExtraction.extracted_last_name || ''}</strong>
+                        {t('labAnalyticsPage.ocr.patientLabel')} <strong className="text-neutral-900 dark:text-white">{ocrExtraction.extracted_first_name} {ocrExtraction.extracted_last_name || ''}</strong>
                       </span>
                     )}
                     <Badge variant="outline" className="text-[10px] text-[#0096B4] dark:text-cyan-400 border-[#0096B4]/30 dark:border-cyan-500/30 bg-[#0096B4]/5 dark:bg-cyan-500/10">
-                      Status: {ocrExtraction.status}
+                      {t('labAnalyticsPage.ocr.status')} {ocrExtraction.status}
                     </Badge>
                   </div>
                 </div>
 
                 <Badge variant="default" className="bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 text-[11px]">
-                  Model: {ocrExtraction.model_used || 'Standard OCR'}
+                  {t('labAnalyticsPage.ocr.model')} {ocrExtraction.model_used || t('labAnalyticsPage.ocr.standardOcr')}
                 </Badge>
               </div>
 
@@ -1578,13 +1578,13 @@ export function LabAnalyticsPage() {
                     <table className="w-full min-w-[700px] table-auto text-left">
                       <thead>
                         <tr className="bg-neutral-50 dark:bg-slate-900/60 border-b border-neutral-200 dark:border-white/10 text-neutral-500 dark:text-neutral-400 text-[10px] uppercase font-bold tracking-wider">
-                          <th className="py-2.5 px-3">Sr. No</th>
-                          <th className="py-2.5 px-3">Parameter Name</th>
-                          <th className="py-2.5 px-3 text-center">Result Value</th>
-                          <th className="py-2.5 px-3 text-center">Unit</th>
-                          <th className="py-2.5 px-3 text-center">Normal Reference</th>
-                          <th className="py-2.5 px-3">Remarks</th>
-                          <th className="py-2.5 px-3 text-center">Critical</th>
+                          <th className="py-2.5 px-3">{t('labAnalyticsPage.alerts.srNo')}</th>
+                          <th className="py-2.5 px-3">{t('labAnalyticsPage.ocr.parameterName')}</th>
+                          <th className="py-2.5 px-3 text-center">{t('labAnalyticsPage.alerts.resultValue')}</th>
+                          <th className="py-2.5 px-3 text-center">{t('labAnalyticsPage.ocr.unit')}</th>
+                          <th className="py-2.5 px-3 text-center">{t('labAnalyticsPage.ocr.normalReference')}</th>
+                          <th className="py-2.5 px-3">{t('labAnalyticsPage.ocr.remarks')}</th>
+                          <th className="py-2.5 px-3 text-center">{t('labAnalyticsPage.ocr.critical')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1614,11 +1614,11 @@ export function LabAnalyticsPage() {
                             <td className="py-2.5 px-3 text-center">
                               {item.is_critical ? (
                                 <Badge variant="destructive" className="text-[10px] px-2 py-0.5 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30">
-                                  CRITICAL
+                                  {t('labAnalyticsPage.ocr.criticalBadge')}
                                 </Badge>
                               ) : (
                                 <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/20 px-2 py-0.5">
-                                  Normal
+                                  {t('labAnalyticsPage.ocr.normal')}
                                 </Badge>
                               )}
                             </td>
@@ -1637,7 +1637,7 @@ export function LabAnalyticsPage() {
                   </>
                 ) : (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 py-4 text-center">
-                    No specific parameter rows parsed from this document.
+                    {t('labAnalyticsPage.ocr.noRows')}
                   </p>
                 )}
               </div>
@@ -1647,7 +1647,7 @@ export function LabAnalyticsPage() {
                 <Input
                   value={ocrRemarks}
                   onChange={(e) => setOcrRemarks(e.target.value)}
-                  placeholder="Optional approval remarks (e.g., Verified by Lead Pathologist)..."
+                  placeholder={t('labAnalyticsPage.ocr.remarksPlaceholder')}
                   className="h-10 text-xs bg-white dark:bg-slate-900/80 border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 flex-1 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                 />
                 <Button
@@ -1658,12 +1658,12 @@ export function LabAnalyticsPage() {
                   {ocrApproving ? (
                     <>
                       <RefreshCw size={14} className="animate-spin" />
-                      Approving Extraction...
+                      {t('labAnalyticsPage.ocr.approving')}
                     </>
                   ) : (
                     <>
                       <Check size={15} />
-                      Approve OCR Extraction
+                      {t('labAnalyticsPage.ocr.approve')}
                     </>
                   )}
                 </Button>

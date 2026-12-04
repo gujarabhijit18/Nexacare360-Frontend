@@ -409,39 +409,49 @@ const isPharmacyBillRecord = (bill: any): boolean => {
   return false;
 };
 
-const getBillItemTypeLabel = (bill: any): string => {
-  if (!bill) return 'Consultation / Service';
+const normalizeItemTypeDisplay = (raw: string): string => {
+  const lower = raw.toLowerCase().trim();
+  if (!lower) return '';
+  if (lower === 'pharmacy_item' || lower === 'pharmacy' || lower === 'medicine' || lower === 'drug') {
+    return 'Pharmacy';
+  }
+  if (lower === 'laboratory' || lower === 'lab') return 'Laboratory';
+  if (lower === 'room_rent' || lower === 'room rent' || lower === 'room') return 'Room Rent';
+  if (lower === 'surgery') return 'Surgery';
+  if (lower === 'consultation') return 'Consultation';
+  if (lower === 'other') return 'Other';
+  if (lower === 'service') return 'Consultation / Service';
+  return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+};
 
-  // 1. Primary source of truth: Check actual items[].item_type from backend response
+const getItemTypeBadgeClass = (label: string): string => {
+  if (label === 'Pharmacy') return 'bg-purple-100 text-purple-700 border-purple-200';
+  if (label === 'Laboratory') return 'bg-teal-100 text-teal-700 border-teal-200';
+  if (label === 'Room Rent') return 'bg-amber-100 text-amber-700 border-amber-200';
+  if (label === 'Surgery') return 'bg-rose-100 text-rose-700 border-rose-200';
+  return 'bg-blue-100 text-blue-700 border-blue-200';
+};
+
+const getBillItemTypeLabels = (bill: any): string[] => {
+  if (!bill) return ['Consultation'];
+
+  // 1. Primary source of truth: Collect unique actual items[].item_type from backend response
   const items = bill.items ?? bill.bill_items ?? bill.invoice_items ?? bill.line_items ?? bill.details ?? [];
   if (Array.isArray(items) && items.length > 0) {
-    const rawTypes = items
-      .map((it: any) => String(it?.item_type ?? it?.itemType ?? it?.type ?? it?.category ?? '').toLowerCase().trim())
-      .filter(Boolean);
-
-    const hasPharmacyItem = rawTypes.some((t: string) =>
-      t === 'pharmacy_item' || t === 'pharmacy' || t === 'medicine' || t === 'drug'
-    ) || items.some((it: any) => Boolean(it?.medicine_id ?? it?.medicineId ?? it?.prescription_id ?? it?.prescriptionId));
-
-    const hasServiceItem = rawTypes.some((t: string) =>
-      t === 'service' || t === 'consultation' || t === 'laboratory' || t === 'room_rent' || t === 'surgery'
-    );
-
-    if (hasPharmacyItem && !hasServiceItem) {
-      return 'Pharmacy';
+    const uniqueTypes: string[] = [];
+    for (const it of items) {
+      const rawItemType = String(it?.item_type ?? it?.itemType ?? it?.type ?? it?.category ?? '').trim();
+      const normalized = rawItemType
+        ? normalizeItemTypeDisplay(rawItemType)
+        : (it?.medicine_id ?? it?.medicineId ?? it?.prescription_id ?? it?.prescriptionId)
+          ? 'Pharmacy'
+          : '';
+      if (normalized && !uniqueTypes.includes(normalized)) {
+        uniqueTypes.push(normalized);
+      }
     }
-    if (hasServiceItem && !hasPharmacyItem) {
-      return 'Consultation / Service';
-    }
-    if (hasPharmacyItem && hasServiceItem) {
-      return 'Pharmacy';
-    }
-
-    if (rawTypes.includes('pharmacy_item') || rawTypes.includes('pharmacy')) {
-      return 'Pharmacy';
-    }
-    if (rawTypes.includes('service') || rawTypes.includes('consultation')) {
-      return 'Consultation / Service';
+    if (uniqueTypes.length > 0) {
+      return uniqueTypes;
     }
   }
 
@@ -461,10 +471,10 @@ const getBillItemTypeLabel = (bill: any): string => {
   ).toLowerCase().trim();
 
   if (rawType === 'pharmacy_item' || rawType.includes('pharmacy') || rawType.includes('prescription') || rawType === 'rec') {
-    return 'Pharmacy';
+    return ['Pharmacy'];
   }
-  if (rawType === 'service' || rawType.includes('service') || rawType.includes('consultation')) {
-    return 'Consultation / Service';
+  if (rawType) {
+    return [normalizeItemTypeDisplay(rawType)];
   }
 
   // 3. Fallback: Bill number prefix (e.g. REC-, PHR-, RX- -> Pharmacy, BIL-, INV- -> Consultation / Service)
@@ -480,11 +490,13 @@ const getBillItemTypeLabel = (bill: any): string => {
   ).trim();
 
   if (/^(REC|PHR|RX)-/i.test(billNum)) {
-    return 'Pharmacy';
+    return ['Pharmacy'];
   }
 
-  return 'Consultation / Service';
+  return ['Consultation / Service'];
 };
+
+const getBillItemTypeLabel = (bill: any): string => getBillItemTypeLabels(bill)[0] || 'Consultation';
 
 const isAppointmentBilled = (appt: any, billsList: any[] = []): boolean => {
   if (!appt) return false;
@@ -1118,8 +1130,10 @@ export const BillingPage: React.FC = () => {
         if (st !== statusFilter.toLowerCase()) return false;
       }
       if (billTypeFilter !== 'All') {
-        const itemType = String(b.bill_type ?? b.billType ?? b.items?.[0]?.item_type ?? b.items?.[0]?.itemType ?? '').toLowerCase();
-        if (itemType !== billTypeFilter.toLowerCase()) return false;
+        const filterLower = billTypeFilter.toLowerCase();
+        const itemLabels = getBillItemTypeLabels(b).map((l) => l.toLowerCase());
+        const rawBillType = String(b.bill_type ?? b.billType ?? '').toLowerCase();
+        if (!itemLabels.includes(filterLower) && rawBillType !== filterLower) return false;
       }
       if (startDate || endDate) {
         const rawDate = String(
@@ -3678,7 +3692,7 @@ export const BillingPage: React.FC = () => {
                             const billIdStr = String(bill.id);
                             const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
                             const patId = bill.patient_id ?? bill.patientId;
-                            const itemTypeLabel = getBillItemTypeLabel(bill);
+                            const itemTypeLabels = getBillItemTypeLabels(bill);
                             const total = bill.total_amount ?? bill.totalAmount ?? 0;
                             const paid = bill.paid_amount ?? bill.paidAmount ?? 0;
                             const balance = bill.balance_amount ?? bill.balanceAmount ?? 0;
@@ -3706,12 +3720,18 @@ export const BillingPage: React.FC = () => {
                                   <div className="font-bold text-neutral-900 dark:text-neutral-100">{getPatientDisplay(patId, bill)}</div>
                                 </td>
                                 <td className="py-4 px-3">
-                                  <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
-                                    ? 'bg-purple-100 text-purple-700 border-purple-200'
-                                    : 'bg-blue-100 text-blue-700 border-blue-200'
-                                    }`}>
-                                    {itemTypeLabel === 'Pharmacy' ? t('billingPage.billTypes.pharmacy') : t('billingPage.billTypes.consultation')}
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {itemTypeLabels.map((typeLabel) => (
+                                      <span
+                                        key={typeLabel}
+                                        className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${getItemTypeBadgeClass(typeLabel)}`}
+                                      >
+                                        {typeLabel === 'Consultation'
+                                          ? t('billingPage.billTypes.consultation', 'Consultation')
+                                          : getTranslatedBillType(typeLabel)}
+                                      </span>
+                                    ))}
+                                  </div>
                                 </td>
                                 <td className="py-4 px-3 font-mono text-xs">
                                   <div className="space-y-0.5">
@@ -4336,6 +4356,7 @@ export const BillingPage: React.FC = () => {
                                   const lowerKey = key.toLowerCase();
                                   const isCurr =
                                     typeof val === 'number' &&
+                                    !lowerKey.includes('count') &&
                                     (lowerKey.includes('revenue') ||
                                       lowerKey.includes('amount') ||
                                       lowerKey.includes('billed') ||
@@ -4477,10 +4498,18 @@ export const BillingPage: React.FC = () => {
                           {billNumDisplay}
                         </h3>
                         {selectedBillDetail && (
-                          <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${isPharmacy ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-blue-100 text-blue-700 border border-blue-200'
-                            }`}>
-                            {isPharmacy ? t('billingPage.details.pharmacyBill', 'Pharmacy Bill') : t('billingPage.details.consultationService', 'Consultation / Service')}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {getBillItemTypeLabels(selectedBillDetail).map((typeLabel) => (
+                              <span
+                                key={typeLabel}
+                                className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${getItemTypeBadgeClass(typeLabel)}`}
+                              >
+                                {typeLabel === 'Consultation'
+                                  ? t('billingPage.billTypes.consultation', 'Consultation')
+                                  : getTranslatedBillType(typeLabel)}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </div>
