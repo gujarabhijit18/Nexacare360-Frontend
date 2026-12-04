@@ -1785,12 +1785,12 @@ export declare const acknowledgeIcuAlertApi: (
 // Billing & Payments API declarations
 export declare const createBillApi: (payload: any) => Promise<ApiResponse<any>>;
 export declare const listBillsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
-export declare const getBillByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const getBillByIdApi: (id: number | string, params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const updateBillApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteBillApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const collectPaymentApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const processRefundApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
-export declare const getInvoicePdfApi: (id: number | string) => Promise<any>;
+export declare const getInvoicePdfApi: (id: number | string, params?: Record<string, any>) => Promise<any>;
 export declare const getDailyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getMonthlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getYearlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;

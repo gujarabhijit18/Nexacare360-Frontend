@@ -2155,12 +2155,15 @@ const sanitizeBillingId = (id) => {
   return null;
 };
 
-export const getBillByIdApi = async (id) => {
+export const getBillByIdApi = async (id, params = {}) => {
   const cleanId = sanitizeBillingId(id);
   if (cleanId == null) {
     return { success: false, message: "Invalid billing ID", data: null };
   }
-  return handleApiRequest(() => api.get(`/billing/${cleanId}`));
+  const hasParams = params && typeof params === "object" && Object.keys(params).length > 0;
+  return handleApiRequest(() =>
+    api.get(`/billing/${cleanId}`, hasParams ? { params } : undefined)
+  );
 };
 
 export const updateBillApi = async (id, payload) => {
@@ -2195,8 +2198,9 @@ export const processRefundApi = async (id, payload) => {
   return handleApiRequest(() => api.post(`/billing/${cleanId}/refund`, payload));
 };
 
-export const getInvoicePdfApi = async (id) => {
+export const getInvoicePdfApi = async (id, params = {}) => {
   const cleanId = sanitizeBillingId(id);
+  const hasParams = params && typeof params === "object" && Object.keys(params).length > 0;
 
   const generateFallbackBlob = () => {
     const fallbackId = cleanId != null ? cleanId : (typeof id === 'object' ? (id.id || id.billNumber || id.billId || 'Invoice') : id);
@@ -2277,6 +2281,7 @@ export const getInvoicePdfApi = async (id) => {
   for (const endpoint of endpoints) {
     try {
       const res = await api.get(endpoint, {
+        ...(hasParams ? { params } : {}),
         responseType: "blob",
         headers: { Accept: "application/pdf, application/json, */*" }
       });
