@@ -3002,7 +3002,6 @@ export function NurseMedicationsPage() {
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenBy}</th>
                       <th className="py-3 px-3 whitespace-nowrap">{nt.medications.thGivenTime}</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">{nt.medications.thActions}</th>
-                      <th className="py-3 px-3 text-center whitespace-nowrap">{t('nurse.medications.thLog', 'Log')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-slate-800/80 text-neutral-700 dark:text-slate-200">
@@ -3017,7 +3016,7 @@ export function NurseMedicationsPage() {
                       </tr>
                     ) : filteredSchedules.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="py-12 px-4 text-center">
+                        <td colSpan={12} className="py-12 px-4 text-center">
                           <div className="flex flex-col items-center justify-center text-neutral-400 dark:text-slate-500 space-y-2">
                             <Pill size={28} className="text-neutral-300 dark:text-slate-600" />
                             <p className="font-semibold text-neutral-600 dark:text-slate-300 text-xs">
@@ -3156,22 +3155,6 @@ export function NurseMedicationsPage() {
                                 </button>
                               </div>
                             )}
-                          </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <div className="flex justify-center">
-                              <button
-                                onClick={() => openLogForSchedule(row)}
-                                disabled={Boolean(busyScheduleIds[row.id])}
-                                title={
-                                  row.status === 'Administered' || row.status === 'Missed'
-                                    ? 'Update medication log & clinical notes'
-                                    : 'Log dose with clinical notes'
-                                }
-                                className="border border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                              >
-                                <ClipboardCheck size={11} /> {nt.medications.btnLog}
-                              </button>
-                            </div>
                           </td>
                         </tr>
                       );

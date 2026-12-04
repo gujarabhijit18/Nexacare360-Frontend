@@ -1468,7 +1468,7 @@ export function ReceptionBillingPage() {
         const dateParams = buildBillingDateParams(activeFilter, activeStart, activeEnd);
         const queryParams: Record<string, any> = {
           page: 1,
-          size: 20,
+          size: 100,
           sort_by: 'created_at',
           sort_order: 'desc',
           bill_type: 'consultation',

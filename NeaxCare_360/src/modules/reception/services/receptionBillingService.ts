@@ -694,7 +694,7 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
         : 'consultation';
     const queryParams = {
       page: 1,
-      size: 20,
+      size: 100,
       sort_by: 'created_at',
       sort_order: 'desc',
       ...params,
