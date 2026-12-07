@@ -2847,7 +2847,7 @@ export function NurseMedicationsPage() {
               : 'border-transparent text-neutral-500 dark:text-slate-400 hover:text-neutral-800 dark:hover:text-slate-200'
               }`}
           >
-            {nt.medications.tabLogHistory} ({medicationLogs.length})
+            {nt.medications.tabLogHistory} ({loading ? '...' : allMedicationLogs.length})
           </button>
         </div>
 

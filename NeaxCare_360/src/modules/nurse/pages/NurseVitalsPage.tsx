@@ -143,18 +143,10 @@ export function NurseVitalsPage() {
   const [patientGenderFilter, setPatientGenderFilter] = useState<string>('All');
   const [patientBloodGroupFilter, setPatientBloodGroupFilter] = useState<string>('All');
 
-  // Search & Filters for Recorded Vitals Log Table and shared API status/search
+  // Search & Filters for Recorded Vitals Log Table
   const [vitalsSearch, setVitalsSearch] = useState('');
   const [vitalStatusFilter, setVitalStatusFilter] = useState<'All' | 'Normal' | 'Abnormal'>('All');
   const [todayDateKey, setTodayDateKey] = useState<string>(() => getLocalDateKey());
-
-  useEffect(() => {
-    const trimmed = activeSearchInput.trim();
-    const timer = window.setTimeout(() => {
-      setDebouncedSearch(trimmed);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [activeSearchInput]);
 
   // Automatically roll daily vitals view over at midnight
   useEffect(() => {
@@ -646,19 +638,16 @@ export function NurseVitalsPage() {
     void fetchAllVitals(patients);
   }, [nurseIdentityReady, loadingPatients, patients, fetchAllVitals]);
 
-  // Re-fetch patient vitals whenever patients, API filters, debounced search, or status filter changes
+  // Fetch canonical unfiltered vitals once assigned patients are loaded
   useEffect(() => {
+    if (!nurseIdentityReady || loadingPatients) return;
     if (patients.length === 0) {
       setVitalsList([]);
+      setLoadingVitals(false);
       return;
     }
-    void fetchAllVitals(patients, {
-      gender: patientGenderFilter !== 'All' ? patientGenderFilter : undefined,
-      blood_group: patientBloodGroupFilter !== 'All' ? patientBloodGroupFilter : undefined,
-      search: debouncedSearch || undefined,
-      status: vitalStatusFilter !== 'All' ? vitalStatusFilter : undefined,
-    });
-  }, [patients, patientGenderFilter, patientBloodGroupFilter, debouncedSearch, vitalStatusFilter, fetchAllVitals]);
+    void fetchAllVitals(patients);
+  }, [nurseIdentityReady, loadingPatients, patients, fetchAllVitals]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -694,8 +683,7 @@ export function NurseVitalsPage() {
         p.room.toLowerCase().includes(q) ||
         p.status.toLowerCase().includes(q) ||
         (p.gender && p.gender.toLowerCase().includes(q)) ||
-        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q)) ||
-        matchingVitalPatientIds.has(p.dbId);
+        (p.bloodGroup && p.bloodGroup.toLowerCase().includes(q));
 
       const matchGender =
         patientGenderFilter === 'All' ||
