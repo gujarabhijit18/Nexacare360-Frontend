@@ -785,12 +785,6 @@ async function resolveNumericBillId(target: ReceptionBill | string | number | un
     console.warn('Failed to resolve bill number to numeric ID in resolveNumericBillId:', err);
   }
 
-  // Fallback: extract digits if reasonable small integer
-  const cleanDigits = str.replace(/\D/g, '');
-  if (cleanDigits && cleanDigits.length <= 6 && !isNaN(Number(cleanDigits))) {
-    return parseInt(cleanDigits, 10);
-  }
-
   return null;
 }
 
