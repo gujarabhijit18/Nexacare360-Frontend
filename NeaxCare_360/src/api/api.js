@@ -2250,16 +2250,15 @@ const sanitizeBillingId = (id) => {
   if (id == null) return null;
   if (typeof id === "number" && !isNaN(id)) return id;
   if (typeof id === "object" && id !== null) {
-    const objId = id.id ?? id.billing_id ?? id.billingId ?? id.db_id ?? id.dbId ?? id.bill_id;
-    if (objId != null && !isNaN(Number(objId))) return Number(objId);
+    const objId = id.id ?? id.billing_id ?? id.billingId ?? id.db_id ?? id.dbId;
+    if (objId != null && /^\d+$/.test(String(objId).trim())) return Number(objId);
     if (id.billId && /^\d+$/.test(String(id.billId).trim())) return parseInt(String(id.billId).trim(), 10);
+    return null;
   }
   const str = String(id).trim();
   if (/^\d+$/.test(str)) return parseInt(str, 10);
-  const cleanDigits = str.replace(/\D/g, "");
-  if (cleanDigits && cleanDigits.length <= 6 && !isNaN(Number(cleanDigits))) {
-    return parseInt(cleanDigits, 10);
-  }
+  // Never strip digits from bill numbers like LAB-..., BIL-..., IPD-BILL-...
+  // That maps the wrong invoice onto another billing PK (e.g. "...0017" → 17).
   return null;
 };
 

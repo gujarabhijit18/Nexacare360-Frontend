@@ -11,8 +11,27 @@ interface ProfileHeaderProps {
   previewImage?: string | null;
 }
 
+function resolveRoleTranslationKey(roleName?: string | null): string | null {
+  const normalized = String(roleName || '').toLowerCase().replace(/[_-]+/g, ' ').trim();
+  if (!normalized) return null;
+  if (normalized === 'lab' || normalized.includes('lab tech')) return 'lab';
+  if (normalized.includes('pharmac')) return 'pharmacy';
+  if (normalized.includes('admin')) return 'admin';
+  if (normalized.includes('doctor')) return 'doctor';
+  if (normalized.includes('nurse')) return 'nurse';
+  if (normalized.includes('reception')) return 'reception';
+  if (normalized.includes('accountant')) return 'accountant';
+  if (normalized.includes('housekeeping')) return 'housekeeping';
+  if (normalized.includes('radiolog')) return 'radiology';
+  return null;
+}
+
 export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewImage }) => {
   const { t } = useTranslation();
+  const roleKey = resolveRoleTranslationKey(profile.role_name);
+  const translatedRole = roleKey
+    ? t(`roles.${roleKey}`, toTitleCase(profile.role_name) || 'Staff')
+    : toTitleCase(profile.role_name) || t('profilePage.staff', 'Staff');
 
   const getInitials = (name: string) => {
     if (!name) return 'U';
@@ -61,7 +80,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, previewIm
             </span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-bold tracking-wider">
               <Shield size={12} />
-              {toTitleCase(profile.role_name) || 'Staff'}
+              {translatedRole}
             </span>
             <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${profile.is_verified
                 ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'

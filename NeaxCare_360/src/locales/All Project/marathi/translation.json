@@ -1375,6 +1375,7 @@
   },
   "profilePage": {
     "title": "प्रोफाइल",
+    "subtitle": "तुमची वैयक्तिक माहिती आणि प्राधान्ये व्यवस्थापित करा",
     "verifiedProfessional": "सत्यापित व्यावसायिक",
     "verificationPending": "सत्यापन प्रलंबित",
     "editProfile": "प्रोफाइल संपादित करा",
@@ -2847,11 +2848,11 @@
       "title": "लॅब ऑर्डर तपशील",
       "loading": "API वरून ऑर्डर लोड होत आहे...",
       "orderNumber": "ऑर्डर क्रमांक",
-      "dbId": "DB ID: #{{id}}",
+      "dbId": "DB ID: {{id}}",
       "patient": "रुग्ण",
-      "patientId": "ID: #{{id}}",
+      "patientId": "ID: {{id}}",
       "referredDoctor": "संदर्भित डॉक्टर",
-      "doctorId": "ID: #{{id}}",
+      "doctorId": "ID: {{id}}",
       "timeline": "टाइमलाइन",
       "orderedAt": "ऑर्डर वेळ",
       "completedAt": "पूर्ण वेळ",
@@ -2908,6 +2909,68 @@
       "orderCancelFailed": "चाचणी ऑर्डर रद्द करणे अयशस्वी.",
       "orderUpdated": "ऑर्डर यशस्वीरीत्या अपडेट केली.",
       "orderUpdateFailed": "ऑर्डर अपडेट करणे अयशस्वी."
+    }
+  },
+  "labResultSharingPage": {
+    "title": "निकाल शेअरिंग",
+    "subtitle": "मंजूर केलेले क्लिनिकल अहवाल रुग्णांच्या खात्यावर, ईमेलवर किंवा मोबाइल क्रमांकावर सुरक्षितपणे पाठवा.",
+    "tabs": {
+      "approvedReports": "मंजूर अहवाल ({{count}})",
+      "sharingLogs": "शेअरिंग नोंदी ({{count}})"
+    },
+    "search": {
+      "approvedPlaceholder": "मंजूर अहवाल शोधा...",
+      "logsPlaceholder": "शेअरिंग नोंदी शोधा..."
+    },
+    "states": {
+      "loadError": "लॅब अहवाल लोड करण्यात अयशस्वी",
+      "noApprovedTitle": "कोणतेही मंजूर अहवाल नाहीत",
+      "noApprovedSearch": "तुमच्या शोधाशी जुळणारे कोणतेही मंजूर अहवाल नाहीत.",
+      "noApprovedEmpty": "लॅब API मधील मंजूर अहवाल येथे दिसतील.",
+      "noLogsTitle": "कोणत्याही शेअरिंग नोंदी नाहीत",
+      "noLogsSearch": "तुमच्या शोधाशी जुळणाऱ्या कोणत्याही शेअरिंग नोंदी नाहीत.",
+      "noLogsEmpty": "अहवाल पाठवल्यानंतर या सत्रातील शेअरिंग नोंदी येथे दिसतील."
+    },
+    "table": {
+      "srNo": "अ. क्र.",
+      "reportId": "अहवाल ID",
+      "patientName": "रुग्णाचे नाव",
+      "diagnosticTest": "निदान चाचणी",
+      "approvedDate": "मंजुरी तारीख",
+      "approvedBy": "मंजूर कर्ता",
+      "actions": "कृती",
+      "transmitResults": "निकाल पाठवा",
+      "shareId": "शेअर ID",
+      "recipient": "प्राप्तकर्ता",
+      "method": "माध्यम",
+      "sharedDate": "शेअर केलेली तारीख",
+      "sharedBy": "शेअर कर्ता",
+      "logisticsStatus": "वितरण स्थिती"
+    },
+    "methods": {
+      "Email": "ईमेल",
+      "SMS": "SMS",
+      "Patient Portal": "पोर्टल"
+    },
+    "deliveryStatuses": {
+      "Delivered": "पोहोचवले",
+      "Sent": "पाठवले",
+      "Failed": "अयशस्वी"
+    },
+    "modal": {
+      "title": "निदान निकाल पाठवा",
+      "recipientName": "प्राप्तकर्त्याचे नाव",
+      "emailAddress": "ईमेल पत्ता *",
+      "emailPlaceholder": "रुग्णाचा ईमेल प्रविष्ट करा",
+      "mobileNumber": "मोबाइल फोन नंबर *",
+      "mobilePlaceholder": "मोबाइल क्रमांक प्रविष्ट करा",
+      "portalNotice": "हे निदान अहवाल थेट रुग्णाच्या सुरक्षित पोर्टल डॅशबोर्डवर प्रकाशित करेल. रुग्णाला आपोआप सूचित केले जाईल.",
+      "cancel": "रद्द करा",
+      "submit": "पाठवा / प्रकाशित करा"
+    },
+    "toasts": {
+      "shareSuccess": "{{method}} द्वारे निकाल यशस्वीरित्या शेअर केले!",
+      "shareFailed": "निकाल शेअर करण्यात अयशस्वी."
     }
   },
   "roles": {
