@@ -17,17 +17,13 @@ import {
   TaskStatus,
   TaskType,
   nurseTasks as initialNurseTasks,
-  nurseMedicationSchedule as initialNurseMeds,
   doctorInstructions as initialDoctorInstructions,
   doctorChatMessages as initialDoctorChatMessages,
-  nurseShiftSchedule as initialNurseShifts,
-  nurseAttendance as initialNurseAttendance,
-  handoverNotes as initialHandoverNotes
 } from '../modules/nurse/data';
-import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
+import { VitalsReading } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, getNurseDashboardApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
-import { matchLoggedInNurse, resolveValidEntityId } from '../modules/nurse/services/nurseIdentityRules';
+import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, resolveAuthenticatedNurseIdApi, clearApiCache, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
+import { resolveValidEntityId } from '../modules/nurse/services/nurseIdentityRules';
 import { writeProfileOverrideCache } from '../utils/userProfileSync';
 import { resolveTenantHospitalId } from '../utils/tenantHospitalId';
 import { DEMO_AUTH_ENABLED } from '../config/demoAuth';
@@ -259,15 +255,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Nurse Station states
   const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
   const [currentNurseId, setCurrentNurseId] = useState<number | string | null>(() => {
-    return localStorage.getItem('nexacare_current_nurse_id') || null;
+    const initialUser = loadSessionUser();
+    const authUserId = resolveValidEntityId(initialUser?.id);
+    if (authUserId !== null) {
+      return resolveValidEntityId(localStorage.getItem(`nexacare_nurse_id_u_${authUserId}`));
+    }
+    return null;
   });
-  const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMeds);
+  const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>([]);
   const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
   const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
-  const [nurseShifts, setNurseShifts] = useState<ShiftEntry[]>(initialNurseShifts);
-  const [nurseAttendance, setNurseAttendance] = useState<AttendanceRecord[]>(initialNurseAttendance);
-  const [handoverNotes, setHandoverNotes] = useState<HandoverNote[]>(initialHandoverNotes);
-  const [vitalsReadings, setVitalsReadings] = useState<Record<string, VitalsReading[]>>(initialVitalsReadings);
+  const [nurseShifts, setNurseShifts] = useState<ShiftEntry[]>([]);
+  const [nurseAttendance, setNurseAttendance] = useState<AttendanceRecord[]>([]);
+  const [handoverNotes, setHandoverNotes] = useState<HandoverNote[]>([]);
+  const [vitalsReadings, setVitalsReadings] = useState<Record<string, VitalsReading[]>>({});
   const [labOrders, setLabOrders] = useState<TestOrder[]>(initialLabOrders);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -438,103 +439,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resolveNurseId = async (): Promise<number> => {
-    const authUserId = resolveValidEntityId(currentUser?.id);
-    const dbId = resolveValidEntityId(currentUser?.dbId);
-    const scopedKey = authUserId ? `nexacare_nurse_id_u_${authUserId}` : null;
-    const scopedId = scopedKey ? resolveValidEntityId(localStorage.getItem(scopedKey)) : null;
-    if (scopedId !== null) {
-      localStorage.setItem('nexacare_current_nurse_db_id', String(scopedId));
-      localStorage.setItem('nexacare_current_nurse_numeric_id', String(scopedId));
-      setCurrentNurseId(scopedId);
-      return scopedId;
+    const resolvedId = await resolveAuthenticatedNurseIdApi(currentUser);
+    if (resolvedId !== null) {
+      setCurrentNurseId(resolvedId);
+      return resolvedId;
     }
-
-    const persistResolvedNurse = (foundId: number, code?: string | null) => {
-      setCurrentNurseId(foundId);
-      localStorage.setItem('nexacare_current_nurse_id', String(code || foundId));
-      localStorage.setItem('nexacare_current_nurse_db_id', String(foundId));
-      localStorage.setItem('nexacare_current_nurse_numeric_id', String(foundId));
-      if (scopedKey) {
-        localStorage.setItem(scopedKey, String(foundId));
-      }
-    };
-
-    if (hasApiAccessToken()) {
-      try {
-        const dashRes = await getNurseDashboardApi();
-        const dashPayload: any = (dashRes as any)?.data?.data ?? (dashRes as any)?.data ?? dashRes;
-        const dashNurseId = resolveValidEntityId(dashPayload?.nurse_id);
-        if (dashNurseId !== null) {
-          persistResolvedNurse(dashNurseId, dashPayload?.nurse_code);
-          return dashNurseId;
-        }
-      } catch (dashErr) {
-        console.warn('Nurse dashboard lookup notice:', dashErr);
-      }
-
-      try {
-        const firstRes = await listNursesApi({ page: 1, size: 100 });
-        const dataObj: any = firstRes?.data ?? firstRes;
-        const innerObj: any = dataObj?.data ?? dataObj;
-        const collected: any[] = Array.isArray(innerObj?.items)
-          ? [...innerObj.items]
-          : Array.isArray(dataObj?.items)
-          ? [...dataObj.items]
-          : Array.isArray(dataObj)
-          ? [...dataObj]
-          : [];
-
-        const totalPages = Math.min(Number(innerObj?.pages ?? dataObj?.pages ?? 1) || 1, 10);
-        if (totalPages > 1) {
-          const rest = await Promise.allSettled(
-            Array.from({ length: totalPages - 1 }, (_, i) =>
-              listNursesApi({ page: i + 2, size: 100 })
-            )
-          );
-          rest.forEach((r) => {
-            if (r.status === 'fulfilled') {
-              const pageRaw: any = r.value?.data ?? r.value;
-              const pageInner: any = pageRaw?.data ?? pageRaw;
-              const pageItems: any[] = Array.isArray(pageInner?.items)
-                ? pageInner.items
-                : Array.isArray(pageRaw?.items)
-                ? pageRaw.items
-                : Array.isArray(pageRaw)
-                ? pageRaw
-                : [];
-              collected.push(...pageItems);
-            }
-          });
-        }
-
-        if (collected.length > 0) {
-          const matched = matchLoggedInNurse(collected, {
-            authUserId,
-            dbId,
-            email: currentUser?.email ?? null,
-            name: currentUser?.name ?? null,
-            userCode: currentUser?.userCode ?? null,
-          });
-          const foundId = resolveValidEntityId(matched?.id);
-          if (foundId !== null) {
-            const code = matched?.user_code || matched?.nurse_code || matched?.code || String(foundId);
-            persistResolvedNurse(foundId, code);
-            return foundId;
-          }
-        }
-      } catch (err) {
-        console.error('Failed to list nurses for resolution:', err);
-      }
-    }
-
-    const explicitUserNurse =
-      resolveValidEntityId((currentUser as any)?.nurseId) ??
-      resolveValidEntityId((currentUser as any)?.nurse_id);
-    if (explicitUserNurse !== null) {
-      persistResolvedNurse(explicitUserNurse);
-      return explicitUserNurse;
-    }
-
     return 0;
   };
 
@@ -769,6 +678,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = () => {
     setLoggingOutFlag(true);
+    clearApiCache();
     clearSession();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');

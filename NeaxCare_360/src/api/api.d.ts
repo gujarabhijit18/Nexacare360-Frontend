@@ -2944,6 +2944,7 @@ export interface Staff {
   department_id: number;
   role_name: string;
   status: number;
+  license_number?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -3817,6 +3818,17 @@ export interface NurseTaskStatusUpdatePayload {
 }
 
 export declare const parseNurseId: (nurseId: any) => number;
+
+export declare const fetchAllPaginatedApi: <T = any>(
+  fetcher: (params: Record<string, any>) => Promise<any>,
+  baseParams?: Record<string, any>,
+  maxPages?: number
+) => Promise<T[]>;
+
+export declare const resolveAuthenticatedNurseIdApi: (
+  currentUser: Record<string, any> | null | undefined,
+  options?: { forceRefresh?: boolean }
+) => Promise<number | null>;
 
 export declare const getNurseTaskByIdApi: (
   nurseId: number | string,
