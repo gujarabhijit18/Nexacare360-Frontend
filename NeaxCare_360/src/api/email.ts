@@ -12,6 +12,13 @@ const handleRequest = async (requestFn: () => Promise<any>) => {
 
 export type EmailMediaType = "TEXT" | "HTML" | "TEMPLATE" | "PDF" | "IMAGE" | "ATTACHMENT";
 
+export interface EmailDeliveryLog {
+  id: number;
+  status: string;
+  details?: string | null;
+  created_at: string;
+}
+
 export interface EmailMessage {
   id: number;
   hospital_id?: number | null;
@@ -19,6 +26,7 @@ export interface EmailMessage {
   campaign_id?: number | null;
   patient_id?: number | null;
   appointment_id?: number | null;
+  discharge_id?: number | null;
   recipient_email: string;
   subject: string;
   body_html: string;
@@ -26,10 +34,40 @@ export interface EmailMessage {
   media_url?: string | null;
   message_type: string;
   source_type: string;
+  target_follow_up_date?: string | null;
   status: string;
   failure_reason?: string | null;
   sent_at?: string | null;
   created_at: string;
+  deliveries?: EmailDeliveryLog[];
+}
+
+export interface EmailMessageCounts {
+  total_tracked: number;
+  emails_sent: number;
+  sent: number;
+  delivered: number;
+  delivery_rate: number;
+  read_rate: number;
+  opened: number;
+  in_queue: number;
+  pending: number;
+  queued: number;
+  failed: number;
+  skipped: number;
+  patients_engaged: number;
+  by_status?: Record<string, number>;
+  by_source_type?: Record<string, number>;
+  by_message_type?: Record<string, number>;
+}
+
+export interface EmailPaginatedMessages {
+  items: EmailMessage[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+  counts?: EmailMessageCounts;
 }
 
 export interface EmailBatchResponse {
@@ -93,6 +131,13 @@ export interface ListEmailMessagesParams {
   status?: string;
   patient_id?: number;
   source_type?: string;
+  message_type?: string;
+  batch_id?: string;
+  campaign_id?: number;
+  appointment_id?: number;
+  discharge_id?: number;
+  follow_up_date?: string;
+  recipient_email?: string;
   search?: string;
   start_date?: string;
   end_date?: string;
@@ -127,14 +172,15 @@ export const listEmailMessagesApi = (
   params: ListEmailMessagesParams
 ): Promise<{
   success: boolean;
-  data: {
-    items: EmailMessage[];
-    total: number;
-    page: number;
-    size: number;
-    pages: number;
-  } | EmailMessage[];
+  data: EmailPaginatedMessages | EmailMessage[];
 }> => handleRequest(() => api.get("/email/messages", { params }));
+
+export const listEmailRemindersApi = (
+  params: ListEmailMessagesParams
+): Promise<{
+  success: boolean;
+  data: EmailPaginatedMessages | EmailMessage[];
+}> => handleRequest(() => api.get("/email/reminders", { params }));
 
 export const getEmailMessageApi = (
   messageId: number | string
