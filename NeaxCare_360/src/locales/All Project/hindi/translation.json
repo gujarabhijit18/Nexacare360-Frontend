@@ -2050,6 +2050,7 @@
       "role": "भूमिका",
       "phone": "फ़ोन",
       "email": "ईमेल",
+      "licenseNumber": "लाइसेंस नंबर",
       "registeredOn": "पंजीकरण तिथि",
       "lastUpdated": "अंतिम अपडेट",
       "noneAssigned": "कोई विभाग निर्धारित नहीं"

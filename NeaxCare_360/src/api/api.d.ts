@@ -2950,6 +2950,7 @@ export interface Staff {
   department_id: number;
   role_name: string;
   status: number;
+  license_number?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

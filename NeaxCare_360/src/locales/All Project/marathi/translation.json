@@ -2050,6 +2050,7 @@
       "role": "भूमिका",
       "phone": "फोन",
       "email": "ईमेल",
+      "licenseNumber": "परवाना क्रमांक",
       "registeredOn": "नोंदणी तारीख",
       "lastUpdated": "शेवटचे अपडेट",
       "noneAssigned": "विभाग नेमलेला नाही"
