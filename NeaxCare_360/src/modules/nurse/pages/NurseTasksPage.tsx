@@ -32,7 +32,6 @@ import { cn } from '@/lib/utils';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { StatCard } from '@/components/cards/StatCard';
 import {
-  parseNurseId,
   listNurseTasksApi,
   listAllNurseTasksApi,
   getNurseTaskByIdApi,
@@ -41,6 +40,9 @@ import {
   listNursePatientsApi,
   listPatientsApi,
   getPatientByIdApi,
+  fetchAllPaginatedApi,
+  resolveAuthenticatedNurseIdApi,
+  clearApiCache,
   type NurseTaskResponse,
 } from '@/api/api';
 import { useNurseTranslation } from '../i18n';
@@ -85,18 +87,29 @@ export function NurseTasksPage() {
   const {
     currentUser,
     currentNurseId,
-    patients: contextPatients,
-    updateNurseTaskStatus,
   } = useApp();
 
   const { toast } = useToast();
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Registered nurses from backend API
   const [availableNurses, setAvailableNurses] = useState<RegisteredNurse[]>([]);
   const [nursesLoaded, setNursesLoaded] = useState<boolean>(false);
+  const [authResolvedNurseId, setAuthResolvedNurseId] = useState<number | null>(null);
 
   // Patients fetched from backend & on-demand per-patient fallback cache
   const [backendPatients, setBackendPatients] = useState<any[]>([]);
+  const [patientsLoaded, setPatientsLoaded] = useState<boolean>(false);
   const [resolvedPatientsById, setResolvedPatientsById] = useState<
     Record<string, PatientLookupEntry>
   >({});
@@ -107,6 +120,7 @@ export function NurseTasksPage() {
   // Race condition guards for asynchronous fetches
   const fetchIdRef = useRef(0);
   const historyFetchIdRef = useRef(0);
+  const viewTaskReqRef = useRef(0);
   const lastDailyQueryKeyRef = useRef<string>('');
   const lastHistoryQueryKeyRef = useRef<string>('');
   const pastDueFromDailyRef = useRef<NurseTask[]>([]);
@@ -132,9 +146,10 @@ export function NurseTasksPage() {
     return null;
   }, [availableNurses, currentUser, currentNurseId]);
 
-  // Stable resolved nurse ID (integer for Swagger endpoints)
+  // Authoritative resolved nurse ID (null until resolved — never falls back to raw authUserId or 1)
   const resolvedNurseId = useMemo(() => {
     if (loggedInNurseRecord?.id) return Number(loggedInNurseRecord.id);
+    if (authResolvedNurseId !== null) return authResolvedNurseId;
     const authUserId = resolveValidEntityId(currentUser?.id);
     const scopedStored = authUserId
       ? resolveValidEntityId(localStorage.getItem(`nexacare_nurse_id_u_${authUserId}`))
@@ -147,22 +162,13 @@ export function NurseTasksPage() {
       resolveValidEntityId(currentNurseId);
     if (explicitNurse !== null) return explicitNurse;
 
-    const dbStored =
-      resolveValidEntityId(localStorage.getItem('nexacare_current_nurse_db_id')) ??
-      resolveValidEntityId(localStorage.getItem('nexacare_current_nurse_numeric_id'));
-    if (!authUserId && dbStored !== null) return dbStored;
-
-    return parseNurseId(
-      (currentUser as any)?.nurseId ||
-        (currentUser as any)?.nurse_id ||
-        currentNurseId ||
-        currentUser?.dbId ||
-        currentUser?.id
-    );
-  }, [loggedInNurseRecord, currentNurseId, currentUser]);
+    return null;
+  }, [loggedInNurseRecord, authResolvedNurseId, currentNurseId, currentUser]);
 
   // Active tab: 'daily' (today/upcoming daily tasks) vs 'history' (all assigned tasks including past-due)
   const [activeTab, setActiveTab] = useState<'daily' | 'history'>('daily');
+  const activeTabRef = useRef<'daily' | 'history'>(activeTab);
+  activeTabRef.current = activeTab;
 
   // Assigned tasks fetched strictly from the backend for the logged-in nurse
   const [tasks, setTasks] = useState<NurseTask[]>([]);
@@ -181,13 +187,14 @@ export function NurseTasksPage() {
     completed: number;
     delayed: number;
   } | null>(null);
-  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
+  const [historyLoading, setHistoryLoading] = useState<boolean>(true);
   const [historyApiError, setHistoryApiError] = useState<string | null>(null);
 
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
+  const [hasFetchedOnce, setHasFetchedOnce] = useState<boolean>(false);
 
   // Helper for today's date in YYYY-MM-DD (local / IST)
   const getTodayDateStr = () => formatLocalIsoDate();
@@ -209,31 +216,30 @@ export function NurseTasksPage() {
   const [viewingTask, setViewingTask] = useState<NurseTask | null>(null);
   const [loadingViewTask, setLoadingViewTask] = useState<boolean>(false);
 
-  // Load registered nurses from database on mount to resolve valid nurse_ids
+  // Load registered nurses (all pages) & resolve authenticated nurse ID on mount/user change
   useEffect(() => {
     let isMounted = true;
+    setNursesLoaded(false);
     async function loadRegisteredNurses() {
+      const u = currentUserRef.current;
       try {
-        const res = await listNursesApi({ page: 1, size: 50 });
-        const dataObj: any = (res as any)?.data ?? res;
-        const items: any[] = Array.isArray(dataObj?.items)
-          ? dataObj.items
-          : Array.isArray(dataObj?.data?.items)
-          ? dataObj.data.items
-          : Array.isArray(dataObj)
-          ? dataObj
-          : [];
+        const [authId, items] = await Promise.all([
+          resolveAuthenticatedNurseIdApi(u),
+          fetchAllPaginatedApi((p) => listNursesApi(p), {}, 15).catch(() => []),
+        ]);
+        if (!isMounted) return;
+        setAuthResolvedNurseId(authId);
 
-        if (isMounted && items.length > 0) {
+        if (Array.isArray(items) && items.length > 0) {
           const mappedNurses: RegisteredNurse[] = items.map((n: any) => ({
             id: Number(n.id),
             nurse_code: n.nurse_code || n.code || `NUR-${n.id}`,
             user_id: n.user_id,
             email: n.email,
             name:
-              (currentUser?.id && (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id))) ||
-              (currentUser?.email && n.email?.toLowerCase() === currentUser.email?.toLowerCase())
-                ? (currentUser.name || n.name || `Nurse #${n.id}`)
+              (u?.id && n.user_id !== undefined && Number(n.user_id) === Number(u.id)) ||
+              (u?.email && n.email?.toLowerCase() === u.email?.toLowerCase())
+                ? (u.name || n.name || `Nurse #${n.id}`)
                 : (n.name || n.full_name || `Nurse #${n.id} (${n.nurse_code || 'General'})`),
             department_id: n.department_id,
             shift: n.shift,
@@ -241,15 +247,15 @@ export function NurseTasksPage() {
           setAvailableNurses(mappedNurses);
 
           const matched = matchLoggedInNurse(mappedNurses, {
-            authUserId: resolveValidEntityId(currentUser?.id),
-            dbId: resolveValidEntityId(currentUser?.dbId),
-            email: currentUser?.email ?? null,
-            name: currentUser?.name ?? null,
-            userCode: currentUser?.userCode ?? null,
+            authUserId: resolveValidEntityId(u?.id),
+            dbId: resolveValidEntityId(u?.dbId),
+            email: u?.email ?? null,
+            name: u?.name ?? null,
+            userCode: u?.userCode ?? null,
           });
 
           if (matched?.id) {
-            const authUserId = resolveValidEntityId(currentUser?.id);
+            const authUserId = resolveValidEntityId(u?.id);
             localStorage.setItem('nexacare_current_nurse_db_id', String(matched.id));
             localStorage.setItem('nexacare_current_nurse_numeric_id', String(matched.id));
             if (authUserId) {
@@ -269,39 +275,40 @@ export function NurseTasksPage() {
     return () => {
       isMounted = false;
     };
-  }, [currentUser]);
+  }, [currentUser?.id, currentNurseId]);
 
-  const extractPaginatedPatients = (res: any): { items: any[]; pages: number } => {
-    if (!res) return { items: [], pages: 1 };
-    const raw: any = (res as any)?.data ?? res;
-    const inner: any = raw?.data ?? raw;
-    const items: any[] = Array.isArray(inner?.items)
-      ? inner.items
-      : Array.isArray(raw?.items)
-      ? raw.items
-      : Array.isArray(inner)
-      ? inner
-      : Array.isArray(raw)
-      ? raw
-      : [];
-    const total = Number(inner?.total ?? raw?.total ?? items.length);
-    const size = Number(inner?.size ?? raw?.size ?? 100) || 100;
-    const pages = Number(
-      inner?.pages ?? raw?.pages ?? (total > 0 ? Math.ceil(total / size) : 1)
-    );
-    return { items, pages: Math.max(1, pages) };
-  };
+  // Reset nurse-scoped state cleanly whenever resolvedNurseId changes
+  const prevResolvedNurseRef = useRef<number | null>(resolvedNurseId);
+  useEffect(() => {
+    if (prevResolvedNurseRef.current !== resolvedNurseId) {
+      prevResolvedNurseRef.current = resolvedNurseId;
+      fetchIdRef.current += 1;
+      historyFetchIdRef.current += 1;
+      lastDailyQueryKeyRef.current = '';
+      lastHistoryQueryKeyRef.current = '';
+      pastDueFromDailyRef.current = [];
+      requestedPatientIdsRef.current.clear();
+      setTasks([]);
+      setHistoryTasks([]);
+      setServerCounts(null);
+      setHistoryServerCounts(null);
+      setBackendPatients([]);
+      setPatientsLoaded(false);
+    }
+  }, [resolvedNurseId]);
 
-  // Load all backend patients (assigned + hospital-wide) with pagination for patient name resolution
+  // Load all backend patients (assigned + hospital-wide) with size:20 pagination for patient name resolution
   useEffect(() => {
     if (!nursesLoaded || !resolvedNurseId) return;
+    const nurseId = resolvedNurseId;
     let isMounted = true;
+    setPatientsLoaded(false);
 
     async function loadBackendPatients() {
       try {
-        const [nursePatRes, hospitalPatRes] = await Promise.allSettled([
-          listNursePatientsApi(resolvedNurseId, { page: 1, size: 100 }),
-          listPatientsApi({ page: 1, size: 100 }),
+        const [nursePats, hospitalPats] = await Promise.allSettled([
+          fetchAllPaginatedApi((p) => listNursePatientsApi(nurseId, p), {}, 15),
+          fetchAllPaginatedApi((p) => listPatientsApi(p), {}, 15),
         ]);
 
         const patMap = new Map<string, any>();
@@ -313,40 +320,11 @@ export function NurseTasksPage() {
           }
         };
 
-        if (nursePatRes.status === 'fulfilled') {
-          const { items, pages } = extractPaginatedPatients(nursePatRes.value);
-          items.forEach(collectPatient);
-          const extraPages = Math.min(pages, 10);
-          if (extraPages > 1) {
-            const rest = await Promise.allSettled(
-              Array.from({ length: extraPages - 1 }, (_, i) =>
-                listNursePatientsApi(resolvedNurseId, { page: i + 2, size: 100 })
-              )
-            );
-            rest.forEach((r) => {
-              if (r.status === 'fulfilled') {
-                extractPaginatedPatients(r.value).items.forEach(collectPatient);
-              }
-            });
-          }
+        if (nursePats.status === 'fulfilled' && Array.isArray(nursePats.value)) {
+          nursePats.value.forEach(collectPatient);
         }
-
-        if (hospitalPatRes.status === 'fulfilled') {
-          const { items, pages } = extractPaginatedPatients(hospitalPatRes.value);
-          items.forEach(collectPatient);
-          const extraPages = Math.min(pages, 10);
-          if (extraPages > 1) {
-            const rest = await Promise.allSettled(
-              Array.from({ length: extraPages - 1 }, (_, i) =>
-                listPatientsApi({ page: i + 2, size: 100 })
-              )
-            );
-            rest.forEach((r) => {
-              if (r.status === 'fulfilled') {
-                extractPaginatedPatients(r.value).items.forEach(collectPatient);
-              }
-            });
-          }
+        if (hospitalPats.status === 'fulfilled' && Array.isArray(hospitalPats.value)) {
+          hospitalPats.value.forEach(collectPatient);
         }
 
         if (isMounted) {
@@ -354,6 +332,10 @@ export function NurseTasksPage() {
         }
       } catch (err: any) {
         console.warn('Failed to fetch backend patients in NurseTasksPage:', err?.message || err);
+      } finally {
+        if (isMounted) {
+          setPatientsLoaded(true);
+        }
       }
     }
     loadBackendPatients();
@@ -545,7 +527,7 @@ export function NurseTasksPage() {
         1,
         Number(activeDataObj?.pages || (totalCount > 0 ? Math.ceil(totalCount / perPage) : 1)) || 1
       );
-      const maxPages = Math.min(computedPages, 10);
+      const maxPages = Math.min(computedPages, 15);
 
       if (maxPages > 1 && activeItems.length > 0) {
         const extraResults = await Promise.allSettled(
@@ -605,7 +587,7 @@ export function NurseTasksPage() {
         const baseParams = {
           date: dateFilter || undefined,
           page: 1,
-          size: 100,
+          size: 20,
           priority: priorityFilter !== 'All' ? priorityFilter : undefined,
           sort_by: sortBy,
           sort_order: sortOrder,
@@ -617,7 +599,7 @@ export function NurseTasksPage() {
           filter
         );
 
-        if (currentFetchId !== fetchIdRef.current) return;
+        if (!mountedRef.current || currentFetchId !== fetchIdRef.current) return;
 
         const currentPatients = backendPatientsRef.current || [];
         const mapped: NurseTask[] = activeItems.map((item: any, idx: number) =>
@@ -634,16 +616,15 @@ export function NurseTasksPage() {
         // Carry any past-due tasks filtered out from daily response into Tasks History cache as well
         const pastDueTasks = mapped.filter((t) => isTaskDueDateOver(t.dueDate, todayIso));
         pastDueFromDailyRef.current = pastDueTasks;
-        if (pastDueTasks.length > 0) {
+        if (pastDueTasks.length > 0 && filter === 'All') {
           setHistoryTasks((prev) => mergeTasksForHistory(prev, pastDueTasks));
         }
 
         if (dailyActive.length !== mapped.length) {
           if (filter === 'All') {
             setServerCounts(computeCountsFromList(dailyActive));
-          } else {
-            setServerCounts(null);
           }
+          // Retain existing canonical serverCounts when filter !== 'All' so KPI totals do not jump
         } else if (activeDataObj && typeof activeDataObj.total_tasks === 'number') {
           setServerCounts({
             total: Number(activeDataObj.total_tasks) || 0,
@@ -652,13 +633,14 @@ export function NurseTasksPage() {
             delayed: Number(activeDataObj.delayed_tasks) || 0,
           });
         } else if (filter === 'All') {
-          setServerCounts(null);
+          setServerCounts(computeCountsFromList(dailyActive));
         }
 
         setTasks(dailyActive);
         setIsLiveApi(true);
-        if (isManual && activeTab === 'daily') {
-          toast.success(
+        setHasFetchedOnce(true);
+        if (isManual && activeTabRef.current === 'daily') {
+          toastRef.current.success(
             dailyActive.length > 0
               ? `Loaded ${dailyActive.length} daily task(s) from server.`
               : 'No active daily tasks found on server.'
@@ -666,23 +648,22 @@ export function NurseTasksPage() {
         }
       } catch (err: any) {
         console.warn('Nurse daily tasks API error:', err?.message || err);
-        if (currentFetchId !== fetchIdRef.current) return;
+        if (!mountedRef.current || currentFetchId !== fetchIdRef.current) return;
         setIsLiveApi(false);
-        setTasks([]);
-        if (filter === 'All') {
-          setServerCounts(null);
-        }
+        setHasFetchedOnce(true);
         const errMsg = String(err?.response?.data?.detail || err?.message || '');
         if (err?.response?.status === 404 || errMsg.toLowerCase().includes('not found')) {
+          setTasks([]);
+          if (filter === 'All') setServerCounts(null);
           setApiError(null);
         } else {
           setApiError(errMsg || 'Failed to fetch tasks from server');
         }
-        if (isManual && activeTab === 'daily') {
-          toast.error('Failed to connect to backend server for nurse tasks.');
+        if (isManual && activeTabRef.current === 'daily') {
+          toastRef.current.error('Failed to connect to backend server for nurse tasks.');
         }
       } finally {
-        if (currentFetchId === fetchIdRef.current) {
+        if (mountedRef.current && currentFetchId === fetchIdRef.current) {
           setLoading(false);
           setRefreshing(false);
         }
@@ -695,8 +676,6 @@ export function NurseTasksPage() {
       priorityFilter,
       sortBy,
       sortOrder,
-      activeTab,
-      toast,
       mapApiTaskToNurseTask,
       fetchTaskEndpointWithStatusFallback,
     ]
@@ -717,9 +696,9 @@ export function NurseTasksPage() {
       try {
         const baseParams = {
           page: 1,
-          size: 100,
+          size: 20,
           priority: priorityFilter !== 'All' ? priorityFilter : undefined,
-          sort_by: activeTab === 'history' && sortBy === 'priority' ? 'due_date' : sortBy,
+          sort_by: sortBy === 'priority' ? 'due_date' : sortBy,
           sort_order: sortOrder,
         };
 
@@ -729,18 +708,7 @@ export function NurseTasksPage() {
           filter
         );
 
-        if (currentFetchId !== historyFetchIdRef.current) return;
-
-        if (activeDataObj && typeof activeDataObj.total_tasks === 'number') {
-          setHistoryServerCounts({
-            total: Number(activeDataObj.total_tasks) || 0,
-            pending: Number(activeDataObj.pending_tasks) || 0,
-            completed: Number(activeDataObj.completed_tasks) || 0,
-            delayed: Number(activeDataObj.delayed_tasks) || 0,
-          });
-        } else if (filter === 'All') {
-          setHistoryServerCounts(null);
-        }
+        if (!mountedRef.current || currentFetchId !== historyFetchIdRef.current) return;
 
         const currentPatients = backendPatientsRef.current || [];
         const mappedHistory: NurseTask[] = activeItems.map((item: any, idx: number) =>
@@ -749,37 +717,50 @@ export function NurseTasksPage() {
 
         const shouldMergePastDue =
           filter === 'All' && priorityFilter === 'All' && pastDueFromDailyRef.current.length > 0;
-        setHistoryTasks(
-          shouldMergePastDue
-            ? mergeTasksForHistory(mappedHistory, pastDueFromDailyRef.current)
-            : mappedHistory
-        );
+        const finalHistory = shouldMergePastDue
+          ? mergeTasksForHistory(mappedHistory, pastDueFromDailyRef.current)
+          : mappedHistory;
+
+        if (shouldMergePastDue && finalHistory.length > mappedHistory.length) {
+          setHistoryServerCounts(computeCountsFromList(finalHistory));
+        } else if (activeDataObj && typeof activeDataObj.total_tasks === 'number') {
+          setHistoryServerCounts({
+            total: Number(activeDataObj.total_tasks) || 0,
+            pending: Number(activeDataObj.pending_tasks) || 0,
+            completed: Number(activeDataObj.completed_tasks) || 0,
+            delayed: Number(activeDataObj.delayed_tasks) || 0,
+          });
+        } else if (filter === 'All') {
+          setHistoryServerCounts(computeCountsFromList(finalHistory));
+        }
+
+        setHistoryTasks(finalHistory);
         setIsLiveApi(true);
-        if (isManual && activeTab === 'history') {
-          toast.success(
-            mappedHistory.length > 0
-              ? `Loaded ${mappedHistory.length} assigned task(s) from Tasks History.`
+        setHasFetchedOnce(true);
+        if (isManual && activeTabRef.current === 'history') {
+          toastRef.current.success(
+            finalHistory.length > 0
+              ? `Loaded ${finalHistory.length} assigned task(s) from Tasks History.`
               : 'No assigned tasks found in Tasks History.'
           );
         }
       } catch (err: any) {
         console.warn('Nurse all-tasks history API error:', err?.message || err);
-        if (currentFetchId !== historyFetchIdRef.current) return;
-        setHistoryTasks([]);
-        if (filter === 'All') {
-          setHistoryServerCounts(null);
-        }
+        if (!mountedRef.current || currentFetchId !== historyFetchIdRef.current) return;
+        setHasFetchedOnce(true);
         const errMsg = String(err?.response?.data?.detail || err?.message || '');
         if (err?.response?.status === 404 || errMsg.toLowerCase().includes('not found')) {
+          setHistoryTasks([]);
+          if (filter === 'All') setHistoryServerCounts(null);
           setHistoryApiError(null);
         } else {
           setHistoryApiError(errMsg || 'Failed to fetch tasks history from server');
         }
-        if (isManual && activeTab === 'history') {
-          toast.error('Failed to connect to backend server for tasks history.');
+        if (isManual && activeTabRef.current === 'history') {
+          toastRef.current.error('Failed to connect to backend server for tasks history.');
         }
       } finally {
-        if (currentFetchId === historyFetchIdRef.current) {
+        if (mountedRef.current && currentFetchId === historyFetchIdRef.current) {
           setHistoryLoading(false);
           setRefreshing(false);
         }
@@ -791,8 +772,6 @@ export function NurseTasksPage() {
       priorityFilter,
       sortBy,
       sortOrder,
-      activeTab,
-      toast,
       mapApiTaskToNurseTask,
       fetchTaskEndpointWithStatusFallback,
     ]
@@ -802,21 +781,22 @@ export function NurseTasksPage() {
   useEffect(() => {
     if (!nursesLoaded || !resolvedNurseId) return;
 
-    const queryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
+    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
+    const historyQueryKey = `${resolvedNurseId}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
     const isInitialLoad = !lastDailyQueryKeyRef.current && !lastHistoryQueryKeyRef.current;
 
     if (isInitialLoad) {
-      lastDailyQueryKeyRef.current = queryKey;
-      lastHistoryQueryKeyRef.current = queryKey;
+      lastDailyQueryKeyRef.current = dailyQueryKey;
+      lastHistoryQueryKeyRef.current = historyQueryKey;
       void Promise.all([fetchDailyTasks(false), fetchHistoryTasks(false)]);
       return;
     }
 
-    if (activeTab === 'daily' && lastDailyQueryKeyRef.current !== queryKey) {
-      lastDailyQueryKeyRef.current = queryKey;
+    if (activeTab === 'daily' && lastDailyQueryKeyRef.current !== dailyQueryKey) {
+      lastDailyQueryKeyRef.current = dailyQueryKey;
       void fetchDailyTasks(false);
-    } else if (activeTab === 'history' && lastHistoryQueryKeyRef.current !== queryKey) {
-      lastHistoryQueryKeyRef.current = queryKey;
+    } else if (activeTab === 'history' && lastHistoryQueryKeyRef.current !== historyQueryKey) {
+      lastHistoryQueryKeyRef.current = historyQueryKey;
       void fetchHistoryTasks(false);
     }
   }, [
@@ -833,34 +813,47 @@ export function NurseTasksPage() {
   ]);
 
   const handleManualRefresh = useCallback(() => {
-    const queryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
-    lastDailyQueryKeyRef.current = queryKey;
-    lastHistoryQueryKeyRef.current = queryKey;
+    clearApiCache('/nurses');
+    clearApiCache('/patients');
+    const dailyQueryKey = `${resolvedNurseId}|${dateFilter}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
+    const historyQueryKey = `${resolvedNurseId}|${filter}|${priorityFilter}|${sortBy}|${sortOrder}`;
+    lastDailyQueryKeyRef.current = dailyQueryKey;
+    lastHistoryQueryKeyRef.current = historyQueryKey;
     void Promise.all([fetchDailyTasks(true), fetchHistoryTasks(true)]);
   }, [resolvedNurseId, dateFilter, filter, priorityFilter, sortBy, sortOrder, fetchDailyTasks, fetchHistoryTasks]);
 
-  const applyServerCountStatusTransition = useCallback((oldStatus: TaskStatus, newStatus: TaskStatus) => {
-    if (oldStatus === newStatus) return;
-    const updateCounts = (
-      prev: { total: number; pending: number; completed: number; delayed: number } | null
+  const applyServerCountStatusTransition = useCallback(
+    (
+      oldStatus: TaskStatus,
+      newStatus: TaskStatus,
+      targets: { inDaily: boolean; inHistory: boolean }
     ) => {
-      if (!prev) return prev;
-      const next = { ...prev };
-      if (oldStatus === 'Pending') next.pending = Math.max(0, next.pending - 1);
-      else if (oldStatus === 'Completed') next.completed = Math.max(0, next.completed - 1);
-      else if (oldStatus === 'Delayed') next.delayed = Math.max(0, next.delayed - 1);
+      if (oldStatus === newStatus) return;
+      const updateCounts = (
+        prev: { total: number; pending: number; completed: number; delayed: number } | null
+      ) => {
+        if (!prev) return prev;
+        const next = { ...prev };
+        if (oldStatus === 'Pending') next.pending = Math.max(0, next.pending - 1);
+        else if (oldStatus === 'Completed') next.completed = Math.max(0, next.completed - 1);
+        else if (oldStatus === 'Delayed') next.delayed = Math.max(0, next.delayed - 1);
 
-      if (newStatus === 'Pending') next.pending += 1;
-      else if (newStatus === 'Completed') next.completed += 1;
-      else if (newStatus === 'Delayed') next.delayed += 1;
-      return next;
-    };
-    setServerCounts(updateCounts);
-    setHistoryServerCounts(updateCounts);
-  }, []);
+        if (newStatus === 'Pending') next.pending += 1;
+        else if (newStatus === 'Completed') next.completed += 1;
+        else if (newStatus === 'Delayed') next.delayed += 1;
+        return next;
+      };
+      if (targets.inDaily) setServerCounts(updateCounts);
+      if (targets.inHistory) setHistoryServerCounts(updateCounts);
+    },
+    []
+  );
 
   // Handle task status update via PUT /api/v1/nurses/{nurse_id}/tasks/{task_id}/status
   const handleUpdateStatus = async (taskId: string, newStatus: TaskStatus) => {
+    if (!resolvedNurseId) return;
+    const inDaily = tasks.some(t => t.id === taskId);
+    const inHistory = historyTasks.some(t => t.id === taskId);
     const prevTask = tasks.find(t => t.id === taskId) || historyTasks.find(t => t.id === taskId);
     const oldStatus = prevTask?.status;
     setActionTaskId(taskId);
@@ -868,14 +861,12 @@ export function NurseTasksPage() {
     setHistoryTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: newStatus } : t)));
     setViewingTask(prev => (prev && prev.id === taskId ? { ...prev, status: newStatus } : prev));
     if (oldStatus) {
-      applyServerCountStatusTransition(oldStatus, newStatus);
-    }
-    if (updateNurseTaskStatus) {
-      updateNurseTaskStatus(taskId, newStatus);
+      applyServerCountStatusTransition(oldStatus, newStatus, { inDaily, inHistory });
     }
 
     try {
       await updateNurseTaskStatusApi(resolvedNurseId, taskId, newStatus);
+      clearApiCache('/nurses');
       toast.success(`Task marked as ${newStatus}`);
       void Promise.all([fetchDailyTasks(false, true), fetchHistoryTasks(false, true)]);
     } catch (err: any) {
@@ -883,7 +874,7 @@ export function NurseTasksPage() {
         setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: oldStatus } : t)));
         setHistoryTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: oldStatus } : t)));
         setViewingTask(prev => (prev && prev.id === taskId ? { ...prev, status: oldStatus } : prev));
-        applyServerCountStatusTransition(newStatus, oldStatus);
+        applyServerCountStatusTransition(newStatus, oldStatus, { inDaily, inHistory });
       }
       showApiError(err, 'Failed to update task status.');
     } finally {
@@ -894,6 +885,7 @@ export function NurseTasksPage() {
   // Shared single-task fetch for View drawer (GET /api/v1/nurses/{nurse_id}/tasks/{task_id})
   const fetchTaskDetailWithPatient = useCallback(
     async (row: NurseTask): Promise<NurseTask | null> => {
+      if (!resolvedNurseId) return null;
       const res = await getNurseTaskByIdApi(resolvedNurseId, row.id);
       const raw: any = (res as any)?.data ?? res;
       const fresh: any = raw?.data ?? raw;
@@ -930,21 +922,25 @@ export function NurseTasksPage() {
   );
 
   const handleOpenViewTask = async (row: NurseTask) => {
+    const reqId = ++viewTaskReqRef.current;
     setViewingTask(row);
     setLoadingViewTask(true);
     try {
       const detailed = await fetchTaskDetailWithPatient(row);
+      if (reqId !== viewTaskReqRef.current) return;
       if (detailed) {
         setViewingTask(prev => (prev && prev.id === row.id ? detailed : prev));
       }
     } catch (err) {
       console.warn('Failed to fetch nurse task details:', err);
     } finally {
-      setLoadingViewTask(false);
+      if (reqId === viewTaskReqRef.current) {
+        setLoadingViewTask(false);
+      }
     }
   };
 
-  // Unified reactive lookup map combining AppContext patients, backend patient lists, and direct ID lookups
+  // Unified reactive lookup map strictly from backend patient lists and direct ID lookups (no demoPatients)
   const patientLookupMap = useMemo(() => {
     const map = new Map<string, PatientLookupEntry>();
     const registerRecord = (p: any) => {
@@ -966,7 +962,6 @@ export function NurseTasksPage() {
       }
     };
 
-    (Array.isArray(contextPatients) ? contextPatients : []).forEach(registerRecord);
     backendPatients.forEach(registerRecord);
     Object.entries(resolvedPatientsById).forEach(([idKey, entry]) => {
       const existing = map.get(idKey);
@@ -977,10 +972,11 @@ export function NurseTasksPage() {
     });
 
     return map;
-  }, [contextPatients, backendPatients, resolvedPatientsById]);
+  }, [backendPatients, resolvedPatientsById]);
 
-  // Fetch individual patient details once for any task still missing a real patient name
+  // Fetch individual patient details once for any task still missing a real patient name after bulk load completes
   useEffect(() => {
+    if (!patientsLoaded) return;
     const missingIds: string[] = [];
     for (const task of [...tasks, ...historyTasks]) {
       if (task.patientId === undefined || task.patientId === null) continue;
@@ -1000,11 +996,17 @@ export function NurseTasksPage() {
       const results = await Promise.allSettled(
         missingIds.map((pid) => getPatientByIdApi(pid))
       );
-      if (cancelled) return;
+      if (cancelled) {
+        missingIds.forEach(id => requestedPatientIdsRef.current.delete(id));
+        return;
+      }
 
       const additions: Record<string, PatientLookupEntry> = {};
       results.forEach((res, idx) => {
-        if (res.status !== 'fulfilled' || !res.value) return;
+        if (res.status !== 'fulfilled' || !res.value) {
+          requestedPatientIdsRef.current.delete(missingIds[idx]);
+          return;
+        }
         const patRaw: any = (res.value as any)?.data ?? res.value;
         const patObj: any = patRaw?.data ?? patRaw;
         if (!patObj || typeof patObj !== 'object') return;
@@ -1023,7 +1025,7 @@ export function NurseTasksPage() {
     return () => {
       cancelled = true;
     };
-  }, [tasks, historyTasks, patientLookupMap]);
+  }, [patientsLoaded, tasks, historyTasks, patientLookupMap]);
 
   const enrichedDailyTasks = useMemo(
     () => tasks.map((t) => enrichTaskWithPatientLookup(t, patientLookupMap)),
@@ -1187,7 +1189,12 @@ export function NurseTasksPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {isLiveApi ? (
+          {!hasFetchedOnce && (!nursesLoaded || loading) ? (
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/40 px-3 py-1 rounded-full whitespace-nowrap">
+              <Loader2 size={13} className="animate-spin shrink-0" />
+              {nt.common.syncing || 'Syncing...'}
+            </span>
+          ) : isLiveApi ? (
             <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 px-3 py-1 rounded-full whitespace-nowrap">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               Live Server Connected
@@ -1252,23 +1259,6 @@ export function NurseTasksPage() {
         </button>
       </div>
 
-      {/* Loading Skeleton */}
-      {activeLoading && activeRawTasks.length === 0 && (
-        <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(165px,1fr))] !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <BentoCell key={index}>
-              <div className="bg-white dark:bg-[#0b0f19]/70 border border-neutral-100 dark:border-white/5 rounded-xl p-4 shadow-xs flex items-center gap-4 animate-pulse">
-                <div className="h-10 w-10 rounded-lg bg-neutral-100 dark:bg-neutral-800" />
-                <div className="flex-1">
-                  <div className="h-3 w-20 bg-neutral-100 dark:bg-neutral-800 rounded mb-2" />
-                  <div className="h-6 w-10 bg-neutral-100 dark:bg-neutral-800 rounded" />
-                </div>
-              </div>
-            </BentoCell>
-          ))}
-        </BentoGrid>
-      )}
-
       {/* API Error Alert State */}
       {activeApiError && (
         <div className="w-full py-3 sm:py-3.5 px-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-xs">
@@ -1287,7 +1277,22 @@ export function NurseTasksPage() {
         </div>
       )}
 
-      {/* Main KPI Cards Grid */}
+      {/* Main KPI Cards Grid (Skeleton while initial load, real StatCards once ready) */}
+      {(!nursesLoaded || activeLoading) && activeRawTasks.length === 0 ? (
+        <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(165px,1fr))] !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <BentoCell key={index}>
+              <div className="bg-white dark:bg-[#0b0f19]/70 border border-neutral-100 dark:border-white/5 rounded-xl p-4 shadow-xs flex items-center gap-4 animate-pulse">
+                <div className="h-10 w-10 rounded-lg bg-neutral-100 dark:bg-neutral-800" />
+                <div className="flex-1">
+                  <div className="h-3 w-20 bg-neutral-100 dark:bg-neutral-800 rounded mb-2" />
+                  <div className="h-6 w-10 bg-neutral-100 dark:bg-neutral-800 rounded" />
+                </div>
+              </div>
+            </BentoCell>
+          ))}
+        </BentoGrid>
+      ) : (
       <BentoGrid className="!grid !grid-cols-[repeat(auto-fit,minmax(165px,1fr))] !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         <BentoCell>
           <StatCard
@@ -1383,6 +1388,7 @@ export function NurseTasksPage() {
           />
         </BentoCell>
       </BentoGrid>
+      )}
 
       {/* Search and Filters */}
       <div className="space-y-3 min-w-0">
@@ -1581,7 +1587,7 @@ export function NurseTasksPage() {
       </div>
 
       {/* Tasks Table */}
-      {activeLoading && activeRawTasks.length === 0 ? (
+      {(!nursesLoaded || activeLoading) && activeRawTasks.length === 0 ? (
         <div className="p-12 text-center rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/70 shadow-xs">
           <div className="inline-flex items-center justify-center p-4 rounded-full bg-primary-50 dark:bg-primary-950/40 text-primary-600 dark:text-primary-400 mb-4 animate-spin">
             <RefreshCw size={28} />
