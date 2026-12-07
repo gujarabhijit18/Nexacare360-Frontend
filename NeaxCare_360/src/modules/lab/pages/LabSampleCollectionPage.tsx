@@ -292,12 +292,23 @@ export function LabSampleCollectionPage() {
     setSamplesError(null);
     setIsFetchingSamples(true);
     try {
-      const [samplesRes, ordersRes] = await Promise.all([
-        listLabSamplesApi({ page: 1, size: 500 }),
-        listLabOrdersApi({ page: 1, size: 500 }).catch(() => null)
+      const fetchAllPages = async (fetcher: (p: { page: number; size: number }) => Promise<any>) => {
+        const firstRes = await fetcher({ page: 1, size: 100 });
+        const firstItems = extractListItems(firstRes);
+        const totalPages = Number(firstRes?.data?.pages ?? firstRes?.data?.total_pages ?? 1);
+        if (totalPages <= 1) return firstItems;
+        const extra = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) => fetcher({ page: i + 2, size: 100 }).catch(() => null))
+        );
+        return extra.reduce((acc, r) => acc.concat(extractListItems(r)), [...firstItems]);
+      };
+
+      const [allSamples, allOrders] = await Promise.all([
+        fetchAllPages((p) => listLabSamplesApi(p)),
+        fetchAllPages((p) => listLabOrdersApi(p)).catch(() => []),
       ]);
-      setLiveApiSamples(extractListItems(samplesRes));
-      setLiveApiOrders(extractListItems(ordersRes));
+      setLiveApiSamples(allSamples);
+      setLiveApiOrders(allOrders);
     } catch (err) {
       console.error('Failed to fetch live samples and orders:', err);
       setLiveApiSamples([]);
@@ -700,8 +711,13 @@ Status      : ${sample.status}
       })
       .sort((a: any, b: any) => b.sortTs - a.sortTs);
 
-    const sortedSamples = [...mappedSamples].sort((a: any, b: any) => b.sortTs - a.sortTs);
-    return [...pendingOrderRows, ...sortedSamples];
+    const pendingMappedSamples = mappedSamples
+      .filter((s: any) => s.status === 'Pending Collection')
+      .sort((a: any, b: any) => b.sortTs - a.sortTs);
+    const collectedMappedSamples = mappedSamples
+      .filter((s: any) => s.status !== 'Pending Collection')
+      .sort((a: any, b: any) => b.sortTs - a.sortTs);
+    return [...pendingOrderRows, ...pendingMappedSamples, ...collectedMappedSamples];
   }, [liveApiSamples, liveApiOrders, liveSamplesLoaded, samples, testOrders, patients]);
 
   const filteredSamples = useMemo(() => {
