@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserProfile } from '../../../types/profile';
-import { User, Mail, Phone, Calendar, MapPin, Clock } from 'lucide-react';
+import { User, Mail, Phone, Calendar, MapPin } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { toTitleCase } from '@/utils/formatDisplayText';
 import { 
@@ -34,23 +34,6 @@ export const ProfileInformation: React.FC<ProfileInformationProps> = ({ profile 
         year: 'numeric',
         month: 'long',
         day: 'numeric'
-      });
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const formatDateTime = (dateStr: string | null) => {
-    if (!dateStr) return 'Not available';
-    try {
-      const date = new Date(dateStr);
-      if (isNaN(date.getTime())) return dateStr;
-      return date.toLocaleString('en-IN', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
       });
     } catch {
       return dateStr;
@@ -104,13 +87,6 @@ export const ProfileInformation: React.FC<ProfileInformationProps> = ({ profile 
         </div>
 
         <div className={fieldGroupClass}>
-          <label className={labelClass}>
-            <Clock size={12} strokeWidth={2.25} /> {t('profilePage.fields.lastLogin', 'Last Login')}
-          </label>
-          <p className={valueClass}>{formatDateTime(profile.last_login)}</p>
-        </div>
-
-        <div className={`${fieldGroupClass} md:col-span-2`}>
           <label className={labelClass}>
             <MapPin size={12} strokeWidth={2.25} /> {t('profilePage.fields.workAddress', 'Address')}
           </label>
