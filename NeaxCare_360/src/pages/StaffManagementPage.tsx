@@ -150,6 +150,10 @@ function stripCountryCode(phone: string | null | undefined): string {
   return phone;
 }
 
+function isNurseRole(role?: string | null) {
+  return (role || '').trim().toLowerCase() === 'nurse';
+}
+
 export function StaffManagementPage() {
   const { t } = useTranslation();
   const pageBg = 'bg-emerald-50 dark:bg-neutral-950';
@@ -418,7 +422,7 @@ export function StaffManagementPage() {
       departmentId: String(staff.department_id),
       roleName: staff.role_name as any,
       status: staff.status,
-      licenseNumber: (staff as any).license_number || '',
+      licenseNumber: staff.license_number || '',
     });
     setFormErrors({});
     setShowStaffModal(true);
@@ -1137,6 +1141,13 @@ export function StaffManagementPage() {
                   <DetailViewField label={t('staffManagementPage.details.role')} value={roleLabel(selectedStaff.role_name)} />
                   <DetailViewField label={t('staffManagementPage.details.phone')} value={stripCountryCode(selectedStaff.phone)} variant="mono" />
                   <DetailViewField label={t('staffManagementPage.details.email')} value={selectedStaff.email} />
+                  {isNurseRole(selectedStaff.role_name) && (
+                    <DetailViewField
+                      label={t('staffManagementPage.details.licenseNumber')}
+                      value={selectedStaff.license_number || '—'}
+                      variant="mono"
+                    />
+                  )}
                   <DetailViewField label={t('staffManagementPage.details.registeredOn')} value={formatDetailDate(selectedStaff.created_at)} variant="mono" />
                   <DetailViewField label={t('staffManagementPage.details.lastUpdated')} value={formatDetailDate(selectedStaff.updated_at)} variant="mono" />
                 </DetailViewGrid>

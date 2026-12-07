@@ -2052,6 +2052,7 @@
       "role": "Role",
       "phone": "Phone",
       "email": "Email",
+      "licenseNumber": "License Number",
       "registeredOn": "Registered On",
       "lastUpdated": "Last Updated",
       "noneAssigned": "None Assigned"
