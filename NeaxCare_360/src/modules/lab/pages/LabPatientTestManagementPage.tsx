@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   listLabTestsApi, hasApiAccessToken, createLabTestApi,
-  listDepartmentsApi, listDoctorsApi, updateLabTestApi, deleteLabTestApi, getLabTestByIdApi
+  listDepartmentsApi, listDoctorsApi, getAvailableDoctorsApi, listPublicDoctorsApi,
+  updateLabTestApi, deleteLabTestApi, getLabTestByIdApi, clearApiCache
 } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetCloseButton } from '@/components/ui/sheet';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
@@ -67,7 +68,19 @@ const getDepartmentRecordName = (d: any): string => {
   return String(d?.department_name || d?.name || (id ? `Department #${id}` : '')).trim();
 };
 
-const extractDoctorItems = (res: any): any[] => extractDepartmentItems(res);
+const extractDoctorItems = (res: any): any[] => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  const nested = res.data;
+  if (Array.isArray(nested)) return nested;
+  if (Array.isArray(nested?.items)) return nested.items;
+  if (Array.isArray(nested?.data)) return nested.data;
+  if (Array.isArray(nested?.data?.items)) return nested.data.items;
+  if (Array.isArray(nested?.doctors)) return nested.doctors;
+  if (Array.isArray(res.items)) return res.items;
+  if (Array.isArray(res.doctors)) return res.doctors;
+  return [];
+};
 
 const getDoctorRecordId = (d: any): number | null => {
   const n = Number(d?.id ?? d?.doctor_id);
@@ -76,10 +89,35 @@ const getDoctorRecordId = (d: any): number | null => {
 
 const getDoctorRecordName = (d: any): string => {
   const id = getDoctorRecordId(d);
-  const first = d?.first_name || d?.firstName || '';
-  const last = d?.last_name || d?.lastName || '';
-  const full = `${first} ${last}`.trim() || d?.name || d?.full_name || d?.doctor_name || '';
+  const user = d?.user || {};
+  const first = d?.first_name || d?.firstName || user?.first_name || user?.firstName || '';
+  const last = d?.last_name || d?.lastName || user?.last_name || user?.lastName || '';
+  const full =
+    `${first} ${last}`.trim() ||
+    d?.name ||
+    d?.full_name ||
+    d?.doctor_name ||
+    user?.name ||
+    user?.full_name ||
+    '';
   return String(full || (id ? `Doctor #${id}` : '')).trim();
+};
+
+const getDoctorDepartmentLabel = (doc: any, departments: any[]): string => {
+  const direct =
+    doc?.department_name ||
+    (typeof doc?.department === 'string'
+      ? doc.department
+      : doc?.department?.department_name || doc?.department?.name) ||
+    '';
+  if (String(direct).trim()) return String(direct).trim();
+
+  const deptId = Number(doc?.department_id ?? doc?.department?.id ?? doc?.department?.department_id);
+  if (Number.isFinite(deptId) && deptId > 0) {
+    const matched = departments.find((d) => getDepartmentRecordId(d) === deptId);
+    if (matched) return getDepartmentRecordName(matched);
+  }
+  return '';
 };
 
 export const SAMPLE_SPECIMEN_OPTIONS = [
@@ -240,18 +278,76 @@ export function LabPatientTestManagementPage() {
       const apiItems = Array.from(byId.values()).sort((a, b) => Number(b.id) - Number(a.id));
       setLabTests(apiItems);
 
+      let loadedDepts: any[] = [];
       try {
         const deptsRes = await listDepartmentsApi({ page: 1, size: 200 });
-        const depts = extractDepartmentItems(deptsRes);
-        if (depts.length > 0) setDepartmentsList(depts);
+        loadedDepts = extractDepartmentItems(deptsRes);
+        if (loadedDepts.length > 0) setDepartmentsList(loadedDepts);
       } catch {
         // Departments are only needed for labels; tests should still render.
       }
 
       try {
-        const docsRes = await listDoctorsApi({ page: 1, size: 1000 });
-        const docs = extractDoctorItems(docsRes);
-        if (docs.length > 0) setDoctorsList(docs);
+        clearApiCache('/doctors');
+        clearApiCache('/public/doctors');
+
+        const [firstDocsResInitial, availableDocsRes, publicDocsRes] = await Promise.all([
+          listDoctorsApi({ page: 1, size: 100 }).catch(() => null),
+          getAvailableDoctorsApi({ page: 1, size: 100 }).catch(() => null),
+          listPublicDoctorsApi().catch(() => null),
+        ]);
+
+        let firstDocsRes = firstDocsResInitial;
+        if (!firstDocsRes || extractDoctorItems(firstDocsRes).length === 0) {
+          firstDocsRes = await listDoctorsApi().catch(() => null);
+        }
+
+        const firstDocs = extractDoctorItems(firstDocsRes);
+        const docsMeta = extractListMeta(firstDocsRes);
+        const totalDocPages = Math.max(1, docsMeta.pages || 1);
+        const docPageSize = Number((firstDocsRes as any)?.data?.size ?? (firstDocsRes as any)?.size ?? 100) || 100;
+        const extraDocPages =
+          totalDocPages > 1
+            ? await Promise.all(
+                Array.from({ length: totalDocPages - 1 }, (_, i) =>
+                  listDoctorsApi({ page: i + 2, size: docPageSize }).catch(() => null)
+                )
+              )
+            : [];
+
+        const availableDocs = extractDoctorItems(availableDocsRes);
+        const publicDocs = extractDoctorItems(publicDocsRes);
+
+        let perDeptPublicDocs: any[] = [];
+        if (firstDocs.length === 0 && availableDocs.length === 0 && publicDocs.length === 0 && loadedDepts.length > 0) {
+          const deptResults = await Promise.all(
+            loadedDepts
+              .map((dept) => getDepartmentRecordId(dept))
+              .filter((id): id is number => id !== null)
+              .map((deptId) => listPublicDoctorsApi({ department_id: deptId }).catch(() => null))
+          );
+          perDeptPublicDocs = deptResults.flatMap((res) => extractDoctorItems(res));
+        }
+
+        const allDocs = [
+          ...firstDocs,
+          ...extraDocPages.flatMap((res) => extractDoctorItems(res)),
+          ...availableDocs,
+          ...publicDocs,
+          ...perDeptPublicDocs,
+        ].filter((d) => d && !d.is_deleted);
+
+        const dedupedById = new Map<number, any>();
+        allDocs.forEach((doc) => {
+          const id = getDoctorRecordId(doc);
+          if (!id) return;
+          const existing = dedupedById.get(id);
+          dedupedById.set(id, existing ? { ...doc, ...existing } : doc);
+        });
+        const sortedDocs = Array.from(dedupedById.values()).sort((a, b) =>
+          getDoctorRecordName(a).localeCompare(getDoctorRecordName(b))
+        );
+        if (sortedDocs.length > 0) setDoctorsList(sortedDocs);
       } catch {
         // Doctors are only needed for the create/edit form.
       }
@@ -753,9 +849,11 @@ export function LabPatientTestManagementPage() {
                     {doctorsList.map((doc) => {
                       const id = getDoctorRecordId(doc);
                       if (!id) return null;
+                      const deptLabel = getDoctorDepartmentLabel(doc, departmentsList);
+                      const docName = getDoctorRecordName(doc);
                       return (
                         <option key={id} value={String(id)}>
-                          {getDoctorRecordName(doc)} ({id})
+                          {deptLabel ? `${docName} — ${deptLabel} (${id})` : `${docName} (${id})`}
                         </option>
                       );
                     })}

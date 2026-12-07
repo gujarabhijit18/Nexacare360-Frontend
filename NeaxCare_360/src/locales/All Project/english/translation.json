@@ -4238,9 +4238,15 @@
       "other": "Other"
     },
     "statuses": {
+      "pending": "Pending",
       "pendingCollection": "Pending Collection",
       "collected": "Collected",
       "sentToLab": "Sent to Lab"
+    },
+    "filters": {
+      "all": "All Samples",
+      "collect": "Collect",
+      "collected": "Collected"
     },
     "tooltips": {
       "viewDetails": "View Details",
@@ -4283,6 +4289,7 @@
         "quantity": "Quantity",
         "condition": "Condition",
         "collectedBy": "Collected By",
+        "updatedAt": "Updated At",
         "collectedOn": "Collected On"
       },
       "editSample": {
