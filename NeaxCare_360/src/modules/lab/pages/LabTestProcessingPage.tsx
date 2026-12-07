@@ -721,7 +721,7 @@ export function LabTestProcessingPage() {
       }
 
       const updateResultId = selectedResultId || getNumericResultId(getOrderResult(selectedOrder));
-      if (formMode === 'update' && updateResultId) {
+      if (updateResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
           remark: remarks.trim() || 'Result updated',
@@ -765,8 +765,7 @@ export function LabTestProcessingPage() {
         toast.success(t('labTestProcessingPage.toasts.entered'));
       }
 
-      await refreshOrders();
-      await fetchLiveResults();
+      await Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveResults()]);
       setShowResultForm(false);
     } catch (err) {
       showApiError(err, formMode === 'update' ? t('labTestProcessingPage.toasts.updateFailed') : t('labTestProcessingPage.toasts.enterFailed'));
@@ -806,7 +805,7 @@ export function LabTestProcessingPage() {
       const updateResultId = selectedResultId || getNumericResultId(getOrderResult(selectedOrder));
       let resultDbId = updateResultId;
 
-      if (formMode === 'update' && updateResultId) {
+      if (updateResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
           remark: remarks.trim() || 'Result submitted for approval',
@@ -851,8 +850,7 @@ export function LabTestProcessingPage() {
 
       await submitForApproval(selectedOrder.id, numericResultId);
       toast.success(t('labTestProcessingPage.toasts.submitted'));
-      await refreshOrders();
-      await fetchLiveResults();
+      await Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveResults()]);
       setShowResultForm(false);
       setSelectedOrder(null);
     } catch (err: any) {
@@ -1048,36 +1046,22 @@ export function LabTestProcessingPage() {
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Button 1: Enter Result (hidden once result is entered) */}
-                          {!hasEnteredResult(row) && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEnter(row)}
-                              className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-all cursor-pointer"
-                              title={t('labTestProcessingPage.enterResult')}
-                            >
-                              <Plus size={13} />
-                            </button>
-                          )}
-
-                          {/* Button 2: View Result */}
+                          {/* Button 1: View Result */}
                           <ViewActionButton
                             onClick={() => handleOpenView(row)}
                             title={t('labTestProcessingPage.viewResult')}
                             size={13}
                           />
 
-                          {/* Button 3: Update Result (shown only after result is entered) */}
-                          {hasEnteredResult(row) && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenUpdate(row)}
-                              className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
-                              title={t('labTestProcessingPage.updateResult')}
-                            >
-                              <Pencil size={13} />
-                            </button>
-                          )}
+                          {/* Button 3: Update Result (PUT /api/v1/lab/results/{result_id}) */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenUpdate(row)}
+                            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/10 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-all cursor-pointer"
+                            title={t('labTestProcessingPage.updateResult')}
+                          >
+                            <Pencil size={13} />
+                          </button>
                         </div>
                       </td>
                     </tr>
