@@ -2050,6 +2050,7 @@
       "role": "भूमिका",
       "phone": "फ़ोन",
       "email": "ईमेल",
+      "licenseNumber": "लाइसेंस नंबर",
       "registeredOn": "पंजीकरण तिथि",
       "lastUpdated": "अंतिम अपडेट",
       "noneAssigned": "कोई विभाग निर्धारित नहीं"
@@ -4236,9 +4237,15 @@
       "other": "अन्य"
     },
     "statuses": {
+      "pending": "लंबित",
       "pendingCollection": "संग्रह लंबित",
       "collected": "एकत्रित",
       "sentToLab": "लैब में भेजा गया"
+    },
+    "filters": {
+      "all": "सभी नमूने",
+      "collect": "संग्रह करें",
+      "collected": "एकत्रित"
     },
     "tooltips": {
       "viewDetails": "विवरण देखें",
@@ -4281,6 +4288,7 @@
         "quantity": "मात्रा",
         "condition": "स्थिति",
         "collectedBy": "किसके द्वारा एकत्रित",
+        "updatedAt": "अद्यतन समय",
         "collectedOn": "एकत्र करने की तिथि"
       },
       "editSample": {
