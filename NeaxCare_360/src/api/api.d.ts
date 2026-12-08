@@ -2134,6 +2134,7 @@ export interface LabSample {
   collected_by: number;
   status: string;
   volume?: string;
+  vial_condition?: string | null;
   notes: string;
   created_at: string;
 }
@@ -2144,6 +2145,7 @@ export declare const collectSampleApi: (payload: {
   collection_date?: string;
   status?: string;
   volume?: string;
+  vial_condition?: string;
   notes?: string;
 }) => Promise<ApiResponse<LabSample>>;
 
@@ -2247,6 +2249,7 @@ export interface LabReport {
 }
 
 export declare const createLabReportApi: (payload: {
+  test_order_id?: number;
   test_result_id: number;
   summary?: string;
   remarks?: string;

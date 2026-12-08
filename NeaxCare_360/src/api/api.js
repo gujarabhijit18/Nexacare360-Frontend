@@ -5511,6 +5511,11 @@ export const collectSampleApi = async (payload) => {
     volume: String(payload.volume || payload.quantity || "5 mL"),
     notes: typeof payload.notes === "string" ? payload.notes : (payload.notes ? String(payload.notes) : ""),
   };
+  if (payload.vial_condition !== undefined && payload.vial_condition !== null && payload.vial_condition !== "") {
+    formatted.vial_condition = String(payload.vial_condition);
+  } else if (payload.condition !== undefined && payload.condition !== null && payload.condition !== "") {
+    formatted.vial_condition = String(payload.condition);
+  }
   const result = await handleApiRequest(() => api.post("/lab/samples", formatted));
   clearApiCache("/lab");
   return result;
@@ -5644,6 +5649,9 @@ export const createLabReportApi = async (payload) => {
     "A valid test result ID from the Result API is required to create a lab report."
   );
   const body = { test_result_id: testResultId };
+  if (payload?.test_order_id != null && Number(payload.test_order_id) > 0) {
+    body.test_order_id = Number(payload.test_order_id);
+  }
   if (payload?.summary != null && String(payload.summary).trim() !== "") {
     body.summary = String(payload.summary).trim();
   }

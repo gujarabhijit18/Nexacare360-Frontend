@@ -845,6 +845,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             collection_date: new Date().toISOString(),
             status: 'collected',
             volume: quantity || '10ml',
+            vial_condition: condition || 'Good',
             notes: `Collected by: ${collectedBy}, Quantity: ${quantity}, Condition: ${condition}`
           };
           const res = await collectSampleApi(payload);
@@ -1568,6 +1569,9 @@ startxref
           }
           if (updatedFields.sampleType) {
             payload.sample_type = updatedFields.sampleType;
+          }
+          if (updatedFields.condition) {
+            payload.vial_condition = updatedFields.condition;
           }
           if (updatedFields.collectedBy || updatedFields.quantity || updatedFields.condition) {
             const collectedBy = updatedFields.collectedBy || sample?.collectedBy || '';
