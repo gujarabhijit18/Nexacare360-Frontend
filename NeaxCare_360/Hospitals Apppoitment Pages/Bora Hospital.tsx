@@ -197,14 +197,14 @@ export interface AppointmentBookingFormValues {
 export interface PublicBookAppointmentPayload {
     patient_name: string;
     patient_mobile_number: string;
-    age: number;
+    age?: number;
     doctor_id: number;
-    department_id: number;
+    department_id?: number;
     appointment_date: string;
     appointment_time: string;
     appointment_type: string;
     booking_source: string;
-    symptoms: string;
+    symptoms?: string;
     notes: string;
     consultation_type: string;
     admission_status: string;
@@ -793,6 +793,9 @@ async function extractApiError(response: Response, fallback: string): Promise<st
     return `${fallback} (HTTP ${response.status})`;
 }
 
+const publicDoctorsCache = new Map<string, PublicDoctorItem[]>();
+const publicDoctorsInFlight = new Map<string, Promise<PublicDoctorItem[]>>();
+
 const publicHospitalApi = {
     /**
      * 1. GET /api/v1/public/hospitals/1
@@ -815,21 +818,42 @@ const publicHospitalApi = {
     /**
      * 2. GET /api/v1/public/doctors?hospital_id=1(&date=YYYY-MM-DD)
      */
-    async listPublicDoctors(hospitalId: number, date?: string): Promise<PublicDoctorItem[]> {
+    async listPublicDoctors(hospitalId: number, date?: string, refreshCache = false): Promise<PublicDoctorItem[]> {
         const params = new URLSearchParams({ hospital_id: String(hospitalId) });
         if (date) params.set('date', date);
-        const response = await fetchPublicApi(`/public/doctors?${params.toString()}`, {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-        });
-        if (!response.ok) {
-            throw new Error(await extractApiError(response, 'Failed to fetch doctors'));
+        const cacheKey = `${hospitalId}:${date || 'no-date'}`;
+
+        if (!refreshCache) {
+            const cached = publicDoctorsCache.get(cacheKey);
+            if (cached) return cached;
         }
-        const json = await response.json();
-        if (json?.success === false) {
-            throw new Error(json?.message || 'Failed to fetch doctors');
-        }
-        return mapDoctorsResponse(json, date);
+
+        const inflight = publicDoctorsInFlight.get(cacheKey);
+        if (inflight) return inflight;
+
+        const request = (async () => {
+            try {
+                const response = await fetchPublicApi(`/public/doctors?${params.toString()}`, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json' },
+                });
+                if (!response.ok) {
+                    throw new Error(await extractApiError(response, 'Failed to fetch doctors'));
+                }
+                const json = await response.json();
+                if (json?.success === false) {
+                    throw new Error(json?.message || 'Failed to fetch doctors');
+                }
+                const doctors = mapDoctorsResponse(json, date);
+                publicDoctorsCache.set(cacheKey, doctors);
+                return doctors;
+            } finally {
+                publicDoctorsInFlight.delete(cacheKey);
+            }
+        })();
+
+        publicDoctorsInFlight.set(cacheKey, request);
+        return request;
     },
 
     /**
@@ -884,7 +908,7 @@ const publicHospitalApi = {
             hospital_name: hospitalName,
             doctor_id: Number(data.doctor_id ?? payload.doctor_id),
             doctor_name: doctorName,
-            department_id: Number(data.department_id ?? payload.department_id),
+            department_id: Number(data.department_id ?? payload.department_id ?? 0),
             department_name: departmentName,
             payload,
             created_at: String(data.created_at ?? new Date().toISOString()),
@@ -906,13 +930,6 @@ const APPOINTMENT_TYPES = [
 
 const CONSULTATION_TYPES = ['In-Person', 'Video', 'Phone'] as const;
 
-const BOOKING_SOURCES = [
-    { value: 'public', label: 'Online Website' },
-    { value: 'walk_in', label: 'Hospital Walk-in' },
-    { value: 'mobile', label: 'Mobile App' },
-    { value: 'admin', label: 'Front Desk / Reception' },
-] as const;
-
 const INITIAL_FORM_VALUES: AppointmentBookingFormValues = {
     patient_name: '',
     patient_mobile_number: '',
@@ -922,7 +939,7 @@ const INITIAL_FORM_VALUES: AppointmentBookingFormValues = {
     appointment_date: toIsoDate(new Date()),
     appointment_time: '',
     appointment_type: 'Consultation',
-    booking_source: 'public',
+    booking_source: 'patient_portal',
     symptoms: '',
     notes: '',
     consultation_type: 'In-Person',
@@ -931,10 +948,6 @@ const INITIAL_FORM_VALUES: AppointmentBookingFormValues = {
 function validateBookingForm(values: AppointmentBookingFormValues): FormErrors {
     const errors: FormErrors = {};
     const todayStr = toIsoDate(new Date());
-
-    if (!values.department_id || Number(values.department_id) <= 0) {
-        errors.department_id = 'Please select a department.';
-    }
 
     if (!values.doctor_id || Number(values.doctor_id) <= 0) {
         errors.doctor_id = 'Please select a doctor.';
@@ -977,15 +990,11 @@ function validateBookingForm(values: AppointmentBookingFormValues): FormErrors {
     }
 
     const ageStr = values.age.trim();
-    const ageNum = Number(ageStr);
-    if (!ageStr) {
-        errors.age = 'Age is required.';
-    } else if (!/^\d+$/.test(ageStr) || !Number.isInteger(ageNum) || ageNum < 0 || ageNum > 120) {
-        errors.age = 'Age must be a valid whole number between 0 and 120.';
-    }
-
-    if (!values.symptoms.trim()) {
-        errors.symptoms = 'Please describe symptoms or reason for visit.';
+    if (ageStr) {
+        const ageNum = Number(ageStr);
+        if (!/^\d+$/.test(ageStr) || !Number.isInteger(ageNum) || ageNum < 0 || ageNum > 120) {
+            errors.age = 'Age must be a valid whole number between 0 and 120.';
+        }
     }
 
     return errors;
@@ -1099,7 +1108,7 @@ function InteractiveSpotlightCard({
                     aria-hidden="true"
                     className="pointer-events-none absolute -inset-px opacity-80 transition-opacity duration-200"
                     style={{
-                        background: `radial-gradient(240px circle at ${spot.x}px ${spot.y}px, rgba(44, 181, 176, 0.12), transparent 70%)`,
+                        background: `radial-gradient(240px circle at ${spot.x}px ${spot.y}px, rgba(44,181,176,0.12), transparent 70%)`,
                     }}
                 />
             )}
@@ -1135,9 +1144,9 @@ export function BoraHospitalPage() {
     // Live API State (Strictly Hospital ID = 1)
     const [hospital, setHospital] = useState<PublicHospitalProfile | null>(null);
     const [allDoctors, setAllDoctors] = useState<PublicDoctorItem[]>([]);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [initialLoading, setInitialLoading] = useState(true);
     const [slotsRefreshing, setSlotsRefreshing] = useState(false);
-    const [loadError, setLoadError] = useState<string | null>(null);
 
     // Form & Submission State
     const [formValues, setFormValues] = useState<AppointmentBookingFormValues>(
@@ -1179,14 +1188,14 @@ export function BoraHospitalPage() {
 
     const scrollToTop = useCallback(() => {
         scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' ) {
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     }, []);
 
     const fetchInitialData = useCallback(async () => {
-        setInitialLoading(true);
         setLoadError(null);
+        setInitialLoading(true);
         try {
             const [hospitalRes, doctorsRes] = await Promise.allSettled([
                 publicHospitalApi.getPublicHospital(HOSPITAL_ID),
@@ -1230,6 +1239,7 @@ export function BoraHospitalPage() {
     useEffect(() => {
         if (!portalAccess.authorized) return;
         let active = true;
+        setInitialLoading(true);
         Promise.allSettled([
             publicHospitalApi.getPublicHospital(HOSPITAL_ID),
             publicHospitalApi.listPublicDoctors(HOSPITAL_ID, INITIAL_FORM_VALUES.appointment_date),
@@ -1285,13 +1295,19 @@ export function BoraHospitalPage() {
 
     // Refresh live doctor slots whenever selected date or selected doctor changes
     useEffect(() => {
-        if (!portalAccess.authorized || initialLoading) return;
-        if (!formValues.appointment_date) return;
+        if (!portalAccess.authorized || !formValues.appointment_date) return;
 
         let active = true;
+        const cacheKey = `${HOSPITAL_ID}:${formValues.appointment_date}`;
+        const cached = publicDoctorsCache.get(cacheKey);
+
+        if (cached) {
+            setAllDoctors(cached);
+        }
+
         setSlotsRefreshing(true);
         publicHospitalApi
-            .listPublicDoctors(HOSPITAL_ID, formValues.appointment_date)
+            .listPublicDoctors(HOSPITAL_ID, formValues.appointment_date, Boolean(cached))
             .then((list) => {
                 if (!active) return;
                 setAllDoctors(list);
@@ -1306,7 +1322,7 @@ export function BoraHospitalPage() {
         return () => {
             active = false;
         };
-    }, [portalAccess.authorized, initialLoading, formValues.appointment_date, formValues.doctor_id]);
+    }, [portalAccess.authorized, formValues.appointment_date]);
 
     // Build department list from real hospital profile + real doctors fetched for hospital_id=1
     const departments = useMemo(() => {
@@ -1421,20 +1437,18 @@ export function BoraHospitalPage() {
 
     const openSlotsCount = visibleSlots.length;
 
-    // Completion progress across the 4 core milestones (Patient, Medical, Doctor, Scheduling)
+    // Completion progress across the 3 required milestones (Patient, Doctor, Scheduling)
     const completionStats = useMemo(() => {
         const patientDone = Boolean(
             formValues.patient_name.trim().length >= 2 &&
-            formValues.patient_mobile_number.trim().length >= 10 &&
-            formValues.age.trim()
+            formValues.patient_mobile_number.trim().length >= 10
         );
         const medicalDone = Boolean(formValues.symptoms.trim());
-        const doctorDone = Boolean(formValues.department_id && formValues.doctor_id);
+        const doctorDone = Boolean(formValues.doctor_id);
         const scheduleDone = Boolean(formValues.appointment_date && formValues.appointment_time);
         const optionsDone = Boolean(formValues.appointment_type && formValues.consultation_type);
         const completedCount = [
             patientDone,
-            medicalDone,
             doctorDone,
             scheduleDone,
         ].filter(Boolean).length;
@@ -1445,7 +1459,7 @@ export function BoraHospitalPage() {
             scheduleDone,
             optionsDone,
             completedCount,
-            percent: Math.round((completedCount / 4) * 100),
+            percent: Math.round((completedCount / 3) * 100),
         };
     }, [formValues]);
 
@@ -1492,9 +1506,6 @@ export function BoraHospitalPage() {
     };
 
     const handleDoctorSelect = (doc: PublicDoctorItem) => {
-        if (formValues.appointment_date) {
-            setSlotsRefreshing(true);
-        }
         setFormValues((prev) => ({
             ...prev,
             doctor_id: String(doc.id),
@@ -1513,7 +1524,6 @@ export function BoraHospitalPage() {
     };
 
     const handleDateChange = (isoDate: string) => {
-        setSlotsRefreshing(Boolean(isoDate));
         setFormValues((prev) => ({
             ...prev,
             appointment_date: isoDate,
@@ -1576,17 +1586,23 @@ export function BoraHospitalPage() {
             return;
         }
 
+        const trimmedAge = formValues.age.trim();
+        const resolvedDepartmentId = Number(
+            formValues.department_id || (selectedDoctor.department_id > 0 ? selectedDoctor.department_id : 0)
+        );
+        const trimmedSymptoms = formValues.symptoms.trim();
+
         const payload: PublicBookAppointmentPayload = {
             patient_name: formValues.patient_name.trim(),
             patient_mobile_number: formValues.patient_mobile_number.trim(),
-            age: Number(formValues.age),
+            ...(trimmedAge ? { age: Number(trimmedAge) } : {}),
             doctor_id: Number(formValues.doctor_id),
-            department_id: Number(formValues.department_id),
+            ...(resolvedDepartmentId > 0 ? { department_id: resolvedDepartmentId } : {}),
             appointment_date: formValues.appointment_date,
             appointment_time: normalizeTimeTo24h(formValues.appointment_time),
             appointment_type: formValues.appointment_type.trim() || 'Consultation',
-            booking_source: formValues.booking_source.trim() || 'public',
-            symptoms: formValues.symptoms.trim(),
+            booking_source: formValues.booking_source.trim() || 'patient_portal',
+            ...(trimmedSymptoms ? { symptoms: trimmedSymptoms } : {}),
             notes: formValues.notes.trim(),
             consultation_type: formValues.consultation_type.trim() || 'In-Person',
             admission_status: 'Not Required',
@@ -1748,141 +1764,6 @@ export function BoraHospitalPage() {
                 </div>
             </header>
 
-            {/* Slate Medical Hero Banner (Matching Website Contact / Appointment Banner) */}
-            <section
-                aria-label="Hospital Profile"
-                className="relative overflow-hidden bg-gradient-to-r from-[#5e6a75] via-[#67737e] to-[#56626d] text-white"
-            >
-                <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_30%,rgba(44,181,176,0.22),transparent_55%)]"
-                />
-                <div className="relative mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 py-8 sm:px-6 sm:py-10 lg:px-10 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex items-start gap-4">
-                        <HospitalEmblem logoUrl={activeHospital.logo_url} name={activeHospital.name} />
-                        <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                    style={{ backgroundColor: 'rgba(255, 255, 255, 0.16)', color: '#ffffff' }}
-                                    className="inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[12px] font-semibold backdrop-blur-sm"
-                                >
-                                    <ShieldCheck className="h-3.5 w-3.5 text-[#5eead4]" />
-                                    {activeHospital.accreditation || 'Verified Hospital Portal'}
-                                </span>
-                            </div>
-                            <h1
-                                style={{ color: '#ffffff' }}
-                                className="text-[26px] sm:text-[34px] font-bold leading-tight tracking-tight"
-                            >
-                                {activeHospital.name}
-                            </h1>
-                            <p
-                                style={{ color: 'rgba(255, 255, 255, 0.9)' }}
-                                className="text-[13px] sm:text-[14px] font-normal"
-                            >
-                                {activeHospital.tagline || 'Online Doctor Appointment Booking'}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Hospital Info 3-Column Strip (Matching Website Contact Info Bar) */}
-            {(activeHospital.address ||
-                activeHospital.phone ||
-                activeHospital.email ||
-                activeHospital.website ||
-                activeHospital.timings) && (
-                    <section className="border-b border-slate-100 bg-white dark:border-white/5 dark:bg-[#0f1722]">
-                        <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10">
-                            <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200/90 bg-white shadow-sm sm:grid-cols-3 sm:divide-y-0 sm:divide-x dark:divide-white/10 dark:border-white/10 dark:bg-[#0b1118]">
-                                {(activeHospital.address || activeHospital.city) && (
-                                    <div className="flex flex-col items-center justify-center p-5 text-center">
-                                        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
-                                            <MapPin className="h-5 w-5" />
-                                        </div>
-                                        <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
-                                            Our Location
-                                        </p>
-                                        <p className="mt-1 text-[13px] font-normal leading-relaxed text-[#64748b] dark:text-slate-400">
-                                            {[
-                                                activeHospital.address,
-                                                activeHospital.city,
-                                                activeHospital.state,
-                                                activeHospital.pincode,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(', ')}
-                                        </p>
-                                    </div>
-                                )}
-                                {(activeHospital.phone || activeHospital.emergency_phone) && (
-                                    <div className="flex flex-col items-center justify-center p-5 text-center">
-                                        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
-                                            <Phone className="h-5 w-5" />
-                                        </div>
-                                        <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
-                                            Phone Number
-                                        </p>
-                                        {activeHospital.phone && (
-                                            <p className="mt-1 text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
-                                                {activeHospital.phone}
-                                            </p>
-                                        )}
-                                        {activeHospital.emergency_phone && (
-                                            <p className="text-[12px] text-[#64748b] dark:text-slate-400">
-                                                ER: {activeHospital.emergency_phone}
-                                            </p>
-                                        )}
-                                    </div>
-                                )}
-                                {(activeHospital.email || activeHospital.website || activeHospital.timings) && (
-                                    <div className="flex flex-col items-center justify-center p-5 text-center">
-                                        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
-                                            {activeHospital.email ? (
-                                                <Mail className="h-5 w-5" />
-                                            ) : activeHospital.website ? (
-                                                <Globe className="h-5 w-5" />
-                                            ) : (
-                                                <Clock className="h-5 w-5" />
-                                            )}
-                                        </div>
-                                        <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
-                                            {activeHospital.email
-                                                ? 'Email Address'
-                                                : activeHospital.website
-                                                    ? 'Website'
-                                                    : 'Timings'}
-                                        </p>
-                                        {activeHospital.email ? (
-                                            <p className="mt-1 truncate max-w-full text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
-                                                {activeHospital.email}
-                                            </p>
-                                        ) : activeHospital.website ? (
-                                            <a
-                                                href={
-                                                    /^https?:\/\//i.test(activeHospital.website)
-                                                        ? activeHospital.website
-                                                        : `https://${activeHospital.website}`
-                                                }
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="mt-1 block truncate max-w-full text-[13px] font-medium text-[#2cb5b0] hover:underline"
-                                            >
-                                                {activeHospital.website}
-                                            </a>
-                                        ) : (
-                                            <p className="mt-1 text-[13px] font-normal text-[#64748b] dark:text-slate-300">
-                                                {activeHospital.timings}
-                                            </p>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </section>
-                )}
-
             <main className="relative z-10 bg-gradient-to-b from-[#67737e]/95 via-[#5c6873] to-[#f8fafc] px-4 py-8 pb-32 sm:px-6 sm:py-10 lg:px-10 lg:pb-12 dark:from-[#0f1722] dark:via-[#0b1118] dark:to-[#0b1118]">
                 <div className="mx-auto w-full max-w-[1440px] space-y-5 sm:space-y-6">
                     {loadError && (
@@ -2002,7 +1883,7 @@ export function BoraHospitalPage() {
                                     htmlFor="bora-patient-name"
                                     className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                 >
-                                    Patient Name <span className="text-[#ef5b11]">*</span>
+                                    Patient Name <span className="text-red-500">*</span>
                                 </label>
                                 <div className="relative">
                                     <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
@@ -2039,7 +1920,7 @@ export function BoraHospitalPage() {
                                         htmlFor="bora-mobile"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                     >
-                                        Mobile Number <span className="text-[#ef5b11]">*</span>
+                                        Mobile Number <span className="text-red-500">*</span>
                                     </label>
                                     <input
                                         id="bora-mobile"
@@ -2070,7 +1951,7 @@ export function BoraHospitalPage() {
                                         htmlFor="bora-age"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                     >
-                                        Age <span className="text-[#ef5b11]">*</span>
+                                        Age
                                     </label>
                                     <input
                                         id="bora-age"
@@ -2113,7 +1994,7 @@ export function BoraHospitalPage() {
                                     htmlFor="bora-symptoms"
                                     className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                 >
-                                    Symptoms / Reason for Visit <span className="text-[#ef5b11]">*</span>
+                                    Symptoms / Reason for Visit
                                 </label>
                                 <textarea
                                     id="bora-symptoms"
@@ -2164,7 +2045,7 @@ export function BoraHospitalPage() {
                                         htmlFor="bora-department"
                                         className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                     >
-                                        Department <span className="text-[#ef5b11]">*</span>
+                                        Department
                                     </label>
                                     <select
                                         id="bora-department"
@@ -2225,7 +2106,7 @@ export function BoraHospitalPage() {
                                             htmlFor="bora-doctor"
                                             className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                         >
-                                            Doctor <span className="text-[#ef5b11]">*</span>
+                                            Doctor <span className="text-red-500">*</span>
                                         </label>
                                         <span className="text-[12px] font-medium text-[#64748b]">
                                             {visibleDoctors.length} available
@@ -2368,7 +2249,7 @@ export function BoraHospitalPage() {
                                             htmlFor="bora-date"
                                             className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block"
                                         >
-                                            Appointment Date <span className="text-[#ef5b11]">*</span>
+                                            Appointment Date <span className="text-red-500">*</span>
                                         </label>
                                         <input
                                             id="bora-date"
@@ -2427,7 +2308,7 @@ export function BoraHospitalPage() {
                             <div className="space-y-2.5" data-field-error={Boolean(errors.appointment_time)}>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <label className="text-[13px] font-semibold text-[#475569] dark:text-slate-300 block">
-                                        Time Slot <span className="text-[#ef5b11]">*</span>
+                                        Time Slot <span className="text-red-500">*</span>
                                     </label>
                                     {selectedDoctor && !slotsRefreshing && (
                                         <span className="rounded-full bg-[#2cb5b0]/12 px-2.5 py-0.5 text-[12px] font-semibold text-[#0f766e] dark:bg-[#2cb5b0]/20 dark:text-[#5eead4]">
@@ -2545,15 +2426,11 @@ export function BoraHospitalPage() {
                                     </label>
                                     <select
                                         id="bora-booking-source"
-                                        value={formValues.booking_source}
-                                        onChange={(e) => updateField('booking_source', e.target.value)}
+                                        value="patient_portal"
+                                        disabled
                                         className={INPUT_BASE_CLASS}
                                     >
-                                        {BOOKING_SOURCES.map((src) => (
-                                            <option key={src.value} value={src.value}>
-                                                {src.label}
-                                            </option>
-                                        ))}
+                                        <option value="patient_portal">Patient Portal</option>
                                     </select>
                                 </div>
                             </div>
@@ -2609,6 +2486,102 @@ export function BoraHospitalPage() {
                     </motion.form>
                 </div>
             </main>
+
+            {/* Hospital Info 3-Column Strip (Matching Website Contact Info Bar) */}
+            {(activeHospital.address ||
+                activeHospital.phone ||
+                activeHospital.email ||
+                activeHospital.website ||
+                activeHospital.timings) && (
+                    <section className="border-b border-slate-100 bg-white dark:border-white/5 dark:bg-[#0f1722]">
+                        <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10">
+                            <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200/90 bg-white shadow-sm sm:grid-cols-3 sm:divide-y-0 sm:divide-x dark:divide-white/10 dark:border-white/10 dark:bg-[#0b1118]">
+                                {(activeHospital.address || activeHospital.city) && (
+                                    <div className="flex flex-col items-center justify-center p-5 text-center">
+                                        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
+                                            <MapPin className="h-5 w-5" />
+                                        </div>
+                                        <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
+                                            Our Location
+                                        </p>
+                                        <p className="mt-1 text-[13px] font-normal leading-relaxed text-[#64748b] dark:text-slate-400">
+                                            {[
+                                                activeHospital.address,
+                                                activeHospital.city,
+                                                activeHospital.state,
+                                                activeHospital.pincode,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ')}
+                                        </p>
+                                    </div>
+                                )}
+                                {(activeHospital.phone || activeHospital.emergency_phone) && (
+                                    <div className="flex flex-col items-center justify-center p-5 text-center">
+                                        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
+                                            <Phone className="h-5 w-5" />
+                                        </div>
+                                        <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
+                                            Phone Number
+                                        </p>
+                                        {activeHospital.phone && (
+                                            <p className="mt-1 text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
+                                                {activeHospital.phone}
+                                            </p>
+                                        )}
+                                        {activeHospital.emergency_phone && (
+                                            <p className="text-[12px] text-[#64748b] dark:text-slate-400">
+                                                ER: {activeHospital.emergency_phone}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                                {(activeHospital.email || activeHospital.website || activeHospital.timings) && (
+                                    <div className="flex flex-col items-center justify-center p-5 text-center">
+                                        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#2cb5b0]/12 text-[#2cb5b0]">
+                                            {activeHospital.email ? (
+                                                <Mail className="h-5 w-5" />
+                                            ) : activeHospital.website ? (
+                                                <Globe className="h-5 w-5" />
+                                            ) : (
+                                                <Clock className="h-5 w-5" />
+                                            )}
+                                        </div>
+                                        <p className="text-[15px] font-bold text-[#2d3748] dark:text-white">
+                                            {activeHospital.email
+                                                ? 'Email Address'
+                                                : activeHospital.website
+                                                    ? 'Website'
+                                                    : 'Timings'}
+                                        </p>
+                                        {activeHospital.email ? (
+                                            <p className="mt-1 truncate max-w-full text-[13px] font-medium text-[#2d3748] dark:text-slate-200">
+                                                {activeHospital.email}
+                                            </p>
+                                        ) : activeHospital.website ? (
+                                            <a
+                                                href={
+                                                    /^https?:\/\//i.test(activeHospital.website)
+                                                        ? activeHospital.website
+                                                        : `https://${activeHospital.website}`
+                                                }
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="mt-1 block truncate max-w-full text-[13px] font-medium text-[#2cb5b0] hover:underline"
+                                            >
+                                                {activeHospital.website}
+                                            </a>
+                                        ) : (
+                                            <p className="mt-1 text-[13px] font-normal text-[#64748b] dark:text-slate-300">
+                                                {activeHospital.timings}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </section>
+                )}
 
             {/* Website Teal Footer Strip */}
             <footer className="bg-[#2cb5b0]" style={{ color: '#ffffff' }}>
