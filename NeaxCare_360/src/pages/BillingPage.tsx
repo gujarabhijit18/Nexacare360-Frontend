@@ -4659,7 +4659,7 @@ export const BillingPage: React.FC = () => {
                             {(selectedBillDetail.prescription_id || selectedBillDetail.prescriptionId || selectedBillDetail.prescription_no || selectedBillDetail.prescriptionNumber) && (
                               <DetailViewField
                                 label={t('billingPage.details.prescriptionId', 'Prescription ID')}
-                                value={`#${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
+                                value={`${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
                                 variant="highlight"
                               />
                             )}
@@ -4676,7 +4676,7 @@ export const BillingPage: React.FC = () => {
                             {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
                               <DetailViewField
                                 label={t('billingPage.details.appointment', 'Appointment')}
-                                value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
+                                value={`${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
                                 variant="highlight"
                               />
                             )}
