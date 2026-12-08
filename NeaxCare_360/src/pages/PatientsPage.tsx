@@ -4628,9 +4628,9 @@ export function PatientsPage() {
                           } else {
                             const envBase = import.meta.env.VITE_API_BASE_URL;
                             const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-                            let backendRoot = 'https://api.nexacare360.com/';
+                            let backendRoot = 'https://api.nexacare360.com';
                             if (import.meta.env.DEV) {
-                              backendRoot = envProxy ?? 'https://api.nexacare360.com/';
+                              backendRoot = envProxy ?? 'https://api.nexacare360.com';
                             } else if (envBase && envBase.startsWith('http')) {
                               backendRoot = envBase.replace(/\/v1\/?$/, '');
                             }

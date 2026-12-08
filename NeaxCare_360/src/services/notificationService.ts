@@ -13,7 +13,7 @@ import {
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
-  'https://api.nexacare360.com//api/v1';
+  'https://api.nexacare360.com/api/v1';
 
 const createNotificationApi = () => {
   const instance = axios.create({

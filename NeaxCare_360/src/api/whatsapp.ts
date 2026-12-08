@@ -3,7 +3,7 @@ import api, { getApiErrorMessage } from "./api";
 
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
-  "https://api.nexacare360.com//api/v1";
+  "https://api.nexacare360.com/api/v1";
 
 // Helper to handle request using the centralized Axios instance
 const handleRequest = async (requestFn: () => Promise<any>) => {
