@@ -93,13 +93,13 @@ import {
 } from '@/offline';
 import { isBrowserOffline, isNetworkFailureError } from '@/utils/networkConnectivity';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -146,9 +146,9 @@ function resolveAppointmentDoctorName(appt: any, doctors: any[]): string {
   const nested = appt?.doctor || appt?.doctor_details;
   const nestedName = nested
     ? `${nested.first_name || nested.firstName || ''} ${nested.last_name || nested.lastName || ''}`.trim()
-      || nested.name
-      || nested.full_name
-      || nested.doctor_name
+    || nested.name
+    || nested.full_name
+    || nested.doctor_name
     : '';
   const direct = appt?.doctor_name || appt?.doctorName;
   const fromFields = formatDoctorDisplayName(String(nestedName || direct || ''));
@@ -1241,13 +1241,13 @@ function patientAllocationMatchesByEmailOrName(
   const curName = normalizeDoctorPersonName(currentUser?.name || currentUser?.full_name || '');
   const allocatedName = normalizeDoctorPersonName(
     `${nested?.first_name || ''} ${nested?.last_name || ''}`.trim() ||
-      nested?.name ||
-      nested?.full_name ||
-      p.doctor_name ||
-      p.doctorName ||
-      p.assigned_doctor_name ||
-      (typeof p.doctor === 'string' ? p.doctor : '') ||
-      (typeof p.primaryDoctor === 'string' ? p.primaryDoctor : '')
+    nested?.name ||
+    nested?.full_name ||
+    p.doctor_name ||
+    p.doctorName ||
+    p.assigned_doctor_name ||
+    (typeof p.doctor === 'string' ? p.doctor : '') ||
+    (typeof p.primaryDoctor === 'string' ? p.primaryDoctor : '')
   );
   return namesLikelyMatch(curName, allocatedName);
 }
@@ -1275,8 +1275,8 @@ function appointmentMatchesLoggedInDoctor(
   const curName = normalizeDoctorPersonName(currentUser?.name || currentUser?.full_name || '');
   const apptName = normalizeDoctorPersonName(
     appt?.doctor_name ||
-      appt?.doctorName ||
-      `${appt?.doctor?.first_name || ''} ${appt?.doctor?.last_name || ''}`.trim()
+    appt?.doctorName ||
+    `${appt?.doctor?.first_name || ''} ${appt?.doctor?.last_name || ''}`.trim()
   );
   return namesLikelyMatch(curName, apptName);
 }
@@ -1422,10 +1422,10 @@ export function PatientsPage() {
         const items: any[] = Array.isArray(raw)
           ? raw
           : Array.isArray(raw?.items)
-          ? raw.items
-          : Array.isArray(raw?.data)
-          ? raw.data
-          : [];
+            ? raw.items
+            : Array.isArray(raw?.data)
+              ? raw.data
+              : [];
         items.forEach((item) => {
           const pid = item?.patient_id ?? item?.patient?.id ?? item?.patientId;
           const candidate =
@@ -1439,10 +1439,10 @@ export function PatientsPage() {
         const items: any[] = Array.isArray(raw?.items)
           ? raw.items
           : Array.isArray(raw?.data?.items)
-          ? raw.data.items
-          : Array.isArray(raw)
-          ? raw
-          : [];
+            ? raw.data.items
+            : Array.isArray(raw)
+              ? raw
+              : [];
         items.forEach((appt) => {
           const pid = appointmentPatientId(appt);
           const candidate =
@@ -1923,8 +1923,8 @@ export function PatientsPage() {
         const currentUid = currentUser?.id ?? null;
         let nurseId: number | null =
           !isManualRefresh &&
-          resolvedNurseIdRef.current &&
-          resolvedNurseIdRef.current.userId === currentUid
+            resolvedNurseIdRef.current &&
+            resolvedNurseIdRef.current.userId === currentUid
             ? resolvedNurseIdRef.current.nurseId
             : null;
         if (!nurseId) {
@@ -3380,9 +3380,9 @@ export function PatientsPage() {
 
   const selectedPatientAdmissionStatus = selectedPatient
     ? resolvePatientAdmissionStatus(
-        selectedPatient,
-        isNurseView ? nurseAdmissionStatusMap : undefined
-      )
+      selectedPatient,
+      isNurseView ? nurseAdmissionStatusMap : undefined
+    )
     : '';
 
   const countSourcePatients = useMemo(() => {
@@ -4086,28 +4086,28 @@ export function PatientsPage() {
                   },
                   ...(isNurseView
                     ? [
-                        {
-                          key: 'admissionStatus',
-                          label: t('patientsPage.table.admissionStatus', 'Admission Status'),
-                          render: (r: Record<string, unknown>) => {
-                            const admStatus = String(r.admissionStatus || 'Not Admitted');
-                            return (
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(admStatus)}`}
-                              >
-                                {admStatus}
-                              </span>
-                            );
-                          },
+                      {
+                        key: 'admissionStatus',
+                        label: t('patientsPage.table.admissionStatus', 'Admission Status'),
+                        render: (r: Record<string, unknown>) => {
+                          const admStatus = String(r.admissionStatus || 'Not Admitted');
+                          return (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${getAdmissionStatusBadgeClass(admStatus)}`}
+                            >
+                              {admStatus}
+                            </span>
+                          );
                         },
-                      ]
+                      },
+                    ]
                     : [
-                        {
-                          key: 'room',
-                          label: t('patientsPage.table.city'),
-                          render: (r: Record<string, unknown>) => <ExpandableText text={String(r.room)} maxLength={20} />,
-                        },
-                      ]),
+                      {
+                        key: 'room',
+                        label: t('patientsPage.table.city'),
+                        render: (r: Record<string, unknown>) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                      },
+                    ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
                   { key: 'doctor', label: t('patientsPage.table.blood') },
                   ...(!isNurseView ? [{ key: 'lastVisit', label: t('patientsPage.table.registered') }] : []),
@@ -4628,9 +4628,9 @@ export function PatientsPage() {
                           } else {
                             const envBase = import.meta.env.VITE_API_BASE_URL;
                             const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-                            let backendRoot = 'https://api-testing.nexacare360.com/';
+                            let backendRoot = 'https://api.nexacare360.com/';
                             if (import.meta.env.DEV) {
-                              backendRoot = envProxy ?? 'https://api-testing.nexacare360.com/';
+                              backendRoot = envProxy ?? 'https://api.nexacare360.com/';
                             } else if (envBase && envBase.startsWith('http')) {
                               backendRoot = envBase.replace(/\/v1\/?$/, '');
                             }

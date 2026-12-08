@@ -3000,7 +3000,7 @@ export const AppointmentsPage: React.FC = () => {
         const fileName = match[1].trim();
         let fileUrl = match[2].trim();
         if (fileUrl.startsWith('/')) {
-          fileUrl = `https://api-testing.nexacare360.com/${fileUrl}`;
+          fileUrl = `https://api.nexacare360.com/${fileUrl}`;
         }
         const cleanNotes = selectedApptDetails.notes.replace(match[0], '').trim();
         return { fileName, fileUrl, cleanNotes };
@@ -3010,7 +3010,7 @@ export const AppointmentsPage: React.FC = () => {
     if (selectedApptDetails.document && selectedApptDetails.document.file_url) {
       let fileUrl = selectedApptDetails.document.file_url;
       if (fileUrl.startsWith('/')) {
-        fileUrl = `https://api-testing.nexacare360.com/${fileUrl}`;
+        fileUrl = `https://api.nexacare360.com/${fileUrl}`;
       }
       return {
         fileName: selectedApptDetails.document.file_name || t('appointmentManagement.detail.clinicalReport'),
@@ -3977,11 +3977,11 @@ export const AppointmentsPage: React.FC = () => {
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border
                           ${(appt.status === 'Completed' || appt.status === 'Checked-Out') ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
                             appt.status === 'Waiting' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                            appt.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                            appt.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
-                            appt.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                              appt.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                                'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
+                              appt.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                                appt.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
+                                  appt.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
+                                    appt.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                                      'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
                           {translateStatus(appt.status)}
                         </span>
                       </td>
@@ -4169,11 +4169,11 @@ export const AppointmentsPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${(selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out') ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700' :
                     selectedApptDetails.status === 'Waiting' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                    selectedApptDetails.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                    selectedApptDetails.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
-                    selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
-                      selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
-                        'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
+                      selectedApptDetails.status === 'Admitted' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                        selectedApptDetails.status === 'Confirmed' ? 'bg-sky-50 dark:bg-sky-500/10 border-sky-200 dark:border-sky-500/20 text-sky-700' :
+                          selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-700' :
+                            selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700' :
+                              'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
                     {translateStatus(selectedApptDetails.status)}
                   </span>
                   <button
@@ -4859,19 +4859,19 @@ export const AppointmentsPage: React.FC = () => {
                           )}
                         </p>
                       )}
-                    <select
-                      required
-                      value={rescheduleTime}
-                      onChange={(e) => setRescheduleTime(e.target.value)}
-                      className="w-full border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 dark:bg-white/5 text-neutral-900 font-mono"
-                    >
-                      <option value="">{t('appointmentManagement.modals.selectTimeSlot')}</option>
-                      {rescheduleAvailableSlots.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {slot}
-                        </option>
-                      ))}
-                    </select>
+                      <select
+                        required
+                        value={rescheduleTime}
+                        onChange={(e) => setRescheduleTime(e.target.value)}
+                        className="w-full border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 dark:bg-white/5 text-neutral-900 font-mono"
+                      >
+                        <option value="">{t('appointmentManagement.modals.selectTimeSlot')}</option>
+                        {rescheduleAvailableSlots.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   ) : rescheduleSlotStatus === 'not_available' ? (
                     <p className="text-xs text-amber-600 font-medium bg-amber-50 dark:bg-amber-500/10 border border-amber-100 rounded-xl px-3 py-2">

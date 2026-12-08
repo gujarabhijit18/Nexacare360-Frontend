@@ -62,7 +62,7 @@ export const incomingCallKpis = [
 // ==========================================
 // REAL API UTILITIES & BACKEND BINDINGS
 // ==========================================
-const BASE_AGENT_URL = 'https://api-testing.nexacare360.com//agent/v1/voice';
+const BASE_AGENT_URL = 'https://api.nexacare360.com//agent/v1/voice';
 
 function unwrapDoctorPage(res: any) {
   const data = res?.data ?? res;
@@ -102,7 +102,7 @@ function doctorRecordDisplayName(person?: Record<string, any> | null): string {
   const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
   const fromUser = user
     ? `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
-      String(user.name || user.full_name || '').trim()
+    String(user.name || user.full_name || '').trim()
     : '';
   return (
     fromParts ||

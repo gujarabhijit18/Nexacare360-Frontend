@@ -1,6 +1,6 @@
 // Proxies /api/* from the Netlify app to the testing backend.
-// Frontend calls /api/v1/... → https://api-testing.nexacare360.com/api/v1/...
-const API_ORIGIN = (process.env.API_PROXY_ORIGIN || 'https://api-testing.nexacare360.com').replace(/\/+$/, '');
+// Frontend calls /api/v1/... → https://api.nexacare360.com/api/v1/...
+const API_ORIGIN = (process.env.API_PROXY_ORIGIN || 'https://api.nexacare360.com').replace(/\/+$/, '');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

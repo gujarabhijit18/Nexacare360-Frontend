@@ -125,7 +125,7 @@ function isUsableImageBlob(blob: Blob): boolean {
 function avatarFetchCandidates(resolved: string): string[] {
   const urls = [resolved];
   if (resolved.startsWith('/')) {
-    const origin = (import.meta.env.VITE_API_PROXY_TARGET || 'https://api-testing.nexacare360.com').replace(/\/+$/, '');
+    const origin = (import.meta.env.VITE_API_PROXY_TARGET || 'https://api.nexacare360.com').replace(/\/+$/, '');
     urls.push(`${origin}${resolved}`);
     if (resolved.startsWith('/uploads/')) {
       urls.push(`${origin}/app${resolved}`);

@@ -7,7 +7,7 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-# Frontend uses /api/v1/* → testing API https://api-testing.nexacare360.com/api/v1/*
+# Frontend uses /api/v1/* → testing API https://api.nexacare360.com/api/v1/*
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/proxy/:splat"
@@ -17,13 +17,13 @@
 # Serve uploaded profile/media files from the API instead of the SPA fallback.
 [[redirects]]
   from = "/uploads/*"
-  to = "https://api-testing.nexacare360.com/uploads/:splat"
+  to = "https://api.nexacare360.com/uploads/:splat"
   status = 200
   force = true
 
 [[redirects]]
   from = "/app/uploads/*"
-  to = "https://api-testing.nexacare360.com/uploads/:splat"
+  to = "https://api.nexacare360.com/uploads/:splat"
   status = 200
   force = true
 

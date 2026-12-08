@@ -12,7 +12,7 @@ initNetworkConnectivity();
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const BASE_URL =
   configuredBaseUrl &&
-  !/^https:\/\/api\.nexacare360\.com\/api\/v1\/?$/i.test(configuredBaseUrl)
+    !/^https:\/\/api\.nexacare360\.com\/api\/v1\/?$/i.test(configuredBaseUrl)
     ? configuredBaseUrl
     : "/api/v1";
 
@@ -1336,9 +1336,9 @@ const isJsonBlob = (blob) =>
 const getPatientApiRoot = () => {
   const envBase = import.meta.env.VITE_API_BASE_URL;
   const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-  let backendRoot = "https://api-testing.nexacare360.com//api/v1";
+  let backendRoot = "https://api.nexacare360.com//api/v1";
   if (import.meta.env.DEV) {
-    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com//api/v1";
+    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api.nexacare360.com//api/v1";
   } else if (envBase && envBase.startsWith("http")) {
     backendRoot = envBase;
   }
@@ -3751,9 +3751,9 @@ export const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
     const patNum = Number(payload.patient_id);
     sanitized.patient_id =
       payload.patient_id !== null &&
-      Number.isInteger(patNum) &&
-      patNum > 0 &&
-      patNum < 100000000
+        Number.isInteger(patNum) &&
+        patNum > 0 &&
+        patNum < 100000000
         ? patNum
         : null;
   } else if (!isUpdate) {
@@ -3764,9 +3764,9 @@ export const sanitizePharmacyInvoicePayload = (payload, isUpdate = false) => {
     const presNum = Number(payload.prescription_id);
     sanitized.prescription_id =
       payload.prescription_id !== null &&
-      Number.isInteger(presNum) &&
-      presNum > 0 &&
-      presNum < 100000000
+        Number.isInteger(presNum) &&
+        presNum > 0 &&
+        presNum < 100000000
         ? presNum
         : null;
   } else if (!isUpdate) {
@@ -6041,7 +6041,7 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
           if (verifiedDb && verifiedDb !== nId) {
             return await api.get(`/nurses/${verifiedDb}/patients`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
         return { data: { items: [], total: 0 } };
       }
       throw err;
@@ -6101,7 +6101,7 @@ const getUserScopedNurseDbId = (sanitize) => {
       const s = JSON.parse(sessionStr);
       currentAuthUserId = sanitize(s?.user?.id) || sanitize(s?.user?.dbId) || sanitize(s?.userId);
     }
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     if (currentAuthUserId !== null) {
@@ -6152,20 +6152,20 @@ export const parseNurseId = (nurseId) => {
       const s = JSON.parse(sessionStr);
       currentAuthUserId = sanitizeId(s?.user?.id) || sanitizeId(s?.user?.dbId) || sanitizeId(s?.userId);
     }
-  } catch (_) {}
+  } catch (_) { }
 
   if (currentAuthUserId !== null) {
     try {
       const userScopedId = sanitizeId(localStorage.getItem(`nexacare_nurse_id_u_${currentAuthUserId}`));
       if (userScopedId) return userScopedId;
-    } catch (_) {}
+    } catch (_) { }
   } else {
     try {
       const rawVerifiedDb =
         sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
         sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
       if (rawVerifiedDb) return rawVerifiedDb;
-    } catch (_) {}
+    } catch (_) { }
   }
 
   try {
@@ -6176,7 +6176,7 @@ export const parseNurseId = (nurseId) => {
       const uCandidate = sanitizeId(u?.nurseId) || sanitizeId(u?.nurse_id);
       if (uCandidate) return uCandidate;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   return 1;
 };
@@ -6211,7 +6211,7 @@ export const listNurseTasksApi = async (nurseId, params = {}) =>
           if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/tasks`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
         return { data: { items: [], total: 0 } };
       }
       throw err;
@@ -6330,7 +6330,7 @@ export const getNurseShiftDetailsApi = async (nurseId, params = {}) =>
           if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/shift-details`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
         return { data: null };
       }
       throw err;
@@ -6365,7 +6365,7 @@ export const listNurseShiftsApi = async (nurseId, params = {}) =>
           if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/shifts`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
         return { data: { items: [], total: 0 } };
       }
       if (err.response?.status === 422 || err.response?.status === 400) {
@@ -6449,7 +6449,7 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
           if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/attendance`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
         return { data: { items: [], total: 0 } };
       }
       throw err;
@@ -6482,7 +6482,7 @@ export const recordNurseAttendanceApi = async (nurseId, payload = {}) =>
             clearApiCache(`/nurses/${verifiedDb}/attendance`);
             return res;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -6510,7 +6510,7 @@ export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
           if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/handover-notes`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
         return { data: { items: [], total: 0 } };
       }
       throw err;
@@ -6536,7 +6536,7 @@ export const getNurseHandoverNoteByIdApi = async (nurseId, noteId) =>
           if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/handover-notes/${parsedNoteId}`, requestConfig);
           }
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -6696,12 +6696,12 @@ export const getPatientUpdateByIdApi = async (updateId, patientId) =>
     const items = Array.isArray(body?.data)
       ? body.data
       : Array.isArray(body?.data?.items)
-      ? body.data.items
-      : Array.isArray(body?.items)
-      ? body.items
-      : Array.isArray(body)
-      ? body
-      : [];
+        ? body.data.items
+        : Array.isArray(body?.items)
+          ? body.items
+          : Array.isArray(body)
+            ? body
+            : [];
 
     const matched = Number.isFinite(uId)
       ? items.find((it) => Number(it?.update_id ?? it?.id) === uId) || null
@@ -7925,7 +7925,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
       localStorage.setItem("nexacare_current_nurse_db_id", String(foundId));
       localStorage.setItem("nexacare_current_nurse_numeric_id", String(foundId));
       if (code) localStorage.setItem("nexacare_current_nurse_id", String(code));
-    } catch (_) {}
+    } catch (_) { }
   };
 
   if (!options?.forceRefresh && scopedKey) {
@@ -7935,7 +7935,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
         persistId(cachedScoped);
         return cachedScoped;
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   return dedupeRequest(
@@ -7951,7 +7951,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
             persistId(dashNurseId, dashPayload?.nurse_code);
             return dashNurseId;
           }
-        } catch (_) {}
+        } catch (_) { }
 
         try {
           const nurses = await fetchAllPaginatedApi((p) => listNursesApi(p), {}, 15);
@@ -7979,7 +7979,7 @@ export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) 
               return foundId;
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       const explicit = sanitize(currentUser?.nurseId) ?? sanitize(currentUser?.nurse_id);
