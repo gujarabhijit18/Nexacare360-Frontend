@@ -7891,7 +7891,7 @@ export const fetchAllPaginatedApi = async (fetcher, baseParams = {}, maxPages = 
   const seenIds = new Set();
   const deduped = [];
   collected.forEach((item) => {
-    const key = item && typeof item === "object" ? item.id ?? item.log_id ?? item.prescription_id : null;
+    const key = item && typeof item === "object" ? item.id ?? item.patient_id ?? item.log_id ?? item.prescription_id : null;
     if (key !== undefined && key !== null) {
       const sKey = String(key);
       if (seenIds.has(sKey)) return;
