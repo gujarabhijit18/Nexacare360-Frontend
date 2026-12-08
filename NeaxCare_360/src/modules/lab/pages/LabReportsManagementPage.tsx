@@ -547,6 +547,57 @@ export function LabReportsManagementPage() {
       }));
   }, [availableResults, createForm.test_order_id, eligibleOrders]);
 
+  const eligibleOrders = useMemo(() => {
+    const reportedOrderIds = new Set(
+      reports
+        .map((r) => Number(r.test_order_id))
+        .filter((id) => Number.isFinite(id) && id > 0)
+    );
+
+    return availableOrders.filter((order) => {
+      if (!order?.id) return false;
+      const orderIdNum = Number(order.id);
+      if (reportedOrderIds.has(orderIdNum)) return false;
+      const s = String(order.status || '').toLowerCase().replace(/\s+/g, '_');
+      if (s.includes('completed') || s.includes('approved')) return false;
+      return true;
+    });
+  }, [availableOrders, reports]);
+
+  const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
+    return eligibleOrders.map(order => ({
+      value: String(order.id),
+      label: `${resolveLiveOrderNumber(order) || `#${order.id}`} — ${resolveLivePatientName(order) || '—'}`,
+      subLabel: resolveLiveTestName(order) || '—'
+    }));
+  }, [eligibleOrders]);
+
+  const availableResults = useMemo<any[]>(() => {
+    const raw = resultsRaw as any;
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw.data)) return raw.data;
+    if (Array.isArray(raw.data?.items)) return raw.data.items;
+    if (Array.isArray(raw.items)) return raw.items;
+    return [];
+  }, [resultsRaw]);
+
+  const testResultOptions = useMemo<SearchableSelectOption[]>(() => {
+    const eligibleOrderIds = new Set(eligibleOrders.map((o) => Number(o.id)));
+    const selectedOrderId = Number(createForm.test_order_id);
+    const filtered = selectedOrderId > 0
+      ? availableResults.filter((r) => Number(r?.test_order_id) === selectedOrderId)
+      : availableResults.filter((r) => !r?.test_order_id || eligibleOrderIds.has(Number(r.test_order_id)));
+
+    return filtered
+      .filter((r) => r?.id != null)
+      .map((r) => ({
+        value: String(r.id),
+        label: `#${r.id} — ${r.parameter_name || 'Test Result'}${r.result_value ? `: ${r.result_value}${r.unit ? ` ${r.unit}` : ''}` : ''}`,
+        subLabel: r.test_order_id ? `Order #${r.test_order_id}${r.status ? ` • ${r.status}` : ''}` : (r.status || undefined),
+      }));
+  }, [availableResults, createForm.test_order_id, eligibleOrders]);
+
   useEffect(() => {
     if (!reports || reports.length === 0) return;
     const ids = Array.from(new Set(
