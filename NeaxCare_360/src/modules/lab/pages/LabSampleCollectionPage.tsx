@@ -256,6 +256,7 @@ export function LabSampleCollectionPage() {
           test_order_id: cleanOrderId,
           sample_type: sampleType,
           volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
+          vial_condition: condition || 'Good',
           notes: notesVal,
           status: editStatus || 'collected',
           collection_date: isoDate
@@ -495,6 +496,18 @@ export function LabSampleCollectionPage() {
   const handleCollect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSample) return;
+    if (!sampleType) {
+      toast.error('Please select Sample Type.');
+      return;
+    }
+    if (!collectStatus) {
+      toast.error('Please select Status.');
+      return;
+    }
+    if (!condition) {
+      toast.error('Please select Vial Condition.');
+      return;
+    }
 
     try {
       // Resolve clean test_order_id integer
@@ -549,6 +562,7 @@ export function LabSampleCollectionPage() {
             collection_date: isoDate,
             status: collectStatus || 'collected',
             volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
+            vial_condition: condition || 'Good',
             notes: collectionNotes.trim() ? collectionNotes.trim() : `Collected by: ${collectedBy || 'Staff'}, Condition: ${condition || 'Good'}`
          };
          try {
@@ -950,11 +964,11 @@ Status      : ${sample.status}
                         <button
                           onClick={() => {
                             setSelectedSample(row);
-                            setSampleType(row.sampleType || 'Blood');
+                            setSampleType('');
                             setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
-                            setCondition(row.condition || 'Good');
+                            setCondition('');
                             setCollectionNotes((row as any).notes || '');
-                            setCollectStatus(statusLower === 'sent_to_lab' ? 'sent_to_lab' : 'collected');
+                            setCollectStatus('');
                             const cleanOrderId = row.testOrderId || (typeof row.dbId === 'number' ? row.dbId : undefined) || parseInt(String(row.orderId || row.id || '').replace(/\D/g, ''), 10) || '';
                             setCollectOrderId(cleanOrderId);
                             const now = new Date();
@@ -1026,7 +1040,9 @@ Status      : ${sample.status}
                           setQuantity('5 mL');
                         }
                       }}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="Blood">{t('labSampleCollectionPage.sampleTypes.blood', 'Blood')}</option>
                       <option className="bg-[#0b0f19]" value="Urine">{t('labSampleCollectionPage.sampleTypes.urine', 'Urine')}</option>
                       <option className="bg-[#0b0f19]" value="Stool">{t('labSampleCollectionPage.sampleTypes.stool', 'Stool')}</option>
@@ -1058,7 +1074,9 @@ Status      : ${sample.status}
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={collectStatus}
                       onChange={(e) => setCollectStatus(e.target.value)}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="pending">{t('labSampleCollectionPage.statuses.pendingCollection', 'Pending Collection')}</option>
                       <option className="bg-[#0b0f19]" value="collected">{t('labSampleCollectionPage.statuses.collected', 'Collected')}</option>
                       <option className="bg-[#0b0f19]" value="sent_to_lab">{t('labSampleCollectionPage.statuses.sentToLab', 'Sent to Lab')}</option>
@@ -1084,7 +1102,9 @@ Status      : ${sample.status}
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
                       onChange={(e) => setCondition(e.target.value as any)}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="Good">{t('labSampleCollectionPage.conditions.goodIntact', 'Good / Intact')}</option>
                       <option className="bg-[#0b0f19]" value="Leaking">{t('labSampleCollectionPage.conditions.leaking', 'Leaking')}</option>
                       <option className="bg-[#0b0f19]" value="Contaminated">{t('labSampleCollectionPage.conditions.contaminated', 'Contaminated')}</option>
@@ -1224,7 +1244,9 @@ Status      : ${sample.status}
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
                       onChange={(e) => setCondition(e.target.value as any)}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="Good">{t('labSampleCollectionPage.conditions.goodIntact', 'Good / Intact')}</option>
                       <option className="bg-[#0b0f19]" value="Leaking">{t('labSampleCollectionPage.conditions.leaking', 'Leaking')}</option>
                       <option className="bg-[#0b0f19]" value="Contaminated">{t('labSampleCollectionPage.conditions.contaminated', 'Contaminated')}</option>

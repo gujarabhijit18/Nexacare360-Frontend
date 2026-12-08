@@ -23,7 +23,8 @@ import {
   listLabSamplesApi,
   getLabResultByIdApi,
   enterLabResultApi,
-  updateLabResultApi
+  updateLabResultApi,
+  updateLabOrderApi
 } from '@/api/api';
 import {
   resolveLivePatientName,
@@ -71,12 +72,40 @@ function mapApiPriority(raw?: string): 'Normal' | 'Urgent' | 'Critical' {
 
 function mapApiOrderStatus(raw?: string): string {
   const s = String(raw || '').toLowerCase().replace(/\s+/g, '_');
+  if (s.includes('pending_approval')) return 'Pending Approval';
   if (s.includes('approved')) return 'Approved';
   if (s.includes('completed')) return 'Completed';
-  if (s.includes('progress') || s.includes('processing') || s.includes('collected') || s.includes('sent_to_lab')) {
+  if (s.includes('processing')) return 'Processing';
+  if (s.includes('rejected')) return 'Rejected';
+  if (s.includes('failed')) return 'Failed';
+  if (s.includes('progress') || s.includes('collected') || s.includes('sent_to_lab')) {
     return 'In Progress';
   }
   return s ? 'Pending' : '';
+}
+
+function toBackendStatus(displayStatus?: string): string {
+  const s = String(displayStatus || '').trim().toLowerCase().replace(/\s+/g, '_');
+  if (s === 'pending_approval') return 'pending_approval';
+  if (s === 'in_progress') return 'in_progress';
+  if (s === 'processing') return 'processing';
+  if (s === 'completed') return 'completed';
+  if (s === 'approved') return 'approved';
+  if (s === 'rejected') return 'rejected';
+  if (s === 'pending') return 'pending';
+  return s || 'in_progress';
+}
+
+function normalizeResultStatus(raw?: string): string {
+  const s = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
+  if (s === 'pending_approval') return 'Pending Approval';
+  if (s === 'in_progress') return 'In Progress';
+  if (s === 'processing') return 'Processing';
+  if (s === 'completed') return 'Completed';
+  if (s === 'approved') return 'Approved';
+  if (s === 'rejected') return 'Rejected';
+  if (s === 'pending') return 'Pending';
+  return raw ? String(raw) : 'In Progress';
 }
 
 function resolveApiPatientName(item: any): string {
@@ -143,6 +172,7 @@ export function LabTestProcessingPage() {
   const [formMode, setFormMode] = useState<'enter' | 'view' | 'update'>('enter');
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [isStandaloneEnter, setIsStandaloneEnter] = useState(false);
   const [selectedResultId, setSelectedResultId] = useState<number | null>(null);
   const [sampleDbId, setSampleDbId] = useState<number | null>(null);
   const [sampleId, setSampleId] = useState<string | number>('');
@@ -497,8 +527,32 @@ export function LabTestProcessingPage() {
     return memoryResult && !memoryResult.isStatusOnly ? memoryResult : null;
   };
 
+  // Standalone Enter Result (from top header button -> POST /api/v1/lab/results)
+  const handleOpenStandaloneEnter = () => {
+    setIsStandaloneEnter(true);
+    setSelectedOrder(null);
+    setFormMode('enter');
+    setSelectedResultId(null);
+    setDocumentFile(null);
+    setUploadedFiles([]);
+    setIsLoadingDetails(false);
+    setSampleDbId(null);
+    setSampleId('');
+    setSampleCodeDisplay('');
+    setParameterName('');
+    setResultValue('');
+    setUnit('');
+    setNormalRange('');
+    setAbnormalFlag('Normal');
+    setRemarks('');
+    setResultStatus('Pending');
+    setEnteredAt('');
+    setShowResultForm(true);
+  };
+
   // Button 1: Enter Result (POST /api/v1/lab/results)
   const handleOpenEnter = async (order: any) => {
+    setIsStandaloneEnter(false);
     setSelectedOrder(order);
     setFormMode('enter');
     setSelectedResultId(null);
@@ -536,6 +590,7 @@ export function LabTestProcessingPage() {
 
   // Button 2: View Result (GET /api/v1/lab/results/{result_id})
   const handleOpenView = async (order: any) => {
+    setIsStandaloneEnter(false);
     setSelectedOrder(order);
     setFormMode('view');
     setShowResultForm(true);
@@ -603,6 +658,7 @@ export function LabTestProcessingPage() {
 
   // Button 3: Update Result (PUT /api/v1/lab/results/{result_id})
   const handleOpenUpdate = async (order: any) => {
+    setIsStandaloneEnter(false);
     setSelectedOrder(order);
     setFormMode('update');
     setShowResultForm(true);
@@ -647,7 +703,7 @@ export function LabTestProcessingPage() {
       const isAbn = existingResult.abnormalFlag === 'Abnormal';
       setAbnormalFlag(isCrit ? 'Critical' : isAbn ? 'Abnormal' : 'Normal');
       setRemarks(existingResult.remark || existingResult.remarks || '');
-      setResultStatus(existingResult.status || order.status || 'In Progress');
+      setResultStatus(normalizeResultStatus(existingResult.status || order.status || 'In Progress'));
       setEnteredAt(existingResult.entered_at || existingResult.created_at || existingResult.processedDate || '');
 
       if (existingResult.document_url || (existingResult.attachments && existingResult.attachments.length > 0)) {
@@ -667,7 +723,7 @@ export function LabTestProcessingPage() {
       setUnit('');
       setNormalRange('');
       setRemarks('');
-      setResultStatus(order.status || 'In Progress');
+      setResultStatus(normalizeResultStatus(order.status || 'In Progress'));
       setEnteredAt('');
       setUploadedFiles([]);
     }
@@ -693,7 +749,11 @@ export function LabTestProcessingPage() {
   };
 
   const handleSaveResult = async () => {
-    if (!selectedOrder) return;
+    if (!selectedOrder && !isStandaloneEnter) return;
+    if (!parameterName.trim()) {
+      toast.error(t('labTestProcessingPage.parameterName'));
+      return;
+    }
     if (!resultValue.trim()) {
       toast.error(t('labTestProcessingPage.toasts.resultRequired'));
       return;
@@ -706,12 +766,12 @@ export function LabTestProcessingPage() {
     setIsSubmitting(true);
     try {
       let cleanSampleId: number | null = toPositiveIntId(sampleDbId);
-      if (!cleanSampleId) {
+      if (!cleanSampleId && selectedOrder) {
         const sData = resolveSampleData(selectedOrder);
         cleanSampleId = toPositiveIntId(sData.dbId) ?? toPositiveIntId(selectedOrder.sampleId);
       }
 
-      if (!cleanSampleId) {
+      if (!cleanSampleId && selectedOrder) {
         const liveSample = await findSampleForOrderAsync(selectedOrder);
         const liveSampleId = toPositiveIntId(liveSample?.dbId) ?? toPositiveIntId(liveSample?.id);
         if (liveSampleId) {
@@ -720,7 +780,11 @@ export function LabTestProcessingPage() {
         }
       }
 
-      const updateResultId = selectedResultId || getNumericResultId(getOrderResult(selectedOrder));
+      const updateResultId = selectedResultId || (selectedOrder ? getNumericResultId(getOrderResult(selectedOrder)) : null);
+      const orderDbId = selectedOrder ? (toPositiveIntId(selectedOrder.dbId) ?? toPositiveIntId(selectedOrder.id)) : null;
+      const nextDisplayStatus = resultStatus || selectedOrder?.status || 'In Progress';
+      const nextBackendStatus = toBackendStatus(nextDisplayStatus);
+
       if (updateResultId) {
         // PUT /api/v1/lab/results/{result_id}
         const updatePayload: any = {
@@ -730,13 +794,39 @@ export function LabTestProcessingPage() {
           unit: unit.trim() || null,
           normal_range: normalRange.trim() || null,
           is_critical: abnormalFlag === 'Critical',
-          status: resultStatus || selectedOrder.status || null,
+          status: nextBackendStatus,
         };
         if (documentFile) {
           updatePayload.document = documentFile;
         }
 
-        await updateLabResultApi(updateResultId, updatePayload);
+        const updateRes = await updateLabResultApi(updateResultId, updatePayload);
+        const updatedResultData = (updateRes as any)?.data;
+        if (updatedResultData) {
+          setLiveResults((prev) => {
+            const exists = prev.some((r) => Number(r?.id) === Number(updateResultId));
+            if (exists) {
+              return prev.map((r) => (Number(r?.id) === Number(updateResultId) ? { ...r, ...updatedResultData } : r));
+            }
+            return [updatedResultData, ...prev];
+          });
+        }
+
+        if (orderDbId) {
+          try {
+            await updateLabOrderApi(orderDbId, { status: nextBackendStatus });
+          } catch (orderErr) {
+            console.warn('Failed to update lab order status:', orderErr);
+          }
+          setLiveOrders((prev) =>
+            prev.map((o) =>
+              Number(o?.id) === Number(orderDbId)
+                ? { ...o, status: nextBackendStatus }
+                : o
+            )
+          );
+        }
+
         toast.success(t('labTestProcessingPage.toasts.updated'));
       } else {
         if (!cleanSampleId) {
@@ -746,7 +836,7 @@ export function LabTestProcessingPage() {
         // POST /api/v1/lab/results
         const enterPayload: any = {
           sample_id: cleanSampleId,
-          parameter_name: parameterName.trim() || selectedOrder.testType || 'Diagnostic Test',
+          parameter_name: parameterName.trim() || selectedOrder?.testType || 'Diagnostic Test',
           result_value: resultValue.trim(),
           remark: remarks.trim() || 'Result recorded',
           unit: unit.trim() || null,
@@ -758,9 +848,13 @@ export function LabTestProcessingPage() {
         }
 
         const res = await enterLabResultApi(enterPayload);
-        const createdResultId = toPositiveIntId((res as any)?.data?.id);
+        const createdResultData = (res as any)?.data;
+        const createdResultId = toPositiveIntId(createdResultData?.id);
         if (createdResultId) {
           setSelectedResultId(createdResultId);
+        }
+        if (createdResultData) {
+          setLiveResults((prev) => [createdResultData, ...prev]);
         }
         toast.success(t('labTestProcessingPage.toasts.entered'));
       }
@@ -866,6 +960,20 @@ export function LabTestProcessingPage() {
 
     return liveOrders.filter(Boolean).map((item) => {
       const dbId = toPositiveIntId(item.id);
+      const matchedResult = liveResults.find(
+        (r) =>
+          r &&
+          ((dbId != null && (Number(r.test_order_id) === Number(dbId) || Number(r.order_id) === Number(dbId))) ||
+            (item.order_number && String(r.order_number) === String(item.order_number)))
+      );
+      const orderStatusMapped = mapApiOrderStatus(item.status);
+      const effectiveStatus =
+        orderStatusMapped === 'Approved'
+          ? 'Approved'
+          : matchedResult?.status
+            ? mapApiOrderStatus(matchedResult.status)
+            : orderStatusMapped;
+
       return {
         ...item,
         id: resolveLiveOrderNumber(item) || (dbId ? String(dbId) : ''),
@@ -874,7 +982,7 @@ export function LabTestProcessingPage() {
         patientName: resolveApiPatientName(item),
         testType: resolveApiTestName(item, liveTests),
         priority: mapApiPriority(item.priority),
-        status: mapApiOrderStatus(item.status),
+        status: effectiveStatus,
         notes: item.notes || '',
         sample_id: item.sample_id,
         sample_code: item.sample_code,
@@ -892,7 +1000,7 @@ export function LabTestProcessingPage() {
         sampleCodeStr.includes(q)
       );
     });
-  }, [liveOrders, liveOrdersLoaded, liveTests, searchQuery, liveSamples, samples]);
+  }, [liveOrders, liveOrdersLoaded, liveTests, liveResults, searchQuery, liveSamples, samples]);
 
   const allOrdersWithSr = useMemo(() => {
     return allOrders.filter(Boolean).map((order, idx) => {
@@ -915,6 +1023,47 @@ export function LabTestProcessingPage() {
     const start = (page - 1) * pageSize;
     return allOrdersWithSr.slice(start, start + pageSize);
   }, [allOrdersWithSr, page, pageSize]);
+
+  const sampleOptions = useMemo(() => {
+    const seen = new Set<number>();
+    const options: Array<{ id: number; sampleCode: string; label: string; order: any }> = [];
+
+    liveSamples.filter(Boolean).forEach((s) => {
+      const id = toPositiveIntId(s.id);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const matchedOrder = allOrders.find(
+        (o) =>
+          (s.test_order_id != null && o.dbId != null && Number(o.dbId) === Number(s.test_order_id)) ||
+          (s.order_number && o.id === s.order_number)
+      );
+      const code = s.sample_code || `SMP-${id}`;
+      const patientLabel = matchedOrder?.patientName || resolveApiPatientName(s) || '';
+      const testLabel = matchedOrder?.testType || '';
+      const suffix = [patientLabel, testLabel].filter(Boolean).join(' — ');
+      options.push({
+        id,
+        sampleCode: code,
+        label: suffix ? `${code} — ${suffix}` : `${code} (#${id})`,
+        order: matchedOrder || null,
+      });
+    });
+
+    allOrdersWithSr.forEach((o) => {
+      const id = toPositiveIntId(o.sampleId);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const code = o.sampleCode && o.sampleCode !== '—' ? o.sampleCode : `SMP-${id}`;
+      options.push({
+        id,
+        sampleCode: code,
+        label: `${code} — ${o.patientName} — ${o.testType}`,
+        order: o,
+      });
+    });
+
+    return options;
+  }, [liveSamples, allOrders, allOrdersWithSr]);
 
   const getPriorityBadgeClass = (priority: string) => {
     switch (priority) {
@@ -949,12 +1098,23 @@ export function LabTestProcessingPage() {
 
   return (
     <ResponsiveLayout className="space-y-6 text-neutral-900 dark:text-white" fullWidth padding="none" noOverflow>
-      <div className="flex justify-between items-start">
+      <div className="flex justify-between items-start gap-3">
         <PageTitleBlock
           title={t('labTestProcessingPage.title')}
           subtitle={t('labTestProcessingPage.subtitle')}
         />
-        <RefreshButton onRefresh={async () => { await Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveTests(), fetchLiveSamples(), fetchLiveResults()]); }} />
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleOpenStandaloneEnter}
+            className="bg-cyan-500 hover:bg-cyan-600 text-white font-semibold h-9 px-3.5 rounded-lg shadow-sm cursor-pointer flex items-center gap-1.5 text-xs"
+          >
+            <Plus size={15} />
+            {t('labTestProcessingPage.enterResult')}
+          </Button>
+          <RefreshButton onRefresh={async () => { await Promise.all([refreshOrders(), fetchLiveOrders(), fetchLiveTests(), fetchLiveSamples(), fetchLiveResults()]); }} />
+        </div>
       </div>
 
       <div className="bg-white dark:bg-[#0b0f19] rounded-xl border border-neutral-200 dark:border-white/10 shadow-sm overflow-hidden flex flex-col transition-colors">
@@ -1083,9 +1243,9 @@ export function LabTestProcessingPage() {
       </div>
 
       {/* Results Record Sheet Form (Opens from the right side) */}
-      <Sheet open={showResultForm && !!selectedOrder} onOpenChange={(val) => { if (!val) setShowResultForm(false); }}>
+      <Sheet open={showResultForm && (!!selectedOrder || isStandaloneEnter)} onOpenChange={(val) => { if (!val) { setShowResultForm(false); setIsStandaloneEnter(false); } }}>
         <SheetContent className="w-full sm:max-w-md md:max-w-lg lg:max-w-xl bg-white dark:bg-[#0b0f19] border-l border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white p-0 flex flex-col shadow-2xl">
-          {selectedOrder && (
+          {(selectedOrder || isStandaloneEnter) && (
             <>
               <SheetHeader className="p-4 sm:p-5 border-b border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-slate-900/60 text-left">
                 <SheetTitle className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
@@ -1126,21 +1286,25 @@ export function LabTestProcessingPage() {
                   </div>
                   <div>
                     <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.orderId')}</span>
-                    <span className="text-neutral-900 dark:text-white text-xs font-mono">{selectedOrder?.id}</span>
+                    <span className="text-neutral-900 dark:text-white text-xs font-mono">{selectedOrder?.id || '—'}</span>
                   </div>
                   <div>
                     <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.patientName')}</span>
-                    <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.patientName}</span>
+                    <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.patientName || '—'}</span>
                   </div>
                   <div>
                     <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.diagnosticTest')}</span>
-                    <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.testType}</span>
+                    <span className="font-bold text-neutral-900 dark:text-white text-xs truncate block">{selectedOrder?.testType || parameterName || '—'}</span>
                   </div>
                   <div>
                     <span className="text-[9px] text-neutral-500 dark:text-neutral-400 block font-semibold">{t('labTestProcessingPage.table.priority')}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold w-fit block ${getPriorityBadgeClass(selectedOrder?.priority)}`}>
-                      {getPriorityLabel(selectedOrder?.priority)}
-                    </span>
+                    {selectedOrder?.priority ? (
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold w-fit block ${getPriorityBadgeClass(selectedOrder?.priority)}`}>
+                        {getPriorityLabel(selectedOrder?.priority)}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-neutral-500">—</span>
+                    )}
                   </div>
                   {selectedResultId && (
                     <div>
@@ -1248,15 +1412,42 @@ export function LabTestProcessingPage() {
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">{t('labTestProcessingPage.table.sampleId')}</label>
-                        <Input
-                          type="text"
-                          className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-cyan-700 dark:text-cyan-300 cursor-not-allowed opacity-80 font-mono"
-                          placeholder={t('labTestProcessingPage.table.sampleId')}
-                          value={sampleCodeDisplay || (typeof sampleId === 'string' && !/^\d+$/.test(sampleId) ? sampleId : '')}
-                          readOnly
-                          disabled
-                        />
+                        <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">
+                          {t('labTestProcessingPage.table.sampleId')} {isStandaloneEnter ? '*' : ''}
+                        </label>
+                        {isStandaloneEnter ? (
+                          <select
+                            className="w-full h-8 rounded-lg bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                            value={sampleDbId ? String(sampleDbId) : ''}
+                            onChange={(e) => {
+                              const chosen = sampleOptions.find((opt) => String(opt.id) === e.target.value);
+                              setSampleDbId(chosen ? chosen.id : null);
+                              setSampleId(chosen ? chosen.sampleCode : '');
+                              setSampleCodeDisplay(chosen ? chosen.sampleCode : '');
+                              setSelectedOrder(chosen?.order || null);
+                              if (chosen?.order?.testType) {
+                                setParameterName(chosen.order.testType);
+                              }
+                            }}
+                            required
+                          >
+                            <option value="" disabled>{t('labTestProcessingPage.table.sampleId')}</option>
+                            {sampleOptions.map((opt) => (
+                              <option key={opt.id} value={String(opt.id)}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Input
+                            type="text"
+                            className="h-8 text-xs bg-neutral-100 dark:bg-white/5 border-neutral-200 dark:border-white/10 text-cyan-700 dark:text-cyan-300 cursor-not-allowed opacity-80 font-mono"
+                            placeholder={t('labTestProcessingPage.table.sampleId')}
+                            value={sampleCodeDisplay || (typeof sampleId === 'string' && !/^\d+$/.test(sampleId) ? sampleId : '')}
+                            readOnly
+                            disabled
+                          />
+                        )}
                       </div>
                       <div className="space-y-1">
                         <label className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">{t('labTestProcessingPage.table.orderId')}</label>
@@ -1312,17 +1503,38 @@ export function LabTestProcessingPage() {
                       </div>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.abnormalIndicator')}</label>
-                      <select
-                        className="w-full h-8 rounded-lg bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        value={abnormalFlag}
-                        onChange={(e) => setAbnormalFlag(e.target.value as any)}
-                      >
-                        <option value="Normal">{t('labTestProcessingPage.flags.normal')}</option>
-                        <option value="Abnormal">{t('labTestProcessingPage.flags.abnormal')}</option>
-                        <option value="Critical">{t('labTestProcessingPage.flags.critical')}</option>
-                      </select>
+                    <div className={formMode === 'update' ? 'grid grid-cols-2 gap-2' : ''}>
+                      <div className="space-y-1">
+                        <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.abnormalIndicator')}</label>
+                        <select
+                          className="w-full h-8 rounded-lg bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                          value={abnormalFlag}
+                          onChange={(e) => setAbnormalFlag(e.target.value as any)}
+                        >
+                          <option value="Normal">{t('labTestProcessingPage.flags.normal')}</option>
+                          <option value="Abnormal">{t('labTestProcessingPage.flags.abnormal')}</option>
+                          <option value="Critical">{t('labTestProcessingPage.flags.critical')}</option>
+                        </select>
+                      </div>
+
+                      {formMode === 'update' && (
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-semibold text-neutral-600 dark:text-neutral-400">{t('labTestProcessingPage.table.status')}</label>
+                          <select
+                            className="w-full h-8 rounded-lg bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                            value={resultStatus}
+                            onChange={(e) => setResultStatus(e.target.value)}
+                          >
+                            <option value="Pending">{t('labTestProcessingPage.status.pending')}</option>
+                            <option value="In Progress">{t('labTestProcessingPage.status.inProgress')}</option>
+                            <option value="Processing">{t('labTestProcessingPage.status.processing')}</option>
+                            <option value="Completed">{t('labTestProcessingPage.status.completed')}</option>
+                            <option value="Pending Approval">{t('labTestProcessingPage.status.pendingApproval')}</option>
+                            <option value="Approved">{t('labTestProcessingPage.status.approved')}</option>
+                            <option value="Rejected">{t('labTestProcessingPage.status.rejected')}</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1">
@@ -1388,6 +1600,23 @@ export function LabTestProcessingPage() {
                 </Button>
                 {formMode !== 'view' && (
                   <div className="flex gap-2">
+                    {formMode === 'enter' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSaveResult}
+                        disabled={isSubmitting}
+                        className="text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
+                      >
+                        {isSubmitting ? (
+                          <Loader2 size={13} className="mr-1 animate-spin" />
+                        ) : (
+                          <Plus size={13} className="mr-1" />
+                        )}
+                        {t('labTestProcessingPage.enterResult')}
+                      </Button>
+                    )}
                     {formMode === 'update' && selectedOrder?.status !== 'Approved' && (
                       <Button
                         type="button"
@@ -1406,10 +1635,12 @@ export function LabTestProcessingPage() {
                       </Button>
                     )}
                     {selectedOrder?.status !== 'Approved' ? (
-                      <Button type="button" size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold cursor-pointer">
-                        {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
-                        {t('labTestProcessingPage.submitApproval')}
-                      </Button>
+                      selectedOrder && (
+                        <Button type="button" size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold cursor-pointer">
+                          {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
+                          {t('labTestProcessingPage.submitApproval')}
+                        </Button>
+                      )
                     ) : (
                       <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg flex items-center">
                         {t('labTestProcessingPage.reportApproved')}

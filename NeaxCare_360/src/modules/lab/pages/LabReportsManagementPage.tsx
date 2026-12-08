@@ -208,7 +208,7 @@ export function LabReportsManagementPage() {
   const [doctorRemarks, setDoctorRemarks] = useState('');
   const [approvalRemarks, setApprovalRemarks] = useState('');
   const [rejectionRemarks, setRejectionRemarks] = useState('');
-  const [createForm, setCreateForm] = useState({ test_order_id: '', summary: '', remarks: '' });
+  const [createForm, setCreateForm] = useState({ test_order_id: '', test_result_id: '', summary: '', remarks: '' });
 
   // ── Queries ──────────────────────────────────────────────────────────────────
 
@@ -233,7 +233,7 @@ export function LabReportsManagementPage() {
     enabled: hasApiAccessToken(),
   });
 
-  const { data: resultsRaw } = useApiQuery({
+  const { data: resultsRaw, isLoading: resultsLoading } = useApiQuery({
     queryKey: ['lrm-results-for-create'],
     queryFn: () => listLabResultsApi({ page: 1, size: 500 }),
     cachePolicy: 'dynamic',
@@ -307,14 +307,6 @@ export function LabReportsManagementPage() {
     return map;
   }, [availableOrders, testOrders, fetchedOrders]);
 
-  const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
-    return availableOrders.map(order => ({
-      value: String(order.id),
-      label: `${resolveLiveOrderNumber(order) || `#${order.id}`} — ${resolveLivePatientName(order) || '—'}`,
-      subLabel: resolveLiveTestName(order) || '—'
-    }));
-  }, [availableOrders]);
-
   const { reports, totalItems, totalPages } = useMemo(() => {
     const raw = reportsRaw as ReportsApiResponse | undefined;
     if (!raw) return { reports: [], totalItems: 0, totalPages: 1 };
@@ -324,6 +316,57 @@ export function LabReportsManagementPage() {
     const pages = (inner as { pages?: number }).pages ?? (Math.ceil(total / limit) || 1);
     return { reports: items, totalItems: total, totalPages: pages };
   }, [reportsRaw, limit]);
+
+  const eligibleOrders = useMemo(() => {
+    const reportedOrderIds = new Set(
+      reports
+        .map((r) => Number(r.test_order_id))
+        .filter((id) => Number.isFinite(id) && id > 0)
+    );
+
+    return availableOrders.filter((order) => {
+      if (!order?.id) return false;
+      const orderIdNum = Number(order.id);
+      if (reportedOrderIds.has(orderIdNum)) return false;
+      const s = String(order.status || '').toLowerCase().replace(/\s+/g, '_');
+      if (s.includes('completed') || s.includes('approved')) return false;
+      return true;
+    });
+  }, [availableOrders, reports]);
+
+  const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
+    return eligibleOrders.map(order => ({
+      value: String(order.id),
+      label: `${resolveLiveOrderNumber(order) || `#${order.id}`} — ${resolveLivePatientName(order) || '—'}`,
+      subLabel: resolveLiveTestName(order) || '—'
+    }));
+  }, [eligibleOrders]);
+
+  const availableResults = useMemo<any[]>(() => {
+    const raw = resultsRaw as any;
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw.data)) return raw.data;
+    if (Array.isArray(raw.data?.items)) return raw.data.items;
+    if (Array.isArray(raw.items)) return raw.items;
+    return [];
+  }, [resultsRaw]);
+
+  const testResultOptions = useMemo<SearchableSelectOption[]>(() => {
+    const eligibleOrderIds = new Set(eligibleOrders.map((o) => Number(o.id)));
+    const selectedOrderId = Number(createForm.test_order_id);
+    const filtered = selectedOrderId > 0
+      ? availableResults.filter((r) => Number(r?.test_order_id) === selectedOrderId)
+      : availableResults.filter((r) => !r?.test_order_id || eligibleOrderIds.has(Number(r.test_order_id)));
+
+    return filtered
+      .filter((r) => r?.id != null)
+      .map((r) => ({
+        value: String(r.id),
+        label: `#${r.id} — ${r.parameter_name || 'Test Result'}${r.result_value ? `: ${r.result_value}${r.unit ? ` ${r.unit}` : ''}` : ''}`,
+        subLabel: r.test_order_id ? `Order #${r.test_order_id}${r.status ? ` • ${r.status}` : ''}` : (r.status || undefined),
+      }));
+  }, [availableResults, createForm.test_order_id, eligibleOrders]);
 
   useEffect(() => {
     if (!reports || reports.length === 0) return;
@@ -483,18 +526,16 @@ export function LabReportsManagementPage() {
     setActionLoading(true);
     try {
       // Resolve test_result_id required by the API
-      let testResultId: number | null = null;
-      const selectedOrder = availableOrders.find((o) => Number(o.id) === orderId);
-      testResultId = toPositiveIntId((selectedOrder as any)?.test_result_id)
-        ?? toPositiveIntId((selectedOrder as any)?.result_id);
+      let testResultId: number | null = toPositiveIntId(createForm.test_result_id);
+      if (!testResultId) {
+        const selectedOrder = availableOrders.find((o) => Number(o.id) === orderId);
+        testResultId = toPositiveIntId((selectedOrder as any)?.test_result_id)
+          ?? toPositiveIntId((selectedOrder as any)?.result_id);
+      }
 
-      if (!testResultId && resultsRaw) {
-        const rawRes = resultsRaw as any;
-        const cachedItems = rawRes?.data?.items ?? rawRes?.data ?? rawRes?.items;
-        if (Array.isArray(cachedItems)) {
-          const found = cachedItems.find((r: any) => Number(r.test_order_id) === orderId);
-          testResultId = toPositiveIntId(found?.id);
-        }
+      if (!testResultId && availableResults.length > 0) {
+        const found = availableResults.find((r: any) => Number(r.test_order_id) === orderId);
+        testResultId = toPositiveIntId(found?.id);
       }
 
       if (!testResultId) {
@@ -516,12 +557,13 @@ export function LabReportsManagementPage() {
       }
 
       await createLabReportApi({
+        test_order_id: orderId,
         test_result_id: testResultId,
         summary: createForm.summary.trim(),
         remarks: createForm.remarks.trim(),
       });
       toast.success('Lab report created successfully.');
-      setShowCreateModal(false); setCreateForm({ test_order_id: '', summary: '', remarks: '' }); handleRefresh();
+      setShowCreateModal(false); setCreateForm({ test_order_id: '', test_result_id: '', summary: '', remarks: '' }); handleRefresh();
     } catch (err) { showApiError(err, 'Failed to create report.'); }
     finally { setActionLoading(false); }
   };
@@ -1097,10 +1139,41 @@ export function LabReportsManagementPage() {
               <SearchableSelect
                 options={testOrderOptions}
                 value={createForm.test_order_id}
-                onChange={(val) => setCreateForm((f) => ({ ...f, test_order_id: val }))}
+                onChange={(val) => {
+                  const orderIdNum = Number(val);
+                  const matchingResult = orderIdNum > 0
+                    ? availableResults.find((r) => Number(r?.test_order_id) === orderIdNum)
+                    : undefined;
+                  setCreateForm((f) => ({
+                    ...f,
+                    test_order_id: val,
+                    test_result_id: matchingResult?.id != null ? String(matchingResult.id) : '',
+                  }));
+                }}
                 placeholder={ordersLoading ? t('labReportsManagementPage.modals.loadingOrders', 'Loading orders...') : t('labReportsManagementPage.modals.selectTestOrder', 'Select a test order')}
                 searchPlaceholder={t('labReportsManagementPage.modals.searchOrderPlaceholder', 'Search order number, patient or test...')}
                 disabled={ordersLoading}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label htmlFor="create-result-id" className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Test Result <span className="text-rose-500">*</span>
+              </label>
+              <SearchableSelect
+                options={testResultOptions}
+                value={createForm.test_result_id}
+                onChange={(val) => {
+                  const selectedRes = availableResults.find((r) => String(r?.id) === String(val));
+                  setCreateForm((f) => ({
+                    ...f,
+                    test_result_id: val,
+                    test_order_id: f.test_order_id || (selectedRes?.test_order_id ? String(selectedRes.test_order_id) : ''),
+                  }));
+                }}
+                placeholder={resultsLoading ? 'Loading test results...' : 'Select a test result'}
+                searchPlaceholder="Search result ID, parameter or value..."
+                disabled={resultsLoading}
                 className="w-full"
               />
             </div>
@@ -1132,7 +1205,7 @@ export function LabReportsManagementPage() {
 
           <div className="flex justify-end gap-2 p-4 border-t border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-900/80">
             <Button variant="outline" onClick={() => setShowCreateModal(false)} disabled={actionLoading} className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-slate-800 cursor-pointer">{t('labReportsManagementPage.buttons.cancel', 'Cancel')}</Button>
-            <Button onClick={handleCreate} disabled={actionLoading || !createForm.test_order_id.trim() || !createForm.summary.trim()} className="bg-[#0096B4] hover:bg-[#00829c] text-white font-semibold cursor-pointer">
+            <Button onClick={handleCreate} disabled={actionLoading || !createForm.test_order_id.trim() || !createForm.test_result_id.trim() || !createForm.summary.trim()} className="bg-[#0096B4] hover:bg-[#00829c] text-white font-semibold cursor-pointer">
               {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <FilePlus size={14} className="mr-1.5" />}
               {actionLoading ? t('labReportsManagementPage.buttons.creating', 'Creating…') : t('labReportsManagementPage.buttons.createReport', 'Create Report')}
             </Button>
