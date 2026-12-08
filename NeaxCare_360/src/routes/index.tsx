@@ -108,6 +108,7 @@ import { HousekeepingQueuePage } from '@/pages/HousekeepingQueuePage';
 import { EmergencyTriagePage } from '@/pages/EmergencyTriagePage';
 import { RadiologyModulePage } from '@/pages/RadiologyModulePage';
 import { PharmacyDispensePage } from '@/pages/PharmacyDispensePage';
+import { BoraHospitalPage } from '../../Hospitals Apppoitment Pages/Bora Hospital';
 
 function RoleDashboard() {
   const { activeRole } = useApp();
@@ -140,6 +141,8 @@ export function AppRoutes() {
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
       <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
       <Route path="/patients" element={<PatientAIAssistantPage />} />
+      <Route path="/hospital/bora-9f4c2a8e1d7b" element={<Navigate to="/hospital/bora-9f4c2a8e1d7b/book-appointment" replace />} />
+      <Route path="/hospital/bora-9f4c2a8e1d7b/*" element={<BoraHospitalPage />} />
       <Route path="/patient/login" element={<PatientAuthLayout><PatientLoginPage /></PatientAuthLayout>} />
       <Route
         path="/patient/select-patient"
