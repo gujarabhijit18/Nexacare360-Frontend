@@ -22,7 +22,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { listPatientsApi, listAppointmentsApi } from '@/api/api';
+import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi } from '@/api/api';
 import {
   sendTemplateEmailApi,
   sendMediaEmailApi,
@@ -296,6 +296,8 @@ export function AIEmailReminderPage() {
 
   const [patients, setPatients] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
+  const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
+  const [loadingUpcomingAppointments, setLoadingUpcomingAppointments] = useState(false);
   const [emails, setEmails] = useState<EmailReminder[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
   const [emailCounts, setEmailCounts] = useState<EmailMessageCounts | null>(null);
@@ -380,6 +382,42 @@ export function AIEmailReminderPage() {
     [patients]
   );
 
+  const reminderPatientSelectOptions = useMemo(() => {
+    const patientsById = new Map(patients.map((p) => [String(p.id), p]));
+    const options: Array<{ value: string; label: string; details: string }> = [];
+    const seen = new Set<string>();
+
+    for (const appt of upcomingAppointments) {
+      const pid = String(appt?.patient_id ?? appt?.patient?.id ?? '').trim();
+      if (!pid || seen.has(pid)) continue;
+      seen.add(pid);
+
+      const patient = patientsById.get(pid);
+      if (patient) {
+        options.push({
+          value: pid,
+          label: patientName(patient),
+          details: patient.email || 'No email',
+        });
+        continue;
+      }
+
+      const fallbackName =
+        appt?.patient_name ||
+        appt?.patient?.full_name ||
+        appt?.patient?.name ||
+        `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
+        `Patient ${pid}`;
+      options.push({
+        value: pid,
+        label: fallbackName,
+        details: appt?.patient?.email || appt?.email || 'No email',
+      });
+    }
+
+    return options;
+  }, [patients, upcomingAppointments]);
+
   const emailsForPatientIds = useCallback(
     (ids: string[]) =>
       ids
@@ -398,6 +436,25 @@ export function AIEmailReminderPage() {
       console.error('Failed to fetch patients', err);
     } finally {
       setLoadingPatients(false);
+    }
+  }, []);
+
+  const fetchUpcomingAppointments = useCallback(async () => {
+    setLoadingUpcomingAppointments(true);
+    try {
+      const res = await getUpcomingAppointmentsApi({ limit: 1000 });
+      const raw = res?.data;
+      const items = Array.isArray(raw)
+        ? raw
+        : Array.isArray((raw as any)?.items)
+          ? (raw as any).items
+          : [];
+      setUpcomingAppointments(items);
+    } catch (err) {
+      console.error('Failed to fetch upcoming appointments', err);
+      setUpcomingAppointments([]);
+    } finally {
+      setLoadingUpcomingAppointments(false);
     }
   }, []);
 
@@ -448,6 +505,10 @@ export function AIEmailReminderPage() {
   useEffect(() => {
     fetchPatients();
   }, [fetchPatients]);
+
+  useEffect(() => {
+    fetchUpcomingAppointments();
+  }, [fetchUpcomingAppointments]);
 
   useEffect(() => {
     fetchEmails();
@@ -577,8 +638,27 @@ export function AIEmailReminderPage() {
     }
     setLoadingPatientAppts(true);
     try {
+      const fromUpcoming = upcomingAppointments.filter((a) => {
+        const aPid = a?.patient_id ?? a?.patient?.id;
+        return String(aPid) === ids[0];
+      });
+      if (fromUpcoming.length > 0) {
+        setPatientAppointments(fromUpcoming);
+        return;
+      }
       const res = await listAppointmentsApi({ patient_id: ids[0], page: 1, size: 50 });
-      const items = res?.data?.items || [];
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const items = (res?.data?.items || []).filter((a: any) => {
+        const status = String(a?.appointment_status || a?.status || '').toLowerCase();
+        if (['cancelled', 'completed', 'checked_out', 'no_show'].includes(status)) return false;
+        const dateStr = a?.appointment_date || a?.date;
+        if (!dateStr) return true;
+        const apptDate = new Date(dateStr);
+        if (Number.isNaN(apptDate.getTime())) return true;
+        apptDate.setHours(0, 0, 0, 0);
+        return apptDate >= today;
+      });
       setPatientAppointments(items);
     } catch (err) {
       console.error('Failed to load patient appointments', err);
@@ -994,13 +1074,13 @@ export function AIEmailReminderPage() {
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
                     <SearchableMultiSelect
-                      options={patientSelectOptions}
+                      options={reminderPatientSelectOptions}
                       values={remPatientIds}
                       onChange={handleRemPatientsChange}
-                      disabled={loadingPatients}
-                      placeholder="Select one or more patients..."
+                      disabled={loadingPatients || loadingUpcomingAppointments}
+                      placeholder="Select patients with upcoming appointments..."
                       searchPlaceholder="Search patient by name or email..."
-                      emptyText="No matching patients found"
+                      emptyText="No patients with upcoming appointments"
                     />
                   </div>
                   {remPatientIds.length <= 1 && (
