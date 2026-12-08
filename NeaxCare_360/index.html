@@ -2,9 +2,30 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NexaCare AI 360</title>
+    <script>
+      (function () {
+        var link = document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/svg+xml';
+        if (window.location.pathname.indexOf('bora-9f4c2a8e1d7b') !== -1) {
+          document.title = 'Bora Hospital \u2014 Book Appointment';
+          var svg =
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" fill="none">' +
+            '<defs><mask id="boraFavMask"><rect width="56" height="56" fill="white"/>' +
+            '<line x1="20" y1="44" x2="50" y2="14" stroke="black" stroke-width="4.4"/>' +
+            '</mask></defs>' +
+            '<path d="M2 18.5C13 15.5 21.5 19.5 26 28.5L22 30.2C18 24 11 21 2 19.8Z" fill="#e2be73"/>' +
+            '<circle cx="36" cy="29" r="11.4" stroke="#e2be73" stroke-width="6" mask="url(#boraFavMask)"/>' +
+            '</svg>';
+          link.href = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        } else {
+          link.href = '/favicon.svg';
+        }
+        document.head.appendChild(link);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
