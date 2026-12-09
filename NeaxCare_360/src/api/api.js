@@ -6308,6 +6308,35 @@ export const getNursePatientProfileApi = async (nurseId, patientId) =>
     }
   });
 
+// GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/profile (Swagger: Get Nurse Patient Profile)
+export const getNursePatientProfileApi = async (nurseId, patientId) =>
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    const parsedPatientId = Number(
+      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
+    );
+    if (!Number.isInteger(parsedPatientId) || parsedPatientId <= 0) {
+      throw new Error("A valid patient ID is required.");
+    }
+    const requestConfig = { headers: { "Cache-Control": "no-cache" } };
+    try {
+      return await api.get(`/nurses/${nId}/patients/${parsedPatientId}/profile`, requestConfig);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients/${parsedPatientId}/profile`, requestConfig);
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
 
 export const searchNursesApi = async (params = {}) => {
   const { _retried, ...clean } = params;
