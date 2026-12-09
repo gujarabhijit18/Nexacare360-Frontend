@@ -33,7 +33,7 @@ import {
  * All hospital profile lookups, doctor fetches, and appointment bookings
  * are strictly scoped to hospital_id = 1.
  */
-export const HOSPITAL_ID = 2 as const;
+export const HOSPITAL_ID = 1 as const;
 
 export const BORA_SECURE_PORTAL_KEY = 'bora-9f4c2a8e1d7b' as const;
 export const BORA_HOSPITAL_BASE_URL = `/hospital/${BORA_SECURE_PORTAL_KEY}` as const;
