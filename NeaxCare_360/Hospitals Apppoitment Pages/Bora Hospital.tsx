@@ -2201,7 +2201,6 @@ export function BoraHospitalPage() {
                                                         {doc.experience_years != null
                                                             ? ` • ${doc.experience_years} yrs exp`
                                                             : ''}
-                                                        {doc.rating != null ? ` • ★ ${doc.rating}` : ''}
                                                     </p>
                                                 </div>
                                             </InteractiveSpotlightCard>
