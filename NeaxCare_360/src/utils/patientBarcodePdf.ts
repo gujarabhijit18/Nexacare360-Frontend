@@ -1,4 +1,4 @@
-import type { Patient } from '../api/api';
+import type { Patient } from '@/api/api';
 import {
   DEFAULT_HOSPITAL_NAME,
   encodePatientBarcodeValue,
@@ -7,7 +7,7 @@ import {
   generateQrCodeDataUrl,
   getPatientDisplayName,
   getPatientSafeIdentifier,
-} from './patientBarcode';
+} from '@/utils/patientBarcode';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -106,7 +106,7 @@ export function printPatientBarcodeCard(patient: Patient, hospitalName = DEFAULT
     throw new Error('Pop-up blocked. Allow pop-ups to print the barcode card.');
   }
 
-  void generateQrCodeDataUrl(encoded).then((qrSrc: string) => {
+  void generateQrCodeDataUrl(encoded).then((qrSrc) => {
     printWindow.document.open();
     printWindow.document.write(`<!DOCTYPE html>
 <html>
