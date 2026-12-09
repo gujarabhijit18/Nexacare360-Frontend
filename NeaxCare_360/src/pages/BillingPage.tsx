@@ -250,6 +250,9 @@ interface Bill {
   details?: BillItem[];
 }
 
+const formatLedgerRemarksDisplay = (raw: unknown): string =>
+  String(raw ?? '').replace(/#(?=[A-Za-z0-9])/g, '');
+
 const formatStatusLabel = (statusStr: string | undefined): string => {
   if (!statusStr) return 'Pending';
   const s = statusStr.trim().toLowerCase();
@@ -4834,7 +4837,7 @@ export const BillingPage: React.FC = () => {
                               {isPharmacy ? t('billingPage.details.pharmacyRemarks', 'Prescription / Pharmacy Remarks') : t('billingPage.details.remarks', 'Ledger Remarks')}
                             </span>
                             <p className="text-xs text-neutral-600 dark:text-neutral-400 dark:text-neutral-500 italic">
-                              "<ExpandableText text={String(remarksText)} maxLength={100} />"
+                              "<ExpandableText text={formatLedgerRemarksDisplay(remarksText)} maxLength={100} />"
                             </p>
                           </div>
                         );
