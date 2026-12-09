@@ -599,7 +599,7 @@ export function LabReportsManagementPage() {
           {canCreate && (
             <Button
               className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold cursor-pointer"
-              onClick={() => { setCreateForm({ test_order_id: '', summary: '', remarks: '' }); setShowCreateModal(true); }}
+              onClick={() => { setCreateForm({ test_order_id: '', test_result_id: '', summary: '', remarks: '' }); setShowCreateModal(true); }}
               aria-label="Create new report"
             >
               <FilePlus size={15} className="mr-2" />{t('labReportsManagementPage.createReport', 'Create Report')}
