@@ -40,11 +40,13 @@ export function isPlaceholderPatientLabel(name?: string | null): boolean {
 export function formatCleanDoctorDisplayName(raw?: string | null): string {
   const val = String(raw || '').replace(/\s+/g, ' ').trim();
   if (!val || val === '—' || val === '-') return '';
-  const lower = val.toLowerCase();
-  if (lower === 'physician' || lower === 'dr. physician' || lower === 'attending physician') {
+  const stripped = val.replace(/^(?:dr(?:\.\s*|\s+))+/i, '').trim();
+  if (!stripped) return '';
+  const lower = stripped.toLowerCase();
+  if (lower === 'physician' || lower === 'attending physician') {
     return '';
   }
-  return /^dr\.?\s/i.test(val) ? val : `Dr. ${val}`;
+  return `Dr. ${stripped}`;
 }
 
 export function extractPatientNameFromAlertMessage(message?: string | null): string {
@@ -289,4 +291,21 @@ export function resolveEmergencyAlertDoctorName({
   }
 
   return extractDoctorNameFromAlertMessage(alert.message);
+}
+
+/**
+ * Filters records (clinical updates or emergency alerts) to only those belonging to
+ * patients currently assigned to the active nurse. Checks patient membership rather than
+ * `nurse_id` so multiple nurses assigned to the same patient share visibility cleanly.
+ */
+export function filterRecordsByAssignedPatients<
+  T extends { patient_id?: number | string | null }
+>(records: T[], assignedPatientIds: Set<number>): T[] {
+  if (!Array.isArray(records) || !assignedPatientIds || assignedPatientIds.size === 0) {
+    return [];
+  }
+  return records.filter((record) => {
+    const pid = Number(record?.patient_id);
+    return Number.isFinite(pid) && pid > 0 && assignedPatientIds.has(pid);
+  });
 }

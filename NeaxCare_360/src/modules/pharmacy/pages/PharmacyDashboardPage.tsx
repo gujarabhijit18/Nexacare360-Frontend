@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, Calendar, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AppTheme } from '@/theme/AppTheme';
 import { AppThemeProvider } from '@/theme/AppThemeProvider';
@@ -72,6 +72,7 @@ export function PharmacyDashboardPage() {
   const [directApiInvoices, setDirectApiInvoices] = useState<any[]>([]);
   const [lowStockApiTotal, setLowStockApiTotal] = useState<number | null>(null);
   const [timeFilter, setTimeFilter] = useState<'today' | '7_days' | 'month' | 'overall' | 'custom'>('overall');
+  const [lastPresetFilter, setLastPresetFilter] = useState<'today' | '7_days' | 'month' | 'overall'>('overall');
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -446,7 +447,10 @@ export function PharmacyDashboardPage() {
       return sourceAlerts.map((it: any) => {
         const medId = it.medicine_id || it.item_id || it.id;
         const matchedMed = medicines.find(m => String(m.id) === String(medId) || String(m.dbId) === String(medId));
-        const name = it.name || it.item_name || it.medicine_name || matchedMed?.name || 'Medicine';
+        const name =
+          String(it.name || it.item_name || it.medicine_name || matchedMed?.name || 'Medicine')
+            .replace(/\s+/g, ' ')
+            .trim() || 'Medicine';
         const rawSku = it.sku || it.barcode || it.batch_number || matchedMed?.barcode || matchedMed?.batchNumber;
         const batchNumber = (rawSku && rawSku !== '-' && rawSku !== '—') ? rawSku : `MED-${medId || '001'}`;
         const expStr = it.expiry_date || it.expiryDate || matchedMed?.expiryDate || null;
@@ -494,7 +498,7 @@ export function PharmacyDashboardPage() {
           const batchNumber = (rawBatch && rawBatch !== '-' && rawBatch !== '—') ? rawBatch : `MED-${m.id}`;
           return {
             id: m.id,
-            name: m.name,
+            name: String(m.name || 'Medicine').replace(/\s+/g, ' ').trim() || 'Medicine',
             batchNumber,
             expiryDate: m.expiryDate || 'N/A',
             isExpired,
@@ -1033,20 +1037,40 @@ export function PharmacyDashboardPage() {
             </label>
             <select
               id="pharmacy-dashboard-time-filter"
-              value={timeFilter}
+              value={timeFilter === 'custom' ? '' : timeFilter}
               onChange={(e) => {
-                const val = e.target.value as 'today' | '7_days' | 'month' | 'overall' | 'custom';
+                const val = e.target.value as 'today' | '7_days' | 'month' | 'overall';
+                if (!val) return;
+                setLastPresetFilter(val);
                 setTimeFilter(val);
               }}
               className="bg-transparent text-xs font-bold text-neutral-900 dark:text-neutral-100 outline-none cursor-pointer"
             >
+              <option value="" disabled hidden>
+                {t('pharmacyDashboard.selectFilter', 'Select Filter')}
+              </option>
               <option value="today">{t('pharmacyDashboard.periods.today', 'Today')}</option>
               <option value="7_days">{t('pharmacyDashboard.periods.sevenDays', 'Last 7 Days')}</option>
               <option value="month">{t('pharmacyDashboard.periods.month', 'This Month')}</option>
               <option value="overall">{t('pharmacyDashboard.periods.overall', 'Overall')}</option>
-              <option value="custom">{t('pharmacyDashboard.periods.custom', 'Custom Range')}</option>
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTimeFilter((prev) => (prev === 'custom' ? lastPresetFilter : 'custom'));
+            }}
+            aria-pressed={timeFilter === 'custom'}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border shadow-2xs transition-all cursor-pointer ${
+              timeFilter === 'custom'
+                ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700'
+                : 'bg-neutral-50 dark:bg-white/5 border-neutral-200/90 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/10'
+            }`}
+          >
+            <Calendar size={14} className={timeFilter === 'custom' ? 'text-white shrink-0' : 'text-indigo-600 dark:text-indigo-400 shrink-0'} />
+            <span>{t('pharmacyDashboard.periods.custom', 'Custom Range')}</span>
+          </button>
 
           {timeFilter === 'custom' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -1093,9 +1117,9 @@ export function PharmacyDashboardPage() {
 
       {/* Expiry and Stock Alert Banner */}
       {(expiredCount > 0 || lowStockCount > 0 || expiredList.length > 0 || lowStockItemsList.length > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {(expiredCount > 0 || expiredList.length > 0) && (
-            <div className="rounded-2xl border border-rose-200 dark:border-rose-500/20 bg-rose-50/60 dark:bg-rose-500/10 p-4 space-y-3 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-rose-200 dark:border-rose-500/20 bg-rose-50/60 dark:bg-rose-500/10 p-4 space-y-3 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400 font-bold text-xs uppercase tracking-wider">
                   <AlertTriangle size={16} className="shrink-0" />
@@ -1109,15 +1133,15 @@ export function PharmacyDashboardPage() {
                 {expiredList.map((m: any) => (
                   <div
                     key={m.id}
-                    className="flex justify-between items-center gap-3 bg-white dark:bg-[#0b0f19] hover:bg-rose-50 dark:hover:bg-rose-500/20 px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/20 shadow-2xs transition-all"
+                    className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 bg-white dark:bg-[#0b0f19] hover:bg-rose-50 dark:hover:bg-rose-500/20 px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/20 shadow-2xs transition-all"
                   >
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-bold text-neutral-900 dark:text-white break-words">{m.name}</span>
-                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono break-all">SKU/Batch: {m.batchNumber}</span>
+                    <div className="flex flex-col flex-1 min-w-[160px]">
+                      <span className="font-bold text-neutral-900 dark:text-white leading-snug break-words">{m.name}</span>
+                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono break-words">SKU/Batch: {m.batchNumber}</span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.isExpired
+                        className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border whitespace-nowrap ${m.isExpired
                           ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/40'
                           : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
                           }`}
@@ -1132,7 +1156,7 @@ export function PharmacyDashboardPage() {
           )}
 
           {(lowStockCount > 0 || lowStockItemsList.length > 0) && (
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/60 dark:bg-amber-500/10 p-4 space-y-3 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/60 dark:bg-amber-500/10 p-4 space-y-3 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-xs uppercase tracking-wider">
                   <AlertTriangle size={16} className="shrink-0" />
@@ -1146,14 +1170,14 @@ export function PharmacyDashboardPage() {
                 {lowStockItemsList.map((m: any) => (
                   <div
                     key={m.id}
-                    className="flex justify-between items-center gap-3 bg-white dark:bg-[#0b0f19] hover:bg-amber-50 dark:hover:bg-amber-500/20 px-3.5 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/20 shadow-2xs transition-all"
+                    className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 bg-white dark:bg-[#0b0f19] hover:bg-amber-50 dark:hover:bg-amber-500/20 px-3.5 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/20 shadow-2xs transition-all"
                   >
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-bold text-neutral-900 dark:text-white break-words">{m.name}</span>
-                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono break-all">SKU: {m.sku}</span>
+                    <div className="flex flex-col flex-1 min-w-[160px]">
+                      <span className="font-bold text-neutral-900 dark:text-white leading-snug break-words">{m.name}</span>
+                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono break-words">SKU: {m.sku}</span>
                     </div>
                     <span
-                      className={`shrink-0 text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.isOutOfStock
+                      className={`shrink-0 whitespace-nowrap text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.isOutOfStock
                         ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/40'
                         : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
                         }`}
