@@ -450,6 +450,7 @@
     },
     "actions": {
       "addPatient": "मरीज जोड़ें",
+      "scanPatient": "मरीज स्कैन करें",
       "template": "टेम्पलेट",
       "bulkUpload": "बल्क अपलोड",
       "export": "निर्यात",
@@ -470,10 +471,17 @@
       "actions": "क्रियाएँ",
       "toggleStatusTitle": "स्थिति बदलने के लिए क्लिक करें",
       "viewDetails": "विवरण देखें",
+      "viewBarcode": "बारकोड कार्ड देखें",
       "editRecord": "रिकॉर्ड संपादित करें",
       "deleteRecord": "रिकॉर्ड हटाएँ"
     },
     "loading": "मरीजों की सूची लोड हो रही है...",
+    "barcode": {
+      "cardTitle": "मरीज बारकोड कार्ड",
+      "createdTitle": "मरीज सफलतापूर्वक पंजीकृत",
+      "createdDescription": "इस मरीज आईडी से यूनिक Code 128 बारकोड और QR कोड बनाया गया है। पहचान कार्ड प्रिंट या डाउनलोड करें।",
+      "scanTitle": "मरीज बारकोड स्कैन करें"
+    },
     "export": {
       "title": "मरीज निर्यात करें",
       "format": "प्रारूप",
@@ -493,6 +501,7 @@
       "back": "वापस",
       "edit": "संपादित करें",
       "delete": "हटाएँ",
+      "viewBarcode": "बारकोड कार्ड देखें",
       "sections": {
         "personalInfo": "व्यक्तिगत जानकारी",
         "contact": "संपर्क",
