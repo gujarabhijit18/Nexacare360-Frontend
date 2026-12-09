@@ -7,7 +7,7 @@ import {
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye, Printer,
-  Bed, LogOut, Stethoscope, UserPlus, X,
+  Bed, LogOut, Stethoscope, UserPlus, X, ScanBarcode, Barcode,
 } from 'lucide-react';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { AppTheme } from '@/theme/AppTheme';
@@ -101,6 +101,15 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
+import { PatientBarcodeCard } from '@/components/patients/PatientBarcodeCard';
+import { PatientBarcodeCardDialog } from '@/components/patients/PatientBarcodeCardDialog';
+import { PatientBarcodeScanDialog } from '@/components/patients/PatientBarcodeScanDialog';
+import {
+  DEFAULT_HOSPITAL_NAME,
+  encodePatientBarcodeValue,
+  isTempOrUnsavedPatientId,
+  resolveInternalPatientId,
+} from '@/utils/patientBarcode';
 
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
@@ -1538,6 +1547,11 @@ export function PatientsPage() {
     blood_pressure?: string;
   }) | null>(null);
   const [printingPatientPdf, setPrintingPatientPdf] = useState(false);
+  const [barcodeCardPatient, setBarcodeCardPatient] = useState<PatientApi | null>(null);
+  const [barcodeCardFromCreate, setBarcodeCardFromCreate] = useState(false);
+  const [scanPatientOpen, setScanPatientOpen] = useState(false);
+  const ignoreSheetCloseUntilRef = useRef(0);
+  const openDrawerFromScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const documentInputRef = useRef<HTMLInputElement>(null);
 
@@ -2820,7 +2834,7 @@ export function PatientsPage() {
         const res = await createPatientApi(payload);
         const patient = normalizePatientRecord(res?.data ?? res);
         if (res?.success !== false && patient) {
-          setPatientPrintPending({
+          const registeredPatient: PatientApi = {
             ...patient,
             first_name: firstName,
             last_name: lastName,
@@ -2842,9 +2856,13 @@ export function PatientsPage() {
             diagnosis,
             preferred_language: preferredLanguage,
             status: patientStatus || patient.status,
-            weight,
-            blood_pressure: bloodPressure,
-          });
+          };
+          if (!isTempOrUnsavedPatientId(registeredPatient.id) && encodePatientBarcodeValue(registeredPatient)) {
+            setBarcodeCardFromCreate(true);
+            setBarcodeCardPatient(registeredPatient);
+          } else {
+            showToast(res?.message ?? 'Patient registered successfully. A Patient ID was not returned, so a barcode was not generated.', 'success');
+          }
         } else {
           showToast(res?.message ?? 'Patient registered successfully', 'success');
         }
@@ -3187,10 +3205,11 @@ export function PatientsPage() {
     return items;
   };
 
-  const openPatientDrawer = async (id: number) => {
+  const openPatientDrawer = async (id: number, seedPatient?: PatientApi | null) => {
+    const seeded = seedPatient ? normalizePatientRecord(seedPatient) : null;
     setSelectedPatientId(id);
     setDrawerLoading(true);
-    setPatientDetail(null);
+    setPatientDetail(seeded);
     setHistory([]);
     setDocuments([]);
     setFamilyMembers([]);
@@ -3222,6 +3241,8 @@ export function PatientsPage() {
       if (detailRes) {
         const detail = normalizePatientRecord(detailRes.data ?? detailRes);
         if (detail) setPatientDetail(detail);
+      } else if (!seeded) {
+        showToast('Unable to load this patient\'s details.', 'error');
       }
       setHistory(await resolveVisitHistory(id, historyRes));
       const docsData: any = docsRes?.data ?? docsRes;
@@ -3237,7 +3258,7 @@ export function PatientsPage() {
       setFamilyMembers(Array.isArray(family) ? family : []);
     } catch (err) {
       showApiError(err);
-      setSelectedPatientId(null);
+      if (!seeded) setSelectedPatientId(null);
     } finally {
       setDrawerLoading(false);
     }
@@ -3373,7 +3394,10 @@ export function PatientsPage() {
   };
 
   const selectedPatient =
-    patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
+    patientDetail
+    ?? patients.find((p) => String(p.id) === String(selectedPatientId))
+    ?? allPatients.find((p) => String(p.id) === String(selectedPatientId))
+    ?? null;
 
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
   const isNurseView = isNurseRoleUser(currentUser, activeRole);
@@ -3512,6 +3536,13 @@ export function PatientsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+          <Button
+            onClick={() => setScanPatientOpen(true)}
+            variant="outline"
+            className="h-9 border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-semibold text-xs px-3 sm:px-4 rounded-xl whitespace-nowrap"
+          >
+            <ScanBarcode size={14} className="mr-1 shrink-0" /> {t('patientsPage.actions.scanPatient')}
+          </Button>
           {!isNurseView && (
             <Button
               onClick={openAddModal}
@@ -4023,7 +4054,40 @@ export function PatientsPage() {
         </DialogContent>
       </Dialog>
 
+      <PatientBarcodeCardDialog
+        open={barcodeCardPatient !== null}
+        patient={barcodeCardPatient}
+        hospitalName={currentUser?.hospitalName || DEFAULT_HOSPITAL_NAME}
+        title={barcodeCardFromCreate ? t('patientsPage.barcode.createdTitle') : t('patientsPage.barcode.cardTitle')}
+        description={barcodeCardFromCreate ? t('patientsPage.barcode.createdDescription') : undefined}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBarcodeCardPatient(null);
+            setBarcodeCardFromCreate(false);
+          }
+        }}
+      />
 
+      <PatientBarcodeScanDialog
+        open={scanPatientOpen}
+        localPatients={[...patients, ...allPatients]}
+        onOpenChange={setScanPatientOpen}
+        onPatientFound={(patient) => {
+          const internalId = resolveInternalPatientId(patient as PatientApi & Record<string, unknown>);
+          if (internalId == null) {
+            showToast('Patient found, but the record has no internal ID so details cannot be opened.', 'error');
+            return;
+          }
+          if (openDrawerFromScanTimerRef.current != null) {
+            window.clearTimeout(openDrawerFromScanTimerRef.current);
+          }
+          ignoreSheetCloseUntilRef.current = Date.now() + 500;
+          openDrawerFromScanTimerRef.current = setTimeout(() => {
+            ignoreSheetCloseUntilRef.current = Date.now() + 400;
+            void openPatientDrawer(internalId, patient);
+          }, 220);
+        }}
+      />
 
       {offlineCacheNotice && (
         <OfflineCachedDataNotice
@@ -4123,6 +4187,24 @@ export function PatientsPage() {
                             title="View Details"
                             size={14}
                           />
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const p = patients.find((x) => x.id === numericId)
+                                || allPatients.find((x) => x.id === numericId);
+                              if (p) {
+                                setBarcodeCardFromCreate(false);
+                                setBarcodeCardPatient(p);
+                              } else {
+                                void openPatientDrawer(numericId);
+                              }
+                            }}
+                            className="shrink-0 p-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/10 transition-all cursor-pointer"
+                            title={t('patientsPage.table.viewBarcode')}
+                          >
+                            <Barcode size={13} />
+                          </button>
                           {!isNurseView && (
                             <>
                               <button
@@ -4192,7 +4274,9 @@ export function PatientsPage() {
 
       <Sheet open={selectedPatientId != null} onOpenChange={(open) => {
         if (!open) {
+          if (Date.now() < ignoreSheetCloseUntilRef.current) return;
           setSelectedPatientId(null);
+          setPatientDetail(null);
           setShowVisitHistoryPopup(false);
         }
       }}>
@@ -4237,6 +4321,19 @@ export function PatientsPage() {
                   <span className="sm:hidden">{showAppointmentsView ? t('patientsPage.drawer.back') : t('patientsPage.drawer.appts')}</span>
                 </Button>
               )}
+              {selectedPatient && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setBarcodeCardFromCreate(false);
+                    setBarcodeCardPatient(selectedPatient);
+                  }}
+                  className="border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-xs"
+                >
+                  <Barcode size={12} className="mr-1 shrink-0" /> {t('patientsPage.drawer.viewBarcode')}
+                </Button>
+              )}
               {selectedPatient && !isNurseView && (
                 <>
                   <Button
@@ -4267,6 +4364,12 @@ export function PatientsPage() {
                 <Loader2 className="animate-spin" size={20} />
                 <span className="text-sm">{t('patientsPage.drawer.loadingProfile')}</span>
               </div>
+            )}
+
+            {!drawerLoading && !selectedPatient && (
+              <p className="text-sm text-rose-600 dark:text-rose-400 py-8 text-center">
+                Patient details could not be displayed. Try scanning again or open the patient from the list.
+              </p>
             )}
 
             {!drawerLoading && selectedPatient && !showAppointmentsView && (
@@ -4305,6 +4408,18 @@ export function PatientsPage() {
                     </div>
                   </div>
                 </div>
+
+                {encodePatientBarcodeValue(selectedPatient) && (
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
+                      {t('patientsPage.barcode.cardTitle')}
+                    </p>
+                    <PatientBarcodeCard
+                      patient={selectedPatient}
+                      hospitalName={currentUser?.hospitalName || DEFAULT_HOSPITAL_NAME}
+                    />
+                  </div>
+                )}
 
                 {/* Personal Info */}
                 <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider pt-1">{t('patientsPage.drawer.sections.personalInfo')}</p>

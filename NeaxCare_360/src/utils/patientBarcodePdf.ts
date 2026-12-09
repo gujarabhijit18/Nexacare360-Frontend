@@ -1,4 +1,4 @@
-import type { Patient } from '../api/api';
+import type { Patient } from '@/api/api';
 import {
   DEFAULT_HOSPITAL_NAME,
   encodePatientBarcodeValue,
@@ -7,7 +7,7 @@ import {
   generateQrCodeDataUrl,
   getPatientDisplayName,
   getPatientSafeIdentifier,
-} from './patientBarcode';
+} from '@/utils/patientBarcode';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
