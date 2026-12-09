@@ -4096,7 +4096,7 @@ export function PatientsPage() {
         {!loading && (
           <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
             <div className="min-w-0 w-full overflow-x-auto">
-              <AISmartTable
+              <AISmartTable<(typeof tableData)[number]>
                 title=""
                 columns={[
                   { key: 'srNo', label: t('patientsPage.table.srNo') },
