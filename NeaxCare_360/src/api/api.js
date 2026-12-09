@@ -1207,7 +1207,7 @@ export const searchPatientsApi = async (params = {}) => {
 
 export const filterPatientsApi = async (params = {}) => {
   const cleanParams = {};
-  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size"];
+  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size", "doctor_id"];
   Object.keys(params).forEach((key) => {
     if (!allowedKeys.includes(key)) return;
     const val = params[key];
