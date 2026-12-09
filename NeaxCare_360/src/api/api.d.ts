@@ -135,6 +135,9 @@ export interface Patient {
   status: PatientStatus | string;
   bed_allocation?: PatientBedAllocation | string | null;
   condition_status?: string | null;
+  patient_status?: string | null;
+  assignment_status?: string | null;
+  assignment_notes?: string | null;
   guardian_patient_id?: number | null;
   relationship_to_guardian?: string | null;
   bed_history?: PatientBedHistoryItem[];
@@ -2134,6 +2137,7 @@ export interface LabSample {
   collected_by: number;
   status: string;
   volume?: string;
+  vial_condition?: string | null;
   notes: string;
   created_at: string;
 }
@@ -2498,6 +2502,11 @@ export declare const listNursePatientLabTestsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const getNursePatientProfileApi: (
+  nurseId: number | string,
+  patientId: number | string
+) => Promise<ApiResponse<Patient>>;
+
 export interface ApiNurseTask {
   id: number;
   title: string;
@@ -2634,6 +2643,7 @@ export interface NurseAttendanceResponse {
   attendance_date: string;
   check_in_time: string | null;
   check_out_time: string | null;
+  total_work_hours?: string | null;
   status: string;
   notes: string | null;
   created_at: string;

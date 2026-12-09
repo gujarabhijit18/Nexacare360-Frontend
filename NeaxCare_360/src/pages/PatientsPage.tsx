@@ -63,6 +63,7 @@ import {
   downloadPatientsBulkTemplateApi,
   extractPatientRecord,
   listNursePatientsApi,
+  getNursePatientProfileApi,
   listNursesApi,
   getPendingAdmissionsApi,
   parseNurseId,
@@ -583,6 +584,10 @@ function normalizePatientRecord(raw: any): PatientApi | null {
     ...patient,
     id: resolvedId,
     status: normalizePatientStatusValue(patient.status ?? patient.assignment_status ?? 'active'),
+    condition_status: patient.condition_status ?? patient.patient_status ?? undefined,
+    patient_status: patient.patient_status ?? undefined,
+    assignment_status: patient.assignment_status ?? undefined,
+    assignment_notes: patient.assignment_notes ?? undefined,
     bed_history: bedHistory,
   };
 }
@@ -3187,6 +3192,32 @@ export function PatientsPage() {
     return items;
   };
 
+  const resolveActiveNurseIdForProfile = async (): Promise<number | null> => {
+    const currentUid = currentUser?.id ?? null;
+    if (
+      resolvedNurseIdRef.current &&
+      resolvedNurseIdRef.current.userId === currentUid &&
+      resolvedNurseIdRef.current.nurseId > 0
+    ) {
+      return resolvedNurseIdRef.current.nurseId;
+    }
+    const nurseId = await resolveLoggedInNurseId(currentUser);
+    if (nurseId) {
+      resolvedNurseIdRef.current = { userId: currentUid, nurseId };
+    }
+    return nurseId;
+  };
+
+  const fetchPatientProfileForDrawer = async (id: number) => {
+    if (isNurseRoleUser(currentUser, activeRole)) {
+      const nurseId = await resolveActiveNurseIdForProfile();
+      if (nurseId) {
+        return getNursePatientProfileApi(nurseId, id);
+      }
+    }
+    return getPatientByIdApi(id);
+  };
+
   const openPatientDrawer = async (id: number) => {
     setSelectedPatientId(id);
     setDrawerLoading(true);
@@ -3201,7 +3232,7 @@ export function PatientsPage() {
     setFamilyRelationship('Spouse');
     try {
       const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
-        getPatientByIdApi(id).catch((err) => {
+        fetchPatientProfileForDrawer(id).catch((err) => {
           console.error('Failed to load patient detail', err);
           return null;
         }),
@@ -3245,7 +3276,7 @@ export function PatientsPage() {
 
   const refreshDrawerData = async (id: number) => {
     const [detailRes, docsRes, familyRes, historyRes] = await Promise.all([
-      getPatientByIdApi(id).catch((err) => {
+      fetchPatientProfileForDrawer(id).catch((err) => {
         console.error('Failed to refresh patient detail', err);
         return null;
       }),
@@ -3262,7 +3293,10 @@ export function PatientsPage() {
         return null;
       }),
     ]);
-    if (detailRes?.data) setPatientDetail(detailRes.data);
+    if (detailRes) {
+      const detail = normalizePatientRecord(detailRes.data ?? detailRes);
+      if (detail) setPatientDetail(detail);
+    }
     const docsData: any = docsRes?.data ?? docsRes;
     const docsList = Array.isArray(docsData)
       ? docsData
@@ -3372,8 +3406,19 @@ export function PatientsPage() {
     }
   };
 
-  const selectedPatient =
-    patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
+  const selectedPatientListRow = patients.find((p) => p.id === selectedPatientId) ?? null;
+  const selectedPatient = patientDetail
+    ? {
+        ...(selectedPatientListRow || {}),
+        ...patientDetail,
+        preferred_language: patientDetail.preferred_language ?? selectedPatientListRow?.preferred_language,
+        bed_allocation: patientDetail.bed_allocation ?? selectedPatientListRow?.bed_allocation,
+        bed_history:
+          Array.isArray(patientDetail.bed_history) && patientDetail.bed_history.length > 0
+            ? patientDetail.bed_history
+            : selectedPatientListRow?.bed_history,
+      }
+    : selectedPatientListRow;
 
   const isDoctorView = isDoctorRoleUser(currentUser, activeRole);
   const isNurseView = isNurseRoleUser(currentUser, activeRole);
@@ -4374,6 +4419,19 @@ export function PatientsPage() {
                       </span>
                     }
                   />
+                  {isNurseView && selectedPatient.assignment_status && (
+                    <DetailViewField
+                      label={t('patientsPage.drawer.fields.assignmentStatus', 'Assignment Status')}
+                      value={selectedPatient.assignment_status}
+                    />
+                  )}
+                  {isNurseView && selectedPatient.assignment_notes && (
+                    <DetailViewField
+                      label={t('patientsPage.drawer.fields.assignmentNotes', 'Assignment Notes')}
+                      value={selectedPatient.assignment_notes}
+                      fullWidth
+                    />
+                  )}
                 </DetailViewGrid>
 
                 {hasActiveBedAllocation(selectedPatient) && (

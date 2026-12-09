@@ -6413,115 +6413,18 @@ export function PharmacyInventoryPage() {
                           <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
                         </div>
                       </div>
-                      {(() => {
-                        const itemId = viewTxData.item_id || viewTxData.itemId;
-                        const foundItem = inventoryItems.find((i: any) => String(i.id) === String(itemId));
-                        const foundMed = medicines.find((m: any) => String(m.id) === String(itemId));
-                        const foundTx = transactions.find((t: any) => String(t.id) === String(viewTxData.id) || String(t.item_id) === String(itemId));
 
-                        const resolvedItemName =
-                          (viewTxData.item_name && viewTxData.item_name !== 'N/A' && viewTxData.item_name) ||
-                          (viewTxData.itemName && viewTxData.itemName !== 'N/A' && viewTxData.itemName) ||
-                          (viewTxData.item && typeof viewTxData.item === 'object' && viewTxData.item.name) ||
-                          foundItem?.name ||
-                          foundMed?.name ||
-                          foundTx?.item_name ||
-                          (itemId ? `Item #${itemId}` : 'Unassigned Item');
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
+                          <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                        </div>
+                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
+                          <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                        </div>
+                      </div>
 
-                        const resolvedWarehouse = (() => {
-                          const wId = viewTxData.warehouse_id || viewTxData.warehouseId;
-                          const targetWhId = viewTxData.target_warehouse_id || viewTxData.targetWarehouseId;
-
-                          const getWarehouseTitle = (id: any) => {
-                            if (!id && id !== 0) return '';
-                            const found = warehouses.find((w: any) => String(w.id) === String(id));
-                            if (found?.name) return found.name;
-                            return `Warehouse #${id}`;
-                          };
-
-                          const foundTxWh = transactions.find((t: any) => String(t.id) === String(viewTxData.id) || String(t.warehouse_id) === String(wId));
-
-                          let sourceName =
-                            (viewTxData.warehouse_name && viewTxData.warehouse_name !== 'N/A' && viewTxData.warehouse_name) ||
-                            (viewTxData.warehouseName && viewTxData.warehouseName !== 'N/A' && viewTxData.warehouseName) ||
-                            (viewTxData.warehouse && typeof viewTxData.warehouse === 'object' && viewTxData.warehouse.name) ||
-                            foundTxWh?.warehouse_name ||
-                            getWarehouseTitle(wId) ||
-                            '—';
-
-                          let display = sourceName;
-                          if (viewTxData.transaction_type === 'TRANSFER' && targetWhId) {
-                            const targetName = getWarehouseTitle(targetWhId);
-                            display = `${sourceName} → ${targetName}`;
-                          }
-
-                          const foundWh = warehouses.find((w: any) => String(w.id) === String(wId));
-                          return {
-                            name: display,
-                            id: wId,
-                            code: foundWh?.code,
-                          };
-                        })();
-
-                        return (
-                          <>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item Name</span>
-                                <span className="font-bold text-neutral-900 dark:text-white text-xs block leading-snug break-words" title={resolvedItemName}>
-                                  {resolvedItemName}
-                                </span>
-                                {itemId && (
-                                  <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {itemId}</span>
-                                )}
-                              </div>
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
-                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">{viewTxData.quantity}</span>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
-                                <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
-                              </div>
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
-                                <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
-                                <span className="font-mono font-bold text-neutral-800 dark:text-neutral-200 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
-                              </div>
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
-                                <span className="font-mono font-bold text-purple-700 dark:text-purple-300 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Name</span>
-                                <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs block leading-snug break-words" title={resolvedWarehouse.name}>
-                                  {resolvedWarehouse.name}
-                                </span>
-                                {resolvedWarehouse.id && (
-                                  <span className="text-[10px] text-neutral-400 font-mono block">
-                                    Warehouse ID: {resolvedWarehouse.id}{resolvedWarehouse.code ? ` • ${resolvedWarehouse.code}` : ''}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
-                                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
-                                <span className="font-semibold text-neutral-800 dark:text-neutral-200 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
-                              </div>
-                            </div>
-                          </>
-                        );
-                      })()}
                       <div className="grid grid-cols-2 gap-3">
                         <div className="p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/10 space-y-1">
                           <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Name</span>

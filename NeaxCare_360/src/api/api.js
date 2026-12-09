@@ -5530,10 +5530,17 @@ export const getLabSampleByIdApi = async (id) => {
 
 export const updateLabSampleApi = async (id, payload) => {
   const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
-  const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
-  // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
-  delete cleanPayload.status;
-  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
+  const cleanPayload = {};
+  if (typeof payload === "object" && payload !== null) {
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined) {
+        cleanPayload[key] = value;
+      }
+    });
+  }
+  const result = await handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
+  clearApiCache("/lab");
+  return result;
 };
 
 export const deleteLabSampleApi = async (id) =>
@@ -6066,6 +6073,35 @@ export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {
     const nId = parseNurseId(nurseId);
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
     return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, { params });
+  });
+
+// GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/profile (Swagger: Get Nurse Patient Profile)
+export const getNursePatientProfileApi = async (nurseId, patientId) =>
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    const parsedPatientId = Number(
+      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
+    );
+    if (!Number.isInteger(parsedPatientId) || parsedPatientId <= 0) {
+      throw new Error("A valid patient ID is required.");
+    }
+    const requestConfig = { headers: { "Cache-Control": "no-cache" } };
+    try {
+      return await api.get(`/nurses/${nId}/patients/${parsedPatientId}/profile`, requestConfig);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients/${parsedPatientId}/profile`, requestConfig);
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
   });
 
 
@@ -7644,7 +7680,10 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params: queryParams });
+        const res = await api.get(url, {
+          params: queryParams,
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
@@ -7652,7 +7691,7 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
         }
       }
     }
-    return { data: { items: [], total_medicines: 0, expired_medicines: 0, expiring_30_days: 0, expiring_60_days: 0, expiring_90_days: 0 } };
+    return null;
   });
 };
 

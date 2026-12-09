@@ -17,6 +17,7 @@
     "test:stock-transaction": "node --test scripts/test-stock-transaction-payload.mjs",
     "test:pharmacy-sales-report": "node --test scripts/test-pharmacy-sales-report.mjs",
     "test:pharmacy-inventory-mix": "node --test scripts/test-pharmacy-inventory-mix.mjs",
+    "test:pharmacy-expiry": "node --test scripts/test-pharmacy-expiry.mjs",
     "test:nurse-identity": "node --test scripts/test-nurse-identity.mjs",
     "test:nurse-tasks": "node --test scripts/test-nurse-tasks.mjs",
     "test:nurse-lab-status": "node --test scripts/test-nurse-lab-status.mjs",
