@@ -4096,7 +4096,7 @@ export function PatientsPage() {
         {!loading && (
           <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
             <div className="min-w-0 w-full overflow-x-auto">
-              <AISmartTable
+              <AISmartTable<(typeof tableData)[number]>
                 title=""
                 columns={[
                   { key: 'srNo', label: t('patientsPage.table.srNo') },
@@ -4134,7 +4134,7 @@ export function PatientsPage() {
                         {
                           key: 'admissionStatus',
                           label: t('patientsPage.table.admissionStatus', 'Admission Status'),
-                          render: (r: Record<string, unknown>) => {
+                          render: (r) => {
                             const admStatus = String(r.admissionStatus || 'Not Admitted');
                             return (
                               <span
@@ -4150,7 +4150,7 @@ export function PatientsPage() {
                         {
                           key: 'room',
                           label: t('patientsPage.table.city'),
-                          render: (r: Record<string, unknown>) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                          render: (r) => <ExpandableText text={String(r.room)} maxLength={20} />,
                         },
                       ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
