@@ -4755,7 +4755,7 @@ const DischargeClearancesPage: React.FC = () => {
                     </div>
                     <div className="space-y-2 text-sm bg-white dark:bg-neutral-900 p-3 rounded">
                       <div className="flex justify-between">
-                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.gatePassNoLabel', 'Gate Pass #:')}</span>
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.gatePassNoLabel', 'Gate Pass:')}</span>
                         <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {gatePass.gate_pass_number}
                         </span>
