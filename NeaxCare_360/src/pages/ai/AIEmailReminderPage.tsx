@@ -190,6 +190,37 @@ function appointmentTime(appt?: any) {
   return appt?.appointment_time || appt?.time || 'the scheduled time';
 }
 
+function templateVariableInputType(key: string): 'text' | 'date' | 'time' {
+  const k = key.trim().toLowerCase();
+  if (k === 'date' || k.endsWith('_date')) return 'date';
+  if (k === 'time' || k.endsWith('_time')) return 'time';
+  return 'text';
+}
+
+function formatTemplateDateValue(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatTemplateTimeValue(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date();
+  date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatTemplateVariableValue(key: string, value: string) {
+  const type = templateVariableInputType(key);
+  if (type === 'date') return formatTemplateDateValue(value);
+  if (type === 'time') return formatTemplateTimeValue(value);
+  return value;
+}
+
 function stripHtml(html?: string | null) {
   if (!html) return '';
   return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -562,7 +593,7 @@ export function AIEmailReminderPage() {
     try {
       const varsObj: Record<string, string> = { clinic: fromName };
       tplVariables.forEach((item) => {
-        if (item.key.trim()) varsObj[item.key.trim()] = item.value;
+        if (item.key.trim()) varsObj[item.key.trim()] = formatTemplateVariableValue(item.key, item.value);
       });
       const res = await sendTemplateEmailApi({
         patient_ids: tplPatientIds.map(Number),
@@ -936,7 +967,9 @@ export function AIEmailReminderPage() {
                       </button>
                     </div>
                     <div className="space-y-2">
-                      {tplVariables.map((v, idx) => (
+                      {tplVariables.map((v, idx) => {
+                        const valueType = templateVariableInputType(v.key);
+                        return (
                         <div key={idx} className="flex gap-2 items-center min-w-0">
                           <input
                             type="text"
@@ -946,9 +979,15 @@ export function AIEmailReminderPage() {
                             onChange={(e) => updateVariable(idx, 'key', e.target.value)}
                           />
                           <input
-                            type="text"
+                            type={valueType}
                             className="flex-1 min-w-0 rounded-lg bg-neutral-50 border border-neutral-200 px-2 py-1.5 focus:ring-1 focus:ring-indigo-500"
-                            placeholder="Value"
+                            placeholder={
+                              valueType === 'date'
+                                ? 'DD MMM YYYY'
+                                : valueType === 'time'
+                                  ? 'HH:MM AM/PM'
+                                  : 'Value'
+                            }
                             value={v.value}
                             onChange={(e) => updateVariable(idx, 'value', e.target.value)}
                           />
@@ -961,7 +1000,8 @@ export function AIEmailReminderPage() {
                             <Trash2 size={12} />
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="flex justify-end mt-auto pt-4 border-t border-neutral-100">

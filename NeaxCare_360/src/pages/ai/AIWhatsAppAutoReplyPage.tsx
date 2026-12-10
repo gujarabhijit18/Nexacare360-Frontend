@@ -58,6 +58,37 @@ import {
   EmptyDataState 
 } from '@/shared/performance';
 
+function templateVariableInputType(key: string): 'text' | 'date' | 'time' {
+  const k = key.trim().toLowerCase();
+  if (k === 'date' || k.endsWith('_date')) return 'date';
+  if (k === 'time' || k.endsWith('_time')) return 'time';
+  return 'text';
+}
+
+function formatTemplateDateValue(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatTemplateTimeValue(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date();
+  date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function formatTemplateVariableValue(key: string, value: string) {
+  const type = templateVariableInputType(key);
+  if (type === 'date') return formatTemplateDateValue(value);
+  if (type === 'time') return formatTemplateTimeValue(value);
+  return value;
+}
+
 
 export function AIWhatsAppAutoReplyPage() {
   const { theme } = useApp();
@@ -365,7 +396,7 @@ export function AIWhatsAppAutoReplyPage() {
     try {
       const varsObj: Record<string, string> = {};
       tplVariables.forEach((item) => {
-        if (item.key.trim()) varsObj[item.key.trim()] = item.value;
+        if (item.key.trim()) varsObj[item.key.trim()] = formatTemplateVariableValue(item.key, item.value);
       });
 
       const payload = {
@@ -996,7 +1027,9 @@ export function AIWhatsAppAutoReplyPage() {
                       </div>
 
                       <div className="space-y-2">
-                        {tplVariables.map((v, idx) => (
+                        {tplVariables.map((v, idx) => {
+                          const valueType = templateVariableInputType(v.key);
+                          return (
                           <div key={idx} className="flex gap-2 items-center">
                             <input
                               type="text"
@@ -1006,9 +1039,15 @@ export function AIWhatsAppAutoReplyPage() {
                               onChange={(e) => updateVariable(idx, 'key', e.target.value)}
                             />
                             <input
-                              type="text"
+                              type={valueType}
                               className="flex-1 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-2 py-1 focus:ring-1 focus:ring-emerald-500"
-                              placeholder="Value"
+                              placeholder={
+                                valueType === 'date'
+                                  ? 'DD MMM YYYY'
+                                  : valueType === 'time'
+                                    ? 'HH:MM AM/PM'
+                                    : 'Value'
+                              }
                               value={v.value}
                               onChange={(e) => updateVariable(idx, 'value', e.target.value)}
                             />
@@ -1021,7 +1060,8 @@ export function AIWhatsAppAutoReplyPage() {
                               <Trash2 size={12} />
                             </button>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
 
