@@ -3210,7 +3210,6 @@ export function PatientsPage() {
     return items;
   };
 
-<<<<<<< HEAD
   const resolveActiveNurseIdForProfile = async (): Promise<number | null> => {
     const currentUid = currentUser?.id ?? null;
     if (
