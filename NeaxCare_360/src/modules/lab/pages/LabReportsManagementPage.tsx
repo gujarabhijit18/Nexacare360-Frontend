@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Search, ShieldCheck, XCircle, Download, FileText,
-  FileSignature, Loader2, RefreshCcw, Trash2, FilePlus,
+  FileSignature, Loader2, Trash2, FilePlus,
   CheckCircle2, Clock, ClipboardList, AlertCircle,
   Stethoscope, UserCheck, CalendarDays,
 } from 'lucide-react';
@@ -20,6 +20,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageTitleBlock } from '@/components/ui/typography';
 import { useApiQuery, TableLoadingSkeleton, EmptyDataState, QueryErrorState } from '@/shared/performance';
 import { Pagination } from '@/components/ui/Pagination';
@@ -587,15 +588,7 @@ export function LabReportsManagementPage() {
           subtitle={t('labReportsManagementPage.subtitle', 'Manage, review, verify and approve laboratory reports.')}
         />
         <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={handleRefresh}
-            disabled={isBusy}
-            variant="outline"
-            className="border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/80 hover:bg-neutral-50 dark:hover:bg-slate-800 text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer"
-            aria-label="Refresh"
-          >
-            <RefreshCcw size={15} className={`mr-2 ${isBusy ? 'animate-spin' : ''}`} />{t('labReportsManagementPage.refresh', 'Refresh')}
-          </Button>
+          <RefreshButton onRefresh={handleRefresh} loading={isBusy} />
           {canCreate && (
             <Button
               className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold cursor-pointer"

@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, Upload, Loader2, Download } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, Upload, Loader2, Download, Eye } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
@@ -32,6 +32,7 @@ import {
   listDoctorsApi,
   listAppointmentsApi,
   downloadMedicalRecordReportApi,
+  viewMedicalRecordReportApi,
   getMedicalRecordByIdApi,
   updateMedicalRecordApi,
   deleteMedicalRecordApi
@@ -475,6 +476,70 @@ export function MedicalRecordsPage() {
   }, [toast]);
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+
+  const handleViewReport = async (record: MedicalRecord) => {
+    const cleanId = record.id.replace(/^REC-/, '');
+    if ((!record.reportsRef || record.reportsRef === '—') && !record.filePath) {
+      showToast('No report document associated with this record', 'error');
+      return;
+    }
+    setViewingId(record.id);
+    try {
+      const openBlobInNewTab = (blob: Blob) => {
+        const viewUrl = URL.createObjectURL(blob);
+        window.open(viewUrl, '_blank', 'noopener,noreferrer');
+        setTimeout(() => URL.revokeObjectURL(viewUrl), 60_000);
+      };
+
+      if (isBrowserOffline() || isTempMedicalRecordId(cleanId)) {
+        const cachedFile = await readOfflineMedicalRecordFile(cleanId);
+        if (cachedFile?.blob) {
+          openBlobInNewTab(cachedFile.blob);
+          showToast('Report opened from offline cache', 'success');
+        } else {
+          showToast('Document is not cached offline. Connect to the internet to view.', 'error');
+        }
+        return;
+      }
+
+      try {
+        const result = await viewMedicalRecordReportApi(cleanId);
+        if (result?.blob instanceof Blob) {
+          void saveOfflineMedicalRecordFile(cleanId, {
+            blob: result.blob,
+            fileName: result.filename || (record.reportsRef !== '—' ? record.reportsRef : `medical_record_${cleanId}`),
+            fileType: result.blob.type,
+            fileSize: result.blob.size,
+          });
+          openBlobInNewTab(result.blob);
+          showToast('Report opened successfully', 'success');
+        } else if (result?.url) {
+          window.open(result.url, '_blank', 'noopener,noreferrer');
+          showToast('Report opened successfully', 'success');
+        } else {
+          showToast('Document content unavailable to view', 'error');
+        }
+      } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          const cachedFile = await readOfflineMedicalRecordFile(cleanId);
+          if (cachedFile?.blob) {
+            openBlobInNewTab(cachedFile.blob);
+            showToast('Report opened from offline cache', 'success');
+            return;
+          }
+          showToast('Document is not cached offline. Connect to the internet to view.', 'error');
+          return;
+        }
+        throw err;
+      }
+    } catch (err) {
+      console.error('Failed to view report:', err);
+      showApiError(err, 'Failed to view medical report');
+    } finally {
+      setViewingId(null);
+    }
+  };
 
   const handleDownload = async (record: MedicalRecord) => {
     const cleanId = record.id.replace(/^REC-/, '');
@@ -1735,7 +1800,24 @@ export function MedicalRecordsPage() {
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Reports / Documents Reference</span>
-                  <p className="text-neutral-800 dark:text-neutral-200 font-medium">{selectedRecord.reportsRef || 'No associated documents reference.'}</p>
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <p className="text-neutral-800 dark:text-neutral-200 font-medium break-all">{selectedRecord.reportsRef || 'No associated documents reference.'}</p>
+                    {((selectedRecord.reportsRef && selectedRecord.reportsRef !== '—') || selectedRecord.filePath) && (
+                      <button
+                        type="button"
+                        onClick={() => handleViewReport(selectedRecord)}
+                        disabled={viewingId === selectedRecord.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-200 dark:border-cyan-500/30 bg-cyan-50 dark:bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                      >
+                        {viewingId === selectedRecord.id ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Eye size={14} />
+                        )}
+                        View Report
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-1 border-t border-neutral-100 dark:border-white/5 pt-3">

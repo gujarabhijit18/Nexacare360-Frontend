@@ -87,6 +87,7 @@ export type PageId =
   | 'prescription-management'
   | 'medical-records'
   | 'lab-reports'
+  | 'nurse-management'
   | 'lab-patient-test-management'
   | 'lab-test-orders'
   | 'lab-samples'

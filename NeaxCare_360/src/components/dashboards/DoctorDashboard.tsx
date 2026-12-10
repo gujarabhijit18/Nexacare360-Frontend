@@ -842,7 +842,7 @@ export function DoctorDashboard() {
             <div className="flex justify-end pt-4 border-t border-white/5">
               <button
                 onClick={() => setSelectedAppointment(null)}
-                className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-medium transition-all"
+                className="px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 hover:bg-neutral-200 dark:hover:bg-white/10 text-neutral-700 dark:text-white text-xs font-medium transition-all"
               >
                 {t('common.close', 'Close')}
               </button>
@@ -945,7 +945,7 @@ export function DoctorDashboard() {
             <div className="flex justify-end pt-4 border-t border-white/5">
               <button
                 onClick={() => setSelectedPendingReport(null)}
-                className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-medium transition-all"
+                className="px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 hover:bg-neutral-200 dark:hover:bg-white/10 text-neutral-700 dark:text-white text-xs font-medium transition-all"
               >
                 {t('common.close', 'Close')}
               </button>

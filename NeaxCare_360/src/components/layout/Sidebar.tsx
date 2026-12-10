@@ -101,6 +101,7 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number; className?: str
   'prescription-management': ClipboardList,
   'medical-records': FileText,
   'lab-reports': FlaskConical,
+  'nurse-management': Stethoscope,
   'lab-patient-test-management': UserCheck,
   'lab-test-orders': ClipboardList,
   'lab-samples': FlaskConical,
@@ -160,6 +161,7 @@ const LABELS: Record<PageId, string> = {
   'prescription-management': 'Prescription Management',
   'medical-records': 'Medical Records',
   'lab-reports': 'Lab Test Orders',
+  'nurse-management': 'Nurse Management',
   'lab-patient-test-management': 'New Lab Test',
   'lab-test-orders': 'Test Orders',
   'lab-samples': 'Sample Collection',
@@ -262,6 +264,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.medicalRecords', fallback));
       case 'lab-reports':
         return String(t('sidebar.labReports', fallback));
+      case 'nurse-management':
+        return String(t('sidebar.nurseManagement', fallback));
       case 'lab-patient-test-management':
         return String(t('sidebar.labPatientTestManagement', fallback));
       case 'lab-test-orders':
