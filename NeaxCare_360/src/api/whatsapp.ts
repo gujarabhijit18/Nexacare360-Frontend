@@ -53,7 +53,7 @@ export interface SendMediaPayload {
   patient_id?: number | null;
   phone_number: string;
   message_type: "PDF" | "Image" | "Document" | string;
-  media_url: string;
+  file: File;
   caption?: string;
 }
 
@@ -118,7 +118,24 @@ export const sendTemplateApi = (payload: SendTemplatePayload): Promise<{ success
   handleRequest(() => api.post("/whatsapp/send-template", payload));
 
 export const sendMediaApi = (payload: SendMediaPayload): Promise<{ success: boolean; message?: string; data?: WhatsappMessage }> =>
-  handleRequest(() => api.post("/whatsapp/send-media", payload));
+  handleRequest(() => {
+    const formData = new FormData();
+    if (payload.patient_id != null) formData.append("patient_id", String(payload.patient_id));
+    formData.append("phone_number", payload.phone_number);
+    formData.append("message_type", payload.message_type);
+    formData.append("file", payload.file);
+    if (payload.caption) formData.append("caption", payload.caption);
+    return api.post("/whatsapp/send-media", formData, {
+      transformRequest: [
+        (data, headers) => {
+          if (data instanceof FormData) {
+            delete (headers as Record<string, unknown>)["Content-Type"];
+          }
+          return data;
+        },
+      ],
+    });
+  });
 
 export const sendReminderApi = (payload: SendReminderPayload): Promise<{ success: boolean; message?: string; data?: WhatsappMessage }> =>
   handleRequest(() => api.post("/whatsapp/send-reminder", payload));

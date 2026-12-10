@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useApp } from '@/context/AppContext';
 import {
   MessageCircle,
@@ -23,7 +23,8 @@ import {
   XCircle,
   Calendar,
   Building2,
-  Phone
+  Phone,
+  Upload
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
@@ -89,6 +90,22 @@ function formatTemplateVariableValue(key: string, value: string) {
   return value;
 }
 
+const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024;
+
+function mediaFileAccept(mediaType: string) {
+  if (mediaType === 'Image') return 'image/*';
+  if (mediaType === 'Document') return '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';
+  return 'application/pdf,.pdf';
+}
+
+function inferMediaTypeFromFile(file: File): 'PDF' | 'Image' | 'Document' {
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) return 'Image';
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  return 'Document';
+}
+
 
 export function AIWhatsAppAutoReplyPage() {
   const { theme } = useApp();
@@ -151,9 +168,10 @@ export function AIWhatsAppAutoReplyPage() {
   const [mediaPatientId, setMediaPatientId] = useState('');
   const [mediaPhone, setMediaPhone] = useState('');
   const [mediaType, setMediaType] = useState('PDF');
-  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaCaption, setMediaCaption] = useState('');
   const [submittingMedia, setSubmittingMedia] = useState(false);
+  const mediaFileInputRef = useRef<HTMLInputElement>(null);
 
   // Form State: 3. Send Reminder
   const [remPatientId, setRemPatientId] = useState('');
@@ -438,11 +456,26 @@ export function AIWhatsAppAutoReplyPage() {
     }
   };
 
+  const handleMediaFileChange = (file: File | null) => {
+    if (!file) {
+      setMediaFile(null);
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_MEDIA_FILE_BYTES) {
+      toast.error('File must be under 10MB.');
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    setMediaFile(file);
+    setMediaType(inferMediaTypeFromFile(file));
+  };
+
   // Submit Media API
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mediaPhone.trim() || !mediaUrl.trim()) {
-      toast.error('Phone and Media URL are required.');
+    if (!mediaPhone.trim() || !mediaFile) {
+      toast.error('Phone and a media file are required.');
       return;
     }
     setSubmittingMedia(true);
@@ -451,7 +484,7 @@ export function AIWhatsAppAutoReplyPage() {
         patient_id: mediaPatientId ? Number(mediaPatientId) : undefined,
         phone_number: mediaPhone.trim(),
         message_type: mediaType,
-        media_url: mediaUrl.trim(),
+        file: mediaFile,
         caption: mediaCaption.trim() || undefined
       };
       const res = await sendMediaApi(payload);
@@ -459,7 +492,8 @@ export function AIWhatsAppAutoReplyPage() {
         toast.success(res.message || 'Media message sent successfully!');
         setMediaPatientId('');
         setMediaPhone('');
-        setMediaUrl('');
+        setMediaFile(null);
+        if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
         setMediaCaption('');
         handleGlobalRefresh();
       }
@@ -1134,15 +1168,35 @@ export function AIWhatsAppAutoReplyPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-neutral-600 dark:text-neutral-400 block mb-1">Media URL *</label>
+                      <label className="font-semibold text-neutral-600 dark:text-neutral-400 block mb-1">Media File *</label>
                       <input
-                        type="url"
-                        className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 px-3 py-2 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
-                        placeholder="https://example.com/reports/prescription.pdf"
-                        value={mediaUrl}
-                        onChange={(e) => setMediaUrl(e.target.value)}
-                        required
+                        ref={mediaFileInputRef}
+                        type="file"
+                        accept={mediaFileAccept(mediaType)}
+                        className="sr-only"
+                        onChange={(e) => handleMediaFileChange(e.target.files?.[0] || null)}
                       />
+                      <button
+                        type="button"
+                        onClick={() => mediaFileInputRef.current?.click()}
+                        className="w-full rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-dashed border-neutral-300 dark:border-neutral-700 px-3 py-2.5 text-left hover:border-emerald-400 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 focus:ring-1 focus:ring-emerald-500 focus:outline-none cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Upload size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="truncate text-neutral-700 dark:text-neutral-300">
+                            {mediaFile ? mediaFile.name : 'Choose PDF, image, or document...'}
+                          </span>
+                        </span>
+                      </button>
+                      {mediaFile && (
+                        <button
+                          type="button"
+                          onClick={() => handleMediaFileChange(null)}
+                          className="mt-1 text-[10px] font-semibold text-rose-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          Remove file
+                        </button>
+                      )}
                     </div>
 
                     <div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Mail,
   Send,
@@ -15,6 +15,7 @@ import {
   FileText,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
@@ -296,6 +297,22 @@ function mapMediaType(uiType: string): 'PDF' | 'IMAGE' | 'ATTACHMENT' {
   return 'PDF';
 }
 
+const MAX_MEDIA_FILE_BYTES = 10 * 1024 * 1024;
+
+function mediaFileAccept(mediaType: string) {
+  if (mediaType === 'Image') return 'image/*';
+  if (mediaType === 'Document') return '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';
+  return 'application/pdf,.pdf';
+}
+
+function inferMediaTypeFromFile(file: File): 'PDF' | 'Image' | 'Document' {
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) return 'Image';
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  return 'Document';
+}
+
 function mapApiMessage(msg: EmailMessage): EmailReminder {
   return {
     id: msg.id,
@@ -361,9 +378,10 @@ export function AIEmailReminderPage() {
   const [mediaPatientIds, setMediaPatientIds] = useState<string[]>([]);
   const [mediaEmail, setMediaEmail] = useState('');
   const [mediaType, setMediaType] = useState('PDF');
-  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaCaption, setMediaCaption] = useState('');
   const [submittingMedia, setSubmittingMedia] = useState(false);
+  const mediaFileInputRef = useRef<HTMLInputElement>(null);
 
   // Form State: 3. Send Reminder
   const [remPatientIds, setRemPatientIds] = useState<string[]>([]);
@@ -624,10 +642,25 @@ export function AIEmailReminderPage() {
     setMediaEmail(emailsForPatientIds(ids));
   };
 
+  const handleMediaFileChange = (file: File | null) => {
+    if (!file) {
+      setMediaFile(null);
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_MEDIA_FILE_BYTES) {
+      toast.error('File must be under 10MB.');
+      if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
+      return;
+    }
+    setMediaFile(file);
+    setMediaType(inferMediaTypeFromFile(file));
+  };
+
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mediaPatientIds.length === 0 || !mediaUrl.trim()) {
-      toast.error('Select at least one patient and enter a media URL.');
+    if (mediaPatientIds.length === 0 || !mediaFile) {
+      toast.error('Select at least one patient and a media file.');
       return;
     }
     const mediaEmails = mediaEmail.split(',').map((e) => e.trim()).filter(Boolean);
@@ -640,7 +673,7 @@ export function AIEmailReminderPage() {
       const caption = mediaCaption.trim() || `Please find the attached ${mediaType.toLowerCase()}.`;
       const res = await sendMediaEmailApi({
         patient_ids: mediaPatientIds.map(Number),
-        media_url: mediaUrl.trim(),
+        file: mediaFile,
         message_type: mapMediaType(mediaType),
         caption,
       });
@@ -648,7 +681,8 @@ export function AIEmailReminderPage() {
         toast.success(res?.message || `Media email sent to ${mediaPatientIds.length} patient(s)!`);
         setMediaPatientIds([]);
         setMediaEmail('');
-        setMediaUrl('');
+        setMediaFile(null);
+        if (mediaFileInputRef.current) mediaFileInputRef.current.value = '';
         setMediaCaption('');
         fetchEmails();
       }
@@ -907,7 +941,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendTemplate} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={patientSelectOptions}
                       values={tplPatientIds}
@@ -919,7 +953,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -931,7 +965,7 @@ export function AIEmailReminderPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="font-semibold text-neutral-600 block mb-1">Template *</label>
+                      <label className="font-semibold text-neutral-600 block mb-1">Template <span className="text-rose-600">*</span></label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                         value={tplName}
@@ -1029,7 +1063,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendMedia} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={patientSelectOptions}
                       values={mediaPatientIds}
@@ -1041,7 +1075,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1052,7 +1086,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Media Type *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media Type <span className="text-rose-600">*</span></label>
                     <select
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       value={mediaType}
@@ -1065,15 +1099,35 @@ export function AIEmailReminderPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Media URL *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Media File <span className="text-rose-600">*</span></label>
                     <input
-                      type="url"
-                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-                      placeholder="https://example.com/reports/prescription.pdf"
-                      value={mediaUrl}
-                      onChange={(e) => setMediaUrl(e.target.value)}
-                      required
+                      ref={mediaFileInputRef}
+                      type="file"
+                      accept={mediaFileAccept(mediaType)}
+                      className="sr-only"
+                      onChange={(e) => handleMediaFileChange(e.target.files?.[0] || null)}
                     />
+                    <button
+                      type="button"
+                      onClick={() => mediaFileInputRef.current?.click()}
+                      className="w-full rounded-xl bg-neutral-50 border border-dashed border-neutral-300 px-3 py-2.5 text-left hover:border-indigo-400 hover:bg-indigo-50/40 focus:ring-1 focus:ring-indigo-500 focus:outline-none cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Upload size={14} className="text-indigo-600 shrink-0" />
+                        <span className="truncate text-neutral-700">
+                          {mediaFile ? mediaFile.name : 'Choose PDF, image, or document...'}
+                        </span>
+                      </span>
+                    </button>
+                    {mediaFile && (
+                      <button
+                        type="button"
+                        onClick={() => handleMediaFileChange(null)}
+                        className="mt-1 text-[10px] font-semibold text-rose-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Remove file
+                      </button>
+                    )}
                   </div>
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Caption</label>
@@ -1112,7 +1166,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <form onSubmit={handleSendReminder} className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Patients <span className="text-rose-600">*</span></label>
                     <SearchableMultiSelect
                       options={reminderPatientSelectOptions}
                       values={remPatientIds}
@@ -1126,7 +1180,7 @@ export function AIEmailReminderPage() {
                   {remPatientIds.length <= 1 && (
                     <div>
                       <label className="font-semibold text-neutral-600 block mb-1">
-                        Patient Appointment * {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
+                        Patient Appointment <span className="text-rose-600">*</span> {loadingPatientAppts && <Loader2 className="animate-spin inline ml-1" size={10} />}
                       </label>
                       <select
                         className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 disabled:opacity-50 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1145,7 +1199,7 @@ export function AIEmailReminderPage() {
                     </div>
                   )}
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Email Address *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Email Address <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1180,7 +1234,7 @@ export function AIEmailReminderPage() {
                 </h3>
                 <div className="flex flex-col flex-1 gap-3 text-xs min-w-0">
                   <div>
-                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name *</label>
+                    <label className="font-semibold text-neutral-600 block mb-1">Campaign Name <span className="text-rose-600">*</span></label>
                     <input
                       type="text"
                       className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -1219,7 +1273,7 @@ export function AIEmailReminderPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="font-bold text-neutral-600 block">Recipient Emails *</label>
+                    <label className="font-bold text-neutral-600 block">Recipient Emails <span className="text-rose-600">*</span></label>
                     <div className="flex gap-2">
                       <input
                         type="email"
