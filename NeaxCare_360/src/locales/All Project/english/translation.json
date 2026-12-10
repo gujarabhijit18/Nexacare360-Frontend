@@ -1815,7 +1815,7 @@
       "addItem": "Add Item",
       "itemDescription": "Description",
       "itemType": "Item Type",
-      "quantity": "Quantity",
+      "quantity": "Qty",
       "unitPrice": "Rate (₹)",
       "price": "Price",
       "tax": "Tax (%)",
