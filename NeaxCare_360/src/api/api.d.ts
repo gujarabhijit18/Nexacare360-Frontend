@@ -135,6 +135,9 @@ export interface Patient {
   status: PatientStatus | string;
   bed_allocation?: PatientBedAllocation | string | null;
   condition_status?: string | null;
+  patient_status?: string | null;
+  assignment_status?: string | null;
+  assignment_notes?: string | null;
   guardian_patient_id?: number | null;
   relationship_to_guardian?: string | null;
   bed_history?: PatientBedHistoryItem[];
@@ -1821,12 +1824,12 @@ export declare const acknowledgeIcuAlertApi: (
 // Billing & Payments API declarations
 export declare const createBillApi: (payload: any) => Promise<ApiResponse<any>>;
 export declare const listBillsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
-export declare const getBillByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const getBillByIdApi: (id: number | string, params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const updateBillApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteBillApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const collectPaymentApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const processRefundApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
-export declare const getInvoicePdfApi: (id: number | string) => Promise<any>;
+export declare const getInvoicePdfApi: (id: number | string, params?: Record<string, any>) => Promise<any>;
 export declare const getDailyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getMonthlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getYearlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
@@ -2134,6 +2137,7 @@ export interface LabSample {
   collected_by: number;
   status: string;
   volume?: string;
+  vial_condition?: string | null;
   notes: string;
   created_at: string;
 }
@@ -2144,6 +2148,7 @@ export declare const collectSampleApi: (payload: {
   collection_date?: string;
   status?: string;
   volume?: string;
+  vial_condition?: string;
   notes?: string;
 }) => Promise<ApiResponse<LabSample>>;
 
@@ -2247,6 +2252,7 @@ export interface LabReport {
 }
 
 export declare const createLabReportApi: (payload: {
+  test_order_id?: number;
   test_result_id: number;
   summary?: string;
   remarks?: string;
@@ -2498,6 +2504,11 @@ export declare const listNursePatientLabTestsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const getNursePatientProfileApi: (
+  nurseId: number | string,
+  patientId: number | string
+) => Promise<ApiResponse<Patient>>;
+
 export interface ApiNurseTask {
   id: number;
   title: string;
@@ -2634,6 +2645,7 @@ export interface NurseAttendanceResponse {
   attendance_date: string;
   check_in_time: string | null;
   check_out_time: string | null;
+  total_work_hours?: string | null;
   status: string;
   notes: string | null;
   created_at: string;
@@ -2944,6 +2956,7 @@ export interface Staff {
   department_id: number;
   role_name: string;
   status: number;
+  license_number?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -3827,6 +3840,17 @@ export interface NurseTaskStatusUpdatePayload {
 }
 
 export declare const parseNurseId: (nurseId: any) => number;
+
+export declare const fetchAllPaginatedApi: <T = any>(
+  fetcher: (params: Record<string, any>) => Promise<any>,
+  baseParams?: Record<string, any>,
+  maxPages?: number
+) => Promise<T[]>;
+
+export declare const resolveAuthenticatedNurseIdApi: (
+  currentUser: Record<string, any> | null | undefined,
+  options?: { forceRefresh?: boolean }
+) => Promise<number | null>;
 
 export declare const getNurseTaskByIdApi: (
   nurseId: number | string,

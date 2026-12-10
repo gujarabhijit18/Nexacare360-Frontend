@@ -78,17 +78,23 @@ const dedupeRequest = (url, params, fn) => {
 };
 
 export const clearApiCache = (urlPrefix) => {
-  inFlightRequests.clear();
   if (!urlPrefix) {
+    inFlightRequests.clear();
     apiCache.clear();
     return;
   }
+  const matchesPrefix = (key) =>
+    key.includes(urlPrefix) ||
+    (urlPrefix.includes("medicines") && key.includes("inventory")) ||
+    (urlPrefix.includes("inventory") && key.includes("medicines"));
+
+  for (const key of inFlightRequests.keys()) {
+    if (matchesPrefix(key)) {
+      inFlightRequests.delete(key);
+    }
+  }
   for (const key of apiCache.keys()) {
-    if (
-      key.includes(urlPrefix) ||
-      (urlPrefix.includes("medicines") && key.includes("inventory")) ||
-      (urlPrefix.includes("inventory") && key.includes("medicines"))
-    ) {
+    if (matchesPrefix(key)) {
       apiCache.delete(key);
     }
   }
@@ -2244,25 +2250,27 @@ const sanitizeBillingId = (id) => {
   if (id == null) return null;
   if (typeof id === "number" && !isNaN(id)) return id;
   if (typeof id === "object" && id !== null) {
-    const objId = id.id ?? id.billing_id ?? id.billingId ?? id.db_id ?? id.dbId ?? id.bill_id;
-    if (objId != null && !isNaN(Number(objId))) return Number(objId);
+    const objId = id.id ?? id.billing_id ?? id.billingId ?? id.db_id ?? id.dbId;
+    if (objId != null && /^\d+$/.test(String(objId).trim())) return Number(objId);
     if (id.billId && /^\d+$/.test(String(id.billId).trim())) return parseInt(String(id.billId).trim(), 10);
+    return null;
   }
   const str = String(id).trim();
   if (/^\d+$/.test(str)) return parseInt(str, 10);
-  const cleanDigits = str.replace(/\D/g, "");
-  if (cleanDigits && cleanDigits.length <= 6 && !isNaN(Number(cleanDigits))) {
-    return parseInt(cleanDigits, 10);
-  }
+  // Never strip digits from bill numbers like LAB-..., BIL-..., IPD-BILL-...
+  // That maps the wrong invoice onto another billing PK (e.g. "...0017" → 17).
   return null;
 };
 
-export const getBillByIdApi = async (id) => {
+export const getBillByIdApi = async (id, params = {}) => {
   const cleanId = sanitizeBillingId(id);
   if (cleanId == null) {
     return { success: false, message: "Invalid billing ID", data: null };
   }
-  return handleApiRequest(() => api.get(`/billing/${cleanId}`));
+  const hasParams = params && typeof params === "object" && Object.keys(params).length > 0;
+  return handleApiRequest(() =>
+    api.get(`/billing/${cleanId}`, hasParams ? { params } : undefined)
+  );
 };
 
 export const updateBillApi = async (id, payload) => {
@@ -2297,8 +2305,9 @@ export const processRefundApi = async (id, payload) => {
   return handleApiRequest(() => api.post(`/billing/${cleanId}/refund`, payload));
 };
 
-export const getInvoicePdfApi = async (id) => {
+export const getInvoicePdfApi = async (id, params = {}) => {
   const cleanId = sanitizeBillingId(id);
+  const hasParams = params && typeof params === "object" && Object.keys(params).length > 0;
 
   const generateFallbackBlob = () => {
     const fallbackId = cleanId != null ? cleanId : (typeof id === 'object' ? (id.id || id.billNumber || id.billId || 'Invoice') : id);
@@ -2379,6 +2388,7 @@ export const getInvoicePdfApi = async (id) => {
   for (const endpoint of endpoints) {
     try {
       const res = await api.get(endpoint, {
+        ...(hasParams ? { params } : {}),
         responseType: "blob",
         headers: { Accept: "application/pdf, application/json, */*" }
       });
@@ -5501,6 +5511,11 @@ export const collectSampleApi = async (payload) => {
     volume: String(payload.volume || payload.quantity || "5 mL"),
     notes: typeof payload.notes === "string" ? payload.notes : (payload.notes ? String(payload.notes) : ""),
   };
+  if (payload.vial_condition !== undefined && payload.vial_condition !== null && payload.vial_condition !== "") {
+    formatted.vial_condition = String(payload.vial_condition);
+  } else if (payload.condition !== undefined && payload.condition !== null && payload.condition !== "") {
+    formatted.vial_condition = String(payload.condition);
+  }
   const result = await handleApiRequest(() => api.post("/lab/samples", formatted));
   clearApiCache("/lab");
   return result;
@@ -5520,10 +5535,17 @@ export const getLabSampleByIdApi = async (id) => {
 
 export const updateLabSampleApi = async (id, payload) => {
   const cleanId = requirePositiveLabId(id, "A valid sample ID is required.");
-  const cleanPayload = typeof payload === "object" && payload !== null ? { ...payload } : {};
-  // Backend FastAPI Pydantic schema SampleUpdate does not define 'status'
-  delete cleanPayload.status;
-  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
+  const cleanPayload = {};
+  if (typeof payload === "object" && payload !== null) {
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined) {
+        cleanPayload[key] = value;
+      }
+    });
+  }
+  const result = await handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, cleanPayload));
+  clearApiCache("/lab");
+  return result;
 };
 
 export const deleteLabSampleApi = async (id) =>
@@ -5634,6 +5656,9 @@ export const createLabReportApi = async (payload) => {
     "A valid test result ID from the Result API is required to create a lab report."
   );
   const body = { test_result_id: testResultId };
+  if (payload?.test_order_id != null && Number(payload.test_order_id) > 0) {
+    body.test_order_id = Number(payload.test_order_id);
+  }
   if (payload?.summary != null && String(payload.summary).trim() !== "") {
     body.summary = String(payload.summary).trim();
   }
@@ -6024,15 +6049,12 @@ export const listNursePatientsApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err?.response?.status === 404) {
         try {
-          const listRes = await api.get('/nurses', { params: { size: 10 } });
-          const items = listRes?.data?.items || listRes?.data || [];
-          if (Array.isArray(items) && items.length > 0) {
-            const fallbackNurse = items.find(n => n.id && Number(n.id) < 1000000) || items[0];
-            if (fallbackNurse?.id && Number(fallbackNurse.id) !== nId) {
-              const fbId = Number(fallbackNurse.id);
-              localStorage.setItem('nexacare_current_nurse_db_id', String(fbId));
-              return await api.get(`/nurses/${fbId}/patients`, requestConfig);
-            }
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients`, requestConfig);
           }
         } catch (_) {}
         return { data: { items: [], total: 0 } };
@@ -6059,6 +6081,35 @@ export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {
     const nId = parseNurseId(nurseId);
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
     return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, { params });
+  });
+
+// GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/profile (Swagger: Get Nurse Patient Profile)
+export const getNursePatientProfileApi = async (nurseId, patientId) =>
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    const parsedPatientId = Number(
+      typeof patientId === "number" ? patientId : String(patientId ?? "").replace(/\D/g, "")
+    );
+    if (!Number.isInteger(parsedPatientId) || parsedPatientId <= 0) {
+      throw new Error("A valid patient ID is required.");
+    }
+    const requestConfig = { headers: { "Cache-Control": "no-cache" } };
+    try {
+      return await api.get(`/nurses/${nId}/patients/${parsedPatientId}/profile`, requestConfig);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== nId) {
+            return await api.get(`/nurses/${verifiedDb}/patients/${parsedPatientId}/profile`, requestConfig);
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
   });
 
 
@@ -6152,14 +6203,14 @@ export const parseNurseId = (nurseId) => {
       const userScopedId = sanitizeId(localStorage.getItem(`nexacare_nurse_id_u_${currentAuthUserId}`));
       if (userScopedId) return userScopedId;
     } catch (_) {}
+  } else {
+    try {
+      const rawVerifiedDb =
+        sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
+        sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
+      if (rawVerifiedDb) return rawVerifiedDb;
+    } catch (_) {}
   }
-
-  try {
-    const rawVerifiedDb =
-      sanitizeId(localStorage.getItem("nexacare_current_nurse_db_id")) ||
-      sanitizeId(localStorage.getItem("nexacare_current_nurse_numeric_id"));
-    if (rawVerifiedDb) return rawVerifiedDb;
-  } catch (_) {}
 
   try {
     const sessionStr = localStorage.getItem("nexacare_session");
@@ -6496,8 +6547,11 @@ export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/handover-notes`, requestConfig);
           }
         } catch (_) {}
@@ -6519,8 +6573,11 @@ export const getNurseHandoverNoteByIdApi = async (nurseId, noteId) =>
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          const verifiedDb = localStorage.getItem('nexacare_current_nurse_db_id');
-          if (verifiedDb && Number(verifiedDb) !== id) {
+          const verifiedDb = getUserScopedNurseDbId((v) => {
+            const n = Number(v);
+            return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+          });
+          if (verifiedDb && verifiedDb !== id) {
             return await api.get(`/nurses/${verifiedDb}/handover-notes/${parsedNoteId}`, requestConfig);
           }
         } catch (_) {}
@@ -7680,7 +7737,10 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params: queryParams });
+        const res = await api.get(url, {
+          params: queryParams,
+          headers: { 'Cache-Control': 'no-cache' },
+        });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
@@ -7688,7 +7748,7 @@ export const getPharmacyExpiryReportApi = async (params = {}) => {
         }
       }
     }
-    return { data: { items: [], total_medicines: 0, expired_medicines: 0, expiring_30_days: 0, expiring_60_days: 0, expiring_90_days: 0 } };
+    return null;
   });
 };
 
@@ -7875,6 +7935,157 @@ export const markNotificationReadApi = async (notificationId) => {
 export const markAllNotificationsReadApi = async () => {
   clearApiCache("/notifications");
   return handleApiRequest(() => api.patch("/notifications/read-all"));
+};
+
+const extractPaginatedSlice = (res) => {
+  if (!res) return { items: [], totalPages: 1 };
+  const lvl1 = res?.data ?? res;
+  const lvl2 = lvl1?.data ?? lvl1;
+  const items = Array.isArray(lvl2?.items)
+    ? lvl2.items
+    : Array.isArray(lvl1?.items)
+      ? lvl1.items
+      : Array.isArray(lvl2)
+        ? lvl2
+        : Array.isArray(lvl1)
+          ? lvl1
+          : [];
+  const rawPages = Number(lvl2?.pages ?? lvl1?.pages ?? res?.pages ?? 0);
+  const rawTotal = Number(lvl2?.total ?? lvl1?.total ?? res?.total ?? 0);
+  const pageSize = 20;
+  const computedPages =
+    rawPages > 0
+      ? rawPages
+      : rawTotal > 0
+        ? Math.ceil(rawTotal / pageSize)
+        : 1;
+  return { items, totalPages: Math.max(1, computedPages) };
+};
+
+export const fetchAllPaginatedApi = async (fetcher, baseParams = {}, maxPages = 15) => {
+  const safeBase = baseParams && typeof baseParams === "object" ? { ...baseParams } : {};
+  const firstRes = await fetcher({ ...safeBase, page: 1, size: 20 });
+  const first = extractPaginatedSlice(firstRes);
+  const collected = [...first.items];
+  const totalPages = Math.min(first.totalPages, maxPages);
+
+  for (let start = 2; start <= totalPages; start += 4) {
+    const batch = [];
+    for (let p = start; p < start + 4 && p <= totalPages; p++) {
+      batch.push(fetcher({ ...safeBase, page: p, size: 20 }));
+    }
+    const results = await Promise.allSettled(batch);
+    results.forEach((r) => {
+      if (r.status === "fulfilled" && r.value) {
+        const nextSlice = extractPaginatedSlice(r.value);
+        collected.push(...nextSlice.items);
+      }
+    });
+  }
+
+  if (collected.length <= 1) return collected;
+  const seenIds = new Set();
+  const deduped = [];
+  collected.forEach((item) => {
+    const key = item && typeof item === "object" ? item.id ?? item.patient_id ?? item.log_id ?? item.prescription_id : null;
+    if (key !== undefined && key !== null) {
+      const sKey = String(key);
+      if (seenIds.has(sKey)) return;
+      seenIds.add(sKey);
+    }
+    deduped.push(item);
+  });
+  return deduped;
+};
+
+export const resolveAuthenticatedNurseIdApi = async (currentUser, options = {}) => {
+  const sanitize = (v) => {
+    if (v === undefined || v === null || typeof v === "boolean") return null;
+    if (typeof v === "number") return Number.isInteger(v) && v > 0 && v < 1000000 ? v : null;
+    const trimmed = String(v).trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    return Number.isInteger(n) && n > 0 && n < 1000000 ? n : null;
+  };
+
+  const authUserId = sanitize(currentUser?.id);
+  const dbId = sanitize(currentUser?.dbId);
+  const email = currentUser?.email ? String(currentUser.email).trim().toLowerCase() : "";
+  const userCode = currentUser?.userCode ? String(currentUser.userCode).trim().toLowerCase() : "";
+  const name = currentUser?.name ? String(currentUser.name).trim().toLowerCase() : "";
+  const scopedKey = authUserId !== null ? `nexacare_nurse_id_u_${authUserId}` : null;
+
+  const persistId = (foundId, code = null) => {
+    try {
+      if (scopedKey) localStorage.setItem(scopedKey, String(foundId));
+      localStorage.setItem("nexacare_current_nurse_db_id", String(foundId));
+      localStorage.setItem("nexacare_current_nurse_numeric_id", String(foundId));
+      if (code) localStorage.setItem("nexacare_current_nurse_id", String(code));
+    } catch (_) {}
+  };
+
+  if (!options?.forceRefresh && scopedKey) {
+    try {
+      const cachedScoped = sanitize(localStorage.getItem(scopedKey));
+      if (cachedScoped !== null) {
+        persistId(cachedScoped);
+        return cachedScoped;
+      }
+    } catch (_) {}
+  }
+
+  return dedupeRequest(
+    "/nurses/resolve-authenticated-id",
+    { uid: authUserId ?? dbId ?? (email || "anon") },
+    async () => {
+      if (hasApiAccessToken()) {
+        try {
+          const dashRes = await getNurseDashboardApi();
+          const dashPayload = dashRes?.data?.data ?? dashRes?.data ?? dashRes;
+          const dashNurseId = sanitize(dashPayload?.nurse_id);
+          if (dashNurseId !== null) {
+            persistId(dashNurseId, dashPayload?.nurse_code);
+            return dashNurseId;
+          }
+        } catch (_) {}
+
+        try {
+          const nurses = await fetchAllPaginatedApi((p) => listNursesApi(p), {}, 15);
+          if (Array.isArray(nurses) && nurses.length > 0) {
+            let matched = null;
+            if (authUserId !== null || dbId !== null) {
+              matched = nurses.find((n) => {
+                const nUid = sanitize(n?.user_id);
+                return nUid !== null && (nUid === authUserId || nUid === dbId);
+              }) || null;
+            }
+            if (!matched && email) {
+              matched = nurses.find((n) => String(n?.email || "").trim().toLowerCase() === email) || null;
+            }
+            if (!matched && userCode) {
+              matched = nurses.find((n) => String(n?.nurse_code || "").trim().toLowerCase() === userCode) || null;
+            }
+            if (!matched && name) {
+              matched = nurses.find((n) => String(n?.full_name ?? n?.name ?? "").trim().toLowerCase() === name) || null;
+            }
+            const foundId = sanitize(matched?.id);
+            if (foundId !== null) {
+              const code = matched?.user_code || matched?.nurse_code || matched?.code || String(foundId);
+              persistId(foundId, code);
+              return foundId;
+            }
+          }
+        } catch (_) {}
+      }
+
+      const explicit = sanitize(currentUser?.nurseId) ?? sanitize(currentUser?.nurse_id);
+      if (explicit !== null) {
+        persistId(explicit);
+        return explicit;
+      }
+      return null;
+    }
+  );
 };
 
 export default api;

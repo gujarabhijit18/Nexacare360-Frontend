@@ -324,6 +324,118 @@ const getEffectiveBillStatus = (bill: any): string => {
   return formatStatusLabel(rawStatus) || 'Pending';
 };
 
+const getBillDisplayNumber = (bill: any): string => {
+  if (!bill) return '';
+  return String(
+    bill.bill_number ??
+    bill.billNumber ??
+    bill.invoice_number ??
+    bill.invoiceNumber ??
+    bill.bill_id ??
+    bill.billId ??
+    bill.id ??
+    ''
+  );
+};
+
+const findBillBySelectionKey = (list: any[] | undefined, key: string | number | null | undefined) => {
+  if (!list || key == null || String(key).trim() === '') return undefined;
+  const k = String(key);
+  const byNumber = list.find((b) => {
+    const num = String(b?.bill_number ?? b?.billNumber ?? '').trim();
+    return num !== '' && num === k;
+  });
+  if (byNumber) return byNumber;
+  const byId = list.find((b) => String(b?.id ?? b?.billing_id ?? '') === k);
+  if (byId) return byId;
+  return list.find((b) => getBillDisplayNumber(b) === k);
+};
+
+const isUsableBillPayload = (data: any): boolean => {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (data.success === false) return false;
+  return (
+    data.id != null ||
+    data.billing_id != null ||
+    data.bill_number != null ||
+    data.billNumber != null ||
+    data.patient_id != null ||
+    data.patientId != null ||
+    Array.isArray(data.items) ||
+    Array.isArray(data.bill_items)
+  );
+};
+
+const billNumbersConflict = (localBill: any, fetched: any): boolean => {
+  const localNum = String(localBill?.bill_number ?? localBill?.billNumber ?? '').trim().toLowerCase();
+  const fetchedNum = String(fetched?.bill_number ?? fetched?.billNumber ?? '').trim().toLowerCase();
+  if (localNum && fetchedNum) return localNum !== fetchedNum;
+
+  const localDisplay = getBillDisplayNumber(localBill).trim().toLowerCase();
+  const fetchedDisplay = getBillDisplayNumber(fetched).trim().toLowerCase();
+  if (!localDisplay || !fetchedDisplay) return false;
+  if (localDisplay === fetchedDisplay) return false;
+
+  const localId = String(localBill?.id ?? localBill?.billing_id ?? '').trim().toLowerCase();
+  if (localId && localDisplay === localId) return false;
+
+  return true;
+};
+
+const isPlaceholderPatientName = (name: unknown): boolean => {
+  if (name == null) return true;
+  const value = String(name).trim();
+  if (!value) return true;
+  return value === 'Unknown Patient' || value.startsWith('Patient #') || /^Patient P-/i.test(value);
+};
+
+const getBillSnapshotPatientName = (billObj: any): string | undefined => {
+  if (!billObj || typeof billObj !== 'object') return undefined;
+  const nested = billObj.patient && typeof billObj.patient === 'object' ? billObj.patient : null;
+  const details = billObj.patient_details && typeof billObj.patient_details === 'object' ? billObj.patient_details : null;
+  const info = billObj.patient_info && typeof billObj.patient_info === 'object' ? billObj.patient_info : null;
+
+  const nestedName = nested
+    ? (
+      nested.name ||
+      nested.patient_name ||
+      nested.full_name ||
+      ((nested.first_name || nested.firstName)
+        ? `${nested.first_name || nested.firstName || ''} ${nested.last_name || nested.lastName || ''}`.trim()
+        : undefined)
+    )
+    : undefined;
+
+  const detailsName = details
+    ? (
+      details.full_name ||
+      details.name ||
+      ((details.first_name || details.firstName)
+        ? `${details.first_name || details.firstName || ''} ${details.last_name || details.lastName || ''}`.trim()
+        : undefined)
+    )
+    : undefined;
+
+  const infoName = info
+    ? (info.full_name || info.name)
+    : undefined;
+
+  const candidates = [
+    billObj.patient_name,
+    billObj.patientName,
+    billObj.patient_full_name,
+    billObj.patientFullName,
+    detailsName,
+    infoName,
+    nestedName,
+  ];
+
+  for (const candidate of candidates) {
+    if (!isPlaceholderPatientName(candidate)) return String(candidate).trim();
+  }
+  return undefined;
+};
+
 const isPharmacyBillRecord = (bill: any): boolean => {
   if (!bill) return false;
 
@@ -1282,20 +1394,17 @@ export const BillingPage: React.FC = () => {
 
   // Fetch Selected Bill Detail
   const fetchBillDetail = useCallback(async (billId: string) => {
-    const localBill = bills.find(b => {
-      const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
-      return String(bNum) === String(billId);
-    }) || pendingPayments.find(b => {
-      const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
-      return String(bNum) === String(billId);
-    });
+    const localBill =
+      findBillBySelectionKey(bills, billId) ||
+      findBillBySelectionKey(pendingPayments, billId);
 
-    const internalId = localBill ? localBill.id : billId;
+    const internalId = localBill ? (localBill.id ?? localBill.billing_id ?? billId) : billId;
+
+    if (localBill) {
+      setSelectedBillDetail(localBill);
+    }
 
     if (shouldUseOfflineBilling() || isTempBillId(internalId) || isTempBillId(billId)) {
-      if (localBill) {
-        setSelectedBillDetail(localBill);
-      }
       return;
     }
 
@@ -1319,16 +1428,33 @@ export const BillingPage: React.FC = () => {
       }
 
       const fetchedData = res?.data?.data ?? res?.data ?? res;
+      const usableFetch = isUsableBillPayload(fetchedData);
+      const fetchIsDifferentBill = Boolean(localBill && usableFetch && billNumbersConflict(localBill, fetchedData));
 
-      if (fetchedData && typeof fetchedData === 'object') {
+      if (usableFetch && !fetchIsDifferentBill) {
         const unifiedDueDate = fetchedData.due_date ?? fetchedData.dueDate ?? fetchedData.due_date_time;
         const unifiedStatus = fetchedData.status ?? fetchedData.payment_status ?? fetchedData.paymentStatus ?? fetchedData.billing_status;
+        const localName = getBillSnapshotPatientName(localBill);
+        const fetchedName = getBillSnapshotPatientName(fetchedData);
+        const displayName = localName || fetchedName;
 
         setSelectedBillDetail({
           ...localBill,
           ...fetchedData,
           ...(unifiedDueDate ? { due_date: unifiedDueDate, dueDate: unifiedDueDate } : {}),
           ...(unifiedStatus ? { status: unifiedStatus, payment_status: unifiedStatus, paymentStatus: unifiedStatus } : {}),
+          ...(displayName
+            ? {
+                patient_name: displayName,
+                patientName: displayName,
+              }
+            : {}),
+          ...(localBill
+            ? {
+                patient_id: localBill.patient_id ?? localBill.patientId ?? fetchedData.patient_id ?? fetchedData.patientId,
+                patientId: localBill.patientId ?? localBill.patient_id ?? fetchedData.patientId ?? fetchedData.patient_id,
+              }
+            : {}),
         });
       } else if (localBill) {
         setSelectedBillDetail(localBill);
@@ -2680,13 +2806,9 @@ export const BillingPage: React.FC = () => {
     }
     setDownloadingInvoiceId(billId);
     try {
-      const localBill = bills.find(b => {
-        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
-        return String(bNum) === String(billId);
-      }) || pendingPayments.find(b => {
-        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
-        return String(bNum) === String(billId);
-      });
+      const localBill =
+        findBillBySelectionKey(bills, billId) ||
+        findBillBySelectionKey(pendingPayments, billId);
       const internalId = localBill?.dbId ? String(localBill.dbId) : (localBill ? localBill.id : billId);
 
       let rawBlob: any;
@@ -2845,58 +2967,28 @@ export const BillingPage: React.FC = () => {
 
   // Get Patient details from list
   const getPatientDisplay = (patientIdInput: string | number | undefined, billObj?: any) => {
-    const directName =
-      billObj?.patient_name ??
-      billObj?.patientName ??
-      billObj?.patient_full_name ??
-      billObj?.patientFullName ??
-      billObj?.full_name ??
-      billObj?.fullName ??
-      billObj?.patient_details?.full_name ??
-      billObj?.patient_details?.name ??
-      ((billObj?.patient_details?.first_name || billObj?.patient_details?.firstName)
-        ? `${billObj.patient_details.first_name || billObj.patient_details.firstName || ''} ${billObj.patient_details.last_name || billObj.patient_details.lastName || ''}`.trim()
-        : undefined) ??
-      billObj?.patient_info?.full_name ??
-      billObj?.patient_info?.name ??
-      (billObj?.patient as any)?.name ??
-      (billObj?.patient as any)?.patient_name ??
-      (billObj?.patient as any)?.full_name ??
-      ((billObj?.patient as any)?.first_name || (billObj?.patient as any)?.firstName
-        ? `${(billObj?.patient as any).first_name || (billObj?.patient as any).firstName || ''} ${(billObj?.patient as any).last_name || (billObj?.patient as any).lastName || ''}`.trim()
-        : undefined) ??
+    const snapshotName = getBillSnapshotPatientName(billObj);
+    if (snapshotName) return snapshotName;
+
+    if (billObj) {
+      const match =
+        findBillBySelectionKey(bills, billObj.bill_number ?? billObj.billNumber) ||
+        findBillBySelectionKey(bills, billObj.id ?? billObj.bill_id ?? billObj.billId);
+      const matchName = getBillSnapshotPatientName(match);
+      if (matchName) return matchName;
+    }
+
+    const appointmentName =
       (billObj?.appointment as any)?.patient_name ??
       (billObj?.appointment as any)?.patientName ??
       (billObj?.appointment as any)?.patient?.full_name ??
       (billObj?.appointment as any)?.patient?.name;
-
-    if (directName && directName !== 'Unknown Patient' && !String(directName).startsWith('Patient #')) {
-      return String(directName).trim();
-    }
-
-    if (billObj) {
-      const billId = billObj.bill_id ?? billObj.billId ?? billObj.id;
-      const billNum = billObj.bill_number ?? billObj.billNumber;
-      const match = bills.find((b: any) =>
-        (billId && (String(b.id) === String(billId) || String(b.bill_id) === String(billId))) ||
-        (billNum && (b.bill_number === billNum || b.billNumber === billNum))
-      );
-      if (match) {
-        const matchName =
-          match.patient_name ??
-          match.patientName ??
-          match.patient_full_name ??
-          (match.patient as any)?.name ??
-          (match.patient as any)?.full_name ??
-          ((match.patient as any)?.first_name ? `${(match.patient as any).first_name} ${(match.patient as any).last_name || ''}`.trim() : undefined);
-        if (matchName && matchName !== 'Unknown Patient' && !String(matchName).startsWith('Patient #')) {
-          return String(matchName).trim();
-        }
-      }
+    if (!isPlaceholderPatientName(appointmentName)) {
+      return String(appointmentName).trim();
     }
 
     const effectiveId = patientIdInput ?? billObj?.patient_id ?? billObj?.patientId;
-    if (!effectiveId) return directName ? String(directName).trim() : '—';
+    if (!effectiveId) return '—';
 
     const pStr = String(effectiveId).trim();
     const pDigits = pStr.replace(/\D/g, '');
@@ -2923,8 +3015,6 @@ export const BillingPage: React.FC = () => {
       const full = `${first} ${last}`.trim() || pat.name || pat.patient_name || pat.full_name;
       if (full && full !== 'Unknown Patient') return full;
     }
-
-    if (directName && directName !== 'Unknown Patient') return String(directName).trim();
 
     return pStr.startsWith('P-') || pStr.startsWith('PAT-') ? `Patient ${pStr}` : `Patient #${pStr}`;
   };
@@ -3460,7 +3550,7 @@ export const BillingPage: React.FC = () => {
                         const totalAmt = bill.total_amount ?? bill.totalAmount ?? 0;
                         return (
                           <div
-                            key={billNum}
+                            key={`${bill.id ?? billNum}-${billNum}`}
                             onClick={() => {
                               setSelectedBillId(billNum);
                             }}
@@ -3706,7 +3796,7 @@ export const BillingPage: React.FC = () => {
 
                             return (
                               <tr
-                                key={billNum}
+                                key={`${bill.id ?? billNum}-${billNum}`}
                                 onClick={openBillView}
                                 className="hover:bg-indigo-50/30 transition-all duration-200 group border-b border-neutral-100 dark:border-neutral-800/50/50 last:border-0 cursor-pointer"
                               >
@@ -4569,7 +4659,7 @@ export const BillingPage: React.FC = () => {
                             {(selectedBillDetail.prescription_id || selectedBillDetail.prescriptionId || selectedBillDetail.prescription_no || selectedBillDetail.prescriptionNumber) && (
                               <DetailViewField
                                 label={t('billingPage.details.prescriptionId', 'Prescription ID')}
-                                value={`#${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
+                                value={`${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
                                 variant="highlight"
                               />
                             )}
@@ -4586,7 +4676,7 @@ export const BillingPage: React.FC = () => {
                             {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
                               <DetailViewField
                                 label={t('billingPage.details.appointment', 'Appointment')}
-                                value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
+                                value={`${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
                                 variant="highlight"
                               />
                             )}

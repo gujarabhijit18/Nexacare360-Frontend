@@ -1000,8 +1000,57 @@ export function LabTestOrderManagementPage() {
         patient_id: exportPatientId ? Number(exportPatientId) : undefined,
         doctor_id: exportDoctorId ? Number(exportDoctorId) : undefined,
       });
+
+      let finalBlob = blob;
+      if (format === 'excel') {
+        try {
+          const XLSX = await import('xlsx');
+          const buffer = await blob.arrayBuffer();
+          const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const sheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined;
+          if (sheet && sheet['!ref']) {
+            const range = XLSX.utils.decode_range(sheet['!ref']);
+            let testNameCol = -1;
+            let headerRow = -1;
+            for (let r = range.s.r; r <= Math.min(range.e.r, 15); r++) {
+              for (let c = range.s.c; c <= range.e.c; c++) {
+                const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+                const val = String(cell?.v ?? cell?.w ?? '').trim().toLowerCase();
+                if (val === 'lab test name' || val === 'test name') {
+                  testNameCol = c;
+                  headerRow = r;
+                  break;
+                }
+              }
+              if (testNameCol !== -1) break;
+            }
+            if (testNameCol !== -1) {
+              for (let r = headerRow + 1; r <= range.e.r; r++) {
+                const addr = XLSX.utils.encode_cell({ r, c: testNameCol });
+                const cell = sheet[addr];
+                const rawVal = cell?.v ?? cell?.w;
+                if (cell && typeof rawVal === 'string') {
+                  const cleaned = rawVal.replace(/\s*\[TST-[^\]]+\]\s*$/i, '').trim();
+                  cell.v = cleaned;
+                  cell.w = cleaned;
+                  delete cell.r;
+                  delete cell.h;
+                }
+              }
+              const out = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' });
+              finalBlob = new Blob([out], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              });
+            }
+          }
+        } catch {
+          finalBlob = blob;
+        }
+      }
+
       downloadBlob(
-        blob,
+        finalBlob,
         `lab-orders-${new Date().toISOString().slice(0, 10)}.${format === 'excel' ? 'xlsx' : 'pdf'}`
       );
       toast.success(t('labTestOrderManagementPage.toasts.exportSuccess', 'Lab orders exported as {{format}}.', { format: format === 'excel' ? 'Excel' : 'PDF' }));
@@ -1640,7 +1689,7 @@ export function LabTestOrderManagementPage() {
                       </p>
                       {detailedOrder.api?.id && (
                         <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                          {t('labTestOrderManagementPage.detailModal.dbId', 'DB ID: #{{id}}', { id: detailedOrder.api.id })}
+                          {t('labTestOrderManagementPage.detailModal.dbId', 'DB ID: {{id}}', { id: detailedOrder.api.id })}
                         </p>
                       )}
                     </div>
@@ -1659,7 +1708,7 @@ export function LabTestOrderManagementPage() {
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.patientName}</p>
                     {detailedOrder.api?.patient_id && (
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {t('labTestOrderManagementPage.detailModal.patientId', 'ID: #{{id}}', { id: detailedOrder.api.patient_id })}
+                        {t('labTestOrderManagementPage.detailModal.patientId', 'ID: {{id}}', { id: detailedOrder.api.patient_id })}
                       </p>
                     )}
                   </div>
@@ -1670,7 +1719,7 @@ export function LabTestOrderManagementPage() {
                     <p className="text-sm font-bold text-neutral-900 dark:text-white">{detailedOrder.doctorName}</p>
                     {detailedOrder.api?.doctor_id && (
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {t('labTestOrderManagementPage.detailModal.doctorId', 'ID: #{{id}}', { id: detailedOrder.api.doctor_id })}
+                        {t('labTestOrderManagementPage.detailModal.doctorId', 'ID: {{id}}', { id: detailedOrder.api.doctor_id })}
                       </p>
                     )}
                   </div>
@@ -1715,7 +1764,7 @@ export function LabTestOrderManagementPage() {
                         <span className="text-neutral-500 dark:text-neutral-400">
                           {t('labTestOrderManagementPage.detailModal.appointment', 'Appointment')}
                         </span>
-                        <p className="font-semibold text-neutral-800 dark:text-neutral-200 mt-0.5">#{detailedOrder.api.appointment_id}</p>
+                        <p className="font-semibold text-neutral-800 dark:text-neutral-200 mt-0.5">{detailedOrder.api.appointment_id}</p>
                       </div>
                     ) : null}
                   </div>

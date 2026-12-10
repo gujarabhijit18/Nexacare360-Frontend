@@ -33,6 +33,10 @@ import { StatCard } from '@/components/cards/StatCard';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { resolveBackendLowStockCount } from '../services/pharmacyInventoryMixRules';
+import {
+  computeExpiryIntelligenceMetrics,
+  mergeLiveExpiryItems,
+} from '../services/pharmacyExpiryRules';
 import * as ApiModule from '@/api/api';
 
 const apiAny = ApiModule as any;
@@ -47,13 +51,6 @@ const downloadPharmacyProfitLossReportApi = apiAny.downloadPharmacyProfitLossRep
 const downloadPharmacyExpiryReportApi = apiAny.downloadPharmacyExpiryReportApi || apiAny.get_pharmacy_expiry_api_v1_reports_pharmacy_expiry_get || (async () => null);
 const listInvoicesApi = apiAny.listInvoicesApi || apiAny.listPharmacyInvoicesApi || (async () => ({ success: false, data: { items: [] } }));
 
-import {
-  dailySalesReport,
-  inventoryReport,
-  medicineCategoryReport,
-  monthlySalesReport,
-  yearlySalesReport,
-} from '../data';
 import type { SalesReportData } from '../types';
 import { 
   useApiQuery, 
@@ -140,6 +137,7 @@ export function PharmacyReportsPage() {
   const [categoryLimit, setCategoryLimit] = useState<'8' | '15' | 'all'>('8');
 
   const fetchSeqRef = useRef(0);
+  const expiryFetchSeqRef = useRef(0);
   const loadAllDataRef = useRef(loadAllData);
   const invoicesLengthRef = useRef(invoices.length);
   loadAllDataRef.current = loadAllData;
@@ -213,12 +211,24 @@ export function PharmacyReportsPage() {
       if (expiryRes.status === 'fulfilled' && expiryRes.value) {
         const data = unwrapPayload(expiryRes.value);
         setExpiryApiData(data);
+      } else {
+        setExpiryApiData(null);
       }
 
       if (expiryAlertsRes.status === 'fulfilled' && expiryAlertsRes.value) {
-        const val = expiryAlertsRes.value;
-        const items = Array.isArray(val?.data) ? val.data : (Array.isArray(val) ? val : (val?.items || []));
+        const val: any = expiryAlertsRes.value;
+        const items = Array.isArray(val?.data?.items)
+          ? val.data.items
+          : Array.isArray(val?.items)
+          ? val.items
+          : Array.isArray(val?.data)
+          ? val.data
+          : Array.isArray(val)
+          ? val
+          : [];
         setExpiryAlertsList(items);
+      } else {
+        setExpiryAlertsList([]);
       }
 
       if (plRes.status === 'fulfilled' && plRes.value) {
@@ -267,6 +277,67 @@ export function PharmacyReportsPage() {
     fetchAllPharmacyReports(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPeriod, startDate, endDate, expiryDaysFilter]);
+
+  // Fetch fresh backend expiry report & expiry-alerts whenever Expiry Intelligence tab is selected
+  useEffect(() => {
+    if (selectedReportType !== 'expiry') return;
+    const seq = ++expiryFetchSeqRef.current;
+
+    const loadLiveExpiry = async () => {
+      try {
+        ApiModule.clearApiCache?.('/reports/pharmacy/expiry');
+        ApiModule.clearApiCache?.('/pharmacy/reports/expiry');
+        ApiModule.clearApiCache?.('/pharmacy/expiry-alerts');
+
+        const daysParam =
+          expiryDaysFilter === 'all' || expiryDaysFilter === 'expired'
+            ? 365
+            : Number(expiryDaysFilter);
+
+        const [expiryRes, expiryAlertsRes] = await Promise.allSettled([
+          getPharmacyExpiryReportApi({ format: 'json' }),
+          getPharmacyExpiryAlertsApi({ days: daysParam }),
+        ]);
+
+        if (seq !== expiryFetchSeqRef.current) return;
+
+        if (expiryRes.status === 'fulfilled' && expiryRes.value) {
+          const raw: any = expiryRes.value;
+          const data =
+            raw?.data?.data && typeof raw.data.data === 'object'
+              ? raw.data.data
+              : raw?.data && typeof raw.data === 'object'
+              ? raw.data
+              : raw;
+          setExpiryApiData(data);
+        } else {
+          setExpiryApiData(null);
+        }
+
+        if (expiryAlertsRes.status === 'fulfilled' && expiryAlertsRes.value) {
+          const val: any = expiryAlertsRes.value;
+          const items = Array.isArray(val?.data?.items)
+            ? val.data.items
+            : Array.isArray(val?.items)
+            ? val.items
+            : Array.isArray(val?.data)
+            ? val.data
+            : Array.isArray(val)
+            ? val
+            : [];
+          setExpiryAlertsList(items);
+        } else {
+          setExpiryAlertsList([]);
+        }
+      } catch (err) {
+        if (seq === expiryFetchSeqRef.current) {
+          console.warn('Error fetching live pharmacy expiry APIs:', err);
+        }
+      }
+    };
+
+    void loadLiveExpiry();
+  }, [selectedReportType, expiryDaysFilter]);
 
 
 
@@ -1066,114 +1137,30 @@ export function PharmacyReportsPage() {
     };
   }, [inventoryApiData, medicines, resolvedLowStockCount, expiryAlertsList]);
 
-  // Expiry Pipeline & Expiration Risk (Swagger PharmacyExpiryResponse.items > Alerts > Medicines)
+  // Expiry Pipeline & Expiration Risk (Swagger GET /api/v1/reports/pharmacy/expiry + /api/v1/pharmacy/expiry-alerts + Live Inventory)
+  const allLiveExpiryRows = useMemo(
+    () =>
+      mergeLiveExpiryItems({
+        expiryReportItems: Array.isArray(expiryApiData?.items)
+          ? expiryApiData.items
+          : Array.isArray(expiryApiData?.expired_items)
+          ? expiryApiData.expired_items
+          : [],
+        expiryAlertItems: expiryAlertsList,
+        inventoryItems: inventoryItemsRows,
+        medicines,
+      }),
+    [expiryApiData, expiryAlertsList, inventoryItemsRows, medicines]
+  );
+
   const liveExpiryRows = useMemo(() => {
-    const computeDaysUntil = (dateStr?: string | null): number | null => {
-      if (!dateStr) return null;
-      const t = new Date(dateStr).getTime();
-      if (isNaN(t)) return null;
-      return Math.ceil((t - Date.now()) / (1000 * 60 * 60 * 24));
-    };
-
-    const findMatchingMedicine = (item: any) => {
-      const idStr = String(item.medicine_id ?? item.id ?? '');
-      const skuStr = String(item.sku ?? '').toLowerCase();
-      const nameStr = String(item.name ?? '').toLowerCase();
-      const fromInv = inventoryItemsRows.find(
-        (m: any) =>
-          (idStr && String(m.id) === idStr) ||
-          (skuStr && String(m.sku || '').toLowerCase() === skuStr) ||
-          (nameStr && String(m.name || '').toLowerCase() === nameStr)
-      );
-      if (fromInv) return { ...fromInv, price: fromInv.unit_price, quantity: fromInv.stock_quantity, batchNumber: fromInv.batch_number, expiryDate: fromInv.expiry_date };
-      return medicines.find(
-        (m: any) =>
-          (idStr && (String(m.id) === idStr || String((m as any).dbId) === idStr)) ||
-          (nameStr && String(m.name || '').toLowerCase() === nameStr)
-      );
-    };
-
-    const normalizeExpiryItem = (item: any, idx: number) => {
-      const matchedMed = findMatchingMedicine(item);
-      const expDate = item.expiry_date || item.expiryDate || matchedMed?.expiryDate || '—';
-      const daysLeft =
-        item.days_until_expiry !== undefined && item.days_until_expiry !== null
-          ? Number(item.days_until_expiry)
-          : computeDaysUntil(expDate !== '—' ? expDate : null);
-
-      let derivedStatus = 'Expiring Soon';
-      if (daysLeft !== null) {
-        if (daysLeft <= 0) derivedStatus = 'Expired';
-        else if (daysLeft <= 30) derivedStatus = 'Expiring Soon';
-        else if (daysLeft <= 60) derivedStatus = 'Expiring (<60d)';
-        else derivedStatus = 'Expiring (<90d)';
-      }
-
-      const rawStatus = String(item.status || '').trim();
-      const normalizedStatus =
-        rawStatus.toLowerCase() === 'expired'
-          ? 'Expired'
-          : rawStatus.toLowerCase() === 'expiring_soon' || rawStatus.toLowerCase() === 'expiring soon'
-            ? 'Expiring Soon'
-            : rawStatus || derivedStatus;
-
-      return {
-        id: item.id || item.medicine_id || matchedMed?.id || `EXP-${item.sku || idx}`,
-        medicine_id: item.medicine_id || item.id || matchedMed?.dbId || matchedMed?.id,
-        name: item.name || item.medicine_name || matchedMed?.name || `Medicine #${idx + 1}`,
-        generic_name: item.generic_name || matchedMed?.generic_name || '',
-        category: item.category || matchedMed?.category || '',
-        unit: item.unit || matchedMed?.unit || 'units',
-        sku: item.sku || matchedMed?.sku || matchedMed?.barcode || '—',
-        batchNumber: item.batch_number || item.batchNumber || matchedMed?.batchNumber || '—',
-        expiryDate: expDate,
-        quantity: Number(item.stock_quantity ?? item.quantity ?? matchedMed?.quantity ?? 0),
-        price: Number(item.unit_price ?? item.price ?? matchedMed?.price ?? 0),
-        days_until_expiry: daysLeft,
-        status: normalizedStatus,
-      };
-    };
-
-    let combinedItems: any[] = [];
-
-    // 1. Primary source: Swagger GET /api/v1/reports/pharmacy/expiry -> PharmacyExpiryResponse.items
-    if (expiryApiData && Array.isArray(expiryApiData.items)) {
-      combinedItems = expiryApiData.items.map(normalizeExpiryItem);
-    } else if (Array.isArray(expiryApiData?.expired_items) && expiryApiData.expired_items.length > 0) {
-      combinedItems = expiryApiData.expired_items.map(normalizeExpiryItem);
-    } else if (Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0) {
-      combinedItems = expiryAlertsList.map(normalizeExpiryItem);
-    } else {
-      combinedItems = medicines
-        .filter((m: any) => {
-          if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
-          if (m.expiryDate) {
-            const days = computeDaysUntil(m.expiryDate);
-            return days !== null && days <= (expiryDaysFilter === 'all' ? 365 : Number(expiryDaysFilter));
-          }
-          return false;
-        })
-        .map((m: any, idx: number) =>
-          normalizeExpiryItem(
-            {
-              id: m.id,
-              medicine_id: m.dbId || m.id,
-              name: m.name,
-              sku: m.barcode || `MED-${m.id}`,
-              batch_number: m.batchNumber || '—',
-              expiry_date: m.expiryDate,
-              stock_quantity: Number(m.quantity || 0),
-              unit_price: Number(m.price || 0),
-              status: m.status,
-            },
-            idx
-          )
-        );
-    }
-
-    return combinedItems.filter((row: any) => {
-      const days = row.days_until_expiry !== null && row.days_until_expiry !== undefined ? Number(row.days_until_expiry) : null;
-      const isExpired = (days !== null && days <= 0) || String(row.status || '').toLowerCase() === 'expired';
+    return allLiveExpiryRows.filter((row: any) => {
+      const days =
+        row.days_until_expiry !== null && row.days_until_expiry !== undefined
+          ? Number(row.days_until_expiry)
+          : null;
+      const isExpired =
+        (days !== null && days <= 0) || String(row.status || '').toLowerCase() === 'expired';
 
       if (expiryDaysFilter === 'expired' && !isExpired) return false;
       if (expiryDaysFilter === '30' && (days === null || days > 30 || days <= 0)) return false;
@@ -1195,71 +1182,19 @@ export function PharmacyReportsPage() {
 
       return true;
     });
-  }, [expiryApiData, expiryAlertsList, inventoryItemsRows, medicines, expiryDaysFilter, expiryStatusFilter, expirySearchQuery]);
+  }, [allLiveExpiryRows, expiryDaysFilter, expiryStatusFilter, expirySearchQuery]);
 
-  // Expiry Metrics Calculation
-  const expiryMetrics = useMemo(() => {
-    const totalMeds = Number(expiryApiData?.total_medicines ?? inventoryCounts.totalMedicines ?? medicines.length);
-    const apiExpiredMeds = toFiniteNumber(expiryApiData?.expired_medicines);
-    const expiredOnlyFromAlerts =
-      Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0
-        ? expiryAlertsList.filter((item: any) => {
-            const d = toFiniteNumber(item?.days_until_expiry);
-            const st = String(item?.status || '').trim().toLowerCase();
-            return (d !== null && d <= 0) || st === 'expired';
-          }).length
-        : undefined;
-    const expiredMedsFromMeds = medicines.filter((m: any) => {
-      if (String(m.status || '').trim().toLowerCase() === 'expired') return true;
-      if (!m.expiryDate) return false;
-      const t = new Date(m.expiryDate).getTime();
-      return !isNaN(t) && Math.ceil((t - Date.now()) / (1000 * 60 * 60 * 24)) <= 0;
-    }).length;
-    const expiredMeds = Number(
-      (apiExpiredMeds !== null && apiExpiredMeds >= 0 ? apiExpiredMeds : undefined) ??
-        expiredOnlyFromAlerts ??
-        expiredMedsFromMeds
-    );
-    const expiring30 = Number(
-      expiryApiData?.expiring_30_days ??
-      medicines.filter((m: any) => {
-        if (!m.expiryDate) return false;
-        const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-        return diff > 0 && diff <= 30;
-      }).length
-    );
-    const expiring60 = Number(
-      expiryApiData?.expiring_60_days ??
-      medicines.filter((m: any) => {
-        if (!m.expiryDate) return false;
-        const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-        return diff > 30 && diff <= 60;
-      }).length
-    );
-    const expiring90 = Number(
-      expiryApiData?.expiring_90_days ??
-      medicines.filter((m: any) => {
-        if (!m.expiryDate) return false;
-        const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-        return diff > 60 && diff <= 90;
-      }).length
-    );
-
-    const calculatedWastage = liveExpiryRows
-      .filter((r) => (r.days_until_expiry !== null && Number(r.days_until_expiry) <= 0) || String(r.status || '').toLowerCase() === 'expired')
-      .reduce((sum, r) => sum + (Number(r.price || 0) * Number(r.quantity || 0)), 0);
-
-    const liveWastage = Number(expiryApiData?.wastage_valuation ?? expiryApiData?.wastageValuation ?? calculatedWastage);
-
-    return {
-      totalMeds,
-      expiredMeds,
-      expiring30,
-      expiring60,
-      expiring90,
-      wastageLoss: liveWastage,
-    };
-  }, [expiryApiData, inventoryCounts.totalMedicines, expiryAlertsList, medicines, liveExpiryRows]);
+  // Expiry Metrics Calculation (reconciles live merged rows with backend summary counts)
+  const expiryMetrics = useMemo(
+    () =>
+      computeExpiryIntelligenceMetrics({
+        mergedItems: allLiveExpiryRows,
+        expiryApiData,
+        inventoryTotalMedicines: inventoryCounts.totalMedicines,
+        medicinesCount: medicines.length,
+      }),
+    [allLiveExpiryRows, expiryApiData, inventoryCounts.totalMedicines, medicines.length]
+  );
 
   const expiryRiskChartData = useMemo(() => {
     const safeCount = Math.max(0, expiryMetrics.totalMeds - (expiryMetrics.expiredMeds + expiryMetrics.expiring30 + expiryMetrics.expiring60 + expiryMetrics.expiring90));

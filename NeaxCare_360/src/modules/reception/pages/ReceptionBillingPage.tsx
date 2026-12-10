@@ -33,6 +33,7 @@ import {
   getEffectiveReceptionBillStatus,
   isDeletedBillRecord,
   isPharmacyBill,
+  isReceptionConsultationBill,
   matchesReceptionDateFilter,
   matchesReceptionStatusFilter,
   normalizePaymentStatus,
@@ -161,7 +162,6 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     loadDoctors();
   }, [loadDoctors]);
-  const [creatorFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [apiPatients, setApiPatients] = useState<any[]>([]);
@@ -480,9 +480,9 @@ export function ReceptionBillingPage() {
   };
 
   const handleOpenEdit = async (bill: ReceptionBill) => {
-    if (isPharmacyBill(bill) || bill.is_pharmacy) {
+    if (!isReceptionConsultationBill(bill)) {
       setBills((prev) => prev.filter((b) => b !== bill && b.billId !== bill.billId && b.id !== bill.id));
-      toast.error('Pharmacy bills cannot be edited in Reception Billing.');
+      toast.error('Only reception consultation bills can be edited in Reception Billing.');
       return;
     }
 
@@ -1487,14 +1487,12 @@ export function ReceptionBillingPage() {
         const dateParams = buildBillingDateParams(activeFilter, activeStart, activeEnd);
         const queryParams: Record<string, any> = {
           page: 1,
-          size: 20,
+          size: 100,
           sort_by: 'created_at',
           sort_order: 'desc',
+          bill_type: 'consultation',
           ...dateParams,
         };
-        if (creatorFilter && creatorFilter !== 'All' && creatorFilter !== 'All Bills') {
-          queryParams.bill_type = creatorFilter.toLowerCase();
-        }
 
         clearApiCache('/billing');
         const data = await fetchReceptionBills(queryParams);
@@ -1506,25 +1504,41 @@ export function ReceptionBillingPage() {
         setLoading(false);
       }
     },
-    [dateFilter, startDate, endDate, creatorFilter]
+    [dateFilter, startDate, endDate]
   );
 
   useEffect(() => {
     loadBills(true);
   }, [loadBills]);
 
+  const effectiveStatsDate = useMemo(() => {
+    const norm = String(dateFilter || 'All').toLowerCase().trim();
+    if (norm === 'today' || norm === 'all') {
+      return getTodayDateStr();
+    }
+    if (norm === 'yesterday') {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      return `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+    }
+    if ((norm === 'custom' || norm === 'custom range') && startDate) {
+      return startDate;
+    }
+    return dailyReportDate;
+  }, [dateFilter, startDate, dailyReportDate]);
+
   const stats = useMemo(() => {
     const validBills = bills
-      .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
+      .filter((b) => isReceptionConsultationBill(b))
       .filter(isBillForExistingPatient);
-    return computeBillingStatsFromBills(validBills, dailyReportDate, {
+    return computeBillingStatsFromBills(validBills, effectiveStatsDate, {
       dateFilter,
       startDate,
       endDate,
     });
-  }, [bills, isBillForExistingPatient, dailyReportDate, dateFilter, startDate, endDate]);
+  }, [bills, isBillForExistingPatient, effectiveStatsDate, dateFilter, startDate, endDate]);
 
-  const activeReportDate = dailyReport?.date || dailyReport?.target_date || dailyReportDate;
+  const activeReportDate = effectiveStatsDate || dailyReport?.date || dailyReport?.target_date || dailyReportDate;
 
   const formattedReportDate = useMemo(() => {
     if (!activeReportDate) return '';
@@ -1555,26 +1569,15 @@ export function ReceptionBillingPage() {
     if (billsLoaded) return stats.todayTotalBill ?? stats.todayRevenue;
     if (dailyReport?.reception_today_total_bill != null) return Number(dailyReport.reception_today_total_bill);
     if (dailyReport?.reception_total_bill != null) return Number(dailyReport.reception_total_bill);
-    if (dailyReport?.today_total_bill != null) return Number(dailyReport.today_total_bill);
-    if (dailyReport?.todayTotalBill != null) return Number(dailyReport.todayTotalBill);
-    if (dailyReport?.total_bill != null) return Number(dailyReport.total_bill);
-    if (dailyReport?.total_bill_amount != null) return Number(dailyReport.total_bill_amount);
-    if (dailyReport?.total_billed != null) return Number(dailyReport.total_billed);
+    if (dailyReport?.reception_collection?.today_total_bill != null) return Number(dailyReport.reception_collection.today_total_bill);
     if (stats.todayTotalBill != null) return stats.todayTotalBill;
-    if (dailyReport?.total_collected != null) return Number(dailyReport.total_collected);
-    if (dailyReport?.totalCollected != null) return Number(dailyReport.totalCollected);
-    if (dailyReport?.collected_amount != null) return Number(dailyReport.collected_amount);
-    if (dailyReport?.revenue != null) return Number(dailyReport.revenue);
-    if (dailyReport?.totalRevenue != null) return Number(dailyReport.totalRevenue);
     return stats.todayRevenue;
   }, [billsLoaded, dailyReport, stats.todayTotalBill, stats.todayRevenue]);
   const reportRevenue = reportTodayTotalBill;
 
   const reportPaidBills = useMemo(() => {
     if (billsLoaded) return stats.paidBills;
-    if (dailyReport?.paid_count != null) return Number(dailyReport.paid_count);
-    if (dailyReport?.paid_bills != null) return Number(dailyReport.paid_bills);
-    if (dailyReport?.paidBills != null) return Number(dailyReport.paidBills);
+    if (dailyReport?.reception_collection?.paid_count != null) return Number(dailyReport.reception_collection.paid_count);
     return stats.paidBills;
   }, [billsLoaded, dailyReport, stats.paidBills]);
 
@@ -1582,19 +1585,14 @@ export function ReceptionBillingPage() {
     if (billsLoaded) return stats.totalBills;
     if (dailyReport?.reception_today_bills_count != null) return Number(dailyReport.reception_today_bills_count);
     if (dailyReport?.reception_bills_count != null) return Number(dailyReport.reception_bills_count);
-    if (dailyReport?.bills_count != null) return Number(dailyReport.bills_count);
-    if (dailyReport?.total_bills != null) return Number(dailyReport.total_bills);
-    if (dailyReport?.totalBills != null) return Number(dailyReport.totalBills);
-    if (dailyReport?.bill_count != null) return Number(dailyReport.bill_count);
-    if (dailyReport?.billCount != null) return Number(dailyReport.billCount);
+    if (dailyReport?.reception_collection?.today_bills_count != null) return Number(dailyReport.reception_collection.today_bills_count);
+    if (dailyReport?.reception_collection?.bills_count != null) return Number(dailyReport.reception_collection.bills_count);
     return stats.totalBills;
   }, [billsLoaded, dailyReport, stats.totalBills]);
 
   const reportPendingPayments = useMemo(() => {
     if (billsLoaded) return stats.pendingPayments;
-    if (dailyReport?.pending_payments != null) return Number(dailyReport.pending_payments);
-    if (dailyReport?.pendingPayments != null) return Number(dailyReport.pendingPayments);
-    if (dailyReport?.pending_count != null) return Number(dailyReport.pending_count);
+    if (dailyReport?.reception_collection?.pending_payments != null) return Number(dailyReport.reception_collection.pending_payments);
     return stats.pendingPayments;
   }, [billsLoaded, dailyReport, stats.pendingPayments]);
 
@@ -1643,7 +1641,7 @@ export function ReceptionBillingPage() {
 
   const filtered = useMemo(() => {
     return bills
-      .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
+      .filter((b) => isReceptionConsultationBill(b))
       .filter(isBillForExistingPatient)
       .map((b) => {
         const resolvedName = resolvePatientName(b);
@@ -1669,8 +1667,7 @@ export function ReceptionBillingPage() {
           endDate
         );
 
-        const isPharmacy = isPharmacyBill(b) || b.is_pharmacy;
-        if (isPharmacy) return false;
+        if (!isReceptionConsultationBill(b)) return false;
 
         return matchesSearch && matchesStatus && matchesDate;
       })
@@ -1679,7 +1676,7 @@ export function ReceptionBillingPage() {
         const db = b.createdAt ? new Date(b.createdAt).getTime() : (b.billDate ? new Date(b.billDate).getTime() : 0);
         return db - da;
       });
-  }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, isBillForExistingPatient, resolvePatientName]);
+  }, [bills, search, statusFilter, dateFilter, startDate, endDate, isBillForExistingPatient, resolvePatientName]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -1691,9 +1688,9 @@ export function ReceptionBillingPage() {
       ? billOrId
       : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
 
-    if (billObj && (isPharmacyBill(billObj) || billObj.is_pharmacy)) {
+    if (billObj && !isReceptionConsultationBill(billObj)) {
       setBills((prev) => prev.filter((b) => b !== billObj && b.billId !== billObj.billId && b.id !== billObj.id));
-      toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+      toast.error('Only reception consultation bills can be viewed in Reception Billing.');
       return;
     }
 
@@ -1703,13 +1700,13 @@ export function ReceptionBillingPage() {
     try {
       const targetParam = billObj || billOrId;
       const detail = await fetchBillSummary(targetParam);
-      if (!detail || isPharmacyBill(detail) || detail.is_pharmacy) {
+      if (!detail || !isReceptionConsultationBill(detail)) {
         setSummaryOpen(false);
         setSummaryLoading(false);
         if (billObj) {
           setBills((prev) => prev.filter((b) => b !== billObj && b.billId !== billObj.billId && b.id !== billObj.id));
         }
-        toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+        toast.error('Only reception consultation bills can be viewed in Reception Billing.');
         return;
       }
       if (detail && isBillForExistingPatient(detail)) {
@@ -1721,8 +1718,7 @@ export function ReceptionBillingPage() {
             const matches =
               (detail.id != null && b.id != null && b.id === detail.id) ||
               (detail.billId && b.billId === detail.billId) ||
-              (detail.billNumber && b.billNumber === detail.billNumber) ||
-              (detail.appointmentId && b.appointmentId === detail.appointmentId);
+              (detail.billNumber && b.billNumber === detail.billNumber);
             if (matches) {
               return {
                 ...b,
@@ -1738,11 +1734,11 @@ export function ReceptionBillingPage() {
         );
       } else {
         const local = billObj || bills.find((b) => b.billId === String(billOrId) || String((b as any).id) === String(billOrId));
-        if (local && (isPharmacyBill(local) || local.is_pharmacy)) {
+        if (local && !isReceptionConsultationBill(local)) {
           setSummaryOpen(false);
           setSummaryLoading(false);
           setBills((prev) => prev.filter((b) => b !== local && b.billId !== local.billId && b.id !== local.id));
-          toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+          toast.error('Only reception consultation bills can be viewed in Reception Billing.');
           return;
         }
         if (local && isBillForExistingPatient(local)) {
@@ -1769,8 +1765,8 @@ export function ReceptionBillingPage() {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   const handleDownloadInvoice = async (bill: ReceptionBill | BillSummaryDetail) => {
-    if (isPharmacyBill(bill) || (bill as any).is_pharmacy) {
-      toast.error('Pharmacy invoices cannot be downloaded from Reception Billing.');
+    if (!isReceptionConsultationBill(bill)) {
+      toast.error('Only reception consultation invoices can be downloaded from Reception Billing.');
       return;
     }
     const downloadKey = bill.billNumber || bill.billId || String(bill.id || '');
@@ -1780,7 +1776,7 @@ export function ReceptionBillingPage() {
       let pdfBlob: Blob | null = null;
       try {
         const targetId: string | number = bill.id != null ? bill.id : (bill.billId && /^\d+$/.test(bill.billId) ? Number(bill.billId) : (bill.billNumber || bill.billId || downloadKey));
-        const res = await getInvoicePdfApi(targetId);
+        const res = await getInvoicePdfApi(targetId, { source: 'billing' });
         if (res && (res.data || res instanceof Blob)) {
           const rawData = res.data ?? res;
           if (rawData instanceof Blob && rawData.size > 10) {
@@ -2352,15 +2348,17 @@ export function ReceptionBillingPage() {
     try {
       const todayStr = new Date().toISOString().split('T')[0];
 
-      // Strictly filter to only reception desk bills (exclude pharmacy bills and any pharmacy records)
+      // Strictly filter to only reception consultation bills (exclude lab, pharmacy, ipd, and deleted records)
       const rawList = filtered;
       const exportDataList = rawList.filter(
         (b) =>
-          !isPharmacyBill(b) &&
-          !b.is_pharmacy &&
+          isReceptionConsultationBill(b) &&
           (b.source || '').toLowerCase() !== 'pharmacy' &&
+          (b.source || '').toLowerCase() !== 'lab' &&
           (b.department || '').toLowerCase() !== 'pharmacy' &&
-          (b.createdBy || '').toLowerCase() !== 'pharmacy'
+          (b.department || '').toLowerCase() !== 'lab' &&
+          (b.createdBy || '').toLowerCase() !== 'pharmacy' &&
+          (b.createdBy || '').toLowerCase() !== 'lab'
       );
 
       if (format === 'excel') {

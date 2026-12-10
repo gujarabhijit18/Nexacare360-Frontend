@@ -22,15 +22,18 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { listPatientsApi, listAppointmentsApi } from '@/api/api';
+import { listPatientsApi, listAppointmentsApi, getUpcomingAppointmentsApi } from '@/api/api';
 import {
   sendTemplateEmailApi,
   sendMediaEmailApi,
   sendEmailReminderApi,
   broadcastEmailApi,
   sendDirectEmailApi,
-  listEmailMessagesApi,
+  listEmailRemindersApi,
   type EmailMessage,
+  type EmailMessageCounts,
+  type EmailPaginatedMessages,
+  type ListEmailMessagesParams,
 } from '@/api/email';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
@@ -192,14 +195,57 @@ function stripHtml(html?: string | null) {
   return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function mapUiStatus(status?: string): EmailStatus {
+function mapUiStatus(status?: string, deliveries?: EmailMessage['deliveries']): EmailStatus {
+  if (deliveries?.some((event) => (event.status || '').toUpperCase() === 'OPENED')) {
+    return 'Opened';
+  }
   const value = (status || '').toUpperCase();
   if (value === 'DELIVERED') return 'Delivered';
-  if (value === 'SENT') return 'Sent';
+  if (value === 'SENT' || value === 'OPENED') return 'Sent';
   if (value === 'FAILED' || value === 'SKIPPED') return 'Failed';
   if (value === 'PENDING' || value === 'QUEUED') return 'Pending';
   if (value === 'CANCELLED') return 'Cancelled';
   return 'Pending';
+}
+
+function unwrapEmailList(
+  res: { success?: boolean; data?: EmailPaginatedMessages | EmailMessage[] } | EmailPaginatedMessages | EmailMessage[] | null | undefined
+): EmailPaginatedMessages {
+  const data = (res as any)?.data ?? res;
+  if (Array.isArray(data)) {
+    return { items: data, total: data.length, page: 1, size: data.length, pages: 1 };
+  }
+  return {
+    items: data?.items || [],
+    total: typeof data?.total === 'number' ? data.total : data?.items?.length || 0,
+    page: data?.page || 1,
+    size: data?.size || 10,
+    pages: data?.pages || 1,
+    counts: data?.counts,
+  };
+}
+
+function formatRate(value: number | string | undefined, fallback: number) {
+  if (typeof value === 'string' && value.trim()) {
+    return value.includes('%') ? value : `${Math.round(Number(value) || 0)}%`;
+  }
+  const numeric = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return `${Math.round(numeric)}%`;
+}
+
+function mapTypeFilterToSource(typeFilter: string): string | undefined {
+  if (typeFilter === 'Appointment') return 'APPOINTMENT';
+  if (typeFilter === 'Follow-up') return 'DISCHARGE';
+  if (typeFilter === 'Broadcast') return 'CAMPAIGN';
+  return undefined;
+}
+
+function mapStatusFilterToApi(statusFilter: string): string | undefined {
+  if (statusFilter === 'Sent') return 'SENT';
+  if (statusFilter === 'Delivered') return 'DELIVERED';
+  if (statusFilter === 'Failed') return 'FAILED';
+  if (statusFilter === 'Pending') return 'PENDING';
+  return undefined;
 }
 
 function mapEmailType(msg: EmailMessage) {
@@ -226,7 +272,7 @@ function mapApiMessage(msg: EmailMessage): EmailReminder {
     subject: msg.subject,
     content: msg.body_text || stripHtml(msg.body_html) || msg.failure_reason || '',
     email_type: mapEmailType(msg),
-    delivery_status: mapUiStatus(msg.status),
+    delivery_status: mapUiStatus(msg.status, msg.deliveries),
     created_at: msg.created_at,
     scheduled_at: msg.sent_at || undefined,
     appointment_label: msg.appointment_id ? `Appointment #${msg.appointment_id}` : undefined,
@@ -250,8 +296,13 @@ export function AIEmailReminderPage() {
 
   const [patients, setPatients] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
+  const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
+  const [loadingUpcomingAppointments, setLoadingUpcomingAppointments] = useState(false);
   const [emails, setEmails] = useState<EmailReminder[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
+  const [emailCounts, setEmailCounts] = useState<EmailMessageCounts | null>(null);
+  const [listTotal, setListTotal] = useState(0);
+  const [listPages, setListPages] = useState(1);
 
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
@@ -331,6 +382,42 @@ export function AIEmailReminderPage() {
     [patients]
   );
 
+  const reminderPatientSelectOptions = useMemo(() => {
+    const patientsById = new Map(patients.map((p) => [String(p.id), p]));
+    const options: Array<{ value: string; label: string; details: string }> = [];
+    const seen = new Set<string>();
+
+    for (const appt of upcomingAppointments) {
+      const pid = String(appt?.patient_id ?? appt?.patient?.id ?? '').trim();
+      if (!pid || seen.has(pid)) continue;
+      seen.add(pid);
+
+      const patient = patientsById.get(pid);
+      if (patient) {
+        options.push({
+          value: pid,
+          label: patientName(patient),
+          details: patient.email || 'No email',
+        });
+        continue;
+      }
+
+      const fallbackName =
+        appt?.patient_name ||
+        appt?.patient?.full_name ||
+        appt?.patient?.name ||
+        `${appt?.patient?.first_name || ''} ${appt?.patient?.last_name || ''}`.trim() ||
+        `Patient ${pid}`;
+      options.push({
+        value: pid,
+        label: fallbackName,
+        details: appt?.patient?.email || appt?.email || 'No email',
+      });
+    }
+
+    return options;
+  }, [patients, upcomingAppointments]);
+
   const emailsForPatientIds = useCallback(
     (ids: string[]) =>
       ids
@@ -352,28 +439,76 @@ export function AIEmailReminderPage() {
     }
   }, []);
 
+  const fetchUpcomingAppointments = useCallback(async () => {
+    setLoadingUpcomingAppointments(true);
+    try {
+      const res = await getUpcomingAppointmentsApi({ limit: 1000 });
+      const raw = res?.data;
+      const items = Array.isArray(raw)
+        ? raw
+        : Array.isArray((raw as any)?.items)
+          ? (raw as any).items
+          : [];
+      setUpcomingAppointments(items);
+    } catch (err) {
+      console.error('Failed to fetch upcoming appointments', err);
+      setUpcomingAppointments([]);
+    } finally {
+      setLoadingUpcomingAppointments(false);
+    }
+  }, []);
+
   const fetchEmails = useCallback(async () => {
     setLoadingEmails(true);
     try {
-      const res = await listEmailMessagesApi({ page: 1, size: 100 });
-      let items: EmailMessage[] = [];
-      if (Array.isArray(res?.data)) {
-        items = res.data;
-      } else if (res?.data?.items) {
-        items = res.data.items;
+      const searchValue = emailSearch.trim();
+      const listParams: ListEmailMessagesParams = {
+        page,
+        size: pageSize,
+        ...(searchValue ? { search: searchValue } : {}),
+        ...(dateFrom ? { start_date: dateFrom } : {}),
+        ...(dateTo ? { end_date: dateTo } : {}),
+        ...(mapStatusFilterToApi(statusFilter) ? { status: mapStatusFilterToApi(statusFilter) } : {}),
+        ...(mapTypeFilterToSource(typeFilter) ? { source_type: mapTypeFilterToSource(typeFilter) } : {}),
+      };
+
+      const hasCardFilters = Boolean(statusFilter || typeFilter || searchValue || dateFrom || dateTo);
+      const listPromise = listEmailRemindersApi(listParams);
+      const countsPromise = hasCardFilters
+        ? listEmailRemindersApi({ page: 1, size: 1 })
+        : listPromise;
+
+      const [listRes, countsRes] = await Promise.all([listPromise, countsPromise]);
+      const list = unwrapEmailList(listRes);
+      const countsPayload = unwrapEmailList(countsRes);
+
+      setEmails(list.items.map(mapApiMessage));
+      setListTotal(list.total);
+      const nextPages = Math.max(1, list.pages || Math.ceil((list.total || 0) / pageSize) || 1);
+      setListPages(nextPages);
+      if (page > nextPages) {
+        setPage(1);
       }
-      setEmails(items.map(mapApiMessage));
+      if (countsPayload.counts) {
+        setEmailCounts(countsPayload.counts);
+      } else if (list.counts) {
+        setEmailCounts(list.counts);
+      }
     } catch (err) {
       console.error('Failed to fetch emails', err);
       showApiError(err, 'Failed to load email queue.');
     } finally {
       setLoadingEmails(false);
     }
-  }, []);
+  }, [page, pageSize, statusFilter, typeFilter, emailSearch, dateFrom, dateTo]);
 
   useEffect(() => {
     fetchPatients();
   }, [fetchPatients]);
+
+  useEffect(() => {
+    fetchUpcomingAppointments();
+  }, [fetchUpcomingAppointments]);
 
   useEffect(() => {
     fetchEmails();
@@ -503,8 +638,27 @@ export function AIEmailReminderPage() {
     }
     setLoadingPatientAppts(true);
     try {
+      const fromUpcoming = upcomingAppointments.filter((a) => {
+        const aPid = a?.patient_id ?? a?.patient?.id;
+        return String(aPid) === ids[0];
+      });
+      if (fromUpcoming.length > 0) {
+        setPatientAppointments(fromUpcoming);
+        return;
+      }
       const res = await listAppointmentsApi({ patient_id: ids[0], page: 1, size: 50 });
-      const items = res?.data?.items || [];
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const items = (res?.data?.items || []).filter((a: any) => {
+        const status = String(a?.appointment_status || a?.status || '').toLowerCase();
+        if (['cancelled', 'completed', 'checked_out', 'no_show'].includes(status)) return false;
+        const dateStr = a?.appointment_date || a?.date;
+        if (!dateStr) return true;
+        const apptDate = new Date(dateStr);
+        if (Number.isNaN(apptDate.getTime())) return true;
+        apptDate.setHours(0, 0, 0, 0);
+        return apptDate >= today;
+      });
       setPatientAppointments(items);
     } catch (err) {
       console.error('Failed to load patient appointments', err);
@@ -640,50 +794,42 @@ export function AIEmailReminderPage() {
     toast.error('Cancel is not available on the email API yet.');
   };
 
-  const filteredEmails = useMemo(() => {
-    return emails.filter((item) => {
-      const matchesStatus = !statusFilter || item.delivery_status === statusFilter;
-      const matchesType = !typeFilter || item.email_type === typeFilter;
-      const matchesSearch =
-        !emailSearch ||
-        item.email.toLowerCase().includes(emailSearch.toLowerCase()) ||
-        item.subject.toLowerCase().includes(emailSearch.toLowerCase());
-      const created = new Date(item.created_at);
-      const matchesFrom = !dateFrom || created >= new Date(`${dateFrom}T00:00:00`);
-      const matchesTo = !dateTo || created <= new Date(`${dateTo}T23:59:59`);
-      return matchesStatus && matchesType && matchesSearch && matchesFrom && matchesTo;
-    });
-  }, [emails, statusFilter, typeFilter, emailSearch, dateFrom, dateTo]);
-
-  const pagedEmails = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filteredEmails.slice(start, start + pageSize);
-  }, [filteredEmails, page, pageSize]);
-
   const kpis = useMemo(() => {
-    const sentCount = emails.filter((m) => ['Sent', 'Delivered', 'Opened'].includes(m.delivery_status)).length;
-    const deliveredCount = emails.filter((m) => ['Delivered', 'Opened'].includes(m.delivery_status)).length;
-    const openedCount = emails.filter((m) => m.delivery_status === 'Opened').length;
-    const pendingCount = emails.filter((m) => m.delivery_status === 'Pending').length;
-    const deliveryRate = sentCount > 0 ? Math.round((deliveredCount / sentCount) * 100) : 0;
-    const readRate = deliveredCount > 0 ? Math.round((openedCount / deliveredCount) * 100) : 0;
-    const patientsEngaged = new Set(emails.map((m) => m.email)).size;
+    const sentCount =
+      emailCounts?.emails_sent ??
+      emails.filter((m) => ['Sent', 'Delivered', 'Opened'].includes(m.delivery_status)).length;
+    const deliveredCount =
+      emailCounts?.delivered ??
+      emails.filter((m) => ['Delivered', 'Opened'].includes(m.delivery_status)).length;
+    const openedCount =
+      emailCounts?.opened ?? emails.filter((m) => m.delivery_status === 'Opened').length;
+    const pendingCount =
+      emailCounts?.in_queue ?? emails.filter((m) => m.delivery_status === 'Pending').length;
+    const computedDeliveryRate = sentCount > 0 ? Math.round((deliveredCount / sentCount) * 100) : 0;
+    const computedReadRate = deliveredCount > 0 ? Math.round((openedCount / deliveredCount) * 100) : 0;
+    const patientsEngaged =
+      emailCounts?.patients_engaged ?? new Set(emails.map((m) => m.email)).size;
 
     return [
       { title: 'Emails Sent', value: sentCount, trend: 'Total tracked', icon: Send, color: 'indigo' as const },
       { title: 'Delivered', value: deliveredCount, trend: 'Inbox reached', icon: CheckCircle, color: 'emerald' as const },
-      { title: 'Delivery Rate', value: `${deliveryRate}%`, trend: 'Delivered vs sent', icon: Percent, color: 'sky' as const },
-      { title: 'Read Rate', value: `${readRate}%`, trend: 'Opened vs delivered', icon: MailOpen, color: 'violet' as const },
+      { title: 'Delivery Rate', value: formatRate(emailCounts?.delivery_rate, computedDeliveryRate), trend: 'Delivered vs sent', icon: Percent, color: 'sky' as const },
+      { title: 'Read Rate', value: formatRate(emailCounts?.read_rate, computedReadRate), trend: 'Opened vs delivered', icon: MailOpen, color: 'violet' as const },
       { title: 'In Queue', value: pendingCount, trend: 'Pending delivery', icon: Clock, color: 'amber' as const },
       { title: 'Patients Engaged', value: patientsEngaged, trend: 'Active users', icon: Users, color: 'purple' as const },
     ];
-  }, [emails]);
+  }, [emailCounts, emails]);
 
   const deliveryAnalytics = useMemo(() => {
-    const sent = emails.filter((m) => ['Sent', 'Delivered', 'Opened'].includes(m.delivery_status)).length;
-    const delivered = emails.filter((m) => ['Delivered', 'Opened'].includes(m.delivery_status)).length;
-    const opened = emails.filter((m) => m.delivery_status === 'Opened').length;
-    if (emails.length === 0) {
+    const sent =
+      emailCounts?.emails_sent ??
+      emails.filter((m) => ['Sent', 'Delivered', 'Opened'].includes(m.delivery_status)).length;
+    const delivered =
+      emailCounts?.delivered ??
+      emails.filter((m) => ['Delivered', 'Opened'].includes(m.delivery_status)).length;
+    const opened =
+      emailCounts?.opened ?? emails.filter((m) => m.delivery_status === 'Opened').length;
+    if (sent === 0 && delivered === 0 && opened === 0 && emails.length === 0) {
       return [
         { day: 'Mon', sent: 0, delivered: 0, opened: 0 },
         { day: 'Tue', sent: 0, delivered: 0, opened: 0 },
@@ -693,7 +839,7 @@ export function AIEmailReminderPage() {
       ];
     }
     return [{ day: 'Queue', sent, delivered, opened }];
-  }, [emails]);
+  }, [emailCounts, emails]);
 
   return (
     <ResponsiveLayout
@@ -928,13 +1074,13 @@ export function AIEmailReminderPage() {
                   <div>
                     <label className="font-semibold text-neutral-600 block mb-1">Patients *</label>
                     <SearchableMultiSelect
-                      options={patientSelectOptions}
+                      options={reminderPatientSelectOptions}
                       values={remPatientIds}
                       onChange={handleRemPatientsChange}
-                      disabled={loadingPatients}
-                      placeholder="Select one or more patients..."
+                      disabled={loadingPatients || loadingUpcomingAppointments}
+                      placeholder="Select patients with upcoming appointments..."
                       searchPlaceholder="Search patient by name or email..."
-                      emptyText="No matching patients found"
+                      emptyText="No patients with upcoming appointments"
                     />
                   </div>
                   {remPatientIds.length <= 1 && (
@@ -1098,7 +1244,7 @@ export function AIEmailReminderPage() {
               <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-neutral-100 pb-3 mb-4">
                 <div>
                   <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">Email Reminders Queue</h3>
-                  <p className="text-[10px] text-neutral-400">Total processed emails: {filteredEmails.length}</p>
+                  <p className="text-[10px] text-neutral-400">Total processed emails: {listTotal}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1185,7 +1331,7 @@ export function AIEmailReminderPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-50">
-                      {pagedEmails.map((item) => (
+                      {emails.map((item) => (
                         <tr key={item.id} className="hover:bg-neutral-50/50">
                           <td className="py-2.5 font-mono font-bold text-neutral-400">#{item.id}</td>
                           <td className="py-2.5 font-medium text-neutral-900">
@@ -1236,7 +1382,7 @@ export function AIEmailReminderPage() {
                           </td>
                         </tr>
                       ))}
-                      {pagedEmails.length === 0 && (
+                      {emails.length === 0 && (
                         <tr>
                           <td colSpan={7} className="text-center py-6 text-neutral-400 italic">
                             No emails found in queue.
@@ -1248,11 +1394,11 @@ export function AIEmailReminderPage() {
                 </div>
               )}
 
-              {filteredEmails.length > 0 && (
+              {listTotal > 0 && (
                 <Pagination
                   page={page}
-                  totalPages={Math.max(1, Math.ceil(filteredEmails.length / pageSize))}
-                  totalItems={filteredEmails.length}
+                  totalPages={listPages}
+                  totalItems={listTotal}
                   pageSize={pageSize}
                   onPageChange={setPage}
                   className="border-t border-neutral-100 pt-3 mt-4"

@@ -19,6 +19,7 @@ import {
   X,
   User,
   Stethoscope,
+  Wrench,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
@@ -27,7 +28,6 @@ import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { toast } from '@/hooks/useToast';
@@ -35,22 +35,32 @@ import { OFFLINE_PAGE_IDS, readOfflinePageSnapshot, saveOfflinePageSnapshot } fr
 import { isBrowserOffline } from '@/utils/networkConnectivity';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import {
+  formatLocalIsoDate,
+  normalizeScheduleDayOfWeek,
+  resolveValidEntityId,
+} from '@/modules/nurse/services/nurseIdentityRules';
+import {
   getNurseDashboardApi,
   getBedAnalyticsSummaryApi,
+  getNurseByIdApi,
+  getNurseShiftDetailsApi,
+  getStaffScheduleApi,
   listNursePatientsApi,
+  listNursePatientStatusesApi,
   listNurseMedicationSchedulesApi,
+  listNurseMedicationLogsApi,
+  listNurseEmergencyAlertsApi,
   listNurseTasksApi,
   listNurseShiftsApi,
-  listNursesApi,
-  listStaffApi,
   listDoctorsApi,
   listAppointmentsApi,
   getPatientAppointmentsApi,
   createEmergencyAlertApi,
-  parseNurseId,
+  resolveAuthenticatedNurseIdApi,
+  fetchAllPaginatedApi,
+  clearApiCache,
   type NurseDashboardResponse,
 } from '@/api/api';
-import { demoDoctors } from '@/data/doctors';
 import { useNurseTranslation } from '@/modules/nurse/i18n';
 
 const STATUS_BADGES: Record<string, string> = {
@@ -86,7 +96,7 @@ interface DashboardPatient {
   raw?: any;
 }
 
-const extractNumericPatientId = (p: any, fallbackIdx = 1): number => {
+const extractNumericPatientId = (p: any): number => {
   if (typeof p?.dbId === 'number' && !Number.isNaN(p.dbId) && p.dbId > 0) return p.dbId;
   if (typeof p?.patient_id === 'number' && !Number.isNaN(p.patient_id) && p.patient_id > 0) return p.patient_id;
   if (typeof p?.id === 'number' && !Number.isNaN(p.id) && p.id > 0) return p.id;
@@ -94,47 +104,62 @@ const extractNumericPatientId = (p: any, fallbackIdx = 1): number => {
   if (typeof p?.raw?.patient_id === 'number' && !Number.isNaN(p.raw.patient_id) && p.raw.patient_id > 0) return p.raw.patient_id;
   if (typeof p?.raw?.id === 'number' && !Number.isNaN(p.raw.id) && p.raw.id > 0) return p.raw.id;
   const parsed = parseInt(String(p?.dbId || p?.patient_id || p?.id || '').replace(/\D/g, ''), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallbackIdx;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
 export function NurseDashboard() {
   const {
-    patients,
-    appointments,
     currentUser,
     currentNurseId,
     triggerEmergencyAlert,
-    refreshPatients,
-    refreshAppointments,
   } = useApp();
   const { goTo } = useRoleNav();
   const { nt } = useNurseTranslation();
+  const ntRef = useRef(nt);
+  ntRef.current = nt;
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const fetchSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  const nurseId = useMemo(() => {
-    const verifiedDb =
-      localStorage.getItem('nexacare_current_nurse_db_id') ||
-      localStorage.getItem('nexacare_current_nurse_numeric_id');
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const [resolvedNurseId, setResolvedNurseId] = useState<number | null>(() => {
     const authUserId = currentUser?.id ? Number(currentUser.id) : null;
-    if (verifiedDb && Number(verifiedDb) > 0 && Number(verifiedDb) < 1000000 && Number(verifiedDb) !== authUserId && Number(verifiedDb) !== 24) {
-      return Number(verifiedDb);
+    if (authUserId && Number.isInteger(authUserId) && authUserId > 0) {
+      const scoped = localStorage.getItem(`nexacare_nurse_id_u_${authUserId}`);
+      if (scoped && /^\d+$/.test(scoped.trim())) {
+        const n = Number(scoped.trim());
+        if (n > 0 && n < 1000000) return n;
+      }
     }
-    const parsed = parseNurseId(
-      currentNurseId ||
-      (currentUser as any)?.nurseId ||
-      (currentUser as any)?.nurse_id ||
-      currentUser?.dbId
-    );
-    return parsed === 24 || (authUserId && parsed === authUserId) ? 1 : parsed;
-  }, [currentNurseId, currentUser]);
+    return null;
+  });
 
   const [dashboardData, setDashboardData] = useState<NurseDashboardResponse | null>(null);
   const [bedSummary, setBedSummary] = useState<any | null>(null);
   const [liveAssignedPatients, setLiveAssignedPatients] = useState<any[]>([]);
+  const [livePatientStatuses, setLivePatientStatuses] = useState<any[]>([]);
   const [liveUpcomingMeds, setLiveUpcomingMeds] = useState<any[]>([]);
-  const [liveRecentActivities, setLiveRecentActivities] = useState<any[]>([]);
+  const [liveMedicationLogs, setLiveMedicationLogs] = useState<any[]>([]);
+  const [liveTasks, setLiveTasks] = useState<any[]>([]);
+  const [liveEmergencyAlerts, setLiveEmergencyAlerts] = useState<any[]>([]);
   const [liveShifts, setLiveShifts] = useState<any[]>([]);
+  const [liveShiftDetail, setLiveShiftDetail] = useState<any | null>(null);
+  const [liveNurseProfile, setLiveNurseProfile] = useState<any | null>(null);
+  const [liveStaffSchedule, setLiveStaffSchedule] = useState<any[]>([]);
   const [liveDoctors, setLiveDoctors] = useState<any[]>([]);
   const [liveAppointments, setLiveAppointments] = useState<any[]>([]);
+  const [liveAssignedLoaded, setLiveAssignedLoaded] = useState(false);
+  const [livePatientStatusesLoaded, setLivePatientStatusesLoaded] = useState(false);
+  const [liveMedsLoaded, setLiveMedsLoaded] = useState(false);
+  const [liveTasksLoaded, setLiveTasksLoaded] = useState(false);
+  const [liveAlertsLoaded, setLiveAlertsLoaded] = useState(false);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -158,294 +183,433 @@ export function NurseDashboard() {
 
   useOverlayScrollLock(showCodeBlueModal);
 
-  const resolveActiveNurseId = useCallback(async (): Promise<number> => {
-    const authUserId = currentUser?.id ? Number(currentUser.id) : null;
-    const userKey = currentUser?.id ? `nexacare_nurse_id_u_${currentUser.id}` : null;
-    const userCached = userKey ? localStorage.getItem(userKey) : null;
-    if (userCached && Number(userCached) > 0 && Number(userCached) < 1000000 && Number(userCached) !== authUserId && Number(userCached) !== 24) {
-      return Number(userCached);
+  const authIdentityKey = `${currentUser?.id ?? ''}:${currentNurseId ?? ''}`;
+
+  // Clear dashboard state cleanly when logged-in user changes so old nurse data never bleeds through
+  const prevUserIdRef = useRef<string | number | undefined>(currentUser?.id);
+  useEffect(() => {
+    if (prevUserIdRef.current !== currentUser?.id) {
+      prevUserIdRef.current = currentUser?.id;
+      fetchSeqRef.current += 1;
+      setDashboardData(null);
+      setBedSummary(null);
+      setLiveAssignedPatients([]);
+      setLivePatientStatuses([]);
+      setLiveAssignedLoaded(false);
+      setLivePatientStatusesLoaded(false);
+      setLiveUpcomingMeds([]);
+      setLiveMedicationLogs([]);
+      setLiveMedsLoaded(false);
+      setLiveTasks([]);
+      setLiveTasksLoaded(false);
+      setLiveEmergencyAlerts([]);
+      setLiveAlertsLoaded(false);
+      setLiveShifts([]);
+      setLiveShiftDetail(null);
+      setLiveNurseProfile(null);
+      setLiveStaffSchedule([]);
+      setLiveDoctors([]);
+      setLiveAppointments([]);
+      setResolvedNurseId(null);
+      setSelectedId('');
     }
-
-    try {
-      const [nursesRes, staffRes] = await Promise.allSettled([
-        listNursesApi({ size: 100 }),
-        listStaffApi({ size: 100 }),
-      ]);
-
-      let nurseItems: any[] = [];
-      if (nursesRes.status === 'fulfilled') {
-        const dataObj: any = (nursesRes.value as any)?.data ?? nursesRes.value;
-        nurseItems = Array.isArray(dataObj?.items)
-          ? dataObj.items
-          : Array.isArray(dataObj?.data?.items)
-          ? dataObj.data.items
-          : (Array.isArray(dataObj) ? dataObj : []);
-      }
-
-      let staffItems: any[] = [];
-      if (staffRes.status === 'fulfilled') {
-        const sObj: any = (staffRes.value as any)?.data ?? staffRes.value;
-        staffItems = Array.isArray(sObj?.items)
-          ? sObj.items
-          : Array.isArray(sObj?.data?.items)
-          ? sObj.data.items
-          : (Array.isArray(sObj) ? sObj : []);
-      }
-
-      // 1. Direct match in registered nurses list by user_id, email, name, or code
-      let matched = nurseItems.find((n: any) => {
-        if (currentUser?.id && (String(n.user_id) === String(currentUser.id) || Number(n.user_id) === Number(currentUser.id))) return true;
-        if (currentUser?.dbId && (String(n.user_id) === String(currentUser.dbId) || Number(n.user_id) === Number(currentUser.dbId))) return true;
-        if (currentUser?.email && n.email && n.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
-        if (currentUser?.name && (n.full_name || n.name) && (n.full_name || n.name).trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
-        if (currentUser?.userCode && (String(n.nurse_code) === String(currentUser.userCode) || String(n.id) === String(currentUser.userCode))) return true;
-        if (currentNurseId && (String(n.id) === String(currentNurseId) || String(n.nurse_code) === String(currentNurseId))) return true;
-        return false;
-      });
-
-      // 2. Cross-reference via staff directory if nurse record wasn't directly matched
-      if (!matched && staffItems.length > 0) {
-        const matchedStaff = staffItems.find((s: any) => {
-          if (currentUser?.id && (String(s.user_id) === String(currentUser.id) || Number(s.user_id) === Number(currentUser.id))) return true;
-          if (currentUser?.email && s.email && s.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) return true;
-          if (currentUser?.name && s.full_name && s.full_name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()) return true;
-          if (currentUser?.userCode && s.staff_code && s.staff_code === currentUser.userCode) return true;
-          return false;
-        });
-        if (matchedStaff) {
-          matched = nurseItems.find((n: any) =>
-            (matchedStaff.user_id && Number(n.user_id) === Number(matchedStaff.user_id)) ||
-            (matchedStaff.id && (Number(n.staff_id) === Number(matchedStaff.id) || Number(n.id) === Number(matchedStaff.id)))
-          );
-        }
-      }
-
-      if (matched?.id && Number(matched.id) < 1000000 && Number(matched.id) !== 24 && (!authUserId || Number(matched.id) !== authUserId)) {
-        const resolved = Number(matched.id);
-        localStorage.setItem('nexacare_current_nurse_db_id', String(resolved));
-        localStorage.setItem('nexacare_current_nurse_numeric_id', String(resolved));
-        if (userKey) localStorage.setItem(userKey, String(resolved));
-        return resolved;
-      }
-
-      // 3. Fallback to first valid registered nurse entity (excluding user auth id)
-      const firstValid = nurseItems.find((n: any) => n.id && Number(n.id) !== 24 && (!authUserId || Number(n.id) !== authUserId));
-      if (firstValid?.id) {
-        const resolved = Number(firstValid.id);
-        localStorage.setItem('nexacare_current_nurse_db_id', String(resolved));
-        localStorage.setItem('nexacare_current_nurse_numeric_id', String(resolved));
-        if (userKey) localStorage.setItem(userKey, String(resolved));
-        return resolved;
-      }
-    } catch (err) {
-      console.warn('Failed to resolve active nurse ID in dashboard:', err);
-    }
-
-    const fallback = nurseId && nurseId !== 24 && (!authUserId || nurseId !== authUserId) ? nurseId : 1;
-    return fallback;
-  }, [currentUser, currentNurseId, nurseId]);
+  }, [currentUser?.id]);
 
   const fetchAllDashboardData = useCallback(async (isManual = false) => {
+    const seq = ++fetchSeqRef.current;
     try {
       if (isManual) {
         setRefreshing(true);
+        clearApiCache('/nurses');
+        clearApiCache('/nurse');
+        clearApiCache('/patients');
+        clearApiCache('/doctors');
+        clearApiCache('/appointments');
+        clearApiCache('/beds');
+        clearApiCache('/staff');
       } else {
         setLoading(true);
       }
 
       if (isBrowserOffline()) {
         const snapshot = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.nurseDashboard);
+        if (!mountedRef.current || seq !== fetchSeqRef.current) return;
         if (snapshot?.data) {
           if (snapshot.data.dashboardData) setDashboardData(snapshot.data.dashboardData);
           if (snapshot.data.bedSummary) setBedSummary(snapshot.data.bedSummary);
-          if (snapshot.data.liveAssignedPatients) setLiveAssignedPatients(snapshot.data.liveAssignedPatients);
-          if (snapshot.data.liveDoctors) setLiveDoctors(snapshot.data.liveDoctors);
+          if (Array.isArray(snapshot.data.liveAssignedPatients)) {
+            setLiveAssignedPatients(snapshot.data.liveAssignedPatients);
+            setLiveAssignedLoaded(true);
+          }
+          if (Array.isArray(snapshot.data.livePatientStatuses)) {
+            setLivePatientStatuses(snapshot.data.livePatientStatuses);
+            setLivePatientStatusesLoaded(true);
+          }
+          if (Array.isArray(snapshot.data.liveTasks)) {
+            setLiveTasks(snapshot.data.liveTasks);
+            setLiveTasksLoaded(true);
+          }
+          if (Array.isArray(snapshot.data.liveMedicationLogs)) {
+            setLiveMedicationLogs(snapshot.data.liveMedicationLogs);
+          }
+          if (Array.isArray(snapshot.data.liveEmergencyAlerts)) {
+            setLiveEmergencyAlerts(snapshot.data.liveEmergencyAlerts);
+            setLiveAlertsLoaded(true);
+          }
+          if (snapshot.data.liveNurseProfile) setLiveNurseProfile(snapshot.data.liveNurseProfile);
+          if (snapshot.data.liveShiftDetail) setLiveShiftDetail(snapshot.data.liveShiftDetail);
+          if (Array.isArray(snapshot.data.liveStaffSchedule)) setLiveStaffSchedule(snapshot.data.liveStaffSchedule);
+          if (Array.isArray(snapshot.data.liveDoctors)) setLiveDoctors(snapshot.data.liveDoctors);
         }
-        setLoading(false);
-        setRefreshing(false);
         return;
       }
 
-      const effectiveNurseId = await resolveActiveNurseId();
-
-      const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes, docRes, apptsRes] = await Promise.allSettled([
-        getNurseDashboardApi(),
-        getBedAnalyticsSummaryApi(),
-        listNursePatientsApi(effectiveNurseId),
-        listNurseMedicationSchedulesApi(),
-        listNurseTasksApi(effectiveNurseId),
-        listNurseShiftsApi(effectiveNurseId),
-        listDoctorsApi({ page: 1, size: 1000 }).catch(() => null),
-        listAppointmentsApi({ page: 1, size: 1000 }).catch(() => null),
-        refreshPatients ? refreshPatients() : Promise.resolve(),
-        refreshAppointments ? refreshAppointments() : Promise.resolve(),
+      const [dashRes, bedRes, authNurseId] = await Promise.all([
+        getNurseDashboardApi().catch(() => null),
+        getBedAnalyticsSummaryApi().catch(() => null),
+        resolveAuthenticatedNurseIdApi(currentUserRef.current, { forceRefresh: isManual }),
       ]);
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
 
-      if (dashRes.status === 'fulfilled') {
-        const dashPayload = (dashRes.value as any)?.data ?? dashRes.value;
-        if (dashPayload && typeof dashPayload === 'object') {
-          setDashboardData(dashPayload);
-        }
+      const dashPayload = (dashRes as any)?.data?.data ?? (dashRes as any)?.data ?? dashRes;
+      const dashNurseId =
+        dashPayload?.nurse_id && Number.isInteger(Number(dashPayload.nurse_id)) && Number(dashPayload.nurse_id) > 0
+          ? Number(dashPayload.nurse_id)
+          : null;
+      const effectiveNurseId = dashNurseId ?? authNurseId;
+      if (effectiveNurseId !== null) {
+        setResolvedNurseId(effectiveNurseId);
       }
 
-      if (bedRes.status === 'fulfilled' && bedRes.value?.data) {
-        setBedSummary(bedRes.value.data);
+      const bedPayload = (bedRes as any)?.data?.data ?? (bedRes as any)?.data ?? bedRes;
+      if (dashPayload && typeof dashPayload === 'object') {
+        setDashboardData(dashPayload);
+      }
+      if (bedPayload && typeof bedPayload === 'object') {
+        setBedSummary(bedPayload);
       }
 
-      if (patRes.status === 'fulfilled') {
-        const rawPat: any = (patRes.value as any)?.data ?? patRes.value;
-        const patItems = Array.isArray(rawPat?.items)
-          ? rawPat.items
-          : Array.isArray(rawPat)
-          ? rawPat
-          : [];
-        if (patItems.length > 0) {
-          setLiveAssignedPatients(patItems);
-        }
+      const [
+        patRes,
+        patStatusRes,
+        medRes,
+        medLogsRes,
+        taskRes,
+        shiftRes,
+        shiftDetailRes,
+        nurseRes,
+        alertsRes,
+        docRes,
+        apptsRes,
+      ] = await Promise.allSettled([
+        effectiveNurseId !== null
+          ? fetchAllPaginatedApi((p) => listNursePatientsApi(effectiveNurseId, p), {}, 15)
+          : Promise.resolve(null),
+        effectiveNurseId !== null
+          ? fetchAllPaginatedApi((p) => listNursePatientStatusesApi(effectiveNurseId, p), {}, 15)
+          : Promise.resolve(null),
+        listNurseMedicationSchedulesApi(),
+        fetchAllPaginatedApi((p) => listNurseMedicationLogsApi(p), {}, 10),
+        effectiveNurseId !== null
+          ? fetchAllPaginatedApi((p) => listNurseTasksApi(effectiveNurseId, p), {}, 15)
+          : Promise.resolve(null),
+        effectiveNurseId !== null
+          ? fetchAllPaginatedApi((p) => listNurseShiftsApi(effectiveNurseId, p), {}, 10)
+          : Promise.resolve(null),
+        effectiveNurseId !== null
+          ? getNurseShiftDetailsApi(effectiveNurseId)
+          : Promise.resolve(null),
+        effectiveNurseId !== null
+          ? getNurseByIdApi(effectiveNurseId)
+          : Promise.resolve(null),
+        listNurseEmergencyAlertsApi(),
+        fetchAllPaginatedApi((p) => listDoctorsApi(p), {}, 10),
+        fetchAllPaginatedApi((p) => listAppointmentsApi(p), {}, 10),
+      ]);
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
+
+      let nextAssignedPatientsForSnapshot: any[] | null = null;
+      if (patRes.status === 'fulfilled' && patRes.value !== null) {
+        const patItems = (Array.isArray(patRes.value) ? patRes.value : []).filter(
+          (p: any) => !p?.is_deleted
+        );
+        setLiveAssignedPatients(patItems);
+        setLiveAssignedLoaded(true);
+        nextAssignedPatientsForSnapshot = patItems;
+      }
+
+      let nextStatusesForSnapshot: any[] | null = null;
+      if (patStatusRes.status === 'fulfilled' && patStatusRes.value !== null) {
+        const statusItems = Array.isArray(patStatusRes.value) ? patStatusRes.value : [];
+        setLivePatientStatuses(statusItems);
+        setLivePatientStatusesLoaded(true);
+        nextStatusesForSnapshot = statusItems;
       }
 
       if (medRes.status === 'fulfilled') {
         const rawMeds: any = (medRes.value as any)?.data ?? medRes.value;
         const medItems = Array.isArray(rawMeds?.items)
           ? rawMeds.items
+          : Array.isArray(rawMeds?.data?.items)
+          ? rawMeds.data.items
           : Array.isArray(rawMeds)
           ? rawMeds
           : [];
-        if (medItems.length > 0) {
-          setLiveUpcomingMeds(medItems);
+        setLiveUpcomingMeds(medItems);
+        setLiveMedsLoaded(true);
+      }
+
+      let nextLogsForSnapshot: any[] | null = null;
+      if (medLogsRes.status === 'fulfilled') {
+        const logItems = Array.isArray(medLogsRes.value) ? medLogsRes.value : [];
+        setLiveMedicationLogs(logItems);
+        nextLogsForSnapshot = logItems;
+      }
+
+      let nextTasksForSnapshot: any[] | null = null;
+      if (taskRes.status === 'fulfilled' && taskRes.value !== null) {
+        const taskItems = Array.isArray(taskRes.value) ? taskRes.value : [];
+        setLiveTasks(taskItems);
+        setLiveTasksLoaded(true);
+        nextTasksForSnapshot = taskItems;
+      }
+
+      if (shiftRes.status === 'fulfilled' && shiftRes.value !== null) {
+        const shiftItems = Array.isArray(shiftRes.value) ? shiftRes.value : [];
+        setLiveShifts(shiftItems);
+      }
+
+      let nextShiftDetailForSnapshot: any = null;
+      if (shiftDetailRes.status === 'fulfilled' && shiftDetailRes.value) {
+        const detailObj =
+          (shiftDetailRes.value as any)?.data?.data ??
+          (shiftDetailRes.value as any)?.data ??
+          shiftDetailRes.value;
+        if (detailObj && typeof detailObj === 'object') {
+          setLiveShiftDetail(detailObj);
+          nextShiftDetailForSnapshot = detailObj;
         }
       }
 
-      if (taskRes.status === 'fulfilled') {
-        const rawTasks: any = (taskRes.value as any)?.data ?? taskRes.value;
-        const taskItems = Array.isArray(rawTasks?.items)
-          ? rawTasks.items
-          : Array.isArray(rawTasks)
-          ? rawTasks
-          : [];
-        if (taskItems.length > 0) {
-          setLiveRecentActivities(taskItems.map((tItem: any, idx: number) => ({
-            id: tItem.id || idx + 1,
-            action: tItem.type || tItem.status || 'task_update',
-            resource: tItem.patient_name || 'nurse_station',
-            details: tItem.notes || tItem.description || `${tItem.type || 'Clinical Task'} recorded for ${tItem.patient_name || 'Inpatient'}`,
-            created_at: tItem.due_date || tItem.created_at || new Date().toISOString(),
-          })));
+      let nextNurseProfileForSnapshot: any = null;
+      let staffScheduleSlots: any[] = [];
+      if (nurseRes.status === 'fulfilled' && nurseRes.value) {
+        const rawNurse =
+          (nurseRes.value as any)?.data?.data ??
+          (nurseRes.value as any)?.data ??
+          nurseRes.value;
+        if (rawNurse && typeof rawNurse === 'object') {
+          setLiveNurseProfile(rawNurse);
+          nextNurseProfileForSnapshot = rawNurse;
         }
       }
 
-      if (shiftRes.status === 'fulfilled') {
-        const rawShifts: any = (shiftRes.value as any)?.data ?? shiftRes.value;
-        const shiftItems = Array.isArray(rawShifts?.items)
-          ? rawShifts.items
-          : Array.isArray(rawShifts)
-          ? rawShifts
-          : [];
-        if (shiftItems.length > 0) {
-          setLiveShifts(shiftItems);
+      const authUserId = resolveValidEntityId(currentUserRef.current?.id);
+      const staffStorageKey = authUserId ? `nexacare_staff_id_u_${authUserId}` : null;
+      let scopedStaffId: number | null = null;
+      try {
+        scopedStaffId = staffStorageKey ? resolveValidEntityId(localStorage.getItem(staffStorageKey)) : null;
+      } catch {
+        scopedStaffId = null;
+      }
+      const staffIdToFetch =
+        resolveValidEntityId(nextNurseProfileForSnapshot?.staff_id) ??
+        resolveValidEntityId((currentUserRef.current as any)?.staff_id) ??
+        resolveValidEntityId((currentUserRef.current as any)?.staffId) ??
+        scopedStaffId;
+
+      if (staffIdToFetch !== null) {
+        try {
+          const schedRes = await getStaffScheduleApi(staffIdToFetch);
+          if (!mountedRef.current || seq !== fetchSeqRef.current) return;
+          const rawSched: any = (schedRes as any)?.data?.data ?? (schedRes as any)?.data ?? schedRes;
+          const rawList: any[] = Array.isArray(rawSched)
+            ? rawSched
+            : Array.isArray(rawSched?.items)
+            ? rawSched.items
+            : Array.isArray(rawSched?.data)
+            ? rawSched.data
+            : [];
+          staffScheduleSlots = rawList
+            .map((slot: any) => {
+              const day = normalizeScheduleDayOfWeek(slot?.day_of_week);
+              return day !== null ? { ...slot, day_of_week: day } : null;
+            })
+            .filter(Boolean);
+          setLiveStaffSchedule(staffScheduleSlots);
+        } catch {
+          // ignore staff schedule fetch error
         }
       }
 
-      if (docRes && docRes.status === 'fulfilled' && (docRes as any).value) {
-        const rawDocs: any = ((docRes as any).value as any)?.data?.data ?? ((docRes as any).value as any)?.data ?? (docRes as any).value;
-        const docItems = Array.isArray(rawDocs?.items)
-          ? rawDocs.items
-          : Array.isArray(rawDocs?.data?.items)
-          ? rawDocs.data.items
-          : Array.isArray(rawDocs)
-          ? rawDocs
+      let nextAlertsForSnapshot: any[] | null = null;
+      if (alertsRes.status === 'fulfilled' && alertsRes.value) {
+        const rawAlerts: any = (alertsRes.value as any)?.data ?? alertsRes.value;
+        const alertItems = Array.isArray(rawAlerts?.items)
+          ? rawAlerts.items
+          : Array.isArray(rawAlerts?.data?.items)
+          ? rawAlerts.data.items
+          : Array.isArray(rawAlerts?.data)
+          ? rawAlerts.data
+          : Array.isArray(rawAlerts?.alerts)
+          ? rawAlerts.alerts
+          : Array.isArray(rawAlerts)
+          ? rawAlerts
           : [];
-        if (docItems.length > 0) {
-          setLiveDoctors(docItems);
-        }
+        setLiveEmergencyAlerts(alertItems);
+        setLiveAlertsLoaded(true);
+        nextAlertsForSnapshot = alertItems;
       }
 
-      if (apptsRes && apptsRes.status === 'fulfilled' && (apptsRes as any).value) {
-        const rawAppts: any = ((apptsRes as any).value as any)?.data?.data ?? ((apptsRes as any).value as any)?.data ?? (apptsRes as any).value;
-        const apptItems = Array.isArray(rawAppts?.items)
-          ? rawAppts.items
-          : Array.isArray(rawAppts?.data?.items)
-          ? rawAppts.data.items
-          : Array.isArray(rawAppts)
-          ? rawAppts
-          : [];
-        if (apptItems.length > 0) {
-          setLiveAppointments(apptItems);
-        }
+      let nextDocsForSnapshot: any[] | null = null;
+      if (docRes.status === 'fulfilled') {
+        const docItems = Array.isArray(docRes.value) ? docRes.value : [];
+        setLiveDoctors(docItems);
+        nextDocsForSnapshot = docItems;
+      }
+
+      if (apptsRes.status === 'fulfilled') {
+        const apptItems = Array.isArray(apptsRes.value) ? apptsRes.value : [];
+        setLiveAppointments(apptItems);
       }
 
       setLastRefreshedAt(new Date());
+      const prevSnap = readOfflinePageSnapshot<any>(OFFLINE_PAGE_IDS.nurseDashboard)?.data || {};
       saveOfflinePageSnapshot(OFFLINE_PAGE_IDS.nurseDashboard, {
-        dashboardData: dashRes.status === 'fulfilled' ? ((dashRes.value as any)?.data ?? dashRes.value) : null,
-        bedSummary: bedRes.status === 'fulfilled' ? bedRes.value?.data : null,
-        liveAssignedPatients: patRes.status === 'fulfilled'
-          ? (Array.isArray((patRes.value as any)?.data?.items)
-            ? (patRes.value as any).data.items
-            : Array.isArray((patRes.value as any)?.data)
-              ? (patRes.value as any).data
-              : [])
-          : [],
-        liveDoctors: docRes.status === 'fulfilled'
-          ? (Array.isArray(((docRes as any).value as any)?.data?.items)
-            ? ((docRes as any).value as any).data.items
-            : [])
-          : [],
+        dashboardData: dashPayload && typeof dashPayload === 'object' ? dashPayload : (prevSnap.dashboardData ?? null),
+        bedSummary: (bedPayload && typeof bedPayload === 'object') ? bedPayload : (prevSnap.bedSummary ?? null),
+        liveAssignedPatients: nextAssignedPatientsForSnapshot ?? prevSnap.liveAssignedPatients ?? [],
+        livePatientStatuses: nextStatusesForSnapshot ?? prevSnap.livePatientStatuses ?? [],
+        liveTasks: nextTasksForSnapshot ?? prevSnap.liveTasks ?? [],
+        liveMedicationLogs: nextLogsForSnapshot ?? prevSnap.liveMedicationLogs ?? [],
+        liveEmergencyAlerts: nextAlertsForSnapshot ?? prevSnap.liveEmergencyAlerts ?? [],
+        liveNurseProfile: nextNurseProfileForSnapshot ?? prevSnap.liveNurseProfile ?? null,
+        liveShiftDetail: nextShiftDetailForSnapshot ?? prevSnap.liveShiftDetail ?? null,
+        liveStaffSchedule: staffScheduleSlots.length > 0 ? staffScheduleSlots : (prevSnap.liveStaffSchedule ?? []),
+        liveDoctors: nextDocsForSnapshot ?? prevSnap.liveDoctors ?? [],
       });
 
       if (isManual) {
-        toast.success(nt.common.refreshSuccess || 'Dashboard data refreshed successfully');
+        toast.success(ntRef.current.common.refreshSuccess || 'Dashboard data refreshed successfully');
       }
     } catch (err) {
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
       console.error('Failed to fetch nurse dashboard API data:', err);
       if (isManual) {
         toast.error('Failed to refresh dashboard data');
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (mountedRef.current && seq === fetchSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [nurseId, nt, refreshPatients, refreshAppointments]);
+  }, [authIdentityKey]);
 
   useEffect(() => {
     fetchAllDashboardData(false);
   }, [fetchAllDashboardData]);
 
-  const assignedPatients = useMemo(
-    () => patients.filter(p => p.status !== 'Discharged'),
-    [patients]
+  // Bed census summary strictly from live backend API responses
+  const dashAny = dashboardData as any;
+  const occupiedBedsCount = Number(bedSummary?.occupied_beds ?? dashAny?.occupied_beds ?? 0);
+  const availableBedsCount = Number(bedSummary?.available_beds ?? dashAny?.available_beds ?? 0);
+  const reservedBedsCount = Number(bedSummary?.reserved_beds ?? dashAny?.reserved_beds ?? 0);
+  const rawTotalBeds = bedSummary?.total_beds ?? dashAny?.total_beds;
+  const maintenanceBedsCount = Number(
+    bedSummary?.maintenance_beds ??
+      bedSummary?.maint_clean_beds ??
+      dashAny?.maintenance_beds ??
+      dashAny?.maint_clean_beds ??
+      (rawTotalBeds != null
+        ? Math.max(0, Number(rawTotalBeds) - occupiedBedsCount - availableBedsCount - reservedBedsCount)
+        : 0)
   );
-
-  // Dynamic values using live API responses from GET /api/v1/nurse/dashboard
-  const assignedCount = dashboardData?.assigned_patients ?? (liveAssignedPatients.length > 0 ? liveAssignedPatients.length : assignedPatients.length);
-  const todayPatientsCount = dashboardData?.today_patients ?? assignedCount;
-  const medsDueCount = dashboardData?.pending_medications ?? 0;
-  const criticalCount = dashboardData?.critical_patients ?? 0;
-  const pendingTasksCount = dashboardData?.doctor_instructions ?? 0;
-  const occupiedBedsCount = dashboardData?.occupied_beds ?? bedSummary?.occupied_beds ?? 0;
-  const availableBedsCount = dashboardData?.available_beds ?? bedSummary?.available_beds ?? 0;
-  const totalBedsCount = Math.max(1, bedSummary?.total_beds ?? (occupiedBedsCount + availableBedsCount || 1));
-
-  // 1. Assigned Patients Data Preparation (prioritizing dashboardData.assigned_patients_list from GET /api/v1/nurse/dashboard)
-  const rawAssigned = useMemo(
-    () =>
-      Array.isArray(dashboardData?.assigned_patients_list)
-        ? dashboardData.assigned_patients_list
-        : (liveAssignedPatients.length > 0 ? liveAssignedPatients : null),
-    [dashboardData?.assigned_patients_list, liveAssignedPatients]
+  const totalBedsDisplay = Number(
+    rawTotalBeds ?? (occupiedBedsCount + availableBedsCount + maintenanceBedsCount)
   );
+  const totalBedsCount = Math.max(1, totalBedsDisplay);
+  const bedCensusLoading = loading && !bedSummary && !dashboardData;
 
-  // Hospital doctors directory for dynamic attending doctor resolution
+  const formatDashboardTime = useCallback((timeVal?: string | null): string => {
+    if (!timeVal) return '—';
+    const trimmed = String(timeVal).trim();
+    if (!trimmed || trimmed === '—') return '—';
+    if (/^\d{1,2}:\d{2}\s*(AM|PM)$/i.test(trimmed)) return trimmed.toUpperCase();
+    const match = trimmed.match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return trimmed;
+    let h = parseInt(match[1], 10);
+    const m = match[2];
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
+  }, []);
+
+  // Index live patient statuses + dashboard assigned list strictly to enrich room/status/notes/doctor
+  const patientStatusEnrichmentMap = useMemo(() => {
+    const map = new Map<number, any>();
+    const ingest = (list: any[]) => {
+      list.forEach((item: any) => {
+        const pid = extractNumericPatientId(item);
+        if (pid > 0) {
+          map.set(pid, { ...(map.get(pid) || {}), ...item });
+        }
+      });
+    };
+    if (Array.isArray(dashboardData?.assigned_patients_list)) {
+      ingest(dashboardData.assigned_patients_list);
+    }
+    if (livePatientStatusesLoaded && Array.isArray(livePatientStatuses)) {
+      ingest(livePatientStatuses);
+    }
+    return map;
+  }, [dashboardData?.assigned_patients_list, livePatientStatuses, livePatientStatusesLoaded]);
+
+  // 1. Assigned Patients Data Preparation (prioritize full paginated listNursePatientsApi; never truncate to 3)
+  const rawAssigned = useMemo(() => {
+    const sourceList = liveAssignedLoaded
+      ? liveAssignedPatients
+      : Array.isArray(dashboardData?.assigned_patients_list)
+      ? dashboardData.assigned_patients_list
+      : [];
+
+    return sourceList.map((p: any) => {
+      const pid = extractNumericPatientId(p);
+      const extra = pid > 0 ? patientStatusEnrichmentMap.get(pid) : undefined;
+      if (!extra) return p;
+      const bedRoom =
+        extra.room ||
+        extra.bed ||
+        p.room ||
+        p.bed ||
+        p.ward ||
+        extra.ward ||
+        (p.bed_allocation?.bed_number ? `Bed ${p.bed_allocation.bed_number}` : undefined) ||
+        p.bed_allocation?.room_name;
+      return {
+        ...p,
+        room: bedRoom || p.room || p.bed,
+        patient_status: extra.patient_status || p.patient_status || p.status,
+        assignment_status: extra.assignment_status || p.assignment_status,
+        notes: extra.notes ?? p.notes,
+        updated_at: extra.updated_at || p.updated_at,
+        doctor_name: extra.doctor_name || p.doctor_name,
+        attending_doctor_name: extra.attending_doctor_name || p.attending_doctor_name,
+        doctor_id: extra.doctor_id ?? p.doctor_id,
+      };
+    });
+  }, [liveAssignedLoaded, liveAssignedPatients, dashboardData?.assigned_patients_list, patientStatusEnrichmentMap]);
+
+  // Hospital doctors directory strictly from live API
   const allHospitalDoctors = useMemo(() => {
-    if (liveDoctors && liveDoctors.length > 0) return liveDoctors;
-    return demoDoctors;
+    return Array.isArray(liveDoctors) ? liveDoctors : [];
   }, [liveDoctors]);
 
-  // Combined live + context appointments deduplicated across sources
+  // Live appointments deduplicated across API response
   const allAppointments = useMemo(() => {
-    const combined = [...liveAppointments, ...(Array.isArray(appointments) ? appointments : [])];
     const seen = new Set<string>();
     const unique: any[] = [];
-    combined.forEach((a: any, idx: number) => {
+    (Array.isArray(liveAppointments) ? liveAppointments : []).forEach((a: any, idx: number) => {
       if (!a) return;
       const key = String(a.id ?? a.appointment_number ?? `idx-${idx}`);
       if (!seen.has(key)) {
@@ -454,12 +618,12 @@ export function NurseDashboard() {
       }
     });
     return unique;
-  }, [liveAppointments, appointments]);
+  }, [liveAppointments]);
 
   const formatDoctorDisplayName = useCallback((rawName: unknown): string => {
     if (typeof rawName !== 'string') return '';
     const trimmed = rawName.trim();
-    if (!trimmed || trimmed === '—' || trimmed.toLowerCase() === 'dr. sarah smith') return '';
+    if (!trimmed || trimmed === '—') return '';
     return /^dr\.?\s/i.test(trimmed) ? trimmed : `Dr. ${trimmed}`;
   }, []);
 
@@ -555,65 +719,35 @@ export function NurseDashboard() {
       if (apptDoc) return apptDoc;
     }
 
-    // 4. Distribute across available hospital doctors based on patient ID / index
-    if (allHospitalDoctors.length > 0) {
-      const numSeed = Math.abs(Number(String(p.patient_id || p.id || idx).replace(/\D/g, '')) || idx);
-      const assignedDoc = allHospitalDoctors[numSeed % allHospitalDoctors.length];
-      if (assignedDoc) {
-        const dName = assignedDoc.name || assignedDoc.full_name || `${assignedDoc.first_name || ''} ${assignedDoc.last_name || ''}`.trim();
-        const formatted = formatDoctorDisplayName(dName);
-        if (formatted) return formatted;
-      }
-    }
-
     return '—';
-  }, [allHospitalDoctors, allAppointments, formatDoctorDisplayName, resolveAppointmentDoctorName]);
+  }, [allAppointments, allHospitalDoctors, formatDoctorDisplayName, resolveAppointmentDoctorName]);
 
   const displayPatients: DashboardPatient[] = useMemo(() => {
-    if (rawAssigned) {
-      return rawAssigned.map((p, idx) => {
-        const dbId = extractNumericPatientId(p, idx + 1);
-        const contextMatch = patients.find(
-          cp => Number(cp.dbId) === dbId || String(cp.id) === String(p.patient_code || p.patient_id)
-        );
-        return {
-          id: String(p.patient_id || p.id || dbId),
-          dbId,
-          name: p.first_name
-            ? `${p.first_name} ${p.last_name || ''}`.trim()
-            : (p.name || contextMatch?.name || `Patient #${dbId}`),
-          code: p.patient_code || (p.patient_id ? `PAT-${p.patient_id}` : `P-${1001 + idx}`),
-          room: p.room || p.bed || contextMatch?.room || `Ward-${101 + (idx % 4)} (Bed ${(idx % 3) + 1})`,
-          doctor: resolvePatientDoctor(p, idx),
-          status: p.patient_status || p.status || 'Stable',
-          assignmentStatus: p.assignment_status || 'Assigned',
-          notes: p.notes || null,
-          updatedAt: p.updated_at || '',
-          gender: p.gender || p.patient_gender || (contextMatch as any)?.gender || '',
-          bloodGroup: p.blood_group || p.bloodGroup || (contextMatch as any)?.bloodGroup || '',
-          raw: p,
-        };
-      });
-    }
-
-    return assignedPatients.map((p, idx) => {
-      const nurseStatus = getPatientNurseStatus(p.status, p.aiRiskLevel);
-      const dbId = extractNumericPatientId(p, idx + 1);
+    return rawAssigned.map((p: any, idx: number) => {
+      const dbId = extractNumericPatientId(p);
+      const bedAllocRoom =
+        p.bed_allocation?.bed_number
+          ? `Bed ${p.bed_allocation.bed_number}`
+          : p.bed_allocation?.room_name;
       return {
-        id: String(p.id),
+        id: String(p.patient_id || p.id || dbId || `row-${idx}`),
         dbId,
-        name: p.name,
-        code: p.id,
-        room: p.room || `Ward-${101 + (idx % 3)}`,
+        name: p.first_name
+          ? `${p.first_name} ${p.last_name || ''}`.trim()
+          : (p.name || (dbId > 0 ? `Patient #${dbId}` : 'Patient')),
+        code: p.patient_code || (p.patient_id ? `PAT-${p.patient_id}` : (dbId > 0 ? `PAT-${dbId}` : '—')),
+        room: p.room || p.bed || bedAllocRoom || p.ward || '—',
         doctor: resolvePatientDoctor(p, idx),
-        status: nurseStatus,
-        assignmentStatus: 'Primary Care',
-        gender: (p as any).gender || '',
-        bloodGroup: (p as any).bloodGroup || (p as any).blood_group || '',
+        status: p.patient_status || p.status || 'Stable',
+        assignmentStatus: p.assignment_status || 'Assigned',
+        notes: p.notes || null,
+        updatedAt: p.updated_at || '',
+        gender: p.gender || p.patient_gender || '',
+        bloodGroup: p.blood_group || p.bloodGroup || '',
         raw: p,
       };
     });
-  }, [rawAssigned, assignedPatients, patients, resolvePatientDoctor]);
+  }, [rawAssigned, resolvePatientDoctor]);
 
   // Keep selectedId synced to displayPatients
   useEffect(() => {
@@ -631,19 +765,15 @@ export function NurseDashboard() {
 
   const patient = useMemo(() => {
     if (activeDisplayPatient) {
-      const ctxMatch = patients.find(
-        p => Number(p.dbId) === activeDisplayPatient.dbId || String(p.id) === String(activeDisplayPatient.id)
-      );
       return {
-        ...ctxMatch,
         id: activeDisplayPatient.id,
         name: activeDisplayPatient.name,
         room: activeDisplayPatient.room,
-        vitals: (ctxMatch as any)?.vitals || (activeDisplayPatient.raw as any)?.vitals,
+        vitals: (activeDisplayPatient.raw as any)?.vitals,
       };
     }
-    return patients[0];
-  }, [activeDisplayPatient, patients]);
+    return null;
+  }, [activeDisplayPatient]);
 
   // Selected patient inside the Emergency Code Blue Modal
   const selectedCodeBluePatient = useMemo(() => {
@@ -764,6 +894,7 @@ export function NurseDashboard() {
       setLoadingCodeBlueAppointments(true);
       try {
         let fetchedItems: any[] = [];
+        let fetchSucceeded = false;
         let rateLimited = false;
         try {
           const res = await getPatientAppointmentsApi(selectedCodeBluePatientDbId);
@@ -775,6 +906,7 @@ export function NurseDashboard() {
             : Array.isArray(raw)
             ? raw
             : [];
+          fetchSucceeded = true;
         } catch (err) {
           rateLimited = isRateLimitError(err);
           fetchedItems = [];
@@ -782,32 +914,28 @@ export function NurseDashboard() {
 
         if (!cancelled && !rateLimited && fetchedItems.length === 0) {
           try {
-            const listRes = await listAppointmentsApi({
-              patient_id: selectedCodeBluePatientDbId,
-              page: 1,
-              size: 100,
-            });
-            const rawList: any = (listRes as any)?.data ?? listRes;
-            fetchedItems = Array.isArray(rawList?.items)
-              ? rawList.items
-              : Array.isArray(rawList?.data?.items)
-              ? rawList.data.items
-              : Array.isArray(rawList)
-              ? rawList
-              : [];
+            const listItems = await fetchAllPaginatedApi(
+              (p) => listAppointmentsApi(p),
+              { patient_id: selectedCodeBluePatientDbId },
+              5
+            );
+            fetchedItems = Array.isArray(listItems) ? listItems : [];
+            fetchSucceeded = true;
           } catch {
             fetchedItems = [];
           }
         }
 
         if (cancelled) return;
-        const merged = mergeAndSortAppointments(fetchedItems, cachedMatches);
-        setCodeBluePatientAppointments(merged);
+        const resolved = fetchSucceeded
+          ? mergeAndSortAppointments(fetchedItems, [])
+          : cachedMatches;
+        setCodeBluePatientAppointments(resolved);
         setCodeBlueAppointmentId(prev => {
-          if (prev && merged.some(a => getAppointmentOptionKey(a) === String(prev))) {
+          if (prev && resolved.some(a => getAppointmentOptionKey(a) === String(prev))) {
             return prev;
           }
-          return merged.length > 0 ? getAppointmentOptionKey(merged[0]) : '';
+          return resolved.length > 0 ? getAppointmentOptionKey(resolved[0]) : '';
         });
       } finally {
         if (!cancelled) {
@@ -854,59 +982,89 @@ export function NurseDashboard() {
     );
   }, [selectedCodeBlueAppointment]);
 
-  // 2. Upcoming Medications Data Preparation (prioritizing dashboardData.upcoming_medications from GET /api/v1/nurse/dashboard)
+  // 2. Upcoming Medications Data Preparation (merged across live schedules & dashboard summary, reconciled with active logs)
   const upcomingMeds = useMemo(() => {
     const rawUpcomingMeds = Array.isArray(dashboardData?.upcoming_medications)
       ? dashboardData.upcoming_medications
       : [];
 
-    if (rawUpcomingMeds.length > 0) {
-      return rawUpcomingMeds.map((m: any, idx: number) => {
-        const matchedPat = displayPatients.find(
-          p => Number(p.dbId) === Number(m.patient_id) || String(p.id) === String(m.patient_id)
-        );
-        return {
-          patient_id: m.patient_id || idx + 1,
-          patient_name: m.patient_name || matchedPat?.name || `Patient #${m.patient_id || idx + 1}`,
-          room: m.room || matchedPat?.room || `Patient ID #${m.patient_id || idx + 1}`,
-          medicine_name: m.medicine_name || m.name || 'Prescribed Medicine',
-          dosage: m.dosage || m.dose || 'Prescribed Dose',
-          route: m.route || 'Scheduled',
-          scheduled_time: m.scheduled_time || m.time || 'Scheduled',
-          status: m.status || (idx === 0 ? 'Due Soon' : 'Scheduled'),
-        };
+    const activeLogByPresc = new Map<string, string>();
+    liveMedicationLogs.forEach((l: any) => {
+      if (!l || l.is_deleted) return;
+      const pKey = String(l.prescription_id ?? l.prescription_db_id ?? '').trim();
+      const rawStatus = String(l.status || '').trim();
+      if (pKey && rawStatus && !rawStatus.toLowerCase().includes('delet') && !activeLogByPresc.has(pKey)) {
+        activeLogByPresc.set(pKey, rawStatus);
+      }
+    });
+
+    const combined: any[] = [];
+    const seen = new Set<string>();
+    const addSource = (list: any[]) => {
+      list.forEach((m: any) => {
+        if (!m) return;
+        const pid = Number(m.patient_id || 0);
+        const prescId = String(m.prescription_id ?? m.id ?? '').trim();
+        const medName = String(m.medicine_name || m.name || 'Prescribed Medicine').trim();
+        const dedupeKey = prescId
+          ? `p:${prescId}|${medName.toLowerCase()}`
+          : `pat:${pid}|${medName.toLowerCase()}|${String(m.scheduled_time || m.time || '')}`;
+        if (seen.has(dedupeKey)) return;
+        seen.add(dedupeKey);
+        combined.push(m);
       });
-    }
+    };
 
-    if (liveUpcomingMeds.length > 0) {
-      return liveUpcomingMeds.map((m: any, idx: number) => ({
+    addSource(liveUpcomingMeds);
+    addSource(rawUpcomingMeds);
+
+    return combined.map((m: any, idx: number) => {
+      const matchedPat = displayPatients.find(
+        (p) => (p.dbId > 0 && Number(p.dbId) === Number(m.patient_id)) || String(p.id) === String(m.patient_id)
+      );
+      const prescId = String(m.prescription_id ?? m.id ?? '').trim();
+      const loggedStatus = prescId ? activeLogByPresc.get(prescId) : undefined;
+      return {
         patient_id: m.patient_id || idx + 1,
-        patient_name: m.patient_name || m.patient || `Patient #${m.patient_id || idx + 1}`,
-        room: m.room || displayPatients.find(p => String(p.id) === String(m.patient_id))?.room || `Patient ID #${m.patient_id || idx + 1}`,
+        patient_name:
+          m.patient_name ||
+          m.patient ||
+          matchedPat?.name ||
+          (m.patient_id ? `Patient #${m.patient_id}` : '—'),
+        room: m.room || matchedPat?.room || '—',
         medicine_name: m.medicine_name || m.name || 'Prescribed Medicine',
-        dosage: m.dosage || m.dose || 'Standard dose',
-        route: m.route || 'Oral',
-        scheduled_time: m.scheduled_time || m.time || 'Scheduled',
-        status: m.status || (idx === 0 ? 'Due Soon' : 'Scheduled'),
-      }));
-    }
+        dosage: m.dosage || m.dose || '—',
+        route: m.route || '—',
+        scheduled_time: m.scheduled_time || m.time || '—',
+        status: loggedStatus || m.status || 'Scheduled',
+      };
+    });
+  }, [dashboardData?.upcoming_medications, liveUpcomingMeds, liveMedicationLogs, displayPatients]);
 
-    return [];
-  }, [dashboardData?.upcoming_medications, liveUpcomingMeds, displayPatients]);
-
-  // 3. Recent Activities Data Preparation (prioritizing dashboardData.recent_activities from GET /api/v1/nurse/dashboard)
+  // 3. Recent Activities Data Preparation (merging dashboard activities & live tasks enriched with patient names)
   const recentActivities = useMemo(() => {
     const rawActivities = Array.isArray(dashboardData?.recent_activities)
       ? dashboardData.recent_activities
       : [];
-    if (rawActivities.length > 0) {
+    if (rawActivities.length > 0 && !liveTasksLoaded) {
       return rawActivities;
     }
-    if (liveRecentActivities.length > 0) {
-      return liveRecentActivities;
-    }
-    return [];
-  }, [dashboardData?.recent_activities, liveRecentActivities]);
+    const mappedTasks = liveTasks.map((tItem: any, idx: number) => {
+      const matchedPat = displayPatients.find(
+        (p) => (p.dbId > 0 && Number(p.dbId) === Number(tItem.patient_id)) || String(p.id) === String(tItem.patient_id)
+      );
+      const patientLabel = tItem.patient_name || matchedPat?.name || (tItem.patient_id ? `Patient #${tItem.patient_id}` : 'nurse_station');
+      return {
+        id: tItem.id || idx + 1,
+        action: tItem.type || tItem.status || 'task_update',
+        resource: patientLabel,
+        details: tItem.notes || tItem.description || tItem.title || `${tItem.type || 'Clinical Task'} for ${patientLabel}`,
+        created_at: tItem.due_date || tItem.created_at || '',
+      };
+    });
+    if (mappedTasks.length > 0) return mappedTasks;
+    return rawActivities;
+  }, [dashboardData?.recent_activities, liveTasks, liveTasksLoaded, displayPatients]);
 
   // Filtered table datasets
   const filteredDisplayPatients = displayPatients;
@@ -940,32 +1098,178 @@ export function NurseDashboard() {
     });
   }, [recentActivities, activitySearch]);
 
-  // 4. Shift & Station Details Data (prioritizing dashboardData.shift_details from GET /api/v1/nurse/dashboard)
+  // 4. Shift & Station Details Data (combining liveShifts, dashboard shift_details, shift-details & staff schedule)
   const shiftDetailsList = useMemo(() => {
-    if (Array.isArray(dashboardData?.shift_details) && dashboardData.shift_details.length > 0) {
-      return dashboardData.shift_details;
-    }
-    if (liveShifts.length > 0) {
-      return liveShifts;
-    }
-    return [];
+    const combined: any[] = [];
+    const seen = new Set<string>();
+    const addShifts = (list: any[]) => {
+      list.forEach((s: any) => {
+        if (!s) return;
+        const key = s.id ? `id-${s.id}` : `${s.shift_date || ''}|${s.shift_name || ''}|${s.start_time || ''}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        combined.push(s);
+      });
+    };
+    if (Array.isArray(dashboardData?.shift_details)) addShifts(dashboardData.shift_details);
+    if (Array.isArray(liveShifts)) addShifts(liveShifts);
+    return combined;
   }, [dashboardData?.shift_details, liveShifts]);
 
-  const activeShiftItem = shiftDetailsList[0];
-  const shiftText = activeShiftItem
-    ? `${activeShiftItem.shift_name || activeShiftItem.shift || 'Duty Shift'} (${activeShiftItem.start_time || '08:00 AM'} - ${activeShiftItem.end_time || '04:00 PM'})`
-    : (currentUser?.shift || 'Morning Shift (08:00 AM - 04:00 PM)');
+  const todayIsoDate = formatLocalIsoDate();
+  const activeShiftItem = useMemo(() => {
+    return (
+      shiftDetailsList.find((s: any) => s?.shift_date === todayIsoDate) ||
+      liveShiftDetail ||
+      shiftDetailsList[0] ||
+      null
+    );
+  }, [shiftDetailsList, liveShiftDetail, todayIsoDate]);
 
-  // 5. Alerts Logic
-  const apiAlerts = (dashboardData?.critical_alerts && dashboardData.critical_alerts.length > 0)
-    ? dashboardData.critical_alerts
-    : (dashboardData?.alerts || []);
-  const alerts = apiAlerts.map((a: any, idx: number) => ({
-    id: `api-alert-${idx}`,
-    title: a.alert_type || a.title || 'Critical Patient Triage Alert',
-    message: a.message || `${a.patient_name ? a.patient_name + ': ' : ''}${a.priority || 'High'} priority notification`,
-    severity: (a.priority?.toLowerCase() === 'high' || a.priority?.toLowerCase() === 'critical' ? 'critical' : 'warning') as 'critical' | 'warning',
-  }));
+  const todayStaffSlot = useMemo(() => {
+    if (!Array.isArray(liveStaffSchedule) || liveStaffSchedule.length === 0) return null;
+    const jsDay = new Date().getDay();
+    const apiDay = jsDay === 0 ? 6 : jsDay - 1;
+    return (
+      liveStaffSchedule.find((s: any) => s?.day_of_week === apiDay && s?.is_active !== false) ||
+      liveStaffSchedule.find((s: any) => s?.is_active !== false) ||
+      null
+    );
+  }, [liveStaffSchedule]);
+
+  const shiftText = useMemo(() => {
+    if (loading && !activeShiftItem && !todayStaffSlot && !liveNurseProfile) {
+      return 'Loading...';
+    }
+    const rawStart = activeShiftItem?.start_time || todayStaffSlot?.start_time || '';
+    const rawEnd = activeShiftItem?.end_time || todayStaffSlot?.end_time || '';
+    const shiftLabel =
+      activeShiftItem?.shift_name ||
+      activeShiftItem?.shift ||
+      liveNurseProfile?.shift ||
+      currentUser?.shift ||
+      (rawStart && rawEnd ? 'Duty Shift' : '');
+    if (rawStart && rawEnd) {
+      return `${shiftLabel ? `${shiftLabel} ` : ''}(${formatDashboardTime(rawStart)} - ${formatDashboardTime(rawEnd)})`;
+    }
+    return shiftLabel || 'Not scheduled';
+  }, [loading, activeShiftItem, todayStaffSlot, liveNurseProfile, currentUser?.shift, formatDashboardTime]);
+
+  const activeWard =
+    activeShiftItem?.ward ||
+    liveShiftDetail?.ward ||
+    liveNurseProfile?.department?.department_name ||
+    liveNurseProfile?.department?.name ||
+    (loading ? 'Loading...' : '—');
+
+  // 5. Alerts Logic (combining live pending emergency alerts + dashboard critical alerts)
+  const alerts = useMemo(() => {
+    const apiAlerts = (dashboardData?.critical_alerts && dashboardData.critical_alerts.length > 0)
+      ? dashboardData.critical_alerts
+      : (dashboardData?.alerts || []);
+
+    const items: Array<{ id: string; title: string; message: string; severity: 'critical' | 'warning' }> = [];
+    const seenKeys = new Set<string>();
+
+    if (liveAlertsLoaded && Array.isArray(liveEmergencyAlerts)) {
+      liveEmergencyAlerts.forEach((a: any, idx: number) => {
+        if (!a) return;
+        const rawStatus = String(a.status || a.alert_status || '').trim().toLowerCase();
+        const isAck =
+          Boolean(a.is_acknowledged || a.acknowledged || a.acknowledged_at) ||
+          rawStatus.includes('ack') ||
+          rawStatus === 'resolved';
+        if (isAck) return;
+        const title = a.emergency_type || a.alert_type || a.title || 'Emergency Alert';
+        const pat = displayPatients.find((p) => p.dbId > 0 && p.dbId === Number(a.patient_id));
+        const patLabel = a.patient_name || pat?.name || (a.patient_id ? `Patient #${a.patient_id}` : '');
+        const message = a.message || (patLabel ? `${patLabel}: Emergency triage alert` : 'Active emergency alert');
+        const key = a.id ? `alert-${a.id}` : `${title}|${message}`.toLowerCase();
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        items.push({ id: `emerg-${a.id ?? idx}`, title, message, severity: 'critical' });
+      });
+    }
+
+    apiAlerts.forEach((a: any, idx: number) => {
+      if (!a) return;
+      const title = a.alert_type || a.title || 'Critical Patient Triage Alert';
+      const message = a.message || `${a.patient_name ? a.patient_name + ': ' : ''}${a.priority || 'High'} priority notification`;
+      const key = a.id ? `alert-${a.id}` : `${title}|${message}`.toLowerCase();
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      items.push({
+        id: `api-alert-${a.id ?? idx}`,
+        title,
+        message,
+        severity: (a.priority?.toLowerCase() === 'high' || a.priority?.toLowerCase() === 'critical' ? 'critical' : 'warning'),
+      });
+    });
+
+    return items;
+  }, [dashboardData?.critical_alerts, dashboardData?.alerts, liveAlertsLoaded, liveEmergencyAlerts, displayPatients]);
+
+  // Dynamic KPI Counts derived from authoritative paginated backend datasets
+  const assignedCount = liveAssignedLoaded
+    ? displayPatients.length
+    : Number(dashboardData?.assigned_patients ?? 0);
+
+  const todayPatientsCount = useMemo(() => {
+    if (!liveAssignedLoaded) {
+      return Number(dashboardData?.today_patients ?? 0);
+    }
+    const todayPatientIds = new Set<number>();
+    const assignedIdSet = new Set(displayPatients.map((p) => p.dbId).filter((id) => id > 0));
+
+    allAppointments.forEach((a: any) => {
+      const apptDate = String(a?.appointment_date || a?.date || '').slice(0, 10);
+      const pid = Number(a?.patient_id ?? a?.patientId ?? a?.patient?.id ?? 0);
+      if (apptDate === todayIsoDate && pid > 0 && assignedIdSet.has(pid)) {
+        todayPatientIds.add(pid);
+      }
+    });
+
+    displayPatients.forEach((p) => {
+      const raw = p.raw || {};
+      const dateStr = String(raw.created_at || raw.admitted_at || raw.admission_date || '').slice(0, 10);
+      if (dateStr === todayIsoDate && p.dbId > 0) {
+        todayPatientIds.add(p.dbId);
+      }
+    });
+
+    if (todayPatientIds.size > 0) return todayPatientIds.size;
+    return Math.min(Number(dashboardData?.today_patients ?? 0), displayPatients.length);
+  }, [liveAssignedLoaded, dashboardData?.today_patients, displayPatients, allAppointments, todayIsoDate]);
+
+  const criticalCount = useMemo(() => {
+    const liveCrit = displayPatients.filter((p) => /crit|emerg/i.test(String(p.status || ''))).length;
+    if (!liveAssignedLoaded) {
+      return Number(dashboardData?.critical_patients ?? liveCrit);
+    }
+    if (displayPatients.length === 0) return 0;
+    return Math.min(displayPatients.length, Math.max(liveCrit, Number(dashboardData?.critical_patients ?? 0)));
+  }, [displayPatients, liveAssignedLoaded, dashboardData?.critical_patients]);
+
+  const medsDueCount = useMemo(() => {
+    if (liveMedsLoaded || upcomingMeds.length > 0) {
+      return upcomingMeds.filter((m) => {
+        const s = String(m.status || '').toLowerCase();
+        return s !== 'given' && s !== 'administered' && s !== 'completed' && s !== 'missed';
+      }).length;
+    }
+    return Number(dashboardData?.pending_medications ?? 0);
+  }, [liveMedsLoaded, upcomingMeds, dashboardData?.pending_medications]);
+
+  const pendingTasksCount = useMemo(() => {
+    if (liveTasksLoaded) {
+      return liveTasks.filter((t: any) => {
+        const s = String(t?.status || '').toLowerCase().trim();
+        return s !== 'completed' && s !== 'done' && s !== 'cancelled';
+      }).length;
+    }
+    return Number(dashboardData?.doctor_instructions ?? 0);
+  }, [liveTasksLoaded, liveTasks, dashboardData?.doctor_instructions]);
+
   const unreadAlertsCount = alerts.length;
 
   const getActionBadgeClass = (action: string) => {
@@ -1023,11 +1327,15 @@ export function NurseDashboard() {
       return;
     }
 
+    const cleanId = selectedCodeBluePatient.dbId;
+    if (!cleanId || cleanId <= 0) {
+      toast.error('Selected patient is missing a valid backend patient ID.');
+      return;
+    }
     setIsSendingEmergencyAlert(true);
 
-    const cleanId = selectedCodeBluePatient.dbId;
     const patientName = selectedCodeBluePatient.name || `Patient #${cleanId}`;
-    const roomName = selectedCodeBluePatient.room || activeShiftItem?.ward || 'ICU & General Inpatient Care';
+    const roomName = (selectedCodeBluePatient.room && selectedCodeBluePatient.room !== '—' ? selectedCodeBluePatient.room : '') || activeShiftItem?.ward || 'Ward';
     const doctorName = resolvedCodeBlueDoctor;
     const nurseName = currentUser?.name || 'Staff Nurse';
     const emergencyType = codeBlueEmergencyType || 'Emergency Code Blue';
@@ -1069,8 +1377,10 @@ export function NurseDashboard() {
       setCodeBluePatientAppointments([]);
       setCodeBlueNotes('');
 
-      // 3. Refresh dashboard live alerts & stats
-      await fetchAllDashboardData(false);
+      // 3. Refresh dashboard live alerts & stats cleanly
+      clearApiCache('/nurses');
+      clearApiCache('/nurse');
+      await fetchAllDashboardData(true);
     } catch (err: any) {
       console.error('Failed to dispatch emergency alert via API:', err);
       toast.error(err?.response?.data?.detail || err?.message || 'Failed to dispatch Emergency Code Blue alert.');
@@ -1097,7 +1407,7 @@ export function NurseDashboard() {
               )}
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-300 mt-0.5 break-words leading-relaxed">
-              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span> · <span className="text-[11px] text-neutral-400 whitespace-nowrap">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeWard}</span> · <span className="text-[11px] text-neutral-400 whitespace-nowrap">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
             </p>
           </div>
         </div>
@@ -1393,7 +1703,16 @@ export function NurseDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {filteredDisplayPatients.length === 0 ? (
+                        {loading && filteredDisplayPatients.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500">
+                              <span className="inline-flex items-center gap-2 text-xs">
+                                <Loader2 size={14} className="animate-spin text-cyan-500" />
+                                {nt.common.syncing || 'Loading...'}
+                              </span>
+                            </td>
+                          </tr>
+                        ) : filteredDisplayPatients.length === 0 ? (
                           <tr>
                             <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
                               {nt.dashboard.noAssignedPatients || 'No assigned patients found'}
@@ -1539,7 +1858,16 @@ export function NurseDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {filteredUpcomingMeds.length === 0 ? (
+                        {loading && filteredUpcomingMeds.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500">
+                              <span className="inline-flex items-center gap-2 text-xs">
+                                <Loader2 size={14} className="animate-spin text-amber-500" />
+                                {nt.common.syncing || 'Loading...'}
+                              </span>
+                            </td>
+                          </tr>
+                        ) : filteredUpcomingMeds.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
                               {medSearch ? (nt.dashboard.noMatchingMeds || 'No matching medications found') : (nt.dashboard.noUpcomingMeds || 'No upcoming medications scheduled')}
@@ -1678,7 +2006,16 @@ export function NurseDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                        {filteredRecentActivities.length === 0 ? (
+                        {loading && filteredRecentActivities.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500">
+                              <span className="inline-flex items-center gap-2 text-xs">
+                                <Loader2 size={14} className="animate-spin text-purple-500" />
+                                {nt.common.syncing || 'Loading...'}
+                              </span>
+                            </td>
+                          </tr>
+                        ) : filteredRecentActivities.length === 0 ? (
                           <tr>
                             <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
                               {activitySearch ? (nt.dashboard.noMatchingLogs || 'No matching activity logs') : (nt.dashboard.noStationActivity || 'No recent station activity recorded')}
@@ -1751,10 +2088,6 @@ export function NurseDashboard() {
                         </p>
                       </div>
                     </div>
-
-                    <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer whitespace-nowrap shrink-0" onClick={() => goTo('nurse-shifts')}>
-                      {nt.dashboard.btnShiftSchedule || 'Shift Schedule'}
-                    </Button>
                   </div>
 
                   {/* Shift Roster Inline Info Strip */}
@@ -1770,7 +2103,7 @@ export function NurseDashboard() {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">Date:</span>
                       <span className="text-blue-600 dark:text-cyan-400 font-mono font-semibold whitespace-nowrap">
-                        {activeShiftItem?.shift_date || new Date().toISOString().slice(0, 10)}
+                        {activeShiftItem?.shift_date || formatLocalIsoDate()}
                       </span>
                     </div>
                   </div>
@@ -1796,7 +2129,7 @@ export function NurseDashboard() {
                                     Shift: {s.shift_name || 'Assigned Shift'}
                                   </div>
                                   <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">
-                                    {s.notes || `Nurse ID #${s.nurse_id || nurseId}`}
+                                    {s.notes || (s.nurse_id ?? resolvedNurseId ? `Nurse ID #${s.nurse_id ?? resolvedNurseId}` : '—')}
                                   </div>
                                 </div>
                               </div>
@@ -1817,24 +2150,26 @@ export function NurseDashboard() {
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
                           <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
                             <div className="flex items-center gap-2 min-w-0">
-                              <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
+                              <Bed size={14} className="text-blue-500 dark:text-blue-400 shrink-0" />
                               <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">{nt.dashboard.occupiedInpatientBeds || 'Occupied Inpatient Beds'}</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.occupiedBedsSubtitle || 'Currently allocated inpatient beds'}</div>
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Total Beds</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">Total hospital inpatient bed capacity</div>
                               </div>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">{occupiedBedsCount}</td>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-blue-600 dark:text-blue-400">
+                            {bedCensusLoading ? '...' : totalBedsDisplay}
+                          </td>
                           <td className="px-3 py-2 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
-                                <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, Math.round((occupiedBedsCount / totalBedsCount) * 100))}%` }} />
+                                <div className="h-full rounded-full bg-blue-500" style={{ width: `${totalBedsDisplay > 0 ? 100 : 0}%` }} />
                               </div>
-                              <span className="font-mono text-[10px] font-semibold">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</span>
+                              <span className="font-mono text-[10px] font-semibold">{totalBedsDisplay > 0 ? 100 : 0}%</span>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">{nt.dashboard.activeCare || 'Occupied'}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-semibold">Capacity</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
@@ -1842,12 +2177,14 @@ export function NurseDashboard() {
                             <div className="flex items-center gap-2 min-w-0">
                               <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
                               <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">{nt.dashboard.availableBedsSanitized || 'Available Sanitized Beds'}</div>
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Available Beds</div>
                                 <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.availableBedsSubtitle || 'Ready for new patient admission'}</div>
                               </div>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">{availableBedsCount}</td>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            {bedCensusLoading ? '...' : availableBedsCount}
+                          </td>
                           <td className="px-3 py-2 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
@@ -1857,30 +2194,57 @@ export function NurseDashboard() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">{nt.dashboard.ready || 'Ready'}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">{nt.dashboard.ready || 'Available'}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
                           <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
                             <div className="flex items-center gap-2 min-w-0">
-                              <AlertTriangle size={14} className="text-rose-500 dark:text-rose-400 shrink-0" />
+                              <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
                               <div className="min-w-0">
-                                <div className="font-semibold text-neutral-900 dark:text-white break-words">{nt.dashboard.criticalIcuBeds || 'Critical Patients'}</div>
-                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.criticalIcuBedsSubtitle || 'Patients requiring high-acuity monitoring'}</div>
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Occupied Beds</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">{nt.dashboard.occupiedBedsSubtitle || 'Currently allocated inpatient beds'}</div>
                               </div>
                             </div>
                           </td>
-                          <td className="px-3 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400">{criticalCount}</td>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">
+                            {bedCensusLoading ? '...' : occupiedBedsCount}
+                          </td>
                           <td className="px-3 py-2 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
-                                <div className="h-full rounded-full bg-rose-500" style={{ width: `${Math.min(100, Math.round((criticalCount / totalBedsCount) * 100))}%` }} />
+                                <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, Math.round((occupiedBedsCount / totalBedsCount) * 100))}%` }} />
                               </div>
-                              <span className="font-mono text-[10px] font-semibold">{Math.round((criticalCount / totalBedsCount) * 100)}%</span>
+                              <span className="font-mono text-[10px] font-semibold">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</span>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold">{nt.dashboard.priorityTriage || 'Priority'}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">Occupied</span>
+                          </td>
+                        </tr>
+                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Wrench size={14} className="text-slate-500 dark:text-slate-400 shrink-0" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-neutral-900 dark:text-white break-words">Maintenance Beds</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 break-words">Under maintenance or cleaning</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-slate-600 dark:text-slate-300">
+                            {bedCensusLoading ? '...' : maintenanceBedsCount}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
+                                <div className="h-full rounded-full bg-slate-500" style={{ width: `${Math.min(100, Math.round((maintenanceBedsCount / totalBedsCount) * 100))}%` }} />
+                              </div>
+                              <span className="font-mono text-[10px] font-semibold">{Math.round((maintenanceBedsCount / totalBedsCount) * 100)}%</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20 font-semibold">Maintenance</span>
                           </td>
                         </tr>
                       </tbody>
@@ -1888,8 +2252,8 @@ export function NurseDashboard() {
                   </div>
                 </div>
                 <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-neutral-600 dark:text-neutral-300 min-w-0">
-                  <span className="min-w-0 break-words">{nt.dashboard.capacity || 'Total Capacity:'} <strong className="text-neutral-900 dark:text-white">{occupiedBedsCount + availableBedsCount} {nt.dashboard.beds || 'Beds'}</strong></span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">{availableBedsCount} {nt.dashboard.availableForAdmission || 'Available'}</span>
+                  <span className="min-w-0 break-words">{nt.dashboard.capacity || 'Total Capacity:'} <strong className="text-neutral-900 dark:text-white">{bedCensusLoading ? '...' : totalBedsDisplay} {nt.dashboard.beds || 'Beds'}</strong></span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">{bedCensusLoading ? '...' : availableBedsCount} {nt.dashboard.availableForAdmission || 'Available'}</span>
                 </div>
               </div>
             )}

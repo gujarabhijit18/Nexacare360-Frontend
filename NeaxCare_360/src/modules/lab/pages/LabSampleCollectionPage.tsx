@@ -49,6 +49,53 @@ const isScanOrRay = (type: string) => {
   return t.includes('x-ray') || t.includes('x ray') || t.includes('mri') || t.includes('ct scan');
 };
 
+const normalizeSampleType = (rawType: unknown): string => {
+  const t = String(rawType || 'blood').toLowerCase();
+  if (t.includes('urine')) return 'Urine';
+  if (t.includes('stool')) return 'Stool';
+  if (t.includes('saliva')) return 'Saliva';
+  if (t.includes('sputum')) return 'Sputum';
+  if (t.includes('tissue') || t.includes('biopsy')) return 'Tissue';
+  if (t.includes('x-ray') || t.includes('xray')) return 'X-Ray';
+  if (t.includes('mri')) return 'MRI';
+  if (t.includes('ct')) return 'CT Scan';
+  return 'Blood';
+};
+
+const formatTime12Hour = (timeStr?: string | null): string => {
+  if (!timeStr) return '';
+  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return String(timeStr);
+  const h24 = parseInt(match[1], 10);
+  const min = match[2];
+  if (isNaN(h24)) return String(timeStr);
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return `${String(h12).padStart(2, '0')}:${min} ${period}`;
+};
+
+const formatSampleDateTime = (iso?: string | null): string => {
+  if (!iso) return '—';
+  const raw = String(iso).trim();
+  if (!raw) return '—';
+  const dt = new Date(raw);
+  if (!isNaN(dt.getTime())) {
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const h24 = dt.getHours();
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = String(h24 % 12 || 12).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd} ${h12}:${min} ${period}`;
+  }
+  if (raw.includes('T')) {
+    const [datePart, timePart] = raw.split('T');
+    return `${datePart} ${formatTime12Hour(timePart)}`.trim();
+  }
+  return raw;
+};
+
 const extractListItems = (res: any): any[] => {
   if (!res) return [];
   const nested = res.data;
@@ -97,6 +144,7 @@ export function LabSampleCollectionPage() {
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'collect' | 'collected'>('all');
   const [sampleToDelete, setSampleToDelete] = useState<any>(null);
   const [isDeletingSample, setIsDeletingSample] = useState(false);
 
@@ -123,6 +171,15 @@ export function LabSampleCollectionPage() {
     setSampleType(row.sampleType || 'Blood');
     setQuantity(row.quantity || '5 mL');
     setCondition(row.condition || 'Good');
+    setCollectionNotes(row.notes || '');
+    if (row.collectionDate) {
+      const timePart = (row.collectionTime || '00:00').slice(0, 5);
+      setCollectionDateTime(`${row.collectionDate}T${timePart}`);
+    } else {
+      const now = new Date();
+      const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      setCollectionDateTime(localIso);
+    }
     const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
     if (statusLower === 'sent_to_lab') setEditStatus('sent_to_lab');
     else if (statusLower === 'collected' || statusLower === 'completed') setEditStatus('collected');
@@ -136,18 +193,24 @@ export function LabSampleCollectionPage() {
 
     try {
       let isoDate = new Date().toISOString();
-      if (selectedSample.collectionDate) {
-        try {
-          isoDate = new Date(`${selectedSample.collectionDate}T${selectedSample.collectionTime || '00:00'}:00`).toISOString();
-        } catch {
-          // Keep current fallback isoDate
+      if (collectionDateTime) {
+        const parsed = new Date(collectionDateTime);
+        if (!isNaN(parsed.getTime())) {
+          isoDate = parsed.toISOString();
+        }
+      } else if (selectedSample.collectionDate) {
+        const parsed = new Date(`${selectedSample.collectionDate}T${selectedSample.collectionTime || '00:00'}:00`);
+        if (!isNaN(parsed.getTime())) {
+          isoDate = parsed.toISOString();
         }
       }
-      
+
+      const notesVal = collectionNotes.trim() || `Condition: ${condition}`;
       const updatePayload = {
         sample_type: sampleType,
+        collection_date: isoDate,
         volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
-        notes: `Condition: ${condition}`,
+        notes: notesVal,
       };
 
       // 1. Check if a real sample already exists in liveApiSamples or samples list
@@ -193,7 +256,8 @@ export function LabSampleCollectionPage() {
           test_order_id: cleanOrderId,
           sample_type: sampleType,
           volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
-          notes: `Condition: ${condition}`,
+          vial_condition: condition || 'Good',
+          notes: notesVal,
           status: editStatus || 'collected',
           collection_date: isoDate
         };
@@ -228,8 +292,10 @@ export function LabSampleCollectionPage() {
           return {
             ...s,
             sample_type: sampleType,
+            collection_date: isoDate,
+            collected_at: isoDate,
             volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
-            notes: `Condition: ${condition}`,
+            notes: notesVal,
             status: editStatus || s.status,
           };
         }
@@ -262,12 +328,23 @@ export function LabSampleCollectionPage() {
     setSamplesError(null);
     setIsFetchingSamples(true);
     try {
-      const [samplesRes, ordersRes] = await Promise.all([
-        listLabSamplesApi({ page: 1, size: 500 }),
-        listLabOrdersApi({ page: 1, size: 500 }).catch(() => null)
+      const fetchAllPages = async (fetcher: (p: { page: number; size: number }) => Promise<any>) => {
+        const firstRes = await fetcher({ page: 1, size: 100 });
+        const firstItems = extractListItems(firstRes);
+        const totalPages = Number(firstRes?.data?.pages ?? firstRes?.data?.total_pages ?? 1);
+        if (totalPages <= 1) return firstItems;
+        const extra = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) => fetcher({ page: i + 2, size: 100 }).catch(() => null))
+        );
+        return extra.reduce((acc, r) => acc.concat(extractListItems(r)), [...firstItems]);
+      };
+
+      const [allSamples, allOrders] = await Promise.all([
+        fetchAllPages((p) => listLabSamplesApi(p)),
+        fetchAllPages((p) => listLabOrdersApi(p)).catch(() => []),
       ]);
-      setLiveApiSamples(extractListItems(samplesRes));
-      setLiveApiOrders(extractListItems(ordersRes));
+      setLiveApiSamples(allSamples);
+      setLiveApiOrders(allOrders);
     } catch (err) {
       console.error('Failed to fetch live samples and orders:', err);
       setLiveApiSamples([]);
@@ -294,6 +371,12 @@ export function LabSampleCollectionPage() {
   }, []);
 
   const handleViewDetails = async (rowOrId: any) => {
+    if (typeof rowOrId === 'object' && rowOrId !== null && rowOrId.isPendingOrder) {
+      setFetchedSampleDetails(rowOrId);
+      setShowDetailModal(true);
+      return;
+    }
+
     let dbId: any = null;
     let sampleIdStr: string = '';
 
@@ -324,14 +407,7 @@ export function LabSampleCollectionPage() {
             if (cMatch) conditionVal = cMatch[1].trim();
           }
 
-          const rawType = String(item.sample_type || 'blood').toLowerCase();
-          let sampleTypeVal = 'Blood';
-          if (rawType.includes('urine')) sampleTypeVal = 'Urine';
-          else if (rawType.includes('stool')) sampleTypeVal = 'Stool';
-          else if (rawType.includes('saliva')) sampleTypeVal = 'Saliva';
-          else if (rawType.includes('sputum')) sampleTypeVal = 'Sputum';
-          else if (rawType.includes('tissue')) sampleTypeVal = 'Tissue';
-          else if (rawType.includes('ct')) sampleTypeVal = 'CT Scan';
+          const sampleTypeVal = normalizeSampleType(item.sample_type);
 
           let statusVal: any = 'Collected';
           if (item.status === 'pending') statusVal = 'Pending Collection';
@@ -356,6 +432,7 @@ export function LabSampleCollectionPage() {
             status: statusVal,
             notes: item.notes || '',
             created_at: item.created_at || '',
+            updatedAt: formatSampleDateTime(item.updated_at || item.collection_date || item.collected_at || item.created_at),
           };
 
           setFetchedSampleDetails(mappedDetail);
@@ -419,6 +496,18 @@ export function LabSampleCollectionPage() {
   const handleCollect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSample) return;
+    if (!sampleType) {
+      toast.error('Please select Sample Type.');
+      return;
+    }
+    if (!collectStatus) {
+      toast.error('Please select Status.');
+      return;
+    }
+    if (!condition) {
+      toast.error('Please select Vial Condition.');
+      return;
+    }
 
     try {
       // Resolve clean test_order_id integer
@@ -473,6 +562,7 @@ export function LabSampleCollectionPage() {
             collection_date: isoDate,
             status: collectStatus || 'collected',
             volume: quantity || (isScanOrRay(sampleType) ? '1 Scan' : '5 mL'),
+            vial_condition: condition || 'Good',
             notes: collectionNotes.trim() ? collectionNotes.trim() : `Collected by: ${collectedBy || 'Staff'}, Condition: ${condition || 'Good'}`
          };
          try {
@@ -547,16 +637,26 @@ Status      : ${sample.status}
     }
   };
 
-  // Process GET /api/v1/lab/samples only — do not invent rows from lab orders or local fallbacks
+  // Combine live samples with eligible pending test orders awaiting sample collection
   const activeSamplesList = useMemo(() => {
     const sampleItems = liveSamplesLoaded ? liveApiSamples : samples;
+    const coveredOrderIds = new Set<string>();
+    const coveredOrderNumbers = new Set<string>();
 
-    return sampleItems.map((item: any) => {
+    const mappedSamples = sampleItems.map((item: any) => {
       const nestedOrder = item.test_order || item.order;
       const matchedOrder =
         findLiveOrder(liveApiOrders, item.test_order_id) ||
         testOrders.find((o) => Number(o.dbId) === Number(item.test_order_id));
       const names = resolveNamesFromOrder(nestedOrder || matchedOrder, [], [], patients);
+
+      if (item.test_order_id != null) {
+        coveredOrderIds.add(String(item.test_order_id));
+      }
+      const orderNum = resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id);
+      if (orderNum) {
+        coveredOrderNumbers.add(String(orderNum).toUpperCase());
+      }
 
       let resolvedPatientName =
         resolveLivePatientName(item, patients) ||
@@ -580,16 +680,7 @@ Status      : ${sample.status}
         if (cMatch) conditionVal = cMatch[1].trim();
       }
 
-      const rawType = String(item.sample_type || 'blood').toLowerCase();
-      let sampleTypeVal = 'Blood';
-      if (rawType.includes('urine')) sampleTypeVal = 'Urine';
-      else if (rawType.includes('stool')) sampleTypeVal = 'Stool';
-      else if (rawType.includes('saliva')) sampleTypeVal = 'Saliva';
-      else if (rawType.includes('sputum')) sampleTypeVal = 'Sputum';
-      else if (rawType.includes('tissue')) sampleTypeVal = 'Tissue';
-      else if (rawType.includes('x-ray') || rawType.includes('xray')) sampleTypeVal = 'X-Ray';
-      else if (rawType.includes('mri')) sampleTypeVal = 'MRI';
-      else if (rawType.includes('ct')) sampleTypeVal = 'CT Scan';
+      const sampleTypeVal = normalizeSampleType(item.sample_type);
 
       const rawStatus = String(item.status || '').toLowerCase().replace(/\s+/g, '_');
       let statusVal: any = 'Pending Collection';
@@ -608,7 +699,7 @@ Status      : ${sample.status}
       return {
         id: item.sample_code || `SAM-${item.id}`,
         dbId: item.id,
-        orderId: resolveLiveOrderNumber(nestedOrder || matchedOrder, item.test_order_id),
+        orderId: orderNum,
         testOrderId: item.test_order_id,
         patientName: resolvedPatientName,
         testType: names.testName || resolveLiveTestName(item),
@@ -622,14 +713,80 @@ Status      : ${sample.status}
         notes: item.notes || (matched && matched.notes) || '',
         hasRealSample: true,
         isPendingOrder: false,
+        sortTs: new Date(item.created_at || item.collected_at || item.collection_date || 0).getTime() || Number(item.id) || 0,
       };
     });
+
+    const excludedOrderStatuses = new Set(['cancelled', 'canceled', 'rejected', 'completed', 'approved']);
+    const orderSource = liveSamplesLoaded && liveApiOrders.length > 0 ? liveApiOrders : testOrders;
+
+    const pendingOrderRows = orderSource
+      .filter((order: any) => {
+        if (!order) return false;
+        const orderDbId = order.dbId ?? order.id;
+        const orderNum = String(order.order_number || order.id || '').trim().toUpperCase();
+        if (orderDbId != null && coveredOrderIds.has(String(orderDbId))) return false;
+        if (orderNum && coveredOrderNumbers.has(orderNum)) return false;
+
+        const st = String(order.status || '').toLowerCase().replace(/\s+/g, '_');
+        if (excludedOrderStatuses.has(st)) return false;
+        return true;
+      })
+      .map((order: any) => {
+        const orderDbId = order.dbId ?? order.id;
+        const names = resolveNamesFromOrder(order, [], [], patients);
+        const rawSampleType = order.lab_test?.sample_type || order.sample_type || order.sampleType || 'Blood';
+        const sampleTypeVal = normalizeSampleType(rawSampleType);
+        const orderNum = resolveLiveOrderNumber(order, orderDbId);
+
+        return {
+          id: '—',
+          dbId: orderDbId,
+          orderId: orderNum,
+          testOrderId: orderDbId,
+          patientName: resolveLivePatientName(order, patients) || names.patientName || order.patientName || '',
+          testType: names.testName || resolveLiveTestName(order) || order.testType || '',
+          sampleType: sampleTypeVal,
+          collectionDate: '',
+          collectionTime: '',
+          collectedBy: '—',
+          quantity: isScanOrRay(sampleTypeVal) ? '1 Scan' : '5 mL',
+          condition: 'Good',
+          status: 'Pending Collection',
+          notes: order.notes || '',
+          hasRealSample: false,
+          isPendingOrder: true,
+          sortTs: new Date(order.created_at || order.ordered_at || order.orderDate || 0).getTime() || Number(orderDbId) || 0,
+        };
+      })
+      .sort((a: any, b: any) => b.sortTs - a.sortTs);
+
+    const pendingMappedSamples = mappedSamples
+      .filter((s: any) => s.status === 'Pending Collection')
+      .sort((a: any, b: any) => b.sortTs - a.sortTs);
+    const collectedMappedSamples = mappedSamples
+      .filter((s: any) => s.status !== 'Pending Collection')
+      .sort((a: any, b: any) => b.sortTs - a.sortTs);
+    return [...pendingOrderRows, ...pendingMappedSamples, ...collectedMappedSamples];
   }, [liveApiSamples, liveApiOrders, liveSamplesLoaded, samples, testOrders, patients]);
+
+  const isRowCollected = (row: any) => {
+    const statusLower = String(row?.status || '').toLowerCase().replace(/\s+/g, '_');
+    return (
+      statusLower === 'collected' ||
+      statusLower === 'completed' ||
+      statusLower === 'sent_to_lab' ||
+      statusLower === 'processing' ||
+      Boolean(row?.collectionDate && row.collectionDate !== '—' && row.collectionDate !== '')
+    );
+  };
 
   const filteredSamples = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return activeSamplesList;
     return activeSamplesList.filter((s) => {
+      if (statusFilter === 'collect' && isRowCollected(s)) return false;
+      if (statusFilter === 'collected' && !isRowCollected(s)) return false;
+      if (!q) return true;
       return (
         (s.patientName || '').toLowerCase().includes(q) ||
         (s.id || '').toLowerCase().includes(q) ||
@@ -637,7 +794,7 @@ Status      : ${sample.status}
         (s.testType || '').toLowerCase().includes(q)
       );
     });
-  }, [activeSamplesList, searchQuery]);
+  }, [activeSamplesList, searchQuery, statusFilter]);
 
   const collectedSamplesWithSerialNumber = useMemo(
     () => filteredSamples.map((sample, index) => ({ ...sample, serialNumber: index + 1 })),
@@ -666,6 +823,24 @@ Status      : ${sample.status}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
+          <div className="flex items-center self-start sm:self-auto">
+            <select
+              aria-label={t('labSampleCollectionPage.filters.label', 'Filter samples')}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | 'collect' | 'collected')}
+              className="h-9 rounded-lg bg-white dark:bg-slate-900/80 border border-neutral-200 dark:border-white/10 px-3 text-xs font-semibold text-neutral-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-sm cursor-pointer"
+            >
+              <option className="bg-white dark:bg-[#0b0f19] text-neutral-900 dark:text-white" value="all">
+                {t('labSampleCollectionPage.filters.all', 'All Samples')}
+              </option>
+              <option className="bg-white dark:bg-[#0b0f19] text-neutral-900 dark:text-white" value="collect">
+                {t('labSampleCollectionPage.filters.collect', 'Collect')}
+              </option>
+              <option className="bg-white dark:bg-[#0b0f19] text-neutral-900 dark:text-white" value="collected">
+                {t('labSampleCollectionPage.filters.collected', 'Collected')}
+              </option>
+            </select>
+          </div>
         </div>
 
         {/* Samples Table */}
@@ -690,7 +865,22 @@ Status      : ${sample.status}
             title=""
             columns={[
               { key: 'serialNumber', label: t('labSampleCollectionPage.table.srNo', 'Sr. No.') },
-              { key: 'id', label: t('labSampleCollectionPage.table.sampleId', 'Sample ID') },
+              {
+                key: 'id',
+                label: t('labSampleCollectionPage.table.sampleId', 'Sample ID'),
+                render: (row) => {
+                  const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
+                  const isPending = row.isPendingOrder || statusLower === 'pending' || statusLower === 'pending_collection' || !row.id || row.id === '—';
+                  if (isPending) {
+                    return (
+                      <span className="text-[11px] font-semibold text-amber-500 dark:text-amber-400">
+                        {t('labSampleCollectionPage.statuses.pending', 'Pending')}
+                      </span>
+                    );
+                  }
+                  return row.id;
+                }
+              },
               { key: 'orderId', label: t('labSampleCollectionPage.table.orderId', 'Order ID') },
               { key: 'patientName', label: t('labSampleCollectionPage.table.patientName', 'Patient Name') },
               {
@@ -703,9 +893,15 @@ Status      : ${sample.status}
                 label: t('labSampleCollectionPage.table.collectedDateTime', 'Collected Date/Time'),
                 render: (row) => {
                   const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
-                  const isPending = statusLower === 'pending' || statusLower === 'pending_collection';
-                  if (isPending) return '—';
-                  return row.collectionDate ? `${row.collectionDate} ${row.collectionTime || ''}`.trim() : '—';
+                  const isPending = row.isPendingOrder || statusLower === 'pending' || statusLower === 'pending_collection';
+                  if (isPending || !row.collectionDate) {
+                    return (
+                      <span className="text-[11px] font-semibold text-amber-500 dark:text-amber-400">
+                        {t('labSampleCollectionPage.statuses.pending', 'Pending')}
+                      </span>
+                    );
+                  }
+                  return `${row.collectionDate} ${formatTime12Hour(row.collectionTime)}`.trim();
                 }
               },
               {
@@ -723,13 +919,7 @@ Status      : ${sample.status}
                 label: t('labSampleCollectionPage.table.actions', 'Actions'),
                 render: (row) => {
                   const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
-                  const isCollected =
-                    statusLower === 'collected' ||
-                    statusLower === 'completed' ||
-                    statusLower === 'sent_to_lab' ||
-                    statusLower === 'processing' ||
-                    Boolean(row.collectionDate && row.collectionDate !== '—' && row.collectionDate !== '') ||
-                    Boolean(row.hasRealSample);
+                  const isCollected = isRowCollected(row);
 
                   return (
                     <div className="flex gap-2 items-center">
@@ -746,13 +936,15 @@ Status      : ${sample.status}
                       >
                         <Edit size={12} />
                       </button>
-                      <button
-                        onClick={() => setSampleToDelete(row)}
-                        className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
-                        title={t('labSampleCollectionPage.tooltips.deleteSample', 'Delete Sample')}
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      {!row.isPendingOrder && (
+                        <button
+                          onClick={() => setSampleToDelete(row)}
+                          className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
+                          title={t('labSampleCollectionPage.tooltips.deleteSample', 'Delete Sample')}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                       {isCollected ? (
                         <span
                           title={t('labSampleCollectionPage.tooltips.alreadyCollected', 'Sample already collected. Use edit to update sample details.')}
@@ -772,12 +964,11 @@ Status      : ${sample.status}
                         <button
                           onClick={() => {
                             setSelectedSample(row);
-                            setSampleType(row.sampleType || 'Blood');
+                            setSampleType('');
                             setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
-                            setCondition(row.condition || 'Good');
+                            setCondition('');
                             setCollectionNotes((row as any).notes || '');
-                            const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
-                            setCollectStatus(statusLower === 'sent_to_lab' ? 'sent_to_lab' : statusLower === 'pending' || statusLower === 'pending_collection' ? 'pending' : 'collected');
+                            setCollectStatus('');
                             const cleanOrderId = row.testOrderId || (typeof row.dbId === 'number' ? row.dbId : undefined) || parseInt(String(row.orderId || row.id || '').replace(/\D/g, ''), 10) || '';
                             setCollectOrderId(cleanOrderId);
                             const now = new Date();
@@ -849,7 +1040,9 @@ Status      : ${sample.status}
                           setQuantity('5 mL');
                         }
                       }}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="Blood">{t('labSampleCollectionPage.sampleTypes.blood', 'Blood')}</option>
                       <option className="bg-[#0b0f19]" value="Urine">{t('labSampleCollectionPage.sampleTypes.urine', 'Urine')}</option>
                       <option className="bg-[#0b0f19]" value="Stool">{t('labSampleCollectionPage.sampleTypes.stool', 'Stool')}</option>
@@ -881,7 +1074,9 @@ Status      : ${sample.status}
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={collectStatus}
                       onChange={(e) => setCollectStatus(e.target.value)}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="pending">{t('labSampleCollectionPage.statuses.pendingCollection', 'Pending Collection')}</option>
                       <option className="bg-[#0b0f19]" value="collected">{t('labSampleCollectionPage.statuses.collected', 'Collected')}</option>
                       <option className="bg-[#0b0f19]" value="sent_to_lab">{t('labSampleCollectionPage.statuses.sentToLab', 'Sent to Lab')}</option>
@@ -907,7 +1102,9 @@ Status      : ${sample.status}
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
                       onChange={(e) => setCondition(e.target.value as any)}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="Good">{t('labSampleCollectionPage.conditions.goodIntact', 'Good / Intact')}</option>
                       <option className="bg-[#0b0f19]" value="Leaking">{t('labSampleCollectionPage.conditions.leaking', 'Leaking')}</option>
                       <option className="bg-[#0b0f19]" value="Contaminated">{t('labSampleCollectionPage.conditions.contaminated', 'Contaminated')}</option>
@@ -962,10 +1159,15 @@ Status      : ${sample.status}
                   <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.quantity', 'Quantity')} value={fetchedSampleDetails.quantity} />
                   <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.condition', 'Condition')} value={getConditionLabel(fetchedSampleDetails.condition || 'Good')} />
                   <DetailViewField label={t('labSampleCollectionPage.modals.viewDetails.collectedBy', 'Collected By')} value={fetchedSampleDetails.collectedBy} />
+                  <DetailViewField
+                    label={t('labSampleCollectionPage.modals.viewDetails.updatedAt', 'Updated At')}
+                    value={fetchedSampleDetails.updatedAt || formatSampleDateTime(fetchedSampleDetails.updated_at || fetchedSampleDetails.created_at)}
+                    variant="mono"
+                  />
                   {fetchedSampleDetails.collectionDate && (
                     <DetailViewField
                       label={t('labSampleCollectionPage.modals.viewDetails.collectedOn', 'Collected On')}
-                      value={`${fetchedSampleDetails.collectionDate} ${fetchedSampleDetails.collectionTime || ''}`.trim()}
+                      value={`${fetchedSampleDetails.collectionDate} ${formatTime12Hour(fetchedSampleDetails.collectionTime)}`.trim()}
                       variant="mono"
                       fullWidth
                     />
@@ -1042,7 +1244,9 @@ Status      : ${sample.status}
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
                       onChange={(e) => setCondition(e.target.value as any)}
+                      required
                     >
+                      <option className="bg-[#0b0f19]" value="">{t('common.select', 'Select')}</option>
                       <option className="bg-[#0b0f19]" value="Good">{t('labSampleCollectionPage.conditions.goodIntact', 'Good / Intact')}</option>
                       <option className="bg-[#0b0f19]" value="Leaking">{t('labSampleCollectionPage.conditions.leaking', 'Leaking')}</option>
                       <option className="bg-[#0b0f19]" value="Contaminated">{t('labSampleCollectionPage.conditions.contaminated', 'Contaminated')}</option>
@@ -1062,6 +1266,27 @@ Status      : ${sample.status}
                     <option className="bg-[#0b0f19]" value="collected">{t('labSampleCollectionPage.statuses.collected', 'Collected')}</option>
                     <option className="bg-[#0b0f19]" value="sent_to_lab">{t('labSampleCollectionPage.statuses.sentToLab', 'Sent to Lab')}</option>
                   </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.collectionDateTime', 'Collection Date & Time')}</label>
+                  <Input
+                    type="datetime-local"
+                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                    value={collectionDateTime}
+                    onChange={(e) => setCollectionDateTime(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">{t('labSampleCollectionPage.modals.recordCollection.notes', 'Notes')}</label>
+                  <textarea
+                    rows={3}
+                    className="w-full rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none placeholder:text-neutral-500"
+                    placeholder={t('labSampleCollectionPage.modals.recordCollection.notesPlaceholder', 'Special handling, fasting status, or sample remarks...')}
+                    value={collectionNotes}
+                    onChange={(e) => setCollectionNotes(e.target.value)}
+                  />
                 </div>
 
                 <div className="flex justify-end gap-2 pt-4 text-xs">
