@@ -3583,6 +3583,16 @@ export declare const downloadMedicalRecordReportApi: (
   id: number | string
 ) => Promise<Blob>;
 
+export interface MedicalRecordViewResult {
+  blob: Blob | null;
+  filename: string | null;
+  url: string | null;
+}
+
+export declare const viewMedicalRecordReportApi: (
+  recordId: number | string
+) => Promise<MedicalRecordViewResult>;
+
 export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;

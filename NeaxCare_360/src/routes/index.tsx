@@ -31,6 +31,7 @@ import { TransactionHistoryPage } from '@/pages/TransactionHistoryPage';
 import { PrescriptionManagementPage } from '@/pages/PrescriptionManagementPage';
 import { MedicalRecordsPage } from '@/pages/MedicalRecordsPage';
 import { LabReportsPage } from '@/pages/LabReportsPage';
+import { DoctorNurseManagementPage } from '@/pages/DoctorNurseManagementPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
@@ -250,6 +251,7 @@ export function AppRoutes() {
         <Route path="prescription-management" element={<PrescriptionManagementPage />} />
         <Route path="medical-records" element={<MedicalRecordsPage />} />
         <Route path="lab-reports" element={<LabReportsPage />} />
+        <Route path="nurse-management" element={<DoctorNurseManagementPage />} />
         <Route path="lab-patient-test-management" element={<LabPatientTestManagementPage />} />
         <Route path="lab-test-orders" element={<LabTestOrderManagementPage />} />
         <Route path="lab-samples" element={<LabSampleCollectionPage />} />
