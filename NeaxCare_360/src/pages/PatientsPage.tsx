@@ -3236,7 +3236,8 @@ export function PatientsPage() {
     return getPatientByIdApi(id);
   };
 
-  const openPatientDrawer = async (id: number) => {
+  const openPatientDrawer = async (id: number, initialPatient?: PatientApi | null) => {
+    const seeded = initialPatient ? normalizePatientRecord(initialPatient) : null;
     setSelectedPatientId(id);
     setDrawerLoading(true);
     setPatientDetail(seeded);
@@ -4194,7 +4195,7 @@ export function PatientsPage() {
                       {
                         key: 'admissionStatus',
                         label: t('patientsPage.table.admissionStatus', 'Admission Status'),
-                        render: (r) => {
+                        render: (r: (typeof tableData)[number]) => {
                           const admStatus = String(r.admissionStatus || 'Not Admitted');
                           return (
                             <span
@@ -4210,7 +4211,7 @@ export function PatientsPage() {
                       {
                         key: 'room',
                         label: t('patientsPage.table.city'),
-                        render: (r) => <ExpandableText text={String(r.room)} maxLength={20} />,
+                        render: (r: (typeof tableData)[number]) => <ExpandableText text={String(r.room)} maxLength={20} />,
                       },
                     ]),
                   { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
