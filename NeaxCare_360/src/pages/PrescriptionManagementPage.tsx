@@ -1220,12 +1220,6 @@ export function PrescriptionManagementPage() {
         return;
       }
 
-      const appointmentParams: any = { page: 1, size: 1000 };
-
-      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        appointmentParams.doctor_id = Number(loggedInDoctorId);
-      }
-
       const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
         fetchAllPatients(),
         listDoctorsApi({ page: 1, size: 100 }),
@@ -1421,6 +1415,36 @@ export function PrescriptionManagementPage() {
       setLoading(false);
     }
   }, [filterStatus, currentUser, loggedInDoctorId, mergeWithOfflineQueue]);
+
+  // Hydrate immediately from IndexedDB cache on mount for instant first paint
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      readOfflinePrescriptions(),
+      readOfflinePatients(),
+      readOfflineDoctors(),
+      readOfflineAppointments(),
+      readOfflineMedicines(),
+    ])
+      .then(async ([cachedPresc, cachedPatients, cachedDoctors, cachedAppts, cachedMeds]) => {
+        if (cancelled) return;
+        if (cachedPatients.length > 0) setPatientsList((prev) => (prev.length === 0 ? cachedPatients : prev));
+        if (cachedDoctors.length > 0) setDoctorsList((prev) => (prev.length === 0 ? cachedDoctors : prev));
+        if (cachedAppts.length > 0) setAppointmentsList((prev) => (prev.length === 0 ? cachedAppts : prev));
+        if (cachedMeds.length > 0) setMedicinesList((prev) => (prev.length === 0 ? cachedMeds : prev));
+        if (cachedPresc.length > 0 && rawPrescriptionsRef.current.length === 0) {
+          const merged = await mergeWithOfflineQueue(cachedPresc);
+          if (!cancelled && rawPrescriptionsRef.current.length === 0) {
+            setRawPrescriptions(merged);
+            setLoading(false);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeWithOfflineQueue]);
 
   useEffect(() => {
     fetchPrescriptions();
@@ -3006,19 +3030,7 @@ export function PrescriptionManagementPage() {
                           <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
                             Time of Day
                           </label>
-                          <select
-                            value={timeOfDay}
-                            onChange={(e) => setTimeOfDay(e.target.value)}
-                            className="w-full h-10 rounded-xl bg-neutral-50 dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 dark:text-white"
-                          >
-                            <option value="">Select Time of Day</option>
-                            <option value="Morning">Morning</option>
-                            <option value="Afternoon">Afternoon</option>
-                            <option value="Evening">Evening</option>
-                            <option value="Night">Night</option>
-                            <option value="Morning & Night">Morning &amp; Night</option>
-                            <option value="Morning, Afternoon & Night">Morning, Afternoon &amp; Night</option>
-                          </select>
+                          <TimeOfDayMultiSelect value={timeOfDay} onChange={setTimeOfDay} />
                         </div>
                       </div>
 
