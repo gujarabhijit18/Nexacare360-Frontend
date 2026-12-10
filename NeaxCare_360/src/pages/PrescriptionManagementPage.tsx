@@ -2076,8 +2076,12 @@ export function PrescriptionManagementPage() {
       const parsedHospitalId = rawHospitalId ? parseInt(String(rawHospitalId), 10) : NaN;
       const hospitalId = Number.isInteger(parsedHospitalId) && parsedHospitalId > 0 ? parsedHospitalId : undefined;
 
+      const matchedAppt = filteredAppointments.find((a: any) => String(a.id) === String(selectedAppointmentId));
+      const apptPatientId = Number(matchedAppt?.patient_id || matchedAppt?.patientId || matchedAppt?.patient?.id || 0);
+      const resolvedPatientId = apptPatientId > 0 ? apptPatientId : parseInt(selectedPatientId, 10);
+
       const payload: any = {
-        patient_id: parseInt(selectedPatientId, 10),
+        patient_id: resolvedPatientId,
         doctor_id: parseInt(selectedDoctorId, 10),
         appointment_id: parseInt(selectedAppointmentId, 10),
         start_date: startDate,
