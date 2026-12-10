@@ -5098,17 +5098,17 @@ export const BillingPage: React.FC = () => {
 
                   <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                     {newBillItems.length > 0 && (
-                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider hidden sm:flex items-center">
+                      <div className="px-3 pb-1 hidden sm:grid grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider items-end min-w-[34rem]">
                         <div className="w-7 shrink-0"></div>
-                        <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
-                        <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
-                        <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
-                        <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
-                        <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                        <div className="min-w-0">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.quantity', 'Qty')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                        <div className="min-w-0 leading-tight">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                       </div>
                     )}
                     {newBillItems.map((item, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:grid sm:grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 items-center min-w-0 sm:min-w-[34rem]">
 
                         {/* Remove */}
                         <div className="w-7 shrink-0 flex justify-center">
@@ -5127,7 +5127,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Description */}
-                        <div className="flex-1 min-w-[100px]">
+                        <div className="flex-1 min-w-[100px] sm:min-w-0">
                           <input
                             type="text"
                             required
@@ -5139,7 +5139,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Item Type */}
-                        <div className="w-24 shrink-0 flex flex-col gap-1">
+                        <div className="w-24 sm:w-auto shrink-0 min-w-0 flex flex-col gap-1">
                           <select
                             value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                             onChange={(e) => {
@@ -5172,7 +5172,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Qty */}
-                        <div className="w-14 shrink-0">
+                        <div className="w-14 sm:w-auto shrink-0 min-w-0">
                           <input
                             type="number"
                             required
@@ -5185,7 +5185,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Price */}
-                        <div className="w-20 shrink-0">
+                        <div className="w-20 sm:w-auto shrink-0 min-w-0">
                           <input
                             type="number"
                             required
@@ -5199,7 +5199,7 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* GST (%) */}
-                        <div className="w-16 shrink-0">
+                        <div className="w-16 sm:w-auto shrink-0 min-w-0">
                           <input
                             type="number"
                             required
@@ -5362,17 +5362,17 @@ export const BillingPage: React.FC = () => {
 
                     <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                       {editItems.length > 0 && (
-                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider hidden sm:flex items-center">
+                        <div className="px-3 pb-1 hidden sm:grid grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider items-end min-w-[34rem]">
                           <div className="w-7 shrink-0"></div>
-                          <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
-                          <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
-                          <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
-                          <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
-                          <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                          <div className="min-w-0">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.quantity', 'Qty')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                          <div className="min-w-0 leading-tight">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                         </div>
                       )}
                       {editItems.map((item, idx) => (
-                        <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                        <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:grid sm:grid-cols-[1.75rem_minmax(6.5rem,1fr)_6rem_4.75rem_5.5rem_4rem] gap-2 items-center min-w-0 sm:min-w-[34rem]">
                           <div className="w-7 shrink-0 flex justify-center">
                             <button
                               type="button"
@@ -5387,7 +5387,7 @@ export const BillingPage: React.FC = () => {
                               <X size={14} />
                             </button>
                           </div>
-                          <div className="flex-1 min-w-[100px]">
+                          <div className="flex-1 min-w-[100px] sm:min-w-0">
                             <input
                               type="text"
                               required
@@ -5397,7 +5397,7 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
                             />
                           </div>
-                          <div className="w-24 shrink-0 flex flex-col gap-1">
+                          <div className="w-24 sm:w-auto shrink-0 min-w-0 flex flex-col gap-1">
                             <select
                               value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                               onChange={(e) => {
@@ -5428,7 +5428,7 @@ export const BillingPage: React.FC = () => {
                               />
                             )}
                           </div>
-                          <div className="w-14 shrink-0">
+                          <div className="w-14 sm:w-auto shrink-0 min-w-0">
                             <input
                               type="number"
                               required
@@ -5439,7 +5439,7 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                             />
                           </div>
-                          <div className="w-20 shrink-0">
+                          <div className="w-20 sm:w-auto shrink-0 min-w-0">
                             <input
                               type="number"
                               required
@@ -5451,7 +5451,7 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                             />
                           </div>
-                          <div className="w-16 shrink-0">
+                          <div className="w-16 sm:w-auto shrink-0 min-w-0">
                             <input
                               type="number"
                               required
